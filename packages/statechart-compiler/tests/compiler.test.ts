@@ -1,6 +1,7 @@
 import { EmptyFileSystem } from "langium"
 import { parseHelper } from "langium/test"
 import { describe, expect, test } from "vite-plus/test"
+import { Diagnostic } from "vscode-languageserver"
 import {
   compileMachineToMermaid,
   compileMachineToXState,
@@ -97,7 +98,7 @@ describe("@starter/statechart-compiler", () => {
       }
     `
     const doc = await parse(bad, { validation: true })
-    const messages = (doc.diagnostics ?? []).map((d) => d.message)
+    const messages = (doc.diagnostics ?? []).map((d) => Diagnostic.getMessageString(d))
     expect(messages.some((m) => m.includes("Reserved nominal discriminator field '_tag'"))).toBe(
       true,
     )

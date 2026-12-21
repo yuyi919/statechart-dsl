@@ -234,14 +234,15 @@ function mountDemo(key: DemoKey) {
   }
 
   const select = document.createElement("select")
-  for (const [k, label] of [
+  const riskPresetOptions: Array<[string, string]> = [
     ["low", "RiskLevel.Low (ADT)"],
     ["medium", 'RiskLevel.Medium("velocity_check") (ADT)'],
     ["high92", "RiskLevel.High(92) (ADT where score > 80)"],
     ["manualObj", "{ manualFlag: true } (结构对象)"],
     ["bypass", '"bypass" (字面量)'],
     ["orderId", 'OrderId("ord_vip_88") (newtype)'],
-  ]) {
+  ]
+  for (const [k, label] of riskPresetOptions) {
     const opt = document.createElement("option")
     opt.value = k
     opt.textContent = label
@@ -263,9 +264,6 @@ function mountDemo(key: DemoKey) {
       },
     })
     const actor = createActor(machine)
-    // Override initial risk in snapshot context via a fresh machine wrapper when preset changes
-    const patched = machine.provide({})
-    patched
     const actorWithRisk = createActor(
       riskOrderFlowMachine.provide({
         actions: {

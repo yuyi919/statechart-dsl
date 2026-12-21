@@ -44,7 +44,7 @@ export function createStatechartServices(context: DefaultSharedModuleContext): {
   shared.ServiceRegistry.register(Statechart)
   registerValidationChecks(Statechart)
   if (!context.connection) {
-    shared.workspace.ConfigurationProvider.initialized({})
+    void shared.workspace.ConfigurationProvider.initialized({})
   }
   return { shared, Statechart }
 }

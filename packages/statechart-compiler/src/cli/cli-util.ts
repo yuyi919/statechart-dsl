@@ -3,6 +3,7 @@ import chalk from "chalk"
 import * as path from "node:path"
 import * as fs from "node:fs"
 import { URI } from "langium"
+import { Diagnostic } from "vscode-languageserver"
 
 export async function extractDocument(
   fileName: string,
@@ -40,7 +41,7 @@ export async function extractAstNode<T extends AstNode>(
   for (const w of warnings) {
     console.warn(
       chalk.yellow(
-        `warning line ${w.range.start.line + 1}:${w.range.start.character + 1} - ${w.message}`,
+        `warning line ${w.range.start.line + 1}:${w.range.start.character + 1} - ${Diagnostic.getMessageString(w)}`,
       ),
     )
   }
@@ -50,7 +51,7 @@ export async function extractAstNode<T extends AstNode>(
     for (const err of errors) {
       console.error(
         chalk.red(
-          `  error line ${err.range.start.line + 1}:${err.range.start.character + 1} - ${err.message}`,
+          `  error line ${err.range.start.line + 1}:${err.range.start.character + 1} - ${Diagnostic.getMessageString(err)}`,
         ),
       )
     }

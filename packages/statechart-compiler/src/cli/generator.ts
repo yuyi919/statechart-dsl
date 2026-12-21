@@ -604,7 +604,7 @@ function compileConstructorPattern(
 
   // Nominal ADT variant: DataName.VariantName(...)
   if (parts.length === 2) {
-    const [dataName, variantName] = parts
+    const [dataName, variantName] = parts as [string, string]
     const dataDecl = registry.dataDecls.get(dataName)
     const variant = dataDecl?.variants.find((v) => v.name === variantName)
     const checks: string[] = [
@@ -635,7 +635,7 @@ function compileConstructorPattern(
 
   // Nominal Newtype: NewtypeName(binding)
   const singleName = parts[0]
-  if (registry.newtypeDecls.has(singleName)) {
+  if (singleName !== undefined && registry.newtypeDecls.has(singleName)) {
     const checks: string[] = [
       `typeof ${varName} === 'object'`,
       `${varName} !== null`,
@@ -748,7 +748,10 @@ function renderCompoundState(
   if (state.initial?.ref) {
     lines.push(`initial: '${state.initial.ref.name}',`)
   } else if (state.children.length === 1) {
-    lines.push(`initial: '${state.children[0].name}',`)
+    const onlyChild = state.children[0]
+    if (onlyChild) {
+      lines.push(`initial: '${onlyChild.name}',`)
+    }
   }
 
   if (entryActions.length > 0) {
@@ -891,7 +894,10 @@ function renderAfterTransitionGroup(
   registry: TypeRegistry,
 ): CompositeGeneratorNode {
   if (transitions.length === 1) {
-    return expandToNode`${key}: ${renderDirectTransitionConfig(transitions[0], ownerState, machine, qualifiedMap, registry)},`
+    const onlyTransition = transitions[0]
+    if (onlyTransition) {
+      return expandToNode`${key}: ${renderDirectTransitionConfig(onlyTransition, ownerState, machine, qualifiedMap, registry)},`
+    }
   }
   return expandToNode`
         ${key}: [
@@ -944,7 +950,10 @@ function renderBranchList(
   registry: TypeRegistry,
 ): CompositeGeneratorNode {
   if (branches.length === 1) {
-    return expandToNode`${key}: ${renderDirectTransitionConfig(branches[0], ownerState, machine, qualifiedMap, registry)},`
+    const onlyBranch = branches[0]
+    if (onlyBranch) {
+      return expandToNode`${key}: ${renderDirectTransitionConfig(onlyBranch, ownerState, machine, qualifiedMap, registry)},`
+    }
   }
   return expandToNode`
         ${key}: [
@@ -1052,7 +1061,7 @@ function renderValueExpr(expr: ValueExpr, locals: Set<string>, registry: TypeReg
     if (rawPath.startsWith("event.")) {
       return `(event as any).${rawPath.slice(6)}`
     }
-    const rootIdent = rawPath.split(".")[0]
+    const rootIdent = rawPath.split(".")[0] ?? ""
     if (locals.has(rootIdent)) {
       return rawPath
     }
@@ -1129,10 +1138,14 @@ function renderActorImplStub(actor: ActorDecl): string {
 }
 
 function unwrapPromiseType(typeExpr: TypeExpr): string {
-  if (typeExpr.members.length === 1 && typeExpr.members[0].arrayDims.length === 0) {
-    const base = typeExpr.members[0].base
-    if (isNamedTypeRef(base) && base.name === "Promise" && base.typeArgs.length === 1) {
-      return renderTypeExpr(base.typeArgs[0])
+  const onlyMember = typeExpr.members.length === 1 ? typeExpr.members[0] : undefined
+  if (onlyMember && onlyMember.arrayDims.length === 0) {
+    const base = onlyMember.base
+    if (isNamedTypeRef(base) && base.name === "Promise") {
+      const onlyTypeArg = base.typeArgs.length === 1 ? base.typeArgs[0] : undefined
+      if (onlyTypeArg) {
+        return renderTypeExpr(onlyTypeArg)
+      }
     }
   }
   return renderTypeExpr(typeExpr)

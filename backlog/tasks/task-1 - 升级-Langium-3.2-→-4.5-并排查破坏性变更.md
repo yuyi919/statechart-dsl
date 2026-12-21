@@ -1,9 +1,10 @@
 ---
 id: TASK-1
 title: 升级 Langium 3.2 → 4.5 并排查破坏性变更
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-21T04:50:43Z'
+updated_date: '2026-12-21T05:16:55Z'
 labels:
   - deps
   - langium
@@ -21,10 +22,10 @@ pnpm-workspace.yaml catalog 中 langium/langium-cli 停留在 3.2.0，vscode-lan
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 catalog 更新为 langium 4.5.0 / langium-cli 4.5.0 / vscode-languageserver 11.0.2 并 pnpm install 成功
-- [ ] #2 langium generate 重新生成 ast/grammar/module 且与源码类型一致
-- [ ] #3 vp run test:workspace 全绿或失败项已定位到具体 Langium 4 破坏性变更
-- [ ] #4 汇总升级后问题清单与修复方案（不提交）
+- [x] #1 catalog 更新为 langium 4.5.0 / langium-cli 4.5.0 / vscode-languageserver 11.0.2 并 pnpm install 成功
+- [x] #2 langium generate 重新生成 ast/grammar/module 且与源码类型一致
+- [x] #3 vp run test:workspace 全绿或失败项已定位到具体 Langium 4 破坏性变更
+- [x] #4 汇总升级后问题清单与修复方案（不提交）
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -32,3 +33,19 @@ pnpm-workspace.yaml catalog 中 langium/langium-cli 停留在 3.2.0，vscode-lan
 <!-- SECTION:PLAN:BEGIN -->
 1. 记录升级前基线（当前 19 用例全绿）2. 改 catalog + pnpm install 3. 重跑 langium:generate 与 build:unit 4. 跑测试与 smoke，定位类型/API 破坏点 5. 输出问题清单
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+升级结果：catalog langium/langium-cli 3.2.0→4.5.0、vscode-languageserver 9.0.1→11.0.2（langium 4.5 依赖 vscode-languageserver ~11.0.2，必须同升），pnpm-lock.yaml 已更新，langium generate 重生成 ast/grammar/module（langium-cli 4.5.0）。同时修好此前阻塞 vp run 的 task/script 重名（根 compile:statecharts、fuzz:*，apps/web compile:statecharts、watch:workspace，compiler langium:generate）与 apps/web 依赖边只含 dependencies 漏掉 devDependencies 中的编译器包。
+
+类型排查结论（用 2912d4f 旧依赖基线 worktree 对比 tsc 区分）：升级引入 4 个错误——vscode-languageserver 11 导出改为 ./node（node.js 解析不到）、Diagnostic.message 变为 string | MarkupContent（改用 Diagnostic.getMessageString）；另有 12 个错误为旧有（tsconfig 开了 noUncheckedIndexedAccess，generator.ts 10 处 + apps/web/src/main.ts 2 处），此前被 vp check 的 fmt 失败掩盖。顺带修掉 no-floating-promises（ConfigurationProvider.initialized 加 void）与 apps/web 死代码 patched。
+
+验证：vp check 0 error（剩 14 条 unbound-method 警告为误报，Langium 以 check.call(validator) 绑定 this，validator 方法未用 this）；pnpm run verify 全绿（11/11 任务、19 用例、smoke packages 与 smoke production 通过）；LSP 入口用 LSP 帧 initialize 握手验证可正常返回 capabilities。
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Langium 3.2→4.5 升级完成并修复随之而来的类型错误。依赖：catalog langium/langium-cli 4.5.0、vscode-languageserver 11.0.2，锁文件已更新，langium-cli 4.5.0 重生成 ast/grammar/module。升级引入的错误只有两类：vscode-languageserver 11 的入口改为 ./node（node.js 解析失败）与 Diagnostic.message 变为 string | MarkupContent（改用 Diagnostic.getMessageString）；另有 12 个严格模式错误属旧账（noUncheckedIndexedAccess），之前被 vp check 的格式失败挡住。同时修好阻塞 vp run 的 task/script 重名、apps/web 依赖边漏掉 devDependencies 中的编译器包、ConfigurationProvider.initialized 的未处理 Promise 与 apps/web 死代码。验证：vp check 0 error（仅剩 14 条 unbound-method 误报警告）、pnpm run verify 11/11 任务与 19 用例全绿、smoke packages/production 通过、LSP initialize 握手正常。风险与后续：node 26.12.1 低于仓库要求的 >=26.15（pnpm 持续 WARN）；unbound-method 警告需在 oxlint 配置层面豁免或改写注册方式。
+<!-- SECTION:FINAL_SUMMARY:END -->

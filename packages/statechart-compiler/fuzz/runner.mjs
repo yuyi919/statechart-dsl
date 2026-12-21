@@ -236,7 +236,7 @@ export async function runCampaigns({
         },
       ]
 
-      let lastResult = { ok: false, stage: "no_output", problems: [] }
+      let lastResult = { ok: false, stage: "no_output", problems: /** @type {string[]} */ ([]) }
       let lastCode = ""
       let attempts = 0
 
