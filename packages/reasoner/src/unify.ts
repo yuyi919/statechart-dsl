@@ -168,17 +168,26 @@ export function unifyTerms(
       ) {
         return null
       }
-      let current: Substitution | null = subst
-      for (let i = 0; i < resolvedLeft.args.length; i++) {
-        const leftArg = resolvedLeft.args[i]
-        const rightArg = rightCompound.args[i]
-        if (leftArg === undefined || rightArg === undefined || current === null) return null
-        current = unifyTerms(leftArg, rightArg, current, options)
-        if (current === null) return null
-      }
-      return current
+      return unifyTermList(resolvedLeft.args, rightCompound.args, subst, options)
     }
   }
+}
+
+function unifyTermList(
+  leftArgs: readonly Term[],
+  rightArgs: readonly Term[],
+  subst: Substitution,
+  options?: UnifyOptions,
+): Substitution | null {
+  let current: Substitution | null = subst
+  for (let i = 0; i < leftArgs.length; i++) {
+    const leftArg = leftArgs[i]
+    const rightArg = rightArgs[i]
+    if (leftArg === undefined || rightArg === undefined || current === null) return null
+    current = unifyTerms(leftArg, rightArg, current, options)
+    if (current === null) return null
+  }
+  return current
 }
 
 /**
@@ -191,13 +200,5 @@ export function unifyPredicates(
   options?: UnifyOptions,
 ): Substitution | null {
   if (left.name !== right.name || left.args.length !== right.args.length) return null
-  let current: Substitution | null = subst
-  for (let i = 0; i < left.args.length; i++) {
-    const leftArg = left.args[i]
-    const rightArg = right.args[i]
-    if (leftArg === undefined || rightArg === undefined || current === null) return null
-    current = unifyTerms(leftArg, rightArg, current, options)
-    if (current === null) return null
-  }
-  return current
+  return unifyTermList(left.args, right.args, subst, options)
 }

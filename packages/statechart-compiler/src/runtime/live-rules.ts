@@ -696,27 +696,20 @@ function evaluateRuleExpr(
     }
     if (cm.compOp && cm.right) {
       const rhs = evaluateValueExpr(cm.right, input, facts, locals, types, budget)
+      if (cm.compOp === "==") return subj === rhs
+      if (cm.compOp === "!=") return subj !== rhs
+      const bothStr = typeof subj === "string" && typeof rhs === "string"
+      const a = bothStr ? subj : Number(subj)
+      const b = bothStr ? rhs : Number(rhs)
       switch (cm.compOp) {
-        case "==":
-          return subj === rhs
-        case "!=":
-          return subj !== rhs
         case ">=":
-          return typeof subj === "string" && typeof rhs === "string"
-            ? subj >= rhs
-            : Number(subj) >= Number(rhs)
+          return a >= b
         case "<=":
-          return typeof subj === "string" && typeof rhs === "string"
-            ? subj <= rhs
-            : Number(subj) <= Number(rhs)
+          return a <= b
         case ">":
-          return typeof subj === "string" && typeof rhs === "string"
-            ? subj > rhs
-            : Number(subj) > Number(rhs)
+          return a > b
         case "<":
-          return typeof subj === "string" && typeof rhs === "string"
-            ? subj < rhs
-            : Number(subj) < Number(rhs)
+          return a < b
         default:
           return false
       }

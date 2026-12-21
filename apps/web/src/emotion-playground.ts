@@ -96,17 +96,15 @@ const STIMULUS_PRESETS: readonly StimulusPreset[] = [
   },
 ]
 
+const TONE_VALUES: Record<string, Record<string, unknown>> = {
+  warm: { _adt: "StimulusTone", _tag: "Warm", note: "friendly" },
+  harsh75: { _adt: "StimulusTone", _tag: "Harsh", severity: 75 },
+  harsh90: { _adt: "StimulusTone", _tag: "Harsh", severity: 90 },
+  neutral: { _adt: "StimulusTone", _tag: "Neutral" },
+}
+
 function buildToneValue(tone: string): Record<string, unknown> {
-  if (tone === "warm") {
-    return { _adt: "StimulusTone", _tag: "Warm", note: "friendly" }
-  }
-  if (tone === "harsh75") {
-    return { _adt: "StimulusTone", _tag: "Harsh", severity: 75 }
-  }
-  if (tone === "harsh90") {
-    return { _adt: "StimulusTone", _tag: "Harsh", severity: 90 }
-  }
-  return { _adt: "StimulusTone", _tag: "Neutral" }
+  return TONE_VALUES[tone] ?? TONE_VALUES.neutral!
 }
 
 function extractScCodeBlock(raw: string): string {

@@ -154,7 +154,7 @@ export class StatechartValidator {
           `Cyclic dependency in facts: ${cycle.join(" -> ")}. Facts must be acyclic single-turn derivations.`,
           {
             node: firstFact ?? machine,
-            property: firstFact ? "name" : "name",
+            property: "name",
           },
         )
       }
@@ -380,45 +380,31 @@ export class StatechartValidator {
   }
 
   checkActionArgCount = (call: ActionCall, accept: ValidationAcceptor): void => {
-    const decl = call.action.ref
-    if (!decl) {
-      return
-    }
-    if (call.args.length !== decl.params.length) {
-      accept(
-        "error",
-        `Action '${decl.name}' expects ${decl.params.length} argument(s), but got ${call.args.length}.`,
-        { node: call },
-      )
-    }
+    checkArgCount("Action", call.action.ref, call.args, call, accept)
   }
 
   checkGuardArgCount = (call: GuardCall, accept: ValidationAcceptor): void => {
-    const decl = call.guard.ref
-    if (!decl) {
-      return
-    }
-    if (call.args.length !== decl.params.length) {
-      accept(
-        "error",
-        `Guard '${decl.name}' expects ${decl.params.length} argument(s), but got ${call.args.length}.`,
-        { node: call },
-      )
-    }
+    checkArgCount("Guard", call.guard.ref, call.args, call, accept)
   }
 
   checkInvokeArgCount = (invoke: Invoke, accept: ValidationAcceptor): void => {
-    const decl = invoke.actor.ref
-    if (!decl) {
-      return
-    }
-    if (invoke.args.length !== decl.params.length) {
-      accept(
-        "error",
-        `Actor '${decl.name}' expects ${decl.params.length} argument(s), but got ${invoke.args.length}.`,
-        { node: invoke },
-      )
-    }
+    checkArgCount("Actor", invoke.actor.ref, invoke.args, invoke, accept)
+  }
+}
+
+function checkArgCount(
+  kind: "Action" | "Guard" | "Actor",
+  decl: { name: string; params: readonly unknown[] } | undefined,
+  args: readonly unknown[],
+  node: ActionCall | GuardCall | Invoke,
+  accept: ValidationAcceptor,
+): void {
+  if (decl && args.length !== decl.params.length) {
+    accept(
+      "error",
+      `${kind} '${decl.name}' expects ${decl.params.length} argument(s), but got ${args.length}.`,
+      { node },
+    )
   }
 }
 

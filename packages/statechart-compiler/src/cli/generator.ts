@@ -478,12 +478,16 @@ function renderRulesetFunction(
     `
   }
 
-  const nonWildcardArms = ruleset.arms
-    .map((arm, idx) => ({ arm, idx }))
-    .filter(({ arm }) => !arm.wildcard)
-  const fallbackEntry = ruleset.arms
-    .map((arm, idx) => ({ arm, idx }))
-    .find(({ arm }) => arm.wildcard)
+  const nonWildcardArms: Array<{ arm: (typeof ruleset.arms)[number]; idx: number }> = []
+  let fallbackEntry: { arm: (typeof ruleset.arms)[number]; idx: number } | undefined
+  for (let idx = 0; idx < ruleset.arms.length; idx++) {
+    const arm = ruleset.arms[idx]!
+    if (arm.wildcard) {
+      if (!fallbackEntry) fallbackEntry = { arm, idx }
+    } else {
+      nonWildcardArms.push({ arm, idx })
+    }
+  }
 
   const aggregateExpr =
     strategy === "collect"
@@ -500,7 +504,7 @@ function renderRulesetFunction(
               nonWildcardArms,
               ({ arm, idx }) =>
                 arm.condition
-                  ? renderMultiArmCheck(arm.condition, arm.result, ruleset.name, idx, registry)
+                  ? renderArmCheck(arm.condition, arm.result, ruleset.name, idx, "multi", registry)
                   : "",
               { appendNewLineIfNotEmpty: true },
             )}
@@ -531,44 +535,24 @@ function renderFirstArmCheck(
   armIndex: number,
   registry: TypeRegistry,
 ): CompositeGeneratorNode {
-  const ruleId = `${rulesetName}#${armIndex}`
-  const directMatch = unwrapDirectMatch(expr)
-  if (directMatch && directMatch.isMatch && directMatch.pattern) {
-    const subj = renderValueExpr(directMatch.subject, new Set(), registry)
-    const compiled = compilePatternMatch("__v", directMatch.pattern, registry)
-    const bindingsSet = new Set(compiled.bindings.map((b) => b.name))
-    const bindingStmts = compiled.bindings.map((b) => `const ${b.name} = ${b.expr};`).join(" ")
-    const bindingsObj = `{ ${compiled.bindings.map((b) => b.name).join(", ")} }`
-    const whereExpr = directMatch.whereClause
-      ? renderRuleExpr(directMatch.whereClause, bindingsSet, registry)
-      : undefined
-    const resultExpr = renderValueExpr(result, bindingsSet, registry)
-    const hitStmt = `{ const __res = ${resultExpr}; return { ruleset: '${rulesetName}', strategy: 'first', value: __res, facts, matchedArms: [{ armIndex: ${armIndex}, ruleId: '${ruleId}', wildcard: false, bindings: ${bindingsObj}, result: __res }] }; }`
-
-    return expandToNode`
-            {
-                const __v: any = ${subj};
-                if (${compiled.check}) {
-                    ${bindingStmts}
-                    ${whereExpr ? `if (${whereExpr}) ${hitStmt}` : hitStmt}
-                }
-            }
-        `
-  }
-
-  const condCode = renderRuleExpr(expr, new Set(), registry)
-  const resultCode = renderValueExpr(result, new Set(), registry)
-  return expandToNode`if (${condCode}) { const __res = ${resultCode}; return { ruleset: '${rulesetName}', strategy: 'first', value: __res, facts, matchedArms: [{ armIndex: ${armIndex}, ruleId: '${ruleId}', wildcard: false, bindings: {}, result: __res }] }; }`
+  return renderArmCheck(expr, result, rulesetName, armIndex, "first", registry)
 }
 
-function renderMultiArmCheck(
+function renderArmCheck(
   expr: RuleExpr,
   result: ValueExpr,
   rulesetName: string,
   armIndex: number,
+  mode: "first" | "multi",
   registry: TypeRegistry,
 ): CompositeGeneratorNode {
   const ruleId = `${rulesetName}#${armIndex}`
+  const onHit = (bindingsObj: string) => {
+    const trace = `{ armIndex: ${armIndex}, ruleId: '${ruleId}', wildcard: false, bindings: ${bindingsObj}, result: __res }`
+    return mode === "first"
+      ? `return { ruleset: '${rulesetName}', strategy: 'first', value: __res, facts, matchedArms: [${trace}] };`
+      : `__matched.push(${trace});`
+  }
   const directMatch = unwrapDirectMatch(expr)
   if (directMatch && directMatch.isMatch && directMatch.pattern) {
     const subj = renderValueExpr(directMatch.subject, new Set(), registry)
@@ -580,7 +564,7 @@ function renderMultiArmCheck(
       ? renderRuleExpr(directMatch.whereClause, bindingsSet, registry)
       : undefined
     const resultExpr = renderValueExpr(result, bindingsSet, registry)
-    const hitStmt = `{ const __res = ${resultExpr}; __matched.push({ armIndex: ${armIndex}, ruleId: '${ruleId}', wildcard: false, bindings: ${bindingsObj}, result: __res }); }`
+    const hitStmt = `{ const __res = ${resultExpr}; ${onHit(bindingsObj)} }`
 
     return expandToNode`
             {
@@ -595,7 +579,7 @@ function renderMultiArmCheck(
 
   const condCode = renderRuleExpr(expr, new Set(), registry)
   const resultCode = renderValueExpr(result, new Set(), registry)
-  return expandToNode`if (${condCode}) { const __res = ${resultCode}; __matched.push({ armIndex: ${armIndex}, ruleId: '${ruleId}', wildcard: false, bindings: {}, result: __res }); }`
+  return expandToNode`if (${condCode}) { const __res = ${resultCode}; ${onHit("{}")} }`
 }
 
 function unwrapDirectMatch(expr: unknown) {
