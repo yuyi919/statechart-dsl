@@ -1,0 +1,12 @@
+{
+  "name": "@starter/reasoner",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "watch:workspace": "vp pack --watch --no-clean"
+  }
+}
