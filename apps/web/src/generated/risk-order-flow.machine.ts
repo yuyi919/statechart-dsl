@@ -109,20 +109,63 @@ export type RiskOrderFlowEvent =
   | { type: "APPROVE" }
   | { type: "CANCEL" }
 
-export function evalRule_evaluateOrder({
+export interface RuleArmTrace<T = unknown> {
+  readonly armIndex: number
+  readonly ruleId: string
+  readonly wildcard: boolean
+  readonly bindings: Record<string, unknown>
+  readonly result: T
+}
+
+export interface RuleEvalTrace<T = unknown> {
+  readonly ruleset: string
+  readonly strategy: "first" | "collect" | "sum" | "max"
+  readonly value: T
+  readonly facts: Record<string, unknown>
+  readonly matchedArms: readonly RuleArmTrace[]
+}
+
+export function evalRule_evaluateOrderWithTrace({
   context,
   event,
 }: {
   context: RiskOrderFlowContext
   event: RiskOrderFlowEvent
-}): Decision {
+}): RuleEvalTrace<Decision> {
+  const facts: Record<string, any> = {}
   if (context.blacklisted === true) {
-    return Decision.Reject("blacklisted")
+    const __res = Decision.Reject("blacklisted")
+    return {
+      ruleset: "evaluateOrder",
+      strategy: "first",
+      value: __res,
+      facts,
+      matchedArms: [
+        { armIndex: 0, ruleId: "evaluateOrder#0", wildcard: false, bindings: {}, result: __res },
+      ],
+    }
   }
   {
     const __v: any = context.risk
     if (__v === "bypass") {
-      return Decision.Approve
+      {
+        const __res = Decision.Approve
+        return {
+          ruleset: "evaluateOrder",
+          strategy: "first",
+          value: __res,
+          facts,
+          matchedArms: [
+            {
+              armIndex: 1,
+              ruleId: "evaluateOrder#1",
+              wildcard: false,
+              bindings: {},
+              result: __res,
+            },
+          ],
+        }
+      }
     }
   }
   {
@@ -134,7 +177,24 @@ export function evalRule_evaluateOrder({
       "manualFlag" in __v &&
       __v.manualFlag === true
     ) {
-      return Decision.Review("manual_flag")
+      {
+        const __res = Decision.Review("manual_flag")
+        return {
+          ruleset: "evaluateOrder",
+          strategy: "first",
+          value: __res,
+          facts,
+          matchedArms: [
+            {
+              armIndex: 2,
+              ruleId: "evaluateOrder#2",
+              wildcard: false,
+              bindings: {},
+              result: __res,
+            },
+          ],
+        }
+      }
     }
   }
   {
@@ -147,7 +207,22 @@ export function evalRule_evaluateOrder({
     ) {
       const score = __v.score
       if (score > 80) {
-        return Decision.Reject("high_risk")
+        const __res = Decision.Reject("high_risk")
+        return {
+          ruleset: "evaluateOrder",
+          strategy: "first",
+          value: __res,
+          facts,
+          matchedArms: [
+            {
+              armIndex: 3,
+              ruleId: "evaluateOrder#3",
+              wildcard: false,
+              bindings: { score },
+              result: __res,
+            },
+          ],
+        }
       }
     }
   }
@@ -160,14 +235,58 @@ export function evalRule_evaluateOrder({
       __v._tag === "Medium"
     ) {
       const reason = __v.reason
-      return Decision.Review(reason)
+      {
+        const __res = Decision.Review(reason)
+        return {
+          ruleset: "evaluateOrder",
+          strategy: "first",
+          value: __res,
+          facts,
+          matchedArms: [
+            {
+              armIndex: 4,
+              ruleId: "evaluateOrder#4",
+              wildcard: false,
+              bindings: { reason },
+              result: __res,
+            },
+          ],
+        }
+      }
     }
   }
   if ((event as any).money.amount >= 10000 && !Boolean(context.isVip)) {
-    return Decision.Review("high_amount")
+    const __res = Decision.Review("high_amount")
+    return {
+      ruleset: "evaluateOrder",
+      strategy: "first",
+      value: __res,
+      facts,
+      matchedArms: [
+        { armIndex: 5, ruleId: "evaluateOrder#5", wildcard: false, bindings: {}, result: __res },
+      ],
+    }
   }
-  return Decision.Approve
+  {
+    const __res = Decision.Approve
+    return {
+      ruleset: "evaluateOrder",
+      strategy: "first",
+      value: __res,
+      facts,
+      matchedArms: [
+        { armIndex: 6, ruleId: "evaluateOrder#6", wildcard: true, bindings: {}, result: __res },
+      ],
+    }
+  }
   throw new Error("Non-exhaustive ruleset: evaluateOrder")
+}
+
+export function evalRule_evaluateOrder(input: {
+  context: RiskOrderFlowContext
+  event: RiskOrderFlowEvent
+}): Decision {
+  return evalRule_evaluateOrderWithTrace(input).value
 }
 
 export const riskOrderFlowMachine = setup({

@@ -101,10 +101,7 @@ export interface RuleBundle {
     input: LiveEvalInput,
     maxSteps?: number,
   ): LiveRuleEvaluation<T>
-  evaluateAll(
-    input: LiveEvalInput,
-    maxSteps?: number,
-  ): Readonly<Record<string, LiveRuleEvaluation>>
+  evaluateAll(input: LiveEvalInput, maxSteps?: number): Readonly<Record<string, LiveRuleEvaluation>>
 }
 
 export type LoadLiveRulesResult =
@@ -479,14 +476,7 @@ function createImmutableRuleBundle(
 
     if (matchedArms.length === 0 && fallbackArm) {
       tick(budget)
-      const fallbackVal = evaluateValueExpr(
-        fallbackArm.arm.result,
-        input,
-        facts,
-        {},
-        types,
-        budget,
-      )
+      const fallbackVal = evaluateValueExpr(fallbackArm.arm.result, input, facts, {}, types, budget)
       matchedArms.push(
         Object.freeze({
           armIndex: fallbackArm.index,
@@ -826,7 +816,9 @@ function evaluateValueExpr(
   if (isCallOrPathValue(expr)) {
     const rawPath = expr.path
     if (expr.isCall) {
-      const argVals = expr.args.map((a) => evaluateValueExpr(a, input, facts, locals, types, budget))
+      const argVals = expr.args.map((a) =>
+        evaluateValueExpr(a, input, facts, locals, types, budget),
+      )
       const parts = rawPath.split(".")
       if (parts.length === 2) {
         const [dataName, variantName] = parts as [string, string]

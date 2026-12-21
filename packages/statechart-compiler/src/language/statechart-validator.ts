@@ -116,11 +116,10 @@ export class StatechartValidator {
       extractFactReferencesFromRuleExpr(fact.expr, refs)
       for (const refName of refs) {
         if (!declared.has(refName)) {
-          accept(
-            "error",
-            `Unknown fact 'facts.${refName}' referenced in fact '${fact.name}'.`,
-            { node: fact, property: "expr" },
-          )
+          accept("error", `Unknown fact 'facts.${refName}' referenced in fact '${fact.name}'.`, {
+            node: fact,
+            property: "expr",
+          })
         }
       }
     }
@@ -169,9 +168,13 @@ export class StatechartValidator {
     for (const arm of ruleset.arms) {
       if (seenWildcard) {
         if (strategy === "first") {
-          accept("warning", `Unreachable rule arm after wildcard '_' in ruleset '${ruleset.name}'.`, {
-            node: arm,
-          })
+          accept(
+            "warning",
+            `Unreachable rule arm after wildcard '_' in ruleset '${ruleset.name}'.`,
+            {
+              node: arm,
+            },
+          )
         } else if (arm.wildcard) {
           accept(
             "warning",

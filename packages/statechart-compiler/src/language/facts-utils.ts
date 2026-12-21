@@ -13,7 +13,10 @@ export function collectMachineFacts(machine: Machine): FactDecl[] {
   return machine.factsSections.flatMap((section) => section.facts)
 }
 
-export function extractFactReferencesFromValue(expr: ValueExpr | undefined, out: Set<string>): void {
+export function extractFactReferencesFromValue(
+  expr: ValueExpr | undefined,
+  out: Set<string>,
+): void {
   if (!expr) return
   if (isCallOrPathValue(expr)) {
     if (!expr.isCall && expr.path.startsWith("facts.")) {

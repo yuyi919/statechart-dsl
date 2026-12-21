@@ -1,9 +1,7 @@
 {
   "name": "statechart",
   "scopeName": "source.statechart",
-  "fileTypes": [
-    ".sc"
-  ],
+  "fileTypes": [".sc"],
   "patterns": [
     {
       "include": "#comments"

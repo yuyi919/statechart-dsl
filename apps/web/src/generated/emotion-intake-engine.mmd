@@ -1,0 +1,26 @@
+stateDiagram-v2
+    [*] --> baseline
+    baseline --> calm : STIMULUS [evaluateTrigger => EmotionTrigger.Calm]
+    baseline --> warm : STIMULUS [evaluateTrigger => EmotionTrigger.Warmth]
+    baseline --> tense : STIMULUS [evaluateTrigger => EmotionTrigger.Frustration]
+    baseline --> defensive : STIMULUS [evaluateTrigger => EmotionTrigger.Hostility]
+    calm --> calm : STIMULUS [evaluateTrigger => EmotionTrigger.Calm]
+    calm --> warm : STIMULUS [evaluateTrigger => EmotionTrigger.Warmth]
+    calm --> tense : STIMULUS [evaluateTrigger => EmotionTrigger.Frustration]
+    calm --> defensive : STIMULUS [evaluateTrigger => EmotionTrigger.Hostility]
+    calm --> baseline : COOL_DOWN
+    warm --> calm : STIMULUS [evaluateTrigger => EmotionTrigger.Calm]
+    warm --> warm : STIMULUS [evaluateTrigger => EmotionTrigger.Warmth]
+    warm --> tense : STIMULUS [evaluateTrigger => EmotionTrigger.Frustration]
+    warm --> defensive : STIMULUS [evaluateTrigger => EmotionTrigger.Hostility]
+    warm --> baseline : COOL_DOWN
+    tense --> baseline : COOL_DOWN
+    tense --> calm : STIMULUS [evaluateTrigger => EmotionTrigger.Calm]
+    tense --> warm : STIMULUS [evaluateTrigger => EmotionTrigger.Warmth]
+    tense --> tense : STIMULUS [evaluateTrigger => EmotionTrigger.Frustration]
+    tense --> defensive : STIMULUS [evaluateTrigger => EmotionTrigger.Hostility]
+    defensive --> baseline : COOL_DOWN
+    defensive --> calm : STIMULUS [evaluateTrigger => EmotionTrigger.Calm]
+    defensive --> warm : STIMULUS [evaluateTrigger => EmotionTrigger.Warmth]
+    defensive --> tense : STIMULUS [evaluateTrigger => EmotionTrigger.Frustration]
+    defensive --> defensive : STIMULUS [evaluateTrigger => EmotionTrigger.Hostility]

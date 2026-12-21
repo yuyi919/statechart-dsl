@@ -1,9 +1,10 @@
 ---
 id: TASK-3.3
 title: Web 情绪前置规则 Playground 与前端 LLM 动态调规闭环
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-21T07:22:55Z'
+updated_date: '2026-12-21T08:25:04Z'
 labels:
   - web
   - playground
@@ -27,7 +28,13 @@ ordinal: 6000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 apps/web/statecharts/emotion-intake.sc 通过 statechart-cli 校验并纳入 Vite+ 自动构建
-- [ ] #2 前端面板支持实时编辑/LLM 改写规则、展示 Langium 诊断、自动修复重试、一键回滚与刺激触发测试
-- [ ] #3 每次刺激评估在界面上展示 arousalDelta/tags/EmotionTrigger 及命中的规则行与解构变量 Trace
+- [x] #1 apps/web/statecharts/emotion-intake.sc 通过 statechart-cli 校验并纳入 Vite+ 自动构建
+- [x] #2 前端面板支持实时编辑/LLM 改写规则、展示 Langium 诊断、自动修复重试、一键回滚与刺激触发测试
+- [x] #3 每次刺激评估在界面上展示 arousalDelta/tags/EmotionTrigger 及命中的规则行与解构变量 Trace
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Added apps/web/statecharts/emotion-intake.sc (plus compiled .machine.ts/.mmd), moved @starter/statechart-compiler to apps/web dependencies, and built src/emotion-playground.ts with zero-eval hot-reload, rollback, Trace UI, reasoner fact preview, and OpenAI/MiniMax/mock LLM self-healing loop.
+<!-- SECTION:NOTES:END -->

@@ -5,10 +5,8 @@
   "dependencies": {
     "@starter/contract": "workspace:*",
     "@starter/shared": "workspace:*",
+    "@starter/statechart-compiler": "workspace:*",
     "mermaid": "catalog:",
     "xstate": "catalog:"
-  },
-  "devDependencies": {
-    "@starter/statechart-compiler": "workspace:*"
   }
 }

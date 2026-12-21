@@ -3,6 +3,7 @@ import { greetingPath, parseGreetingResponse } from "@starter/contract"
 import { maxLabelLength, normalizeLabel } from "@starter/shared"
 import { createActor, fromPromise, type AnyActorRef } from "xstate"
 
+import { mountEmotionIntakePlayground } from "./emotion-playground"
 import { renderMermaid } from "./mermaid-view"
 
 import { trafficLightMachine } from "./generated/traffic-light.machine.js"
@@ -19,13 +20,15 @@ import trafficSc from "../statecharts/traffic-light.sc?raw"
 import checkoutSc from "../statecharts/checkout-parallel.sc?raw"
 import orderSc from "../statecharts/order-flow.sc?raw"
 import riskSc from "../statecharts/risk-order.sc?raw"
+import emotionSc from "../statecharts/emotion-intake.sc?raw"
 
 import trafficMmd from "./generated/traffic-light.mmd?raw"
 import checkoutMmd from "./generated/checkout-flow.mmd?raw"
 import orderMmd from "./generated/order-flow.mmd?raw"
 import riskMmd from "./generated/risk-order-flow.mmd?raw"
+import emotionMmd from "./generated/emotion-intake-engine.mmd?raw"
 
-type DemoKey = "traffic" | "parallel" | "order" | "risk"
+type DemoKey = "traffic" | "parallel" | "order" | "risk" | "emotion"
 
 const titleEl = document.querySelector<HTMLHeadingElement>("#demo-title")!
 const descEl = document.querySelector<HTMLParagraphElement>("#demo-desc")!
@@ -41,6 +44,7 @@ const tabButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("#dem
 
 let activeKey: DemoKey = "traffic"
 let currentActor: AnyActorRef | null = null
+let cleanupDemo: (() => void) | null = null
 let logs: string[] = []
 
 function pushLog(entry: string) {
@@ -66,6 +70,8 @@ function renderSnapshot(actor: AnyActorRef) {
 
 function mountDemo(key: DemoKey) {
   activeKey = key
+  cleanupDemo?.()
+  cleanupDemo = null
   currentActor?.stop()
   currentActor = null
   logs = []
@@ -222,6 +228,23 @@ function mountDemo(key: DemoKey) {
         ],
       ]),
     )
+    return
+  }
+
+  if (key === "emotion") {
+    titleEl.textContent = "5. EmotionIntake (LLM 动态规则 + 零 eval 热替换)"
+    descEl.textContent =
+      "基于 @starter/statechart-compiler/browser，支持前端直接编辑或由 OpenAI/MiniMax 动态改写 .sc，Langium 校验失败自动回传修复，通过后热替换并展示规则 Trace。"
+    dslEl.textContent = emotionSc
+    showMermaid(emotionMmd)
+    cleanupDemo = mountEmotionIntakePlayground(emotionSc, {
+      controlsEl,
+      stateEl,
+      ctxEl,
+      dslEl,
+      pushLog,
+      showMermaid,
+    })
     return
   }
 

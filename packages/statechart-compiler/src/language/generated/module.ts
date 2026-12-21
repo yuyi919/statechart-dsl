@@ -3,23 +3,34 @@
  * DO NOT EDIT MANUALLY!
  ******************************************************************************/
 
-import type { LangiumSharedCoreServices, LangiumCoreServices, LangiumGeneratedCoreServices, LangiumGeneratedSharedCoreServices, LanguageMetaData, Module } from 'langium';
-import { StatechartAstReflection } from './ast.js';
-import { StatechartGrammar } from './grammar.js';
+import type {
+  LangiumSharedCoreServices,
+  LangiumCoreServices,
+  LangiumGeneratedCoreServices,
+  LangiumGeneratedSharedCoreServices,
+  LanguageMetaData,
+  Module,
+} from "langium"
+import { StatechartAstReflection } from "./ast.js"
+import { StatechartGrammar } from "./grammar.js"
 
 export const StatechartLanguageMetaData = {
-    languageId: 'statechart',
-    fileExtensions: ['.sc'],
-    caseInsensitive: false,
-    mode: 'development'
-} as const satisfies LanguageMetaData;
+  languageId: "statechart",
+  fileExtensions: [".sc"],
+  caseInsensitive: false,
+  mode: "development",
+} as const satisfies LanguageMetaData
 
-export const StatechartGeneratedSharedModule: Module<LangiumSharedCoreServices, LangiumGeneratedSharedCoreServices> = {
-    AstReflection: () => new StatechartAstReflection()
-};
+export const StatechartGeneratedSharedModule: Module<
+  LangiumSharedCoreServices,
+  LangiumGeneratedSharedCoreServices
+> = {
+  AstReflection: () => new StatechartAstReflection(),
+}
 
-export const StatechartGeneratedModule: Module<LangiumCoreServices, LangiumGeneratedCoreServices> = {
+export const StatechartGeneratedModule: Module<LangiumCoreServices, LangiumGeneratedCoreServices> =
+  {
     Grammar: () => StatechartGrammar(),
     LanguageMetaData: () => StatechartLanguageMetaData,
-    parser: {}
-};
+    parser: {},
+  }
