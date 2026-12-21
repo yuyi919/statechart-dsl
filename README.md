@@ -22,6 +22,7 @@ pnpm install
 | 命令                                         | 自动编排流程                                                                                         |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
 | `pnpm run build`                             | `langium:generate` → 构建编译器与其他子包 → `apps/web` 编译全部 `.sc` → 打包 Web 与 Server           |
+| `vp run build:full`                          | 忽略缓存的完整构建：子包 `vp pack` → `apps/web` 编译 `.sc` 并 `vp build` → `apps/server` 打包        |
 | `vp run compile:statecharts`                 | 确保编译器子包构建完毕 → 批量编译 `apps/web/statecharts/*.sc` 到 `apps/web/src/generated/`           |
 | `pnpm run test`                              | 自动构建工作区 → 运行全部 Vitest（含编译器、规则引擎、50 例 seeded fuzz、任务图与文档漂移校验）      |
 | `pnpm run verify`                            | 一键串联 `build` → `vp check` + `vp test run` + `smoke:packages` → `smoke:production`                |
