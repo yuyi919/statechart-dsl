@@ -1,0 +1,252 @@
+import { AstUtils, EmptyFileSystem, URI } from "langium"
+import {
+  isActionsSection,
+  isActorsSection,
+  isAfterTransition,
+  isCompoundState,
+  isConstructorPattern,
+  isContextSection,
+  isDataDecl,
+  isDirectTransitionBody,
+  isEventsSection,
+  isEventTransition,
+  isFactsSection,
+  isFinalState,
+  isGuardsSection,
+  isInvoke,
+  isLifecycleHook,
+  isLiteralPattern,
+  isLiteralType,
+  isMatchTransitionBody,
+  isNamedPatternArg,
+  isNewtypeDecl,
+  isNullValue,
+  isParallelState,
+  isParenType,
+  isPositionalPatternArg,
+  isPostfixType,
+  isRecordField,
+  isRecordPattern,
+  isRecordType,
+  isRuleArm,
+  isRuleBinaryExpr,
+  isRuleCompareOrMatch,
+  isRulesetDecl,
+  isRuleUnaryNot,
+  isTypeAliasDecl,
+  isUnionType,
+  isWildcardPattern,
+  type Model,
+} from "../language/generated/ast.js"
+import { createStatechartServices, type StatechartServices } from "../language/statechart-module.js"
+
+export const TRACKED_GRAMMAR_CONSTRUCTS = [
+  "DataDecl",
+  "NewtypeDecl",
+  "TypeAliasDecl",
+  "MachineScopedTypeDecl",
+  "UnionType",
+  "ArrayType",
+  "RecordType",
+  "OptionalRecordField",
+  "ParenType",
+  "LiteralType",
+  "ContextSection",
+  "EventsSection",
+  "ActionsSection",
+  "GuardsSection",
+  "ActorsSection",
+  "FactsSection",
+  "RulesetStrategyFirst",
+  "RulesetStrategyCollect",
+  "RulesetStrategySum",
+  "RulesetStrategyMax",
+  "RuleWildcardArm",
+  "RuleBinaryAndOr",
+  "RuleUnaryBang",
+  "RuleUnaryNot",
+  "RuleCompareOp",
+  "RuleIsMatch",
+  "RuleWhereClause",
+  "NullValue",
+  "WildcardPattern",
+  "LiteralPattern",
+  "NullLiteralPattern",
+  "RecordPattern",
+  "ConstructorPattern",
+  "NamedPatternArg",
+  "PositionalPatternArg",
+  "CompoundState",
+  "NestedCompoundState",
+  "ParallelState",
+  "FinalState",
+  "EntryHook",
+  "ExitHook",
+  "DirectEventTransition",
+  "MatchEventTransition",
+  "AfterTransition",
+  "GuardedAfterTransition",
+  "Invoke",
+] as const
+
+export type GrammarConstructName = (typeof TRACKED_GRAMMAR_CONSTRUCTS)[number]
+
+export interface FileCoverageEntry {
+  readonly name: string
+  readonly ok: boolean
+  readonly errorCount: number
+  readonly covered: readonly GrammarConstructName[]
+}
+
+export interface GrammarCoverageReport {
+  readonly totalConstructs: number
+  readonly coveredCount: number
+  readonly coveragePercent: number
+  readonly covered: readonly GrammarConstructName[]
+  readonly missing: readonly GrammarConstructName[]
+  readonly perFile: readonly FileCoverageEntry[]
+}
+
+let cachedServices: StatechartServices | undefined
+let coverageDocCounter = 0
+
+function getCoverageServices(): StatechartServices {
+  if (!cachedServices) {
+    cachedServices = createStatechartServices(EmptyFileSystem).Statechart
+  }
+  return cachedServices
+}
+
+function collectModelConstructs(model: Model): Set<GrammarConstructName> {
+  const hits = new Set<GrammarConstructName>()
+
+  for (const machine of model.machines) {
+    if (machine.typeDecls.length > 0) {
+      hits.add("MachineScopedTypeDecl")
+    }
+  }
+
+  for (const node of AstUtils.streamAllContents(model)) {
+    if (isDataDecl(node)) hits.add("DataDecl")
+    if (isNewtypeDecl(node)) hits.add("NewtypeDecl")
+    if (isTypeAliasDecl(node)) hits.add("TypeAliasDecl")
+    if (isUnionType(node) && node.members.length > 1) hits.add("UnionType")
+    if (isPostfixType(node) && node.arrayDims.length > 0) hits.add("ArrayType")
+    if (isRecordType(node)) hits.add("RecordType")
+    if (isRecordField(node) && node.optional) hits.add("OptionalRecordField")
+    if (isParenType(node)) hits.add("ParenType")
+    if (isLiteralType(node)) hits.add("LiteralType")
+
+    if (isContextSection(node)) hits.add("ContextSection")
+    if (isEventsSection(node)) hits.add("EventsSection")
+    if (isActionsSection(node)) hits.add("ActionsSection")
+    if (isGuardsSection(node)) hits.add("GuardsSection")
+    if (isActorsSection(node)) hits.add("ActorsSection")
+    if (isFactsSection(node)) hits.add("FactsSection")
+
+    if (isRulesetDecl(node)) {
+      const strat = node.strategy ?? "first"
+      if (strat === "first") hits.add("RulesetStrategyFirst")
+      else if (strat === "collect") hits.add("RulesetStrategyCollect")
+      else if (strat === "sum") hits.add("RulesetStrategySum")
+      else if (strat === "max") hits.add("RulesetStrategyMax")
+    }
+    if (isRuleArm(node) && node.wildcard) hits.add("RuleWildcardArm")
+    if (isRuleBinaryExpr(node)) hits.add("RuleBinaryAndOr")
+    if (isRuleUnaryNot(node)) {
+      if (node.op === "!") hits.add("RuleUnaryBang")
+      if (node.op === "not") hits.add("RuleUnaryNot")
+    }
+    if (isRuleCompareOrMatch(node)) {
+      if (node.compOp) hits.add("RuleCompareOp")
+      if (node.isMatch) hits.add("RuleIsMatch")
+      if (node.whereClause) hits.add("RuleWhereClause")
+    }
+    if (isNullValue(node)) hits.add("NullValue")
+
+    if (isWildcardPattern(node)) hits.add("WildcardPattern")
+    if (isLiteralPattern(node)) {
+      if (node.isNull) hits.add("NullLiteralPattern")
+      else hits.add("LiteralPattern")
+    }
+    if (isRecordPattern(node)) hits.add("RecordPattern")
+    if (isConstructorPattern(node)) hits.add("ConstructorPattern")
+    if (isNamedPatternArg(node)) hits.add("NamedPatternArg")
+    if (isPositionalPatternArg(node)) hits.add("PositionalPatternArg")
+
+    if (isCompoundState(node)) {
+      hits.add("CompoundState")
+      if (node.children.length > 0) hits.add("NestedCompoundState")
+    }
+    if (isParallelState(node)) hits.add("ParallelState")
+    if (isFinalState(node)) hits.add("FinalState")
+    if (isLifecycleHook(node)) {
+      if (node.kind === "entry") hits.add("EntryHook")
+      if (node.kind === "exit") hits.add("ExitHook")
+    }
+    if (isEventTransition(node)) {
+      if (isDirectTransitionBody(node.body)) hits.add("DirectEventTransition")
+      if (isMatchTransitionBody(node.body)) hits.add("MatchEventTransition")
+    }
+    if (isAfterTransition(node)) {
+      hits.add("AfterTransition")
+      if (node.guard) hits.add("GuardedAfterTransition")
+    }
+    if (isInvoke(node)) hits.add("Invoke")
+  }
+
+  return hits
+}
+
+export async function analyzeStatechartGrammarCoverage(
+  sources: readonly { readonly name: string; readonly source: string }[],
+): Promise<GrammarCoverageReport> {
+  const services = getCoverageServices()
+  const shared = services.shared
+  const totalHits = new Set<GrammarConstructName>()
+  const perFile: FileCoverageEntry[] = []
+
+  for (const item of sources) {
+    const uri = URI.parse(`memory:///coverage-statechart-${++coverageDocCounter}.sc`)
+    const doc = shared.workspace.LangiumDocumentFactory.fromString<Model>(item.source, uri)
+    shared.workspace.LangiumDocuments.addDocument(doc)
+    try {
+      await shared.workspace.DocumentBuilder.build([doc], { validation: true })
+      const lexErrors = doc.parseResult.lexerErrors.length
+      const parseErrors = doc.parseResult.parserErrors.length
+      const valErrors = (doc.diagnostics ?? []).filter((d) => d.severity === 1).length
+      const errorCount = lexErrors + parseErrors + valErrors
+      const fileHits = doc.parseResult.value
+        ? collectModelConstructs(doc.parseResult.value)
+        : new Set<GrammarConstructName>()
+      for (const h of fileHits) {
+        totalHits.add(h)
+      }
+      perFile.push(
+        Object.freeze({
+          name: item.name,
+          ok: errorCount === 0,
+          errorCount,
+          covered: Object.freeze(TRACKED_GRAMMAR_CONSTRUCTS.filter((c) => fileHits.has(c))),
+        }),
+      )
+    } finally {
+      shared.workspace.LangiumDocuments.deleteDocument(uri)
+    }
+  }
+
+  const covered = TRACKED_GRAMMAR_CONSTRUCTS.filter((c) => totalHits.has(c))
+  const missing = TRACKED_GRAMMAR_CONSTRUCTS.filter((c) => !totalHits.has(c))
+  const totalConstructs = TRACKED_GRAMMAR_CONSTRUCTS.length
+  const coveragePercent =
+    totalConstructs === 0 ? 100 : Math.round((covered.length / totalConstructs) * 1000) / 10
+
+  return Object.freeze({
+    totalConstructs,
+    coveredCount: covered.length,
+    coveragePercent,
+    covered: Object.freeze(covered),
+    missing: Object.freeze(missing),
+    perFile: Object.freeze(perFile),
+  })
+}

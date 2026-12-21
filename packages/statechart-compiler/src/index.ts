@@ -12,17 +12,27 @@ export {
   type FactSortResult,
 } from "./language/facts-utils.js"
 export {
+  compileStatechartSourceToMermaid,
   evalStatechartSource,
   outlineStatechartSource,
   validateStatechartSource,
   type EvalSourceReport,
   type MachineOutline,
+  type MermaidMachineDiagram,
+  type MermaidSourceReport,
   type OutlineSourceReport,
   type RulesetOutline,
   type StateOutline,
   type TypeDeclOutline,
   type ValidateSourceReport,
 } from "./runtime/agent-tools.js"
+export {
+  TRACKED_GRAMMAR_CONSTRUCTS,
+  analyzeStatechartGrammarCoverage,
+  type FileCoverageEntry,
+  type GrammarConstructName,
+  type GrammarCoverageReport,
+} from "./runtime/grammar-coverage.js"
 export { compileMachineToMermaid } from "./language/mermaid.js"
 export {
   compileMachineToXState,

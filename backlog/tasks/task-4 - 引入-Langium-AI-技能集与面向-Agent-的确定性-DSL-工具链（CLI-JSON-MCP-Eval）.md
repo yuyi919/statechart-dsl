@@ -1,9 +1,13 @@
 ---
 id: TASK-4
 title: 引入 Langium AI 技能集与面向 Agent 的确定性 DSL 工具链（CLI JSON / MCP / Eval）
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-21T10:22:29Z'
+updated_date: '2026-12-21T11:16:27Z'
+field_updated_at:
+  status: '2026-12-21T11:16:27.456Z'
+  content: '2026-12-21T11:16:27.456Z'
 labels:
   - langium-ai
   - agent-tooling
@@ -16,6 +20,10 @@ ordinal: 7000
 workflow_history:
   - at: '2026-12-21T10:22:29Z'
     status: To Do
+  - at: '2026-12-21T11:16:27Z'
+    from: To Do
+    status: In Progress
+    checked: {ac: [1, 2, 3]}
 ---
 
 ## Description
@@ -26,8 +34,14 @@ workflow_history:
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 引入 eclipse-langium/langium-ai 官方 Skills（langium / lai / lai-gen-*）并与现有 .agents/skills/ 梳理职责分工
-- [ ] #2 statechart-cli 提供面向 Agent 的结构化 JSON 子命令（validate --json / outline --json / eval --json）
-- [ ] #3 基于 langium-ai-tools 与 langium-ai-mcp 建立 statechart.descriptor.yml、自动化 *.eval.ts、语法覆盖率分析及 statechart-mcp 服务
+- [x] #1 引入 eclipse-langium/langium-ai 官方 Skills（langium / lai / lai-gen-*）并与现有 .agents/skills/ 梳理职责分工
+- [x] #2 statechart-cli 提供面向 Agent 的结构化 JSON 子命令（validate --json / outline --json / eval --json）
+- [x] #3 基于 langium-ai-tools 与 langium-ai-mcp 建立 statechart.descriptor.yml、自动化 *.eval.ts、语法覆盖率分析及 statechart-mcp 服务
 - [ ] #4 工作区 pnpm run verify 全部通过且 docs/dsl-syntax.md 与生成 System Prompt 保持一致
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+All three subtasks (TASK-4.1, TASK-4.2, TASK-4.3) are implemented and unit-tested. Keeping TASK-4 In Progress until AC #4 (pnpm run verify) is executed locally on Node 26 / pnpm 12.
+<!-- SECTION:NOTES:END -->

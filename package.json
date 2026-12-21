@@ -8,6 +8,7 @@
     "test": "vp run test:workspace",
     "start": "node apps/server/dist/server.mjs",
     "lsp": "node packages/statechart-compiler/dist/language/main.mjs --stdio",
+    "mcp": "node packages/statechart-compiler/dist/mcp/main.mjs",
     "test:production": "node scripts/smoke-production.mjs",
     "build:packages": "vp run --filter \"./packages/*\" build:unit",
     "test:packages": "node scripts/smoke-packages.mjs",

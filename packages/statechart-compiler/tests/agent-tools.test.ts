@@ -1,9 +1,16 @@
+import * as fs from "node:fs"
+import * as path from "node:path"
+import { fileURLToPath } from "node:url"
 import { describe, expect, test } from "vite-plus/test"
 import {
+  analyzeStatechartGrammarCoverage,
+  compileStatechartSourceToMermaid,
   evalStatechartSource,
   outlineStatechartSource,
   validateStatechartSource,
 } from "../src/browser.js"
+
+const PKG_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..")
 
 const VALID_SC = `
   data Mood {
@@ -12,6 +19,7 @@ const VALID_SC = `
   }
 
   machine Demo {
+    type LocalTag = "ok" | "warn"
     context {
       trust: number = 25
     }
@@ -46,8 +54,8 @@ const VALID_SC = `
   }
 `
 
-describe("Agent deterministic tools (validate / outline / eval)", () => {
-  test("validateStatechartSource accepts valid .sc and rejects unbound action identifiers", async () => {
+describe("Agent deterministic tools (validate / outline / eval / mermaid / coverage)", () => {
+  test("validateStatechartSource accepts valid .sc and rejects semantic & syntax errors", async () => {
     const okRes = await validateStatechartSource(VALID_SC)
     expect(okRes.ok).toBe(true)
     expect(okRes.machineName).toBe("Demo")
@@ -60,9 +68,23 @@ describe("Agent deterministic tools (validate / outline / eval)", () => {
     expect(badRes.diagnostics.some((d) => d.message.includes("Unbound identifier 'typoVar'"))).toBe(
       true,
     )
+
+    const badSumSc = VALID_SC.replace(
+      "ruleset delta strategy sum -> number",
+      "ruleset delta strategy sum -> string",
+    )
+    const badSumRes = await validateStatechartSource(badSumSc)
+    expect(badSumRes.ok).toBe(false)
+    expect(badSumRes.diagnostics.some((d) => d.message.includes("must declare return type 'number'"))).toBe(
+      true,
+    )
+
+    const syntaxErr = await validateStatechartSource("machine Broken { initial }")
+    expect(syntaxErr.ok).toBe(false)
+    expect(syntaxErr.errorCount).toBeGreaterThan(0)
   })
 
-  test("outlineStatechartSource returns structured types, facts, rulesets, and states", async () => {
+  test("outlineStatechartSource returns structured types, facts, rulesets, states, and parse errors", async () => {
     const report = await outlineStatechartSource(VALID_SC)
     expect(report.ok).toBe(true)
     expect(report.types).toEqual([{ kind: "data", name: "Mood", variants: ["Calm", "Upset"] }])
@@ -70,6 +92,7 @@ describe("Agent deterministic tools (validate / outline / eval)", () => {
     const m = report.machines[0]!
     expect(m.name).toBe("Demo")
     expect(m.initial).toBe("idle")
+    expect(m.types).toEqual([{ kind: "type", name: "LocalTag" }])
     expect(m.facts).toEqual(["isHostile", "isStrong", "escalated"])
     expect(m.rulesets).toEqual([
       { name: "delta", strategy: "sum", armCount: 3, hasWildcard: true },
@@ -79,6 +102,10 @@ describe("Agent deterministic tools (validate / outline / eval)", () => {
       { name: "idle", kind: "compound" },
       { name: "tense", kind: "final" },
     ])
+
+    const broken = await outlineStatechartSource("machine Broken { state }")
+    expect(broken.ok).toBe(false)
+    expect(broken.diagnostics.some((d) => d.severity === "error")).toBe(true)
   })
 
   test("evalStatechartSource evaluates single ruleset, all rulesets, and handles errors cleanly", async () => {
@@ -100,5 +127,46 @@ describe("Agent deterministic tools (validate / outline / eval)", () => {
     const missing = await evalStatechartSource(VALID_SC, input, { ruleset: "nope" })
     expect(missing.ok).toBe(false)
     expect(missing.error).toContain("Unknown ruleset 'nope'")
+
+    const invalid = await evalStatechartSource("machine Bad { initial }", input)
+    expect(invalid.ok).toBe(false)
+    expect(invalid.error).toContain("Validation failed")
+  })
+
+  test("compileStatechartSourceToMermaid compiles valid .sc and reports errors on invalid .sc", async () => {
+    const ok = await compileStatechartSourceToMermaid(VALID_SC)
+    expect(ok.ok).toBe(true)
+    expect(ok.machineName).toBe("Demo")
+    expect(ok.mermaid).toContain("stateDiagram-v2")
+    expect(ok.mermaid).toContain("[*] --> idle")
+
+    const bad = await compileStatechartSourceToMermaid("machine Broken { initial }")
+    expect(bad.ok).toBe(false)
+    expect(bad.mermaid).toBeNull()
+    expect(bad.error).toContain("Validation failed")
+  })
+
+  test("analyzeStatechartGrammarCoverage reaches 100% across web examples and full-syntax-tour.sc", async () => {
+    const webDir = path.resolve(PKG_ROOT, "../../apps/web/statecharts")
+    const webFiles = fs
+      .readdirSync(webDir)
+      .filter((f) => f.endsWith(".sc"))
+      .sort()
+      .map((f) => ({
+        name: `apps/web/statecharts/${f}`,
+        source: fs.readFileSync(path.join(webDir, f), "utf-8"),
+      }))
+    const tourPath = path.resolve(PKG_ROOT, "examples/full-syntax-tour.sc")
+    const sources = [
+      ...webFiles,
+      { name: "examples/full-syntax-tour.sc", source: fs.readFileSync(tourPath, "utf-8") },
+    ]
+
+    const report = await analyzeStatechartGrammarCoverage(sources)
+    for (const file of report.perFile) {
+      expect(file.ok, `${file.name} should validate with 0 errors`).toBe(true)
+    }
+    expect(report.missing).toEqual([])
+    expect(report.coveragePercent).toBe(100)
   })
 })

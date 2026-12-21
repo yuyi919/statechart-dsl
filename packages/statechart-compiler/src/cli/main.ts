@@ -13,6 +13,7 @@ import {
   outlineStatechartSource,
   validateStatechartSource,
 } from "../runtime/agent-tools.js"
+import { analyzeStatechartGrammarCoverage } from "../runtime/grammar-coverage.js"
 import type { LiveEvalInput } from "../runtime/live-rules.js"
 
 function resolveInputFiles(target: string, jsonMode = false): string[] {
@@ -88,12 +89,17 @@ program
     }
   })
 
-function readJsonInput(raw: string): { ok: true; input: LiveEvalInput } | { ok: false; error: string } {
+function readJsonInput(
+  raw: string,
+): { ok: true; input: LiveEvalInput } | { ok: false; error: string } {
   try {
     const text = raw.startsWith("@") ? fs.readFileSync(path.resolve(raw.slice(1)), "utf-8") : raw
     const parsed: unknown = JSON.parse(text)
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      return { ok: false, error: "Input JSON must be a plain object with optional 'context' and 'event' objects." }
+      return {
+        ok: false,
+        error: "Input JSON must be a plain object with optional 'context' and 'event' objects.",
+      }
     }
     const rec = parsed as Record<string, unknown>
     const context =
@@ -109,11 +115,17 @@ function readJsonInput(raw: string): { ok: true; input: LiveEvalInput } | { ok: 
           ? (rec.event as Record<string, unknown>)
           : null
     if (!context || !event) {
-      return { ok: false, error: "'context' and 'event' fields in input JSON must be plain objects." }
+      return {
+        ok: false,
+        error: "'context' and 'event' fields in input JSON must be plain objects.",
+      }
     }
     return { ok: true, input: { context, event } }
   } catch (err) {
-    return { ok: false, error: `Failed to read/parse --input JSON: ${err instanceof Error ? err.message : String(err)}` }
+    return {
+      ok: false,
+      error: `Failed to read/parse --input JSON: ${err instanceof Error ? err.message : String(err)}`,
+    }
   }
 }
 
@@ -183,7 +195,10 @@ program
 program
   .command("eval")
   .argument("<file>", "Source .sc file to evaluate")
-  .requiredOption("-i, --input <json-or-@file>", "JSON input { context, event } or @path/to/input.json")
+  .requiredOption(
+    "-i, --input <json-or-@file>",
+    "JSON input { context, event } or @path/to/input.json",
+  )
   .option("-r, --ruleset <name>", "Evaluate only the specified ruleset (defaults to all)")
   .option("--json", "Emit machine-readable JSON evaluation trace", false)
   .description("Evaluate .sc ruleset(s) deterministically using the zero-eval runtime")
@@ -220,12 +235,51 @@ program
     } else if (report.ok) {
       console.log(chalk.green(`Evaluated ${report.machineName ?? abs}:`))
       for (const [name, ev] of Object.entries(report.results)) {
-        console.log(`  ${name} (${ev.strategy}) => ${JSON.stringify(ev.value)} [${ev.matchedArms.length} hit(s)]`)
+        console.log(
+          `  ${name} (${ev.strategy}) => ${JSON.stringify(ev.value)} [${ev.matchedArms.length} hit(s)]`,
+        )
       }
     } else {
       console.error(chalk.red(`Eval failed: ${report.error ?? "unknown error"}`))
     }
     if (!report.ok) process.exit(1)
+  })
+
+program
+  .command("coverage")
+  .argument("<targets...>", "One or more .sc files or directories to analyze")
+  .option("--json", "Emit machine-readable JSON grammar coverage report", false)
+  .description("Analyze grammar construct coverage across .sc example files")
+  .action(async (targets: string[], opts: { json: boolean }) => {
+    const seen = new Set<string>()
+    const files: string[] = []
+    for (const target of targets) {
+      for (const file of resolveInputFiles(target, opts.json)) {
+        if (!seen.has(file)) {
+          seen.add(file)
+          files.push(file)
+        }
+      }
+    }
+    const sources = files.map((file) => ({
+      name: file,
+      source: fs.readFileSync(file, "utf-8"),
+    }))
+    const report = await analyzeStatechartGrammarCoverage(sources)
+    const hasFileErrors = report.perFile.some((f) => !f.ok)
+    if (opts.json) {
+      console.log(JSON.stringify({ ok: !hasFileErrors, ...report }, null, 2))
+    } else {
+      console.log(
+        chalk.cyan(
+          `Grammar coverage: ${report.coveredCount}/${report.totalConstructs} (${report.coveragePercent}%) across ${files.length} file(s)`,
+        ),
+      )
+      if (report.missing.length > 0) {
+        console.log(chalk.yellow(`Missing constructs: ${report.missing.join(", ")}`))
+      }
+    }
+    if (hasFileErrors) process.exit(1)
   })
 
 program.parse(process.argv)

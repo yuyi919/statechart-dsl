@@ -1,0 +1,69 @@
+# Langium AI Language Descriptor for Statechart DSL (.sc)
+# Follows eclipse-langium/langium-ai descriptor schema (v0.5.2)
+version: 0.5.2
+
+langium_config: ./langium-config.json
+
+languages:
+  - name: statechart
+    description: >-
+      A strongly-typed Statechart DSL (.sc) with nominal ADTs (data), newtypes, structural TS type aliases,
+      acyclic derived facts, multi-hit rulesets (first / collect / sum / max), pattern matching with where guards,
+      hierarchical/parallel states, timers (after), and async actor invocations that compiles to XState v5 TypeScript
+      and executes deterministically via a zero-eval runtime.
+    caseInsensitive: false
+    grammar: ./src/language/statechart.langium
+
+serviceDetails:
+  createServicesFunc: createStatechartServices
+  createServicesAttributes: [Statechart]
+
+services:
+  module: ./src/language/statechart-module.ts
+  scope_provider: ./src/language/statechart-scope.ts
+  validators:
+    - language: statechart
+      path: ./src/language/statechart-validator.ts
+
+tests:
+  - ./tests/
+
+examples:
+  - name: Traffic Light
+    description: Minimal finite state machine with events, actions, and timed `after` transitions.
+    file: ../../apps/web/statecharts/traffic-light.sc
+    tags: [beginner, states, timers, actions]
+  - name: Checkout Parallel Flow
+    description: Parallel state with orthogonal `payment` and `shipping` regions and final states.
+    file: ../../apps/web/statecharts/checkout-parallel.sc
+    tags: [intermediate, parallel, regions, final]
+  - name: Order Flow with Async Actor
+    description: Guarded transitions, `entry` hooks, `after` timeout, and `invoke` actor `onDone`/`onError` retry branches.
+    file: ../../apps/web/statecharts/order-flow.sc
+    tags: [intermediate, guards, actors, invoke, timers]
+  - name: Risk Order Ruleset & ADTs
+    description: Top-level `newtype`, `data` ADTs, structural `type` unions/records, pattern-matching `ruleset` with `is`/`where`, and exhaustive `on EVENT -> match`.
+    file: ../../apps/web/statecharts/risk-order.sc
+    tags: [advanced, adt, newtype, ruleset, pattern-matching]
+  - name: Emotion Intake Multi-Strategy Rulesets
+    description: Out-of-order `facts` (topologically sorted), all four `ruleset` strategies (`sum`, `max`, `collect`, `first`), negative numeric literals, and ADT payload destructuring.
+    file: ../../apps/web/statecharts/emotion-intake.sc
+    tags: [advanced, facts, ruleset, strategies, adt]
+  - name: Full Syntax Tour (Grammar Coverage Fixture)
+    description: Exercises machine-scoped type declarations, array/parenthesized/optional record types, `null` values/patterns, `not` negation, named pattern args, nested compound states, `exit` hooks, and guarded `after` transitions.
+    file: ./examples/full-syntax-tour.sc
+    tags: [advanced, coverage, nested-states, named-patterns, hooks]
+
+documentation:
+  - src: ../../docs/dsl-syntax.md
+    description: Complete Statechart DSL (.sc) syntax manual verified via blind-tester review
+    priority: high
+  - src: ./prompts/statechart-system-prompt.md
+    description: Concise LLM system prompt aligned with statechart.langium and docs/dsl-syntax.md
+    priority: high
+  - src: ../../.agents/skills/write-statechart/SKILL.md
+    description: Agent authoring skill for writing and validating .sc statecharts
+    priority: high
+  - src: ../../README.md
+    description: Workspace overview, CLI, LSP, and MCP usage
+    priority: medium

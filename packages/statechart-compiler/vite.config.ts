@@ -19,7 +19,13 @@ export default defineConfig({
     },
   },
   pack: {
-    entry: ["src/index.ts", "src/browser.ts", "src/cli/main.ts", "src/language/main.ts"],
+    entry: [
+      "src/index.ts",
+      "src/browser.ts",
+      "src/cli/main.ts",
+      "src/language/main.ts",
+      "src/mcp/main.ts",
+    ],
     platform: "node",
     target: "es2023",
     format: "esm",

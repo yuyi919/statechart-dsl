@@ -1,0 +1,126 @@
+import { describe, expect, test } from "vite-plus/test"
+import { StatechartMcpServer } from "../src/mcp/server.js"
+
+const SAMPLE_SC = `
+data Verdict {
+  Pass
+  Block(reason: string)
+}
+
+machine Gate {
+  context {
+    score: number = 80
+  }
+  events {
+    CHECK
+  }
+  actions {
+    logBlock(reason: string)
+  }
+  facts {
+    isHigh = ctx.score >= 70
+  }
+  ruleset decide -> Verdict {
+    | facts.isHigh => Verdict.Pass
+    _ => Verdict.Block("low_score")
+  }
+  initial idle
+  state idle {
+    on CHECK -> match decide {
+      | Verdict.Pass => done
+      | Verdict.Block(reason) => blocked / logBlock(reason)
+    }
+  }
+  final done
+  final blocked
+}
+`
+
+describe("StatechartMcpServer (JSON-RPC 2.0 MCP protocol)", () => {
+  const server = new StatechartMcpServer()
+
+  test("handles initialize, notifications/initialized, ping, and tools/list", async () => {
+    const init = await server.handleMessage({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "initialize",
+      params: { protocolVersion: "2025-03-26" },
+    })
+    expect(init?.error).toBeUndefined()
+    expect(init?.result).toMatchObject({
+      protocolVersion: "2025-03-26",
+      serverInfo: { name: "statechart-mcp" },
+    })
+
+    const notif = await server.handleMessage({
+      jsonrpc: "2.0",
+      method: "notifications/initialized",
+    })
+    expect(notif).toBeNull()
+
+    const ping = await server.handleMessage({ jsonrpc: "2.0", id: 2, method: "ping" })
+    expect(ping?.result).toEqual({})
+
+    const list = await server.handleMessage({ jsonrpc: "2.0", id: 3, method: "tools/list" })
+    const tools = (list?.result as { tools: readonly { name: string }[] }).tools
+    expect(tools.map((t) => t.name)).toEqual([
+      "validate_sc",
+      "outline_sc",
+      "eval_sc_ruleset",
+      "compile_mermaid",
+      "get_sc_syntax_guide",
+    ])
+  })
+
+  test("executes all 5 MCP tools and handles invalid arguments cleanly", async () => {
+    const valRes = await server.callTool("validate_sc", { source: SAMPLE_SC })
+    expect(valRes.isError).toBeUndefined()
+    expect(JSON.parse(valRes.content[0]!.text)).toMatchObject({
+      ok: true,
+      machineName: "Gate",
+      errorCount: 0,
+    })
+
+    const outRes = await server.callTool("outline_sc", { source: SAMPLE_SC })
+    expect(JSON.parse(outRes.content[0]!.text)).toMatchObject({
+      ok: true,
+      machines: [{ name: "Gate", initial: "idle" }],
+    })
+
+    const evalRes = await server.callTool("eval_sc_ruleset", {
+      source: SAMPLE_SC,
+      input: { context: { score: 40 }, event: { type: "CHECK" } },
+      ruleset: "decide",
+    })
+    expect(JSON.parse(evalRes.content[0]!.text)).toMatchObject({
+      ok: true,
+      results: { decide: { value: { _tag: "Block", reason: "low_score" } } },
+    })
+
+    const mmdRes = await server.callTool("compile_mermaid", { source: SAMPLE_SC })
+    const mmdJson = JSON.parse(mmdRes.content[0]!.text) as { ok: boolean; mermaid: string }
+    expect(mmdJson.ok).toBe(true)
+    expect(mmdJson.mermaid).toContain("stateDiagram-v2")
+
+    const guidePrompt = await server.callTool("get_sc_syntax_guide", {})
+    expect(guidePrompt.isError).toBeUndefined()
+    expect(guidePrompt.content[0]!.text).toContain("Statechart DSL")
+
+    const guideManual = await server.callTool("get_sc_syntax_guide", { format: "full-manual" })
+    expect(guideManual.isError).toBeUndefined()
+    expect(guideManual.content[0]!.text).toContain("Statechart DSL")
+
+    const missingArg = await server.callTool("validate_sc", {})
+    expect(missingArg.isError).toBe(true)
+
+    const unknownTool = await server.callTool("no_such_tool", {})
+    expect(unknownTool.isError).toBe(true)
+
+    const unknownMethod = await server.handleMessage({
+      jsonrpc: "2.0",
+      id: 99,
+      method: "unknown/method",
+    })
+    expect(unknownMethod?.error?.code).toBe(-32601)
+  })
+})

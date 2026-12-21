@@ -16,6 +16,7 @@ import {
   type StateNode,
   type TopLevelDecl,
 } from "../language/generated/ast.js"
+import { compileMachineToMermaid } from "../language/mermaid.js"
 import { createStatechartServices, type StatechartServices } from "../language/statechart-module.js"
 import {
   loadLiveRules,
@@ -81,14 +82,90 @@ export interface EvalSourceReport {
   readonly error?: string
 }
 
-let cachedServices: StatechartServices | undefined
-let outlineDocCounter = 0
+export interface MermaidMachineDiagram {
+  readonly name: string
+  readonly mermaid: string
+}
 
-function getOutlineServices(): StatechartServices {
+export interface MermaidSourceReport {
+  readonly ok: boolean
+  readonly machineName: string | null
+  readonly mermaid: string | null
+  readonly machines: readonly MermaidMachineDiagram[]
+  readonly diagnostics: readonly LiveDiagnostic[]
+  readonly error?: string
+}
+
+let cachedServices: StatechartServices | undefined
+let docCounter = 0
+
+function getLanguageServices(): StatechartServices {
   if (!cachedServices) {
     cachedServices = createStatechartServices(EmptyFileSystem).Statechart
   }
   return cachedServices
+}
+
+async function parseAndValidateDocument(source: string): Promise<{
+  model: Model | undefined
+  diagnostics: readonly LiveDiagnostic[]
+  hasErrors: boolean
+}> {
+  const services = getLanguageServices()
+  const shared = services.shared
+  const uri = URI.parse(`memory:///agent-tool-statechart-${++docCounter}.sc`)
+  const document = shared.workspace.LangiumDocumentFactory.fromString<Model>(source, uri)
+  shared.workspace.LangiumDocuments.addDocument(document)
+
+  try {
+    await shared.workspace.DocumentBuilder.build([document], { validation: true })
+    const diagnostics: LiveDiagnostic[] = []
+    for (const lexErr of document.parseResult.lexerErrors) {
+      diagnostics.push(
+        Object.freeze({
+          severity: "error",
+          message: lexErr.message,
+          line: lexErr.line ?? 1,
+          column: lexErr.column ?? 1,
+          endLine: lexErr.line ?? 1,
+          endColumn: (lexErr.column ?? 1) + Math.max(1, lexErr.length),
+        }),
+      )
+    }
+    for (const parseErr of document.parseResult.parserErrors) {
+      const tok = parseErr.token
+      diagnostics.push(
+        Object.freeze({
+          severity: "error",
+          message: parseErr.message,
+          line: tok.startLine ?? 1,
+          column: tok.startColumn ?? 1,
+          endLine: tok.endLine ?? tok.startLine ?? 1,
+          endColumn: (tok.endColumn ?? tok.startColumn ?? 1) + 1,
+        }),
+      )
+    }
+    for (const diag of document.diagnostics ?? []) {
+      diagnostics.push(
+        Object.freeze({
+          severity: diag.severity === 1 ? "error" : diag.severity === 2 ? "warning" : "info",
+          message: diag.message,
+          line: diag.range.start.line + 1,
+          column: diag.range.start.character + 1,
+          endLine: diag.range.end.line + 1,
+          endColumn: diag.range.end.character + 1,
+        }),
+      )
+    }
+    const frozenDiagnostics = Object.freeze(diagnostics)
+    return {
+      model: document.parseResult.value,
+      diagnostics: frozenDiagnostics,
+      hasErrors: frozenDiagnostics.some((d) => d.severity === "error"),
+    }
+  } finally {
+    shared.workspace.LangiumDocuments.deleteDocument(uri)
+  }
 }
 
 function summarizeTypeDecl(decl: TopLevelDecl): TypeDeclOutline {
@@ -186,63 +263,57 @@ export async function validateStatechartSource(source: string): Promise<Validate
 }
 
 export async function outlineStatechartSource(source: string): Promise<OutlineSourceReport> {
-  const services = getOutlineServices()
-  const shared = services.shared
-  const uri = URI.parse(`memory:///outline-statechart-${++outlineDocCounter}.sc`)
-  const document = shared.workspace.LangiumDocumentFactory.fromString<Model>(source, uri)
-  shared.workspace.LangiumDocuments.addDocument(document)
+  const { model, diagnostics, hasErrors } = await parseAndValidateDocument(source)
+  return Object.freeze({
+    ok: !hasErrors,
+    types: Object.freeze((model?.declarations ?? []).map(summarizeTypeDecl)),
+    machines: Object.freeze((model?.machines ?? []).map(summarizeMachine)),
+    diagnostics,
+  })
+}
 
-  try {
-    await shared.workspace.DocumentBuilder.build([document], { validation: true })
-    const diagnostics: LiveDiagnostic[] = []
-    for (const lexErr of document.parseResult.lexerErrors) {
-      diagnostics.push(
-        Object.freeze({
-          severity: "error",
-          message: lexErr.message,
-          line: lexErr.line ?? 1,
-          column: lexErr.column ?? 1,
-          endLine: lexErr.line ?? 1,
-          endColumn: (lexErr.column ?? 1) + Math.max(1, lexErr.length),
-        }),
-      )
-    }
-    for (const parseErr of document.parseResult.parserErrors) {
-      const tok = parseErr.token
-      diagnostics.push(
-        Object.freeze({
-          severity: "error",
-          message: parseErr.message,
-          line: tok.startLine ?? 1,
-          column: tok.startColumn ?? 1,
-          endLine: tok.endLine ?? tok.startLine ?? 1,
-          endColumn: (tok.endColumn ?? tok.startColumn ?? 1) + 1,
-        }),
-      )
-    }
-    for (const diag of document.diagnostics ?? []) {
-      diagnostics.push(
-        Object.freeze({
-          severity: diag.severity === 1 ? "error" : diag.severity === 2 ? "warning" : "info",
-          message: diag.message,
-          line: diag.range.start.line + 1,
-          column: diag.range.start.character + 1,
-          endLine: diag.range.end.line + 1,
-          endColumn: diag.range.end.character + 1,
-        }),
-      )
-    }
-    const model = document.parseResult.value
-    const hasErrors = diagnostics.some((d) => d.severity === "error")
+export async function compileStatechartSourceToMermaid(
+  source: string,
+): Promise<MermaidSourceReport> {
+  const { model, diagnostics, hasErrors } = await parseAndValidateDocument(source)
+  if (hasErrors) {
+    const errorCount = diagnostics.filter((d) => d.severity === "error").length
     return Object.freeze({
-      ok: !hasErrors,
-      types: Object.freeze((model?.declarations ?? []).map(summarizeTypeDecl)),
-      machines: Object.freeze((model?.machines ?? []).map(summarizeMachine)),
-      diagnostics: Object.freeze(diagnostics),
+      ok: false,
+      machineName: null,
+      mermaid: null,
+      machines: Object.freeze([]),
+      diagnostics,
+      error: `Validation failed with ${errorCount} error(s).`,
     })
-  } finally {
-    shared.workspace.LangiumDocuments.deleteDocument(uri)
   }
+  const machineNodes = model?.machines ?? []
+  if (machineNodes.length === 0) {
+    return Object.freeze({
+      ok: false,
+      machineName: null,
+      mermaid: null,
+      machines: Object.freeze([]),
+      diagnostics,
+      error: "No machine declaration found in source.",
+    })
+  }
+  const machines = Object.freeze(
+    machineNodes.map((m) =>
+      Object.freeze({
+        name: m.name ?? "",
+        mermaid: compileMachineToMermaid(m),
+      }),
+    ),
+  )
+  const first = machines[0]!
+  return Object.freeze({
+    ok: true,
+    machineName: first.name,
+    mermaid: first.mermaid,
+    machines,
+    diagnostics,
+  })
 }
 
 export async function evalStatechartSource(

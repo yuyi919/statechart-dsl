@@ -4,10 +4,12 @@
   "private": true,
   "bin": {
     "statechart-cli": "./dist/cli/main.mjs",
-    "statechart-lsp": "./dist/language/main.mjs"
+    "statechart-lsp": "./dist/language/main.mjs",
+    "statechart-mcp": "./dist/mcp/main.mjs"
   },
   "files": [
     "dist",
+    "prompts",
     "syntaxes"
   ],
   "type": "module",
@@ -16,6 +18,7 @@
     "./browser": "./dist/browser.mjs",
     "./cli": "./dist/cli/main.mjs",
     "./lsp": "./dist/language/main.mjs",
+    "./mcp": "./dist/mcp/main.mjs",
     "./package.json": "./package.json"
   },
   "scripts": {

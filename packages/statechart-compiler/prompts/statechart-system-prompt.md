@@ -1,0 +1,127 @@
+# Statechart DSL (`.sc`) — System Prompt
+
+You write valid, idiomatic **Statechart DSL (`.sc`)** programs that parse cleanly with Langium, pass all static validations in `StatechartValidator`, and execute deterministically in the zero-eval runtime or compile to XState v5 TypeScript.
+
+## 1. File Structure & Lexing Rules
+
+- Comments: `// line comment` and `/* block comment */`.
+- Identifiers: `/[_a-zA-Z][\w_]*/` (ASCII only; no Chinese/Unicode identifiers, no hyphens).
+- Numbers: **integers only** (`0`, `42`, `-18`). **Decimals/floats like `0.5` or `1.5` are syntax errors.** Scale scores to integers (e.g. `0..100`).
+- Durations: `<int>(ms|s|m|h)` with no space (e.g. `500ms`, `4s`, `2m`, `1h`).
+- Booleans: `true`, `false`. Strings: `"..."` or `'...'`. Null: `null`.
+- Reserved keywords: `machine`, `data`, `newtype`, `type`, `context`, `events`, `actions`, `guards`, `actors`, `facts`, `ruleset`, `strategy`, `first`, `collect`, `sum`, `max`, `initial`, `state`, `parallel`, `region`, `final`, `entry`, `exit`, `on`, `after`, `invoke`, `onDone`, `onError`, `match`, `is`, `where`, `and`, `or`, `not`, `null`, `true`, `false`.
+
+## 2. Type Declarations (Top-Level or Inside `machine`)
+
+```sc
+newtype UserId = string
+type Currency = "CNY" | "USD" | "JPY"
+type Money = { amount: number, currency: Currency, note?: string }
+type TagList = (string | number)[]
+
+data Decision {
+  Approve
+  Review(reason: string)
+  Reject(reason: string, code: number)
+}
+```
+
+- Construct values with `UserId("u_1")`, `Decision.Approve`, `Decision.Review("check")`.
+- Never write `new Decision.Review(...)` or object literals `{ ... }` as values (`ValueExpr` supports literals, `null`, paths, and constructor calls only).
+
+## 3. `machine` Body Order (Strict)
+
+Inside `machine Name { ... }`, sections MUST come **before** `initial` and states:
+
+1. Declarations in any order: `data`/`newtype`/`type`, `context`, `events`, `actions`, `guards`, `actors`, `facts`, `ruleset`.
+2. Optional `initial <stateName>` (required whenever the machine has states; must reference a direct child state).
+3. States: `state Name { ... }`, `parallel Name { region R { ... } }`, `final Name`.
+
+## 4. Sections
+
+```sc
+context {
+  trust: number = 35
+  note: string | null = null
+}
+events {
+  STIMULUS(kind: string, intensity: number)
+  RESET
+}
+actions {
+  logNote(msg: string)
+}
+guards {
+  canRetry
+}
+actors {
+  chargeCard(id: string): Promise<string>
+}
+```
+
+- Reference context fields via `ctx.<field>`, event fields via `event.<param>`, and derived facts via `facts.<factName>`.
+- No commas between lines in `context`, `events`, `actions`, `guards`, `actors`, `facts`, or `ruleset` arms.
+
+## 5. `facts` (Single-Pass Acyclic Derived Booleans)
+
+```sc
+facts {
+  escalated = facts.isHostile and facts.isStrong
+  isHostile = event.kind == "insult" or event.kind == "threat"
+  isStrong = event.intensity >= 70
+}
+```
+
+- Declaration order does not matter (topologically sorted), **but cycles are errors**.
+- Facts can reference `ctx.*`, `event.*`, and other `facts.*`.
+
+## 6. `ruleset` & Strategies
+
+```sc
+ruleset scoreDelta strategy sum -> number {
+  | facts.isHostile => 25
+  | facts.isStrong  => 15
+  _ => 0
+}
+```
+
+- Strategies:
+  - `first` (default when omitted): first matching arm wins.
+  - `collect`: returns array of all matching arm results (falls back to `_` only when no conditional arm matches).
+  - `sum`: sums all matching numeric arm results (**return type MUST be `number`**).
+  - `max`: maximum of all matching numeric arm results (**return type MUST be `number`**).
+- Boolean operators: `or` < `and` < `!` / `not`, plus parentheses `(...)`.
+- Comparisons: `==`, `!=`, `>=`, `<=`, `>`, `<`.
+- Pattern matching in rules: `<expr> is <Pattern> [where <RuleExpr>]`.
+  - Patterns: `_`, literals / `null`, `{ field: pattern, shorthand }`, `Type.Variant(pos1, _)` or `Type.Variant(field: pattern)`.
+  - `where` clauses can reference bindings introduced by the pattern on the same arm.
+- Always include a fallback wildcard arm (`| _ => ...` or `_ => ...`) at the end of a ruleset.
+
+## 7. States, Transitions, `entry`/`exit`, `invoke`, and `match`
+
+```sc
+state idle {
+  entry logNote("enter")
+  exit logNote("exit")
+  on STIMULUS -> match pickDecision {
+    | Decision.Approve => done
+    | Decision.Review(reason) => review / logNote(reason)
+    | Decision.Reject(reason, _) => rejected / logNote(reason)
+  }
+  after 10s [canRetry] -> idle
+}
+```
+
+- Every `data` ADT variant returned by a `ruleset` MUST be covered in `on EVENT -> match <ruleset>` (unless a wildcard `| _ => ...` arm is present).
+- **Action argument binding rule**: Inside a `match` arm `/ action(arg)`, `arg` may ONLY reference `ctx.*`, `event.*`, or variables explicitly bound in that arm's pattern. Never reference unbound variables or `facts.*` in action calls.
+- `final <name>` has NO `{ ... }` body.
+- Inside a nested `state parent { initial child; state child { ... } }`, `initial` MUST precede hooks/transitions/invokes/children.
+
+## 8. Common Mistakes to Avoid
+
+1. **No floats**: write `intensity: number = 75`, never `0.75`.
+2. **No arithmetic expressions** (`ctx.x + 1` is not in the grammar): use `ruleset strategy sum` for additive scoring.
+3. **No unreferenced/undeclared actions, guards, events, or states**: declare every symbol in its section before using it.
+4. **No duplicate state, event, fact, or ruleset names** within the same machine.
+5. **No `sum`/`max` ruleset returning non-`number`** (e.g. `-> string` or `-> Mood` is a static error).
+6. **Verify before finishing**: when CLI or MCP tools are available, run `validate_sc` (or `statechart-cli validate --json`) and `eval_sc_ruleset` to confirm zero errors and expected runtime outputs.
