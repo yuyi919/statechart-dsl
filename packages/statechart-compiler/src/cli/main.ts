@@ -83,12 +83,32 @@ program
     }
   })
 
-function readJsonInput(raw: string): LiveEvalInput {
-  const text = raw.startsWith("@") ? fs.readFileSync(path.resolve(raw.slice(1)), "utf-8") : raw
-  const parsed = JSON.parse(text) as Partial<LiveEvalInput>
-  return {
-    context: parsed.context ?? {},
-    event: parsed.event ?? {},
+function readJsonInput(raw: string): { ok: true; input: LiveEvalInput } | { ok: false; error: string } {
+  try {
+    const text = raw.startsWith("@") ? fs.readFileSync(path.resolve(raw.slice(1)), "utf-8") : raw
+    const parsed: unknown = JSON.parse(text)
+    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+      return { ok: false, error: "Input JSON must be a plain object with optional 'context' and 'event' objects." }
+    }
+    const rec = parsed as Record<string, unknown>
+    const context =
+      rec.context === undefined
+        ? {}
+        : typeof rec.context === "object" && rec.context !== null && !Array.isArray(rec.context)
+          ? (rec.context as Record<string, unknown>)
+          : null
+    const event =
+      rec.event === undefined
+        ? {}
+        : typeof rec.event === "object" && rec.event !== null && !Array.isArray(rec.event)
+          ? (rec.event as Record<string, unknown>)
+          : null
+    if (!context || !event) {
+      return { ok: false, error: "'context' and 'event' fields in input JSON must be plain objects." }
+    }
+    return { ok: true, input: { context, event } }
+  } catch (err) {
+    return { ok: false, error: `Failed to read/parse --input JSON: ${err instanceof Error ? err.message : String(err)}` }
   }
 }
 
@@ -165,12 +185,29 @@ program
   .action(async (file: string, opts: { input: string; ruleset?: string; json: boolean }) => {
     const abs = path.resolve(file)
     if (!fs.existsSync(abs)) {
-      console.error(chalk.red(`File does not exist: ${file}`))
+      const error = `File does not exist: ${file}`
+      if (opts.json) {
+        console.log(JSON.stringify({ file: abs, ok: false, error }, null, 2))
+      } else {
+        console.error(chalk.red(error))
+      }
+      process.exit(1)
+    }
+    const parsedInput = readJsonInput(opts.input)
+    if (!parsedInput.ok) {
+      if (opts.json) {
+        console.log(JSON.stringify({ file: abs, ok: false, error: parsedInput.error }, null, 2))
+      } else {
+        console.error(chalk.red(parsedInput.error))
+      }
       process.exit(1)
     }
     const source = fs.readFileSync(abs, "utf-8")
-    const input = readJsonInput(opts.input)
-    const report = await evalStatechartSource(source, input, { ruleset: opts.ruleset })
+    const report = await evalStatechartSource(
+      source,
+      parsedInput.input,
+      opts.ruleset !== undefined ? { ruleset: opts.ruleset } : undefined,
+    )
     if (opts.json) {
       console.log(JSON.stringify({ file: abs, ...report }, null, 2))
     } else if (report.ok) {

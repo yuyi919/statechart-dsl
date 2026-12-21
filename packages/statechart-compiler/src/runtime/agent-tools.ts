@@ -3,7 +3,6 @@ import { collectMachineFacts, sortFactsTopologically } from "../language/facts-u
 import {
   isActionsSection,
   isActorsSection,
-  isCompoundState,
   isContextSection,
   isDataDecl,
   isEventsSection,
@@ -114,9 +113,7 @@ function summarizeState(node: StateNode): StateOutline {
     ? "final"
     : isParallelState(node)
       ? "parallel"
-      : isCompoundState(node)
-        ? "compound"
-        : "compound"
+      : "compound"
   return Object.freeze({ name: node.name, kind })
 }
 
@@ -225,7 +222,10 @@ export async function evalStatechartSource(
   input: LiveEvalInput,
   options?: { ruleset?: string; maxSteps?: number },
 ): Promise<EvalSourceReport> {
-  const res = await loadLiveRules(source, { maxSteps: options?.maxSteps })
+  const res = await loadLiveRules(
+    source,
+    options?.maxSteps !== undefined ? { maxSteps: options.maxSteps } : undefined,
+  )
   if (!res.ok) {
     return Object.freeze({
       ok: false,

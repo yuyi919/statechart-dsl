@@ -17,7 +17,6 @@ import {
   isLiteralPattern,
   isLiteralType,
   isMachine,
-  isMatchArm,
   isMatchTransitionBody,
   isModel,
   isNamedPatternArg,
@@ -277,7 +276,7 @@ export class StatechartValidator {
     const allowedRoots = new Set<string>(["ctx", "context", "event", "facts", ...bindings])
     const model = AstUtils.getContainerOfType(arm, isModel)
     const machine = AstUtils.getContainerOfType(arm, isMachine)
-    for (const decl of [...(model?.declarations ?? []), ...(machine?.declarations ?? [])]) {
+    for (const decl of [...(model?.declarations ?? []), ...(machine?.typeDecls ?? [])]) {
       if (isDataDecl(decl) || isNewtypeDecl(decl)) {
         allowedRoots.add(decl.name)
       }
