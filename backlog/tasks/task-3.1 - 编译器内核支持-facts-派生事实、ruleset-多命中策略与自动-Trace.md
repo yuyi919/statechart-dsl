@@ -1,10 +1,10 @@
 ---
 id: TASK-3.1
 title: 编译器内核支持 facts 派生事实、ruleset 多命中策略与自动 Trace
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-21T07:22:55Z'
-updated_date: '2026-12-21T08:14:02Z'
+updated_date: '2026-12-21T08:19:58Z'
 labels:
   - compiler
   - langium
@@ -27,7 +27,13 @@ ordinal: 4000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 statechart.langium 支持 facts 块与 ruleset strategy (first|collect|sum|max) 且 langium generate 零歧义
-- [ ] #2 Validator 能检出 facts 循环依赖并报错，同时保留原有穷尽性与不可达分支校验
-- [ ] #3 AOT 生成器输出强类型 XState v5 代码与 evalRule_<name>WithTrace 函数，并通过 tsc --strict 与单元测试
+- [x] #1 statechart.langium 支持 facts 块与 ruleset strategy (first|collect|sum|max) 且 langium generate 零歧义
+- [x] #2 Validator 能检出 facts 循环依赖并报错，同时保留原有穷尽性与不可达分支校验
+- [x] #3 AOT 生成器输出强类型 XState v5 代码与 evalRule_<name>WithTrace 函数，并通过 tsc --strict 与单元测试
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Extended statechart.langium (FactsSection, RulesetDecl strategy, signed NumberLiteral, soft-keyword PathSegment), regenerated Langium 4.5 AST/TextMate, added facts cycle/duplicate/unknown-ref validation and strategy-aware wildcard checks, extracted browser-safe mermaid.ts, and added AOT computeFacts + evalRule_<name>WithTrace generation.
+<!-- SECTION:NOTES:END -->

@@ -1,5 +1,11 @@
 import { AstUtils, type ValidationAcceptor, type ValidationChecks } from "langium"
 import {
+  collectMachineFacts,
+  extractFactReferencesFromRuleExpr,
+  extractFactReferencesFromValue,
+  sortFactsTopologically,
+} from "./facts-utils.js"
+import {
   isBooleanLiteral,
   isCompoundState,
   isConstructorPattern,
@@ -20,6 +26,7 @@ import {
   type ActionCall,
   type CompoundState,
   type DataDecl,
+  type FactDecl,
   type GuardCall,
   type Invoke,
   type Literal,
@@ -47,6 +54,7 @@ export function registerValidationChecks(services: StatechartServices): void {
       validator.checkMachineHasInitial,
       validator.checkUniqueTopLevelStateNames,
       validator.checkUnreachableTopStates,
+      validator.checkFactsUniqueAndAcyclic,
     ],
     CompoundState: [
       validator.checkCompoundStateInitial,
@@ -87,13 +95,96 @@ export class StatechartValidator {
     }
   }
 
+  checkFactsUniqueAndAcyclic = (machine: Machine, accept: ValidationAcceptor): void => {
+    const facts = collectMachineFacts(machine)
+    const declared = new Map<string, FactDecl>()
+
+    for (const fact of facts) {
+      if (declared.has(fact.name)) {
+        accept("error", `Duplicate fact '${fact.name}' in machine '${machine.name}'.`, {
+          node: fact,
+          property: "name",
+        })
+      } else {
+        declared.set(fact.name, fact)
+      }
+    }
+
+    // Check undeclared facts.<name> references inside facts
+    for (const fact of facts) {
+      const refs = new Set<string>()
+      extractFactReferencesFromRuleExpr(fact.expr, refs)
+      for (const refName of refs) {
+        if (!declared.has(refName)) {
+          accept(
+            "error",
+            `Unknown fact 'facts.${refName}' referenced in fact '${fact.name}'.`,
+            { node: fact, property: "expr" },
+          )
+        }
+      }
+    }
+
+    // Check undeclared facts.<name> references inside rulesets
+    for (const ruleset of machine.rulesets) {
+      for (const arm of ruleset.arms) {
+        const refs = new Set<string>()
+        if (arm.condition) {
+          extractFactReferencesFromRuleExpr(arm.condition, refs)
+        }
+        extractFactReferencesFromValue(arm.result, refs)
+        for (const refName of refs) {
+          if (!declared.has(refName)) {
+            accept(
+              "error",
+              `Unknown fact 'facts.${refName}' referenced in ruleset '${ruleset.name}'.`,
+              { node: arm },
+            )
+          }
+        }
+      }
+    }
+
+    // Check cyclic dependencies among facts (facts must stay acyclic & single-turn)
+    if (facts.length > 0) {
+      const { cycles } = sortFactsTopologically(facts)
+      for (const cycle of cycles) {
+        const firstFact = cycle[0] ? declared.get(cycle[0]) : undefined
+        accept(
+          "error",
+          `Cyclic dependency in facts: ${cycle.join(" -> ")}. Facts must be acyclic single-turn derivations.`,
+          {
+            node: firstFact ?? machine,
+            property: firstFact ? "name" : "name",
+          },
+        )
+      }
+    }
+  }
+
   checkRulesetWildcardPosition = (ruleset: RulesetDecl, accept: ValidationAcceptor): void => {
+    const strategy = ruleset.strategy ?? "first"
     let seenWildcard = false
+
     for (const arm of ruleset.arms) {
       if (seenWildcard) {
-        accept("warning", `Unreachable rule arm after wildcard '_' in ruleset '${ruleset.name}'.`, {
-          node: arm,
-        })
+        if (strategy === "first") {
+          accept("warning", `Unreachable rule arm after wildcard '_' in ruleset '${ruleset.name}'.`, {
+            node: arm,
+          })
+        } else if (arm.wildcard) {
+          accept(
+            "warning",
+            `Duplicate fallback wildcard '_' in ruleset '${ruleset.name}' (strategy '${strategy}').`,
+            { node: arm },
+          )
+        } else {
+          accept(
+            "warning",
+            `Fallback wildcard '_' should be the last arm in ruleset '${ruleset.name}' (strategy '${strategy}').`,
+            { node: arm },
+          )
+        }
       }
       if (arm.wildcard) {
         seenWildcard = true
@@ -104,6 +195,11 @@ export class StatechartValidator {
   checkMatchExhaustiveness = (matchBody: MatchTransitionBody, accept: ValidationAcceptor): void => {
     const ruleset = matchBody.ruleset.ref
     if (!ruleset) {
+      return
+    }
+    const strategy = ruleset.strategy ?? "first"
+    if (strategy !== "first") {
+      // Multi-hit strategies produce arrays or numeric aggregates; skip finite ADT enumeration
       return
     }
 
@@ -328,7 +424,6 @@ function collectExpectedMatchKeys(typeExpr: TypeExpr, contextNode: MatchTransiti
           keys.push(`${dataDecl.name}.${v.name}`)
         }
       } else {
-        // Unknown or open type (e.g., string/number/type alias) -> skip strict enumeration
         return []
       }
     } else {
@@ -370,7 +465,7 @@ function patternMatchKey(pattern: unknown): string | undefined {
 
 function literalKey(lit: Literal): string {
   if (isStringLiteral(lit)) return JSON.stringify(lit.value)
-  if (isNumberLiteral(lit)) return String(lit.value)
+  if (isNumberLiteral(lit)) return lit.negative ? `-${lit.value}` : String(lit.value)
   if (isBooleanLiteral(lit)) return lit.value
   return ""
 }

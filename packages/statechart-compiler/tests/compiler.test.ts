@@ -157,4 +157,115 @@ describe("@starter/statechart-compiler", () => {
       expect(code).toContain(`export const fuzz${i}Machine = setup`)
     }
   })
+
+  test("compiles facts block (topologically sorted), ruleset strategies (first/collect/sum/max), and WithTrace", async () => {
+    const src = `
+      data Trigger {
+        Calm
+        Hostile(reason: string)
+        Alert(level: number)
+      }
+
+      machine EmotionIntake {
+        context {
+          trust: number = 50
+          fatigue: number = 20
+        }
+        events {
+          STIMULUS(kind: string, intensity: number)
+        }
+        actions {
+          emitTrigger(reason: string)
+        }
+        facts {
+          // Declared out of order to verify topological sort
+          escalated = facts.isHostile and facts.isIntense
+          isHostile = event.kind == "insult"
+          isIntense = event.intensity >= 70
+          isLowTrust = ctx.trust < 30
+        }
+        ruleset arousalDelta strategy sum -> number {
+          | facts.isHostile       => 25
+          | facts.isIntense       => 15
+          | facts.isLowTrust      => 10
+          | event.kind == "praise" => -15
+          _ => 0
+        }
+        ruleset peakIntensity strategy max -> number {
+          | facts.isHostile => 80
+          | facts.isIntense => event.intensity
+          _ => 10
+        }
+        ruleset tags strategy collect -> string {
+          | facts.isHostile  => "hostile"
+          | facts.isIntense  => "intense"
+          | facts.escalated  => "escalated"
+          _ => "neutral"
+        }
+        ruleset route -> Trigger {
+          | facts.escalated => Trigger.Hostile("intense_insult")
+          | facts.isIntense => Trigger.Alert(event.intensity)
+          _ => Trigger.Calm
+        }
+        initial ready
+        state ready {
+          on STIMULUS -> match route {
+            | Trigger.Calm            => calm
+            | Trigger.Hostile(reason) => escalated / emitTrigger(reason)
+            | Trigger.Alert(_)        => alert
+          }
+        }
+        final calm
+        final escalated
+        final alert
+      }
+    `
+    const doc = await parse(src, { validation: true })
+    expect(doc.parseResult.lexerErrors).toHaveLength(0)
+    expect(doc.parseResult.parserErrors).toHaveLength(0)
+    const errors = (doc.diagnostics ?? []).filter((d) => d.severity === 1)
+    expect(errors).toEqual([])
+
+    const machine = doc.parseResult.value.machines[0]!
+    const tsCode = compileMachineToXState(machine, doc.parseResult.value)
+    expect(tsCode).toContain("export function computeFacts_EmotionIntake")
+    expect(tsCode).toContain("export function evalRule_arousalDeltaWithTrace")
+    expect(tsCode).toContain("export function evalRule_peakIntensityWithTrace")
+    expect(tsCode).toContain("export function evalRule_tagsWithTrace")
+    expect(tsCode).toContain("export function evalRule_routeWithTrace")
+    // Topological order: isHostile and isIntense must be computed before escalated
+    expect(tsCode.indexOf("facts.isHostile =")).toBeLessThan(tsCode.indexOf("facts.escalated ="))
+    expect(tsCode.indexOf("facts.isIntense =")).toBeLessThan(tsCode.indexOf("facts.escalated ="))
+  })
+
+  test("validator catches cyclic facts, duplicate facts, and unknown fact references", async () => {
+    const bad = `
+      machine CyclicFacts {
+        events { GO }
+        facts {
+          a = facts.b
+          b = facts.a
+          a = true
+        }
+        ruleset r strategy sum -> number {
+          | facts.missing => 10
+          _ => 0
+          | true == true => 5
+        }
+        initial s0
+        state s0 {
+          on GO -> done
+        }
+        final done
+      }
+    `
+    const doc = await parse(bad, { validation: true })
+    const messages = (doc.diagnostics ?? []).map((d) => Diagnostic.getMessageString(d))
+    expect(messages.some((m) => m.includes("Duplicate fact 'a'"))).toBe(true)
+    expect(messages.some((m) => m.includes("Unknown fact 'facts.missing'"))).toBe(true)
+    expect(messages.some((m) => m.includes("Cyclic dependency in facts"))).toBe(true)
+    expect(messages.some((m) => m.includes("Fallback wildcard '_' should be the last arm"))).toBe(
+      true,
+    )
+  })
 })

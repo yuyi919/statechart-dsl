@@ -1,14 +1,16 @@
 {
   "name": "statechart",
   "scopeName": "source.statechart",
-  "fileTypes": [".sc"],
+  "fileTypes": [
+    ".sc"
+  ],
   "patterns": [
     {
       "include": "#comments"
     },
     {
       "name": "keyword.control.statechart",
-      "match": "\\b(parallel|actions|context|initial|machine|newtype|onError|ruleset|actors|events|guards|invoke|onDone|region|after|entry|false|final|match|state|where|data|exit|null|true|type|and|not|is|on|or)\\b"
+      "match": "\\b(parallel|strategy|actions|collect|context|initial|machine|newtype|onError|ruleset|actors|events|guards|invoke|onDone|region|after|entry|facts|false|final|first|match|state|where|data|exit|null|true|type|and|max|not|sum|is|on|or)\\b"
     },
     {
       "name": "string.quoted.double.statechart",

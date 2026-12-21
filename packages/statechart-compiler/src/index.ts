@@ -7,7 +7,12 @@ export {
 } from "./language/statechart-scope.js"
 export { StatechartValidator, registerValidationChecks } from "./language/statechart-validator.js"
 export {
-  compileMachineToMermaid,
+  collectMachineFacts,
+  sortFactsTopologically,
+  type FactSortResult,
+} from "./language/facts-utils.js"
+export { compileMachineToMermaid } from "./language/mermaid.js"
+export {
   compileMachineToXState,
   generateFromModel,
   generateImplStub,

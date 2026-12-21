@@ -75,7 +75,11 @@ import {
   type TypeExpr,
   type ValueExpr,
 } from "../language/generated/ast.js"
+import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
+import { compileMachineToMermaid } from "../language/mermaid.js"
 import { collectQualifiedStates } from "../language/statechart-scope.js"
+
+export { compileMachineToMermaid }
 
 export interface GenerateOptions {
   destination: string
@@ -143,6 +147,10 @@ export function compileMachineToXState(machine: Machine, model?: Model): string 
     qualifiedMap.set(node, qName)
   }
 
+  const machineFacts = collectMachineFacts(machine)
+  const sortedFacts = sortFactsTopologically(machineFacts).ordered
+  const hasFacts = sortedFacts.length > 0
+  const hasRulesets = machine.rulesets.length > 0
   const hasActors = actors.length > 0
   const varName = `${toCamelCase(machine.name)}Machine`
 
@@ -166,7 +174,9 @@ export function compileMachineToXState(machine: Machine, model?: Model): string 
                 : "{ type: string }"
             };
 
-        ${joinToNode(machine.rulesets, (r) => renderRulesetFunction(r, machine, registry), { appendNewLineIfNotEmpty: true, separator: "\n" })}
+        ${hasRulesets ? renderTraceInterfaces() : ""}
+        ${hasFacts ? renderComputeFactsFunction(machine, sortedFacts, registry) : ""}
+        ${joinToNode(machine.rulesets, (r) => renderRulesetFunction(r, machine, hasFacts, registry), { appendNewLineIfNotEmpty: true, separator: "\n" })}
 
         export const ${varName} = setup({
             types: {
@@ -231,82 +241,6 @@ export function generateImplStub(machine: Machine): string {
     `
 
   return toString(fileNode)
-}
-
-export function compileMachineToMermaid(machine: Machine): string {
-  const lines: string[] = ["stateDiagram-v2"]
-
-  if (machine.initial?.ref) {
-    lines.push(`    [*] --> ${machine.initial.ref.name}`)
-  }
-
-  const emitState = (state: StateNode, indent: string) => {
-    if (isFinalState(state)) {
-      lines.push(`${indent}${state.name} --> [*]`)
-      return
-    }
-    if (isCompoundState(state)) {
-      if (state.children.length > 0) {
-        lines.push(`${indent}state ${state.name} {`)
-        if (state.initial?.ref) {
-          lines.push(`${indent}    [*] --> ${state.initial.ref.name}`)
-        }
-        for (const child of state.children) {
-          emitState(child, `${indent}    `)
-        }
-        lines.push(`${indent}}`)
-      }
-      for (const tr of state.transitions) {
-        if (isEventTransition(tr)) {
-          const evName = tr.event.ref?.name ?? "?"
-          if (isDirectTransitionBody(tr.body)) {
-            const target = tr.body.target.ref?.name ?? "?"
-            const guardTxt = tr.body.guard?.guard.ref ? ` [${tr.body.guard.guard.ref.name}]` : ""
-            lines.push(`${indent}${state.name} --> ${target} : ${evName}${guardTxt}`)
-          } else if (isMatchTransitionBody(tr.body)) {
-            const rsName = tr.body.ruleset.ref?.name ?? "?"
-            for (const arm of tr.body.arms) {
-              const target = arm.target.ref?.name ?? "?"
-              lines.push(
-                `${indent}${state.name} --> ${target} : ${evName} [${rsName} => ${patternLabel(arm.pattern)}]`,
-              )
-            }
-          }
-        } else {
-          const target = tr.target.ref?.name ?? "?"
-          const guardTxt = tr.guard?.guard.ref ? ` [${tr.guard.guard.ref.name}]` : ""
-          lines.push(`${indent}${state.name} --> ${target} : after ${tr.delay}${guardTxt}`)
-        }
-      }
-      for (const inv of state.invokes) {
-        for (const br of inv.branches) {
-          const target = br.target.ref?.name ?? "?"
-          const guardTxt = br.guard?.guard.ref ? ` [${br.guard.guard.ref.name}]` : ""
-          lines.push(`${indent}${state.name} --> ${target} : ${br.kind}${guardTxt}`)
-        }
-      }
-    } else if (isParallelState(state)) {
-      lines.push(`${indent}state ${state.name} {`)
-      state.regions.forEach((region, idx) => {
-        if (idx > 0) {
-          lines.push(`${indent}    --`)
-        }
-        if (region.initial?.ref) {
-          lines.push(`${indent}    [*] --> ${region.initial.ref.name}`)
-        }
-        for (const child of region.children) {
-          emitState(child, `${indent}    `)
-        }
-      })
-      lines.push(`${indent}}`)
-    }
-  }
-
-  for (const s of machine.states) {
-    emitState(s, "    ")
-  }
-
-  return lines.join("\n") + "\n"
 }
 
 // ---------- Type Declarations (Nominal ADT, Newtype, Structural Type) ----------
@@ -431,57 +365,186 @@ function renderPrimaryType(primary: PrimaryType): string {
 
 // ---------- Ruleset Pattern-Matching Compilation ----------
 
+function renderTraceInterfaces(): CompositeGeneratorNode {
+  return expandToNode`
+        export interface RuleArmTrace<T = unknown> {
+            readonly armIndex: number;
+            readonly ruleId: string;
+            readonly wildcard: boolean;
+            readonly bindings: Record<string, unknown>;
+            readonly result: T;
+        }
+
+        export interface RuleEvalTrace<T = unknown> {
+            readonly ruleset: string;
+            readonly strategy: 'first' | 'collect' | 'sum' | 'max';
+            readonly value: T;
+            readonly facts: Record<string, unknown>;
+            readonly matchedArms: readonly RuleArmTrace[];
+        }
+    `
+}
+
+function renderComputeFactsFunction(
+  machine: Machine,
+  sortedFacts: ReturnType<typeof collectMachineFacts>,
+  registry: TypeRegistry,
+): CompositeGeneratorNode {
+  return expandToNode`
+        export function computeFacts_${machine.name}({ context, event }: { context: ${machine.name}Context; event: ${machine.name}Event }): Record<string, any> {
+            const facts: Record<string, any> = {};
+            ${joinToNode(
+              sortedFacts,
+              (f) => `facts.${f.name} = ${renderFactExpr(f.expr, new Set(), registry)};`,
+              { appendNewLineIfNotEmpty: true },
+            )}
+            return facts;
+        }
+    `
+}
+
+function renderFactExpr(expr: unknown, locals: Set<string>, registry: TypeRegistry): string {
+  const direct = unwrapDirectMatch(expr)
+  if (direct && !direct.isMatch && !direct.compOp) {
+    return renderValueExpr(direct.subject, locals, registry)
+  }
+  return renderRuleExpr(expr, locals, registry)
+}
+
+function resolveRulesetReturnType(ruleset: RulesetDecl): string {
+  const strategy = ruleset.strategy ?? "first"
+  const raw = renderTypeExpr(ruleset.returnType)
+  if (strategy === "sum" || strategy === "max") {
+    return "number"
+  }
+  if (strategy === "collect") {
+    const isAlreadyArray =
+      ruleset.returnType.members.length === 1 &&
+      (ruleset.returnType.members[0]?.arrayDims.length ?? 0) > 0
+    return isAlreadyArray ? raw : `Array<${raw}>`
+  }
+  return raw
+}
+
 function renderRulesetFunction(
   ruleset: RulesetDecl,
   machine: Machine,
+  hasFacts: boolean,
   registry: TypeRegistry,
 ): CompositeGeneratorNode {
   const fnName = rulesetFnName(ruleset.name)
-  const retType = renderTypeExpr(ruleset.returnType)
+  const traceFnName = `${fnName}WithTrace`
+  const strategy = (ruleset.strategy ?? "first") as "first" | "collect" | "sum" | "max"
+  const retType = resolveRulesetReturnType(ruleset)
+  const factsInit = hasFacts
+    ? `const facts: Record<string, any> = computeFacts_${machine.name}({ context, event });`
+    : `const facts: Record<string, any> = {};`
 
-  return expandToNode`
-        export function ${fnName}({ context, event }: { context: ${machine.name}Context; event: ${machine.name}Event }): ${retType} {
+  if (strategy === "first") {
+    return expandToNode`
+        export function ${traceFnName}({ context, event }: { context: ${machine.name}Context; event: ${machine.name}Event }): RuleEvalTrace<${retType}> {
+            ${factsInit}
             ${joinToNode(
               ruleset.arms,
-              (arm) => {
+              (arm, idx) => {
+                const ruleId = `${ruleset.name}#${idx}`
                 if (arm.wildcard) {
-                  return expandToNode`return ${renderValueExpr(arm.result, new Set(), registry)};`
+                  const res = renderValueExpr(arm.result, new Set(), registry)
+                  return expandToNode`
+                    {
+                        const __res = ${res};
+                        return { ruleset: '${ruleset.name}', strategy: 'first', value: __res, facts, matchedArms: [{ armIndex: ${idx}, ruleId: '${ruleId}', wildcard: true, bindings: {}, result: __res }] };
+                    }
+                  `
                 }
-                const cond = arm.condition
-                  ? renderRuleArmCheck(arm.condition, arm.result, registry)
+                return arm.condition
+                  ? renderFirstArmCheck(arm.condition, arm.result, ruleset.name, idx, registry)
                   : ""
-                return cond
               },
               { appendNewLineIfNotEmpty: true },
             )}
             throw new Error('Non-exhaustive ruleset: ${ruleset.name}');
         }
+
+        export function ${fnName}(input: { context: ${machine.name}Context; event: ${machine.name}Event }): ${retType} {
+            return ${traceFnName}(input).value;
+        }
+    `
+  }
+
+  const nonWildcardArms = ruleset.arms
+    .map((arm, idx) => ({ arm, idx }))
+    .filter(({ arm }) => !arm.wildcard)
+  const fallbackEntry = ruleset.arms
+    .map((arm, idx) => ({ arm, idx }))
+    .find(({ arm }) => arm.wildcard)
+
+  const aggregateExpr =
+    strategy === "collect"
+      ? `__matched.map((m) => m.result) as ${retType}`
+      : strategy === "sum"
+        ? `__matched.reduce((acc, m) => acc + Number(m.result), 0)`
+        : `__matched.length > 0 ? Math.max(...__matched.map((m) => Number(m.result))) : 0`
+
+  return expandToNode`
+        export function ${traceFnName}({ context, event }: { context: ${machine.name}Context; event: ${machine.name}Event }): RuleEvalTrace<${retType}> {
+            ${factsInit}
+            const __matched: RuleArmTrace[] = [];
+            ${joinToNode(
+              nonWildcardArms,
+              ({ arm, idx }) =>
+                arm.condition
+                  ? renderMultiArmCheck(arm.condition, arm.result, ruleset.name, idx, registry)
+                  : "",
+              { appendNewLineIfNotEmpty: true },
+            )}
+            ${
+              fallbackEntry
+                ? expandToNode`
+                    if (__matched.length === 0) {
+                        const __res = ${renderValueExpr(fallbackEntry.arm.result, new Set(), registry)};
+                        __matched.push({ armIndex: ${fallbackEntry.idx}, ruleId: '${ruleset.name}#${fallbackEntry.idx}', wildcard: true, bindings: {}, result: __res });
+                    }
+                  `
+                : ""
+            }
+            const __value: ${retType} = ${aggregateExpr};
+            return { ruleset: '${ruleset.name}', strategy: '${strategy}', value: __value, facts, matchedArms: __matched };
+        }
+
+        export function ${fnName}(input: { context: ${machine.name}Context; event: ${machine.name}Event }): ${retType} {
+            return ${traceFnName}(input).value;
+        }
     `
 }
 
-function renderRuleArmCheck(
+function renderFirstArmCheck(
   expr: RuleExpr,
   result: ValueExpr,
+  rulesetName: string,
+  armIndex: number,
   registry: TypeRegistry,
 ): CompositeGeneratorNode {
-  // Special case: top-level `subject is Pattern (where ...)?` so pattern bindings are in scope for `result`!
+  const ruleId = `${rulesetName}#${armIndex}`
   const directMatch = unwrapDirectMatch(expr)
   if (directMatch && directMatch.isMatch && directMatch.pattern) {
     const subj = renderValueExpr(directMatch.subject, new Set(), registry)
     const compiled = compilePatternMatch("__v", directMatch.pattern, registry)
     const bindingsSet = new Set(compiled.bindings.map((b) => b.name))
     const bindingStmts = compiled.bindings.map((b) => `const ${b.name} = ${b.expr};`).join(" ")
+    const bindingsObj = `{ ${compiled.bindings.map((b) => b.name).join(", ")} }`
     const whereExpr = directMatch.whereClause
       ? renderRuleExpr(directMatch.whereClause, bindingsSet, registry)
       : undefined
     const resultExpr = renderValueExpr(result, bindingsSet, registry)
+    const hitStmt = `{ const __res = ${resultExpr}; return { ruleset: '${rulesetName}', strategy: 'first', value: __res, facts, matchedArms: [{ armIndex: ${armIndex}, ruleId: '${ruleId}', wildcard: false, bindings: ${bindingsObj}, result: __res }] }; }`
 
     return expandToNode`
             {
                 const __v: any = ${subj};
                 if (${compiled.check}) {
                     ${bindingStmts}
-                    ${whereExpr ? `if (${whereExpr}) { return ${resultExpr}; }` : `return ${resultExpr};`}
+                    ${whereExpr ? `if (${whereExpr}) ${hitStmt}` : hitStmt}
                 }
             }
         `
@@ -489,7 +552,44 @@ function renderRuleArmCheck(
 
   const condCode = renderRuleExpr(expr, new Set(), registry)
   const resultCode = renderValueExpr(result, new Set(), registry)
-  return expandToNode`if (${condCode}) { return ${resultCode}; }`
+  return expandToNode`if (${condCode}) { const __res = ${resultCode}; return { ruleset: '${rulesetName}', strategy: 'first', value: __res, facts, matchedArms: [{ armIndex: ${armIndex}, ruleId: '${ruleId}', wildcard: false, bindings: {}, result: __res }] }; }`
+}
+
+function renderMultiArmCheck(
+  expr: RuleExpr,
+  result: ValueExpr,
+  rulesetName: string,
+  armIndex: number,
+  registry: TypeRegistry,
+): CompositeGeneratorNode {
+  const ruleId = `${rulesetName}#${armIndex}`
+  const directMatch = unwrapDirectMatch(expr)
+  if (directMatch && directMatch.isMatch && directMatch.pattern) {
+    const subj = renderValueExpr(directMatch.subject, new Set(), registry)
+    const compiled = compilePatternMatch("__v", directMatch.pattern, registry)
+    const bindingsSet = new Set(compiled.bindings.map((b) => b.name))
+    const bindingStmts = compiled.bindings.map((b) => `const ${b.name} = ${b.expr};`).join(" ")
+    const bindingsObj = `{ ${compiled.bindings.map((b) => b.name).join(", ")} }`
+    const whereExpr = directMatch.whereClause
+      ? renderRuleExpr(directMatch.whereClause, bindingsSet, registry)
+      : undefined
+    const resultExpr = renderValueExpr(result, bindingsSet, registry)
+    const hitStmt = `{ const __res = ${resultExpr}; __matched.push({ armIndex: ${armIndex}, ruleId: '${ruleId}', wildcard: false, bindings: ${bindingsObj}, result: __res }); }`
+
+    return expandToNode`
+            {
+                const __v: any = ${subj};
+                if (${compiled.check}) {
+                    ${bindingStmts}
+                    ${whereExpr ? `if (${whereExpr}) ${hitStmt}` : hitStmt}
+                }
+            }
+        `
+  }
+
+  const condCode = renderRuleExpr(expr, new Set(), registry)
+  const resultCode = renderValueExpr(result, new Set(), registry)
+  return expandToNode`if (${condCode}) { const __res = ${resultCode}; __matched.push({ armIndex: ${armIndex}, ruleId: '${ruleId}', wildcard: false, bindings: {}, result: __res }); }`
 }
 
 function unwrapDirectMatch(expr: unknown) {
@@ -1061,6 +1161,9 @@ function renderValueExpr(expr: ValueExpr, locals: Set<string>, registry: TypeReg
     if (rawPath.startsWith("event.")) {
       return `(event as any).${rawPath.slice(6)}`
     }
+    if (rawPath.startsWith("facts.")) {
+      return `facts.${rawPath.slice(6)}`
+    }
     const rootIdent = rawPath.split(".")[0] ?? ""
     if (locals.has(rootIdent)) {
       return rawPath
@@ -1076,7 +1179,7 @@ function renderValueExpr(expr: ValueExpr, locals: Set<string>, registry: TypeReg
 
 function renderLiteral(lit: Literal): string {
   if (isStringLiteral(lit)) return JSON.stringify(lit.value)
-  if (isNumberLiteral(lit)) return String(lit.value)
+  if (isNumberLiteral(lit)) return lit.negative ? `-${lit.value}` : String(lit.value)
   if (isBooleanLiteral(lit)) return lit.value
   return "undefined"
 }
@@ -1166,15 +1269,6 @@ function renderDefaultValue(field: FieldDecl, registry: TypeRegistry): string {
     default:
       return `undefined as unknown as ${rendered}`
   }
-}
-
-function patternLabel(pattern: Pattern): string {
-  if (isWildcardPattern(pattern)) return "_"
-  if (isLiteralPattern(pattern))
-    return pattern.isNull ? "null" : pattern.value ? renderLiteral(pattern.value) : "?"
-  if (isConstructorPattern(pattern)) return pattern.name
-  if (isRecordPattern(pattern)) return `{ ${pattern.fields.map((f) => f.name).join(", ")} }`
-  return "?"
 }
 
 function rulesetFnName(name: string): string {

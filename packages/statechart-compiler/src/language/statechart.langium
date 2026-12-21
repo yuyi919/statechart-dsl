@@ -58,6 +58,7 @@ Machine:
         (
             typeDecls+=TopLevelDecl
             | sections+=Section
+            | factsSections+=FactsSection
             | rulesets+=RulesetDecl
         )*
         ('initial' initial=[StateNode:QualifiedName])?
@@ -82,6 +83,12 @@ GuardsSection:
 ActorsSection:
     'actors' '{' actors+=ActorDecl* '}';
 
+FactsSection:
+    'facts' '{' facts+=FactDecl* '}';
+
+FactDecl:
+    name=ID '=' expr=RuleExpr;
+
 FieldDecl:
     name=ID ':' type=TypeExpr ('=' defaultValue=ValueExpr)?;
 
@@ -100,11 +107,14 @@ ActorDecl:
 Param:
     name=ID ':' type=TypeExpr;
 
-// Lightweight Pattern-Matching Ruleset
+// Lightweight Pattern-Matching Ruleset with Multi-Hit Strategy
 RulesetDecl:
-    'ruleset' name=ID '->' returnType=TypeExpr '{'
+    'ruleset' name=ID ('strategy' strategy=RuleStrategy)? '->' returnType=TypeExpr '{'
         arms+=RuleArm+
     '}';
+
+RuleStrategy returns string:
+    'first' | 'collect' | 'sum' | 'max';
 
 RuleArm:
     '|'? (wildcard?='_' | condition=RuleExpr) '=>' result=ValueExpr;
@@ -265,7 +275,7 @@ StringLiteral:
     value=STRING;
 
 NumberLiteral:
-    value=INT;
+    negative?='-'? value=INT;
 
 BooleanLiteral:
     value=BOOLEAN;
@@ -273,8 +283,11 @@ BooleanLiteral:
 BOOLEAN returns string:
     'true' | 'false';
 
+PathSegment returns string:
+    ID | 'facts' | 'strategy' | 'first' | 'collect' | 'sum' | 'max';
+
 QualifiedName returns string:
-    ID ('.' ID)*;
+    PathSegment ('.' PathSegment)*;
 
 hidden terminal WS: /\s+/;
 terminal Duration: /[0-9]+(ms|s|m|h)/;
