@@ -1,0 +1,157 @@
+import { EmptyFileSystem } from "langium"
+import { parseHelper } from "langium/test"
+import { describe, expect, test } from "vite-plus/test"
+import {
+  compileMachineToMermaid,
+  compileMachineToXState,
+  createStatechartServices,
+  parseDurationToMs,
+  type Model,
+} from "../src/index.js"
+
+const services = createStatechartServices(EmptyFileSystem).Statechart
+const parse = parseHelper<Model>(services)
+
+describe("@starter/statechart-compiler", () => {
+  test("parses and compiles nominal ADT + newtype + mixed union + ruleset + exhaustive match", async () => {
+    const src = `
+      newtype OrderId = string
+      data RiskLevel {
+        Low
+        Medium(reason: string)
+        High(score: number)
+      }
+      data Decision {
+        Approve
+        Review(reason: string)
+        Reject(reason: string)
+      }
+      type RiskInput = RiskLevel | OrderId | { manualFlag: boolean } | "bypass" | null
+
+      machine RiskFlow {
+        context {
+          orderId: OrderId = OrderId("ord_1")
+          risk: RiskInput = RiskLevel.Low
+        }
+        events {
+          SUBMIT(amount: number)
+        }
+        actions {
+          notify(reason: string)
+        }
+        ruleset evaluate -> Decision {
+          | ctx.risk is "bypass"                               => Decision.Approve
+          | ctx.risk is { manualFlag: true }                   => Decision.Review("manual")
+          | ctx.risk is RiskLevel.High(score) where score > 80 => Decision.Reject("high")
+          | event.amount >= 10000                              => Decision.Review("amount")
+          _ => Decision.Approve
+        }
+        initial idle
+        state idle {
+          on SUBMIT -> match evaluate {
+            | Decision.Approve        => approved
+            | Decision.Review(reason) => review / notify(reason)
+            | Decision.Reject(reason) => rejected / notify(reason)
+          }
+        }
+        final approved
+        final review
+        final rejected
+      }
+    `
+    const doc = await parse(src, { validation: true })
+    expect(doc.parseResult.lexerErrors).toHaveLength(0)
+    expect(doc.parseResult.parserErrors).toHaveLength(0)
+    const errors = (doc.diagnostics ?? []).filter((d) => d.severity === 1)
+    expect(errors).toEqual([])
+
+    const machine = doc.parseResult.value.machines[0]!
+    const tsCode = compileMachineToXState(machine, doc.parseResult.value)
+    expect(tsCode).toContain("declare const __OrderIdBrand: unique symbol;")
+    expect(tsCode).toContain("declare const __DecisionBrand: unique symbol;")
+    expect(tsCode).toContain("export function evalRule_evaluate")
+    expect(tsCode).toContain("export const riskFlowMachine = setup")
+
+    const mmd = compileMachineToMermaid(machine)
+    expect(mmd).toContain("stateDiagram-v2")
+    expect(mmd).toContain("idle --> review")
+  })
+
+  test("validator catches reserved _tag, unreachable rule arm, and non-exhaustive match", async () => {
+    const bad = `
+      data Decision { Approve Reject(reason: string) }
+      type BadRec = { _tag: string }
+      machine Broken {
+        events { GO }
+        ruleset r -> Decision {
+          | _ => Decision.Approve
+          | true == true => Decision.Reject("never")
+        }
+        initial idle
+        state idle {
+          on GO -> match r {
+            | Decision.Approve => done
+          }
+        }
+        final done
+      }
+    `
+    const doc = await parse(bad, { validation: true })
+    const messages = (doc.diagnostics ?? []).map((d) => d.message)
+    expect(messages.some((m) => m.includes("Reserved nominal discriminator field '_tag'"))).toBe(true)
+    expect(messages.some((m) => m.includes("Unreachable rule arm after wildcard '_'"))).toBe(true)
+    expect(messages.some((m) => m.includes("Non-exhaustive match on ruleset 'r'"))).toBe(true)
+  })
+
+  test("parseDurationToMs converts ms/s/m/h accurately", () => {
+    expect(parseDurationToMs("500ms")).toBe(500)
+    expect(parseDurationToMs("30s")).toBe(30_000)
+    expect(parseDurationToMs("5m")).toBe(300_000)
+    expect(parseDurationToMs("24h")).toBe(86_400_000)
+  })
+
+  test("seeded random fuzzing: 50 generated statecharts validate and compile cleanly", async () => {
+    let seed = 20261221
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0
+      return seed / 0x100000000
+    }
+    const units = ["ms", "s", "m", "h"] as const
+    for (let i = 0; i < 50; i++) {
+      const unit = units[Math.floor(rand() * units.length)]!
+      const delay = `${1 + Math.floor(rand() * 30)}${unit}`
+      const threshold = 10 + Math.floor(rand() * 500)
+      const src = `
+        newtype Id${i} = string
+        data Step { Go Stop(msg: string) }
+        machine Fuzz${i} {
+          context { id: Id${i} = Id${i}("x${i}") }
+          events { TICK(v: number) }
+          actions { log(msg: string) }
+          ruleset decide -> Step {
+            | event.v > ${threshold} => Step.Stop("limit")
+            _ => Step.Go
+          }
+          initial s0
+          state s0 {
+            on TICK -> match decide {
+              | Step.Go => s1
+              | Step.Stop(m) => done / log(m)
+            }
+          }
+          state s1 {
+            after ${delay} -> done
+          }
+          final done
+        }
+      `
+      const doc = await parse(src, { validation: true })
+      expect(doc.parseResult.lexerErrors).toHaveLength(0)
+      expect(doc.parseResult.parserErrors).toHaveLength(0)
+      const errors = (doc.diagnostics ?? []).filter((d) => d.severity === 1)
+      expect(errors).toEqual([])
+      const code = compileMachineToXState(doc.parseResult.value.machines[0]!, doc.parseResult.value)
+      expect(code).toContain(`export const fuzz${i}Machine = setup`)
+    }
+  })
+})

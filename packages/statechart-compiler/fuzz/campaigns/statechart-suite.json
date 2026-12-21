@@ -1,0 +1,25 @@
+{
+  "name": "statechart-dsl-fuzz-suite",
+  "campaigns": [
+    {
+      "id": "payment-risk-adt",
+      "description": "Write a PaymentFlow statechart using a nominal newtype TxId = string, a nominal data Risk { Low Medium(msg: string) High(score: number) }, a mixed structural type union, a pattern-matching ruleset returning a Decision ADT, and an exhaustive match transition in state idle.",
+      "mustContain": ["newtype ", "data ", "type ", "ruleset ", "match "]
+    },
+    {
+      "id": "parallel-fulfillment",
+      "description": "Write an OrderFulfillment statechart with a parallel state containing two regions (billing and warehouse), each with an initial state, event transition, and final state.",
+      "mustContain": ["parallel ", "region ", "final "]
+    },
+    {
+      "id": "negative-non-exhaustive-match",
+      "description": "Write a statechart with a 3-variant data Decision ADT and a ruleset returning Decision, where a state's match transition intentionally omits one variant and has no wildcard '_' branch.",
+      "expectErrorContains": ["Non-exhaustive match"]
+    },
+    {
+      "id": "negative-reserved-tag",
+      "description": "Write a statechart that intentionally declares a structural record type alias containing a reserved '_tag' field.",
+      "expectErrorContains": ["Reserved nominal discriminator field '_tag'"]
+    }
+  ]
+}

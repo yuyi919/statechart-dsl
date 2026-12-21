@@ -1,0 +1,12 @@
+stateDiagram-v2
+    [*] --> red
+    red --> green : NEXT
+    red --> green : after 4s
+    red --> flashing : EMERGENCY
+    green --> yellow : NEXT
+    green --> yellow : after 4s
+    green --> flashing : EMERGENCY
+    yellow --> red : NEXT
+    yellow --> red : after 2s
+    yellow --> flashing : EMERGENCY
+    flashing --> red : RESUME

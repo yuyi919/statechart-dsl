@@ -1,0 +1,26 @@
+import "../../src/language/statechart.langium"
+
+campaign riskOrderAdt {
+  description "Create a RiskOrder statechart using a nominal newtype, a nominal data ADT, a mixed structural union type, a pattern-matching ruleset with '|' arms and '_' fallback, and an exhaustive match transition."
+  workspace "generated/risk-order"
+
+  file mainFile at "src/risk-order.sc" generates Model {
+    require NewtypeDecl
+    require DataDecl
+    require TypeAliasDecl
+    require RulesetDecl
+    require MatchTransitionBody
+    min 3 StateNode
+  }
+}
+
+campaign nonExhaustiveNegative {
+  description "Create a statechart whose match transition omits one variant of the Decision ADT and has no '_' wildcard, so the static validator must reject it."
+  workspace "generated/non-exhaustive"
+
+  file badFile at "src/bad-match.sc" generates Model {
+    require DataDecl
+    require MatchTransitionBody
+    expect error message "Non-exhaustive match"
+  }
+}

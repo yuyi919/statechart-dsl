@@ -1,0 +1,14 @@
+{
+  "projectName": "Statechart",
+  "languages": [
+    {
+      "id": "statechart",
+      "grammar": "src/language/statechart.langium",
+      "fileExtensions": [".sc"],
+      "textMate": {
+        "out": "syntaxes/statechart.tmLanguage.json"
+      }
+    }
+  ],
+  "out": "src/language/generated"
+}

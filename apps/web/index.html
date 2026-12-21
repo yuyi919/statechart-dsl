@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Statechart DSL × XState v5 Playground</title>
+  </head>
+  <body>
+    <main class="app">
+      <header class="header">
+        <p class="eyebrow">Langium DSL → XState v5 · Vite+ Workspace</p>
+        <h1>Statechart Playground</h1>
+        <p class="subtitle">
+          以下 4 个状态机均由 <code>@starter/statechart-compiler</code> CLI 在构建阶段从
+          <code>.sc</code> 自动编译生成，直接在浏览器中运行。
+        </p>
+      </header>
+
+      <nav class="tabs" id="demo-tabs" aria-label="Statechart examples">
+        <button type="button" data-demo="traffic" class="active">1. TrafficLight (简单)</button>
+        <button type="button" data-demo="parallel">2. CheckoutFlow (并行)</button>
+        <button type="button" data-demo="order">3. OrderFlow (异步/重试)</button>
+        <button type="button" data-demo="risk">4. RiskOrderFlow (ADT + 规则引擎)</button>
+      </nav>
+
+      <section class="grid">
+        <div class="panel">
+          <div class="panel-head">
+            <h2 id="demo-title">TrafficLight</h2>
+            <button type="button" id="reset-btn" class="ghost">Reset</button>
+          </div>
+          <p id="demo-desc" class="muted"></p>
+
+          <div class="status-box">
+            <span class="label">Current State</span>
+            <code id="state-value" class="state-badge">-</code>
+          </div>
+
+          <div id="demo-controls" class="controls-area"></div>
+
+          <div class="log-box">
+            <span class="label">Context &amp; Action Log</span>
+            <pre id="context-view">{}</pre>
+            <ul id="event-log" class="event-log"></ul>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>DSL Source (<code>.sc</code>)</h2>
+            <span class="tag">Compiled via statechart-cli</span>
+          </div>
+          <pre id="dsl-source" class="code-view"></pre>
+          <div class="panel-head" style="margin-top: 1rem">
+            <h2>Generated Mermaid</h2>
+          </div>
+          <pre id="mermaid-source" class="code-view"></pre>
+        </div>
+      </section>
+
+      <details class="starter-greeting">
+        <summary>Workspace Starter Live API Greeting (健康检查)</summary>
+        <form id="greeting-form">
+          <label for="name">Your name</label>
+          <div class="controls">
+            <input id="name" name="name" required autocomplete="given-name" placeholder="Ada" />
+            <button type="submit">Send greeting</button>
+          </div>
+        </form>
+        <p id="greeting-status" role="status" aria-live="polite">Ready to send a greeting.</p>
+      </details>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

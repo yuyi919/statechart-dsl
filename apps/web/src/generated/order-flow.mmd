@@ -1,0 +1,14 @@
+stateDiagram-v2
+    [*] --> idle
+    idle --> awaitingApproval : SUBMIT [isHighValue]
+    idle --> charging : SUBMIT
+    awaitingApproval --> charging : APPROVE
+    awaitingApproval --> cancelled : CANCEL
+    awaitingApproval --> cancelled : after 15s
+    charging --> cancelled : CANCEL
+    charging --> paid : onDone
+    charging --> charging : onError [canRetry]
+    charging --> failed : onError
+    paid --> [*]
+    failed --> [*]
+    cancelled --> [*]

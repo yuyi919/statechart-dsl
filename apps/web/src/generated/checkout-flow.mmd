@@ -1,0 +1,11 @@
+stateDiagram-v2
+    [*] --> active
+    state active {
+        [*] --> unpaid
+        unpaid --> paid : PAY_OK
+        paid --> [*]
+        --
+        [*] --> preparing
+        preparing --> shipped : SHIP_OK
+        shipped --> [*]
+    }

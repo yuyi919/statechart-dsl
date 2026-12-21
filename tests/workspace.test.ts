@@ -1,0 +1,161 @@
+import { existsSync, globSync, readFileSync } from "node:fs"
+import { dirname, extname, relative, resolve } from "node:path"
+import { isBuiltin } from "node:module"
+import { expect, test } from "vite-plus/test"
+import ts from "typescript"
+
+type Manifest = {
+  name: string
+  private?: boolean
+  dependencies?: Record<string, string>
+  exports?: Record<string, string>
+}
+
+type SourceImport = { readonly id: string } | { readonly computed: true }
+
+function imports(source: string, path: string): SourceImport[] {
+  const ast = ts.createSourceFile(path, source, ts.ScriptTarget.Latest)
+  const result: SourceImport[] = []
+
+  function visit(node: ts.Node): void {
+    let declaration: ts.Node | undefined
+    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
+      declaration = node.moduleSpecifier
+    else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
+      declaration = node.argument.literal
+    } else if (ts.isExternalModuleReference(node)) {
+      declaration = node.expression
+    } else if (
+      ts.isCallExpression(node) &&
+      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
+        (ts.isIdentifier(node.expression) && node.expression.text === "require"))
+    ) {
+      const input = node.arguments[0]
+      if (input && ts.isStringLiteralLike(input)) result.push({ id: input.text })
+      else result.push({ computed: true })
+    }
+    if (declaration && ts.isStringLiteralLike(declaration)) result.push({ id: declaration.text })
+    ts.forEachChild(node, visit)
+  }
+
+  visit(ast)
+  return result
+}
+
+const packages = globSync("{apps,packages}/*/package.json").map((path) => ({
+  path,
+  root: dirname(path),
+  manifest: JSON.parse(readFileSync(path, "utf8")) as Manifest,
+}))
+const byName = new Map(packages.map((pkg) => [pkg.manifest.name, pkg]))
+
+function packageName(id: string): string {
+  return id
+    .split("/")
+    .slice(0, id.startsWith("@") ? 2 : 1)
+    .join("/")
+}
+
+function verifyImport(pkg: (typeof packages)[number], file: string, id: string): void {
+  const fail = (reason: string) => new Error(`${file}: ${id} (${reason})`)
+  if (id.startsWith(".")) {
+    const cleanId = id.split("?")[0] ?? id
+    const dest = relative(resolve(pkg.root), resolve(dirname(file), cleanId)).replaceAll("\\", "/")
+    if (dest.startsWith("../") || dest === ".." || dest.startsWith("node_modules/")) {
+      throw fail("use a public workspace entry, not a relative import")
+    }
+    return
+  }
+
+  if (isBuiltin(id)) {
+    const normRoot = pkg.root.replaceAll("\\", "/"); if (normRoot !== "apps/server" && normRoot !== "packages/statechart-compiler") {
+      throw fail("Node builtins belong to the Node app")
+    }
+    return
+  }
+  const name = packageName(id)
+  const spec = pkg.manifest.dependencies?.[name]
+  if (!spec) throw fail("undeclared direct dependency")
+  const workspace = byName.get(name)
+  if (!workspace) return
+  const target = workspace.root.replaceAll("\\", "/")
+  if (!target.startsWith("packages/")) throw fail("apps cannot be imported by other workspaces")
+  const entry = "." + id.slice(name.length)
+  if (spec !== "workspace:*" || !workspace.manifest.exports?.[entry]) {
+    throw fail("use workspace:* and a declared public export")
+  }
+}
+
+test("each workspace owns its TypeScript and Vite build config", () => {
+  expect(packages.length).toBeGreaterThanOrEqual(4)
+  expect(byName.size).toBe(packages.length)
+  for (const { root } of packages) {
+    expect(existsSync(resolve(root, "tsconfig.json")), root).toBe(true)
+    expect(existsSync(resolve(root, "vite.config.ts")), root).toBe(true)
+  }
+})
+
+test("production imports respect declared dependencies, public entries and host boundaries", () => {
+  for (const pkg of packages) {
+    const files = globSync("src/**/*", { cwd: pkg.root }).filter((p) =>
+      [".ts", ".tsx", ".mts"].includes(extname(p)),
+    )
+    for (const name of files) {
+      const file = resolve(pkg.root, name)
+      for (const item of imports(readFileSync(file, "utf8"), file)) {
+        if (!("id" in item)) throw new Error(`${file}: use an explicit import specifier`)
+        verifyImport(pkg, file, item.id)
+      }
+    }
+  }
+})
+
+test("policy rejects app imports, undeclared packages, private paths and Node in shared code", () => {
+  const web = packages.find((pkg) => pkg.root.replaceAll("\\", "/") === "apps/web")
+  const server = packages.find((pkg) => pkg.root.replaceAll("\\", "/") === "apps/server")
+  const shared = packages.find((pkg) => pkg.root.replaceAll("\\", "/") === "packages/shared")
+  if (!web || !server || !shared) throw new Error("Expected the three starter fixtures")
+  const app = {
+    ...web,
+    manifest: {
+      ...web.manifest,
+      dependencies: { ...web.manifest.dependencies, [server.manifest.name]: "workspace:*" },
+    },
+  }
+  const contract = packages.find((pkg) => pkg.root.replaceAll("\\", "/") === "packages/contract")
+  if (!contract) throw new Error("Expected the contract fixture")
+  const file = resolve(web.root, "src", "fixture.ts")
+  expect(() => verifyImport(app, file, server.manifest.name)).toThrow(/apps cannot/)
+  expect(() => verifyImport(web, file, "unlisted-module")).toThrow(/undeclared/)
+  expect(() => verifyImport(web, file, contract.manifest.name + "/src/internal")).toThrow(
+    /public export/,
+  )
+  expect(() => verifyImport(shared, resolve(shared.root, "src", "fixture.ts"), "node:fs")).toThrow(
+    /Node builtins/,
+  )
+  expect(() => verifyImport(web, file, "../../../packages/shared/src/index.ts")).toThrow(
+    /relative import/,
+  )
+  expect(() => verifyImport(web, file, contract.manifest.name)).not.toThrow()
+  expect(imports('export * from "x"; type T = import("y").T; import(name)', "fixture.ts")).toEqual([
+    { id: "x" },
+    { id: "y" },
+    { computed: true },
+  ])
+})
+
+test("workspace manifest dependency graph has no cycles", () => {
+  const done = new Set<string>()
+  function visit(name: string, parents: readonly string[]) {
+    if (parents.includes(name))
+      throw new Error(`Workspace cycle: ${[...parents, name].join(" -> ")}`)
+    if (done.has(name)) return
+    const pkg = byName.get(name)
+    if (!pkg) return
+    for (const dependency of Object.keys(pkg.manifest.dependencies ?? {})) {
+      if (byName.has(dependency)) visit(dependency, [...parents, name])
+    }
+    done.add(name)
+  }
+  for (const name of byName.keys()) visit(name, [])
+})
