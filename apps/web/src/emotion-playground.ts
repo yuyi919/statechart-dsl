@@ -514,9 +514,11 @@ export function mountEmotionIntakePlayground(
     }
   }
 
+  let applySeq = 0
   const applyAndRender = async (source: string, label: string): Promise<boolean> => {
+    const reqId = ++applySeq
     const res = await store.apply(source)
-    if (disposed) return false
+    if (disposed || reqId !== applySeq) return false
     renderDiagnostics(res.diagnostics)
     updateVersionUi()
     if (!res.ok) {
@@ -590,7 +592,22 @@ export function mountEmotionIntakePlayground(
     const model = modelInput.value.trim()
     const apiKey = apiKeyInput.value.trim()
 
-    llmRunBtn.disabled = true
+    if (
+      provider === "custom" &&
+      baseUrl.startsWith("http://") &&
+      !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(baseUrl)
+    ) {
+      host.pushLog("警告：当前自定义端点使用非本地 http:// 明文连接，API Key 存在泄露风险。")
+    }
+
+    const setEditingLocked = (locked: boolean) => {
+      llmRunBtn.disabled = locked
+      applyBtn.disabled = locked
+      rollbackBtn.disabled = locked
+      editorArea.disabled = locked
+    }
+
+    setEditingLocked(true)
     void (async () => {
       try {
         let workingSource = editorArea.value
@@ -625,7 +642,7 @@ export function mountEmotionIntakePlayground(
       } catch (err) {
         host.pushLog(`LLM 请求失败：${err instanceof Error ? err.message : String(err)}`)
       } finally {
-        llmRunBtn.disabled = false
+        setEditingLocked(false)
       }
     })()
   })

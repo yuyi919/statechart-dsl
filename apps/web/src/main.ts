@@ -294,22 +294,13 @@ function mountDemo(key: DemoKey) {
         recordReject: (_ctx, params) => pushLog(`action: recordReject("${params.reason}")`),
       },
     })
-    const actor = createActor(machine)
-    const actorWithRisk = createActor(
-      riskOrderFlowMachine.provide({
-        actions: {
-          notifyReviewer: (_ctx, params) => pushLog(`action: notifyReviewer("${params.reason}")`),
-          recordReject: (_ctx, params) => pushLog(`action: recordReject("${params.reason}")`),
-        },
-      }),
-    )
+    const actorWithRisk = createActor(machine)
     actorWithRisk.subscribe(() => renderSnapshot(actorWithRisk))
     actorWithRisk.start()
     // Apply chosen risk directly on context for playground inspection
     ;(actorWithRisk.getSnapshot().context as { risk: RiskInput }).risk = chosenRisk
     currentActor = actorWithRisk
     renderSnapshot(actorWithRisk)
-    actor.stop()
   }
 
   select.addEventListener("change", () => {

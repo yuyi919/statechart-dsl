@@ -4,8 +4,9 @@
 
 ## 工作区结构
 
-- `packages/statechart-compiler`（`@starter/statechart-compiler`）：Langium 3 语法、ScopeProvider、静态 Validator（穷尽性/保留字段/死锁/不可达）、XState v5 + Mermaid 代码生成器、`statechart-cli` / `statechart-lsp` 可执行入口，以及 OpenAI/MiniMax Fuzz Runner 与 Lanzer 模板。
-- `apps/web`（`@starter/web`）：Statechart Playground，内置 4 个由 `statechart-cli` 自动编译生成的样例（`traffic-light.sc`、`checkout-parallel.sc`、`order-flow.sc`、`risk-order.sc`）并保留模板健康检查表单。
+- `packages/statechart-compiler`（`@starter/statechart-compiler`）：Langium 4.5 语法、ScopeProvider、静态 Validator（穷尽性/保留字段/死锁/不可达/`facts` 环检测）、XState v5 + Mermaid 代码生成器、纯浏览器零 `eval` 运行时（`@starter/statechart-compiler/browser`）、`statechart-cli` / `statechart-lsp` 可执行入口，以及 OpenAI/MiniMax Fuzz Runner 与 Lanzer 模板。
+- `packages/reasoner`（`@starter/reasoner`）：零外部依赖的纯 TypeScript 符号推理内核（Term / Unify / FactBase / ProofNode / ReasonerEngine），支撑多跳因果查询、来源追踪与情绪归因解释。
+- `apps/web`（`@starter/web`）：Statechart Playground，内置 5 个由 `statechart-cli` 自动编译生成的样例（`traffic-light.sc`、`checkout-parallel.sc`、`order-flow.sc`、`risk-order.sc`、`emotion-intake.sc`——含情绪前置规则与 LLM 动态调规演示）并保留模板健康检查表单。
 - `apps/server` / `packages/contract` / `packages/shared`：保留模板原有全栈契约与服务端基线。
 - `.agents/skills/`：包含 [langium-dsl-engineering](.agents/skills/langium-dsl-engineering/SKILL.md)、[write-statechart](.agents/skills/write-statechart/SKILL.md)、[vite-plus-workflow](.agents/skills/vite-plus-workflow/SKILL.md) 与 [backlog-workflow](.agents/skills/backlog-workflow/SKILL.md)。
 
