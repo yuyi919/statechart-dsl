@@ -54,8 +54,7 @@ export default defineConfig({
       },
 
       "build:full": {
-        command: "echo success",
-        dependsOn: ["dev:prepare-libraries", "compile:statecharts"],
+        command: "vp run --no-cache -r build:unit",
         cache: false,
       },
       "dev:stack": {

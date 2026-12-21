@@ -4,7 +4,7 @@ title: 升级 Langium 3.2 → 4.5 并排查破坏性变更
 status: Done
 assignee: []
 created_date: '2026-12-21T04:50:43Z'
-updated_date: '2026-12-21T05:16:55Z'
+updated_date: '2026-12-21T05:34:06Z'
 labels:
   - deps
   - langium
@@ -42,6 +42,8 @@ pnpm-workspace.yaml catalog 中 langium/langium-cli 停留在 3.2.0，vscode-lan
 类型排查结论（用 2912d4f 旧依赖基线 worktree 对比 tsc 区分）：升级引入 4 个错误——vscode-languageserver 11 导出改为 ./node（node.js 解析不到）、Diagnostic.message 变为 string | MarkupContent（改用 Diagnostic.getMessageString）；另有 12 个错误为旧有（tsconfig 开了 noUncheckedIndexedAccess，generator.ts 10 处 + apps/web/src/main.ts 2 处），此前被 vp check 的 fmt 失败掩盖。顺带修掉 no-floating-promises（ConfigurationProvider.initialized 加 void）与 apps/web 死代码 patched。
 
 验证：vp check 0 error（剩 14 条 unbound-method 警告为误报，Langium 以 check.call(validator) 绑定 this，validator 方法未用 this）；pnpm run verify 全绿（11/11 任务、19 用例、smoke packages 与 smoke production 通过）；LSP 入口用 LSP 帧 initialize 握手验证可正常返回 capabilities。
+
+收尾：StatechartValidator 的 14 个方法改为箭头函数类属性（= () =>），unbound-method 警告归零；代码生成后自动格式化——langium:generate 与 compile:statecharts 命令追加 vp fmt，根 vite.config.ts 的 fmt.ignorePatterns 移除 generated/syntaxes 目录，生成产物按仓库风格提交。验证：vp check 无错误无警告；pnpm run verify 13/13 任务与 19 用例全绿；--no-cache 重跑两个生成任务后 git 工作树保持干净，说明生成产物已稳定。
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
