@@ -1,10 +1,19 @@
 # Skill 路由
 
-任务、共享计划、决策记录与归档使用 [backlog-workflow](backlog-workflow/SKILL.md)。
+## 仓库内置 Skill
 
-涉及 Vite+、工作区构建、迁移、CLI 或 CI 时，先读 [vite-plus-workflow](vite-plus-workflow/SKILL.md)，按需读它的 [集成参考](vite-plus-workflow/references/integrations.md)。
-仓库固定工具版本与运行命令见 [CONTRIBUTING](../../CONTRIBUTING.md)；通用 Skill 里的升级或创建命令不替代本仓库的锁文件和本地配置。
+- **任务、共享计划、决策记录与归档**：使用 [backlog-workflow](backlog-workflow/SKILL.md)。
+- **Vite+、工作区构建、迁移、CLI 或 CI**：先读 [vite-plus-workflow](vite-plus-workflow/SKILL.md)，按需读它的 [集成参考](vite-plus-workflow/references/integrations.md)。仓库固定工具版本与运行命令见 [CONTRIBUTING](../../CONTRIBUTING.md)；通用 Skill 里的升级或创建命令不替代本仓库的锁文件和本地配置。
+- **本仓 Statechart DSL 工程约定**（语法架构、ScopeProvider、Validator、XState 代码生成、LSP、Fuzzing/Lanzer）：先读 [langium-dsl-engineering](langium-dsl-engineering/SKILL.md)。
+- **编写或修改 `.sc` 状态图样例**（`apps/web/statecharts/*.sc`）或生成测试语料：参考 [write-statechart](write-statechart/SKILL.md) 与 [DSL 语法手册](../../docs/dsl-syntax.md)（本仓已有专用语言 Skill，故不重复引入上游 `lai-gen-language-skill`）。
 
-涉及 Langium 语法、ScopeProvider、Validator、XState 代码生成、LSP 或 Fuzzing/Lanzer 时，先读 [langium-dsl-engineering](langium-dsl-engineering/SKILL.md)。
+## 上游 Langium AI Skill（`eclipse-langium/langium-ai`）
 
-编写或修改 `.sc` 状态图样例（`apps/web/statecharts/*.sc`）或生成测试语料时，参考 [write-statechart](write-statechart/SKILL.md)。
+以下 6 个技能同步自 [eclipse-langium/langium-ai](https://github.com/eclipse-langium/langium-ai)（MIT 协议，v0.5.2 / `4f882ba`），作为通用 Langium 4.x 与 AI 工具链参考；与本仓特定架构或构建约定冲突时，以本仓 Skill 与 `AGENTS.md` 为准：
+
+- **Langium 4.x 通用参考与排错**（`.langium` 语法、Scoping、Validation、LSP 特性、测试与多语言）：[langium](langium/SKILL.md)（按需查阅其 `references/` 目录）。
+- **LAI CLI 工作流参考**（Descriptor / System Prompt / Eval 迭代闭环）：[lai](lai/SKILL.md)。
+- **生成或优化 `language.descriptor.yml`**：[lai-gen-descriptor](lai-gen-descriptor/SKILL.md)。
+- **生成或优化 DSL 系统提示词**：[lai-gen-sysprompt](lai-gen-sysprompt/SKILL.md)。
+- **生成或扩展 DSL 评测套件（Evals）**：[lai-gen-evals](lai-gen-evals/SKILL.md)。
+- **生成 Langium DSL MCP 服务**：[lai-gen-mcp](lai-gen-mcp/SKILL.md)。
