@@ -98,7 +98,9 @@ describe("@starter/statechart-compiler", () => {
     `
     const doc = await parse(bad, { validation: true })
     const messages = (doc.diagnostics ?? []).map((d) => d.message)
-    expect(messages.some((m) => m.includes("Reserved nominal discriminator field '_tag'"))).toBe(true)
+    expect(messages.some((m) => m.includes("Reserved nominal discriminator field '_tag'"))).toBe(
+      true,
+    )
     expect(messages.some((m) => m.includes("Unreachable rule arm after wildcard '_'"))).toBe(true)
     expect(messages.some((m) => m.includes("Non-exhaustive match on ruleset 'r'"))).toBe(true)
   })

@@ -29,5 +29,5 @@ Use this skill when authoring or editing `.sc` statechart files in `apps/web/sta
 
 ## Compiling in This Workspace
 
-- Compile all web statecharts: `pnpm run compile:statecharts` (or `vp run compile:statecharts`).
+- Compile all web statecharts: `vp run compile:statecharts`.
 - Full build + compile + typecheck + test: `pnpm run verify`.

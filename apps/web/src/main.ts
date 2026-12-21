@@ -109,8 +109,20 @@ function mountDemo(key: DemoKey) {
 
     controlsEl.append(
       makeButtonRow([
-        ["PAY_OK (payment)", () => { pushLog("send PAY_OK"); actor.send({ type: "PAY_OK" }) }],
-        ["SHIP_OK (shipping)", () => { pushLog("send SHIP_OK"); actor.send({ type: "SHIP_OK" }) }],
+        [
+          "PAY_OK (payment)",
+          () => {
+            pushLog("send PAY_OK")
+            actor.send({ type: "PAY_OK" })
+          },
+        ],
+        [
+          "SHIP_OK (shipping)",
+          () => {
+            pushLog("send SHIP_OK")
+            actor.send({ type: "SHIP_OK" })
+          },
+        ],
       ]),
     )
     return
@@ -118,7 +130,8 @@ function mountDemo(key: DemoKey) {
 
   if (key === "order") {
     titleEl.textContent = "3. OrderFlow (异步 Invoke + 重试 + 超时)"
-    descEl.textContent = "高额订单 (>= 1000) 进入审批并带 15s after 超时；扣款通过 invoke Actor 执行并支持重试。"
+    descEl.textContent =
+      "高额订单 (>= 1000) 进入审批并带 15s after 超时；扣款通过 invoke Actor 执行并支持重试。"
     dslEl.textContent = orderSc
     mmdEl.textContent = orderMmd
 
@@ -171,10 +184,34 @@ function mountDemo(key: DemoKey) {
     controlsEl.append(
       row1,
       makeButtonRow([
-        ["SUBMIT (500)", () => { pushLog("send SUBMIT(500)"); actor.send({ type: "SUBMIT", amount: 500 }) }],
-        ["SUBMIT (2000 高额)", () => { pushLog("send SUBMIT(2000)"); actor.send({ type: "SUBMIT", amount: 2000 }) }],
-        ["APPROVE", () => { pushLog("send APPROVE"); actor.send({ type: "APPROVE" }) }],
-        ["CANCEL", () => { pushLog("send CANCEL"); actor.send({ type: "CANCEL" }) }],
+        [
+          "SUBMIT (500)",
+          () => {
+            pushLog("send SUBMIT(500)")
+            actor.send({ type: "SUBMIT", amount: 500 })
+          },
+        ],
+        [
+          "SUBMIT (2000 高额)",
+          () => {
+            pushLog("send SUBMIT(2000)")
+            actor.send({ type: "SUBMIT", amount: 2000 })
+          },
+        ],
+        [
+          "APPROVE",
+          () => {
+            pushLog("send APPROVE")
+            actor.send({ type: "APPROVE" })
+          },
+        ],
+        [
+          "CANCEL",
+          () => {
+            pushLog("send CANCEL")
+            actor.send({ type: "CANCEL" })
+          },
+        ],
       ]),
     )
     return
@@ -182,7 +219,8 @@ function mountDemo(key: DemoKey) {
 
   // Complex: RiskOrderFlow (Nominal ADT + Newtype + Mixed Structural Union + Ruleset + Exhaustive Match)
   titleEl.textContent = "4. RiskOrderFlow (名义 ADT + newtype + 混合 Union + 规则引擎)"
-  descEl.textContent = "切换不同 RiskInput（ADT / newtype / 结构对象 / 字面量），观察 ruleset 模式匹配与 match 穷尽路由。"
+  descEl.textContent =
+    "切换不同 RiskInput（ADT / newtype / 结构对象 / 字面量），观察 ruleset 模式匹配与 match 穷尽路由。"
   dslEl.textContent = riskSc
   mmdEl.textContent = riskMmd
 
@@ -227,7 +265,7 @@ function mountDemo(key: DemoKey) {
     const actor = createActor(machine)
     // Override initial risk in snapshot context via a fresh machine wrapper when preset changes
     const patched = machine.provide({})
-    void patched
+    patched
     const actorWithRisk = createActor(
       riskOrderFlowMachine.provide({
         actions: {
@@ -265,8 +303,20 @@ function mountDemo(key: DemoKey) {
           currentActor?.send({ type: "SUBMIT", money: { amount, currency: "CNY" } })
         },
       ],
-      ["APPROVE", () => { pushLog("send APPROVE"); currentActor?.send({ type: "APPROVE" }) }],
-      ["CANCEL", () => { pushLog("send CANCEL"); currentActor?.send({ type: "CANCEL" }) }],
+      [
+        "APPROVE",
+        () => {
+          pushLog("send APPROVE")
+          currentActor?.send({ type: "APPROVE" })
+        },
+      ],
+      [
+        "CANCEL",
+        () => {
+          pushLog("send CANCEL")
+          currentActor?.send({ type: "CANCEL" })
+        },
+      ],
     ]),
   )
 
@@ -319,7 +369,10 @@ if (form && input && result && submitBtn) {
       .then((r) => r.json().then((body) => ({ ok: r.ok, status: r.status, body })))
       .then(({ ok, status, body }) => {
         const greeting = parseGreetingResponse(body)
-        if ((ok && greeting.kind === "greeting") || (status === 400 && greeting.kind === "invalid-name")) {
+        if (
+          (ok && greeting.kind === "greeting") ||
+          (status === 400 && greeting.kind === "invalid-name")
+        ) {
           result.textContent = greeting.message
         } else {
           result.textContent = "Unexpected HTTP response."

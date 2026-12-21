@@ -5,7 +5,7 @@ export default defineConfig({
     tasks: {
       "compile:statecharts": {
         command: "statechart-cli generate statecharts -d src/generated --mermaid",
-        dependsOn: [{ task: "build:unit", from: "dependencies" }],
+        dependsOn: [{ task: "build:unit", from: ["dependencies", "devDependencies"] }],
         cache: {
           input: ["statecharts/**/*.sc"],
           output: ["src/generated/**"],
@@ -14,7 +14,10 @@ export default defineConfig({
       },
       "build:unit": {
         command: "vp build",
-        dependsOn: ["compile:statecharts", { task: "build:unit", from: "dependencies" }],
+        dependsOn: [
+          "compile:statecharts",
+          { task: "build:unit", from: ["dependencies", "devDependencies"] },
+        ],
         cache: {
           input: [
             { auto: true },

@@ -41,10 +41,7 @@ program
   .option("--mermaid", "Also export a Mermaid stateDiagram-v2 (.mmd) file", false)
   .description("Compile .sc statechart file(s) into XState v5 TypeScript")
   .action(
-    async (
-      target: string,
-      opts: { destination: string; impl: boolean; mermaid: boolean },
-    ) => {
+    async (target: string, opts: { destination: string; impl: boolean; mermaid: boolean }) => {
       const services = createStatechartServices(NodeFileSystem).Statechart
       const inputs = resolveInputFiles(target)
       if (inputs.length === 0) {

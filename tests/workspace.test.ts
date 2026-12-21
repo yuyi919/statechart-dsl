@@ -68,7 +68,8 @@ function verifyImport(pkg: (typeof packages)[number], file: string, id: string):
   }
 
   if (isBuiltin(id)) {
-    const normRoot = pkg.root.replaceAll("\\", "/"); if (normRoot !== "apps/server" && normRoot !== "packages/statechart-compiler") {
+    const normRoot = pkg.root.replaceAll("\\", "/")
+    if (normRoot !== "apps/server" && normRoot !== "packages/statechart-compiler") {
       throw fail("Node builtins belong to the Node app")
     }
     return

@@ -5,12 +5,9 @@
   "scripts": {
     "dev": "vp run dev:stack",
     "build": "vp run build:workspace",
-    "compile:statecharts": "vp run compile:statecharts",
     "test": "vp run test:workspace",
     "start": "node apps/server/dist/server.mjs",
     "lsp": "node packages/statechart-compiler/dist/language/main.mjs --stdio",
-    "fuzz:openai": "vp run fuzz:openai",
-    "fuzz:minimax": "vp run fuzz:minimax",
     "test:production": "node scripts/smoke-production.mjs",
     "build:packages": "vp run --filter \"./packages/*\" build:unit",
     "test:packages": "node scripts/smoke-packages.mjs",
@@ -22,7 +19,7 @@
     "vite-plus": "catalog:"
   },
   "engines": {
-    "node": ">=26.15 <27"
+    "node": ">=26.12 <27"
   },
   "packageManager": "pnpm@12.29.0"
 }

@@ -1,156 +1,172 @@
-import { expandToNode, joinToNode, toString, type CompositeGeneratorNode } from 'langium/generate';
-import * as fs from 'node:fs';
-import * as path from 'node:path';
+import { expandToNode, joinToNode, toString, type CompositeGeneratorNode } from "langium/generate"
+import * as fs from "node:fs"
+import * as path from "node:path"
 import {
-    isActionDecl,
-    isActionsSection,
-    isActorDecl,
-    isActorsSection,
-    isAfterTransition,
-    isBooleanLiteral,
-    isCallOrPathValue,
-    isCompoundState,
-    isConstructorPattern,
-    isContextSection,
-    isDataDecl,
-    isDirectTransitionBody,
-    isEventDecl,
-    isEventsSection,
-    isEventTransition,
-    isFinalState,
-    isGuardDecl,
-    isGuardsSection,
-    isLiteralPattern,
-    isLiteralType,
-    isLiteralValue,
-    isMatchTransitionBody,
-    isNamedPatternArg,
-    isNamedTypeRef,
-    isNewtypeDecl,
-    isNullValue,
-    isNumberLiteral,
-    isParallelState,
-    isParenType,
-    isPositionalPatternArg,
-    isRecordPattern,
-    isRecordType,
-        isRuleBinaryExpr,
-    isRuleCompareOrMatch,
-    isRuleUnaryNot,
-    isStringLiteral,
-    isTypeAliasDecl,
-    isWildcardPattern,
-    type ActionCall,
-    type ActionDecl,
-    type ActorDecl,
-    type AfterTransition,
-    type CompoundState,
-    type ConstructorPattern,
-    type DataDecl,
-    type DirectTransitionBody,
-    type EventDecl,
-    type EventTransition,
-    type FieldDecl,
-    type GuardCall,
-    type GuardDecl,
-    type Invoke,
-    type InvokeBranch,
-    type Literal,
-    type Machine,
-    type MatchArm,
-    type MatchTransitionBody,
-    type Model,
-    type NewtypeDecl,
-    type Param,
-    type ParallelState,
-    type Pattern,
-    type PostfixType,
-    type PrimaryType,
-    type Region,
-    type RuleExpr,
-    type RulesetDecl,
-    type StateNode,
-    type TopLevelDecl,
-    type TypeAliasDecl,
-    type TypeExpr,
-    type ValueExpr,
-} from '../language/generated/ast.js';
-import { collectQualifiedStates } from '../language/statechart-scope.js';
+  isActionDecl,
+  isActionsSection,
+  isActorDecl,
+  isActorsSection,
+  isAfterTransition,
+  isBooleanLiteral,
+  isCallOrPathValue,
+  isCompoundState,
+  isConstructorPattern,
+  isContextSection,
+  isDataDecl,
+  isDirectTransitionBody,
+  isEventDecl,
+  isEventsSection,
+  isEventTransition,
+  isFinalState,
+  isGuardDecl,
+  isGuardsSection,
+  isLiteralPattern,
+  isLiteralType,
+  isLiteralValue,
+  isMatchTransitionBody,
+  isNamedPatternArg,
+  isNamedTypeRef,
+  isNewtypeDecl,
+  isNullValue,
+  isNumberLiteral,
+  isParallelState,
+  isParenType,
+  isPositionalPatternArg,
+  isRecordPattern,
+  isRecordType,
+  isRuleBinaryExpr,
+  isRuleCompareOrMatch,
+  isRuleUnaryNot,
+  isStringLiteral,
+  isTypeAliasDecl,
+  isWildcardPattern,
+  type ActionCall,
+  type ActionDecl,
+  type ActorDecl,
+  type AfterTransition,
+  type CompoundState,
+  type ConstructorPattern,
+  type DataDecl,
+  type DirectTransitionBody,
+  type EventDecl,
+  type EventTransition,
+  type FieldDecl,
+  type GuardCall,
+  type GuardDecl,
+  type Invoke,
+  type InvokeBranch,
+  type Literal,
+  type Machine,
+  type MatchArm,
+  type MatchTransitionBody,
+  type Model,
+  type NewtypeDecl,
+  type Param,
+  type ParallelState,
+  type Pattern,
+  type PostfixType,
+  type PrimaryType,
+  type Region,
+  type RuleExpr,
+  type RulesetDecl,
+  type StateNode,
+  type TopLevelDecl,
+  type TypeAliasDecl,
+  type TypeExpr,
+  type ValueExpr,
+} from "../language/generated/ast.js"
+import { collectQualifiedStates } from "../language/statechart-scope.js"
 
 export interface GenerateOptions {
-    destination: string;
-    emitImplStub?: boolean;
-    emitMermaid?: boolean;
+  destination: string
+  emitImplStub?: boolean
+  emitMermaid?: boolean
 }
 
 interface TypeRegistry {
-    dataDecls: Map<string, DataDecl>;
-    newtypeDecls: Map<string, NewtypeDecl>;
-    typeAliases: Map<string, TypeAliasDecl>;
+  dataDecls: Map<string, DataDecl>
+  newtypeDecls: Map<string, NewtypeDecl>
+  typeAliases: Map<string, TypeAliasDecl>
 }
 
 export function generateFromModel(model: Model, options: GenerateOptions): string[] {
-    fs.mkdirSync(options.destination, { recursive: true });
-    const writtenFiles: string[] = [];
+  fs.mkdirSync(options.destination, { recursive: true })
+  const writtenFiles: string[] = []
 
-    for (const machine of model.machines) {
-        const machineFile = path.join(options.destination, `${toKebabCase(machine.name)}.machine.ts`);
-        fs.writeFileSync(machineFile, compileMachineToXState(machine, model), 'utf-8');
-        writtenFiles.push(machineFile);
+  for (const machine of model.machines) {
+    const machineFile = path.join(options.destination, `${toKebabCase(machine.name)}.machine.ts`)
+    fs.writeFileSync(machineFile, compileMachineToXState(machine, model), "utf-8")
+    writtenFiles.push(machineFile)
 
-        if (options.emitImplStub) {
-            const implFile = path.join(options.destination, `${toKebabCase(machine.name)}.impl.ts`);
-            if (!fs.existsSync(implFile)) {
-                fs.writeFileSync(implFile, generateImplStub(machine), 'utf-8');
-                writtenFiles.push(implFile);
-            }
-        }
-
-        if (options.emitMermaid) {
-            const mmdFile = path.join(options.destination, `${toKebabCase(machine.name)}.mmd`);
-            fs.writeFileSync(mmdFile, compileMachineToMermaid(machine), 'utf-8');
-            writtenFiles.push(mmdFile);
-        }
+    if (options.emitImplStub) {
+      const implFile = path.join(options.destination, `${toKebabCase(machine.name)}.impl.ts`)
+      if (!fs.existsSync(implFile)) {
+        fs.writeFileSync(implFile, generateImplStub(machine), "utf-8")
+        writtenFiles.push(implFile)
+      }
     }
 
-    return writtenFiles;
+    if (options.emitMermaid) {
+      const mmdFile = path.join(options.destination, `${toKebabCase(machine.name)}.mmd`)
+      fs.writeFileSync(mmdFile, compileMachineToMermaid(machine), "utf-8")
+      writtenFiles.push(mmdFile)
+    }
+  }
+
+  return writtenFiles
 }
 
 export function compileMachineToXState(machine: Machine, model?: Model): string {
-    const allTypeDecls: TopLevelDecl[] = [...(model?.declarations ?? []), ...machine.typeDecls];
-    const registry = buildTypeRegistry(allTypeDecls);
+  const allTypeDecls: TopLevelDecl[] = [...(model?.declarations ?? []), ...machine.typeDecls]
+  const registry = buildTypeRegistry(allTypeDecls)
 
-    const contextFields = machine.sections.filter(isContextSection).flatMap(s => s.fields);
-    const events = machine.sections.filter(isEventsSection).flatMap(s => s.events).filter(isEventDecl);
-    const actions = machine.sections.filter(isActionsSection).flatMap(s => s.actions).filter(isActionDecl);
-    const guards = machine.sections.filter(isGuardsSection).flatMap(s => s.guards).filter(isGuardDecl);
-    const actors = machine.sections.filter(isActorsSection).flatMap(s => s.actors).filter(isActorDecl);
+  const contextFields = machine.sections.filter(isContextSection).flatMap((s) => s.fields)
+  const events = machine.sections
+    .filter(isEventsSection)
+    .flatMap((s) => s.events)
+    .filter(isEventDecl)
+  const actions = machine.sections
+    .filter(isActionsSection)
+    .flatMap((s) => s.actions)
+    .filter(isActionDecl)
+  const guards = machine.sections
+    .filter(isGuardsSection)
+    .flatMap((s) => s.guards)
+    .filter(isGuardDecl)
+  const actors = machine.sections
+    .filter(isActorsSection)
+    .flatMap((s) => s.actors)
+    .filter(isActorDecl)
 
-    const qualifiedMap = new Map<StateNode, string>();
-    for (const [qName, node] of collectQualifiedStates(machine)) {
-        qualifiedMap.set(node, qName);
-    }
+  const qualifiedMap = new Map<StateNode, string>()
+  for (const [qName, node] of collectQualifiedStates(machine)) {
+    qualifiedMap.set(node, qName)
+  }
 
-    const hasActors = actors.length > 0;
-    const varName = `${toCamelCase(machine.name)}Machine`;
+  const hasActors = actors.length > 0
+  const varName = `${toCamelCase(machine.name)}Machine`
 
-    const fileNode = expandToNode`
+  const fileNode = expandToNode`
         /* eslint-disable */
         // Auto-generated by statechart-dsl compiler. Do not edit manually.
-        import { setup${hasActors ? ', fromPromise' : ''} } from 'xstate';
+        import { setup${hasActors ? ", fromPromise" : ""} } from 'xstate';
 
-        ${joinToNode(allTypeDecls, d => renderTopLevelDecl(d), { appendNewLineIfNotEmpty: true, separator: '\n' })}
+        ${joinToNode(allTypeDecls, (d) => renderTopLevelDecl(d), { appendNewLineIfNotEmpty: true, separator: "\n" })}
 
         export interface ${machine.name}Context {
-            ${joinToNode(contextFields, f => `${f.name}: ${renderTypeExpr(f.type)};`, { appendNewLineIfNotEmpty: true })}
+            ${joinToNode(contextFields, (f) => `${f.name}: ${renderTypeExpr(f.type)};`, { appendNewLineIfNotEmpty: true })}
         }
 
         export type ${machine.name}Event =
-            ${events.length > 0
-                ? joinToNode(events, e => `| ${renderEventType(e)}`, { appendNewLineIfNotEmpty: true })
-                : '{ type: string }'};
+            ${
+              events.length > 0
+                ? joinToNode(events, (e) => `| ${renderEventType(e)}`, {
+                    appendNewLineIfNotEmpty: true,
+                  })
+                : "{ type: string }"
+            };
 
-        ${joinToNode(machine.rulesets, r => renderRulesetFunction(r, machine, registry), { appendNewLineIfNotEmpty: true, separator: '\n' })}
+        ${joinToNode(machine.rulesets, (r) => renderRulesetFunction(r, machine, registry), { appendNewLineIfNotEmpty: true, separator: "\n" })}
 
         export const ${varName} = setup({
             types: {
@@ -158,185 +174,210 @@ export function compileMachineToXState(machine: Machine, model?: Model): string 
                 events: {} as ${machine.name}Event,
             },
             actions: {
-                ${joinToNode(actions, a => renderActionStub(a), { appendNewLineIfNotEmpty: true })}
+                ${joinToNode(actions, (a) => renderActionStub(a), { appendNewLineIfNotEmpty: true })}
             },
             guards: {
-                ${joinToNode(guards, g => renderGuardStub(g), { appendNewLineIfNotEmpty: true })}
+                ${joinToNode(guards, (g) => renderGuardStub(g), { appendNewLineIfNotEmpty: true })}
             },
             actors: {
-                ${joinToNode(actors, a => renderActorStub(a), { appendNewLineIfNotEmpty: true })}
+                ${joinToNode(actors, (a) => renderActorStub(a), { appendNewLineIfNotEmpty: true })}
             },
         }).createMachine({
             id: '${machine.name}',
             context: {
-                ${joinToNode(contextFields, f => `${f.name}: ${renderDefaultValue(f, registry)},`, { appendNewLineIfNotEmpty: true })}
+                ${joinToNode(contextFields, (f) => `${f.name}: ${renderDefaultValue(f, registry)},`, { appendNewLineIfNotEmpty: true })}
             },
-            ${machine.initial?.ref ? `initial: '${machine.initial.ref.name}',` : ''}
+            ${machine.initial?.ref ? `initial: '${machine.initial.ref.name}',` : ""}
             states: {
-                ${joinToNode(machine.states, s => renderStateNode(s, machine, qualifiedMap, registry), { appendNewLineIfNotEmpty: true })}
+                ${joinToNode(machine.states, (s) => renderStateNode(s, machine, qualifiedMap, registry), { appendNewLineIfNotEmpty: true })}
             },
         });
-    `;
+    `
 
-    return toString(fileNode);
+  return toString(fileNode)
 }
 
 export function generateImplStub(machine: Machine): string {
-    const actions = machine.sections.filter(isActionsSection).flatMap(s => s.actions).filter(isActionDecl);
-    const guards = machine.sections.filter(isGuardsSection).flatMap(s => s.guards).filter(isGuardDecl);
-    const actors = machine.sections.filter(isActorsSection).flatMap(s => s.actors).filter(isActorDecl);
-    const hasActors = actors.length > 0;
-    const varName = `${toCamelCase(machine.name)}Machine`;
-    const kebab = toKebabCase(machine.name);
+  const actions = machine.sections
+    .filter(isActionsSection)
+    .flatMap((s) => s.actions)
+    .filter(isActionDecl)
+  const guards = machine.sections
+    .filter(isGuardsSection)
+    .flatMap((s) => s.guards)
+    .filter(isGuardDecl)
+  const actors = machine.sections
+    .filter(isActorsSection)
+    .flatMap((s) => s.actors)
+    .filter(isActorDecl)
+  const hasActors = actors.length > 0
+  const varName = `${toCamelCase(machine.name)}Machine`
+  const kebab = toKebabCase(machine.name)
 
-    const fileNode = expandToNode`
-        ${hasActors ? "import { fromPromise } from 'xstate';\n" : ''}import { ${varName} } from './${kebab}.machine.js';
+  const fileNode = expandToNode`
+        ${hasActors ? "import { fromPromise } from 'xstate';\n" : ""}import { ${varName} } from './${kebab}.machine.js';
 
         export const ${toCamelCase(machine.name)}ImplementedMachine = ${varName}.provide({
             actions: {
-                ${joinToNode(actions, a => renderActionImplStub(a), { appendNewLineIfNotEmpty: true })}
+                ${joinToNode(actions, (a) => renderActionImplStub(a), { appendNewLineIfNotEmpty: true })}
             },
             guards: {
-                ${joinToNode(guards, g => renderGuardImplStub(g), { appendNewLineIfNotEmpty: true })}
+                ${joinToNode(guards, (g) => renderGuardImplStub(g), { appendNewLineIfNotEmpty: true })}
             },
             actors: {
-                ${joinToNode(actors, a => renderActorImplStub(a), { appendNewLineIfNotEmpty: true })}
+                ${joinToNode(actors, (a) => renderActorImplStub(a), { appendNewLineIfNotEmpty: true })}
             },
         });
-    `;
+    `
 
-    return toString(fileNode);
+  return toString(fileNode)
 }
 
 export function compileMachineToMermaid(machine: Machine): string {
-    const lines: string[] = ['stateDiagram-v2'];
+  const lines: string[] = ["stateDiagram-v2"]
 
-    if (machine.initial?.ref) {
-        lines.push(`    [*] --> ${machine.initial.ref.name}`);
+  if (machine.initial?.ref) {
+    lines.push(`    [*] --> ${machine.initial.ref.name}`)
+  }
+
+  const emitState = (state: StateNode, indent: string) => {
+    if (isFinalState(state)) {
+      lines.push(`${indent}${state.name} --> [*]`)
+      return
     }
-
-    const emitState = (state: StateNode, indent: string) => {
-        if (isFinalState(state)) {
-            lines.push(`${indent}${state.name} --> [*]`);
-            return;
+    if (isCompoundState(state)) {
+      if (state.children.length > 0) {
+        lines.push(`${indent}state ${state.name} {`)
+        if (state.initial?.ref) {
+          lines.push(`${indent}    [*] --> ${state.initial.ref.name}`)
         }
-        if (isCompoundState(state)) {
-            if (state.children.length > 0) {
-                lines.push(`${indent}state ${state.name} {`);
-                if (state.initial?.ref) {
-                    lines.push(`${indent}    [*] --> ${state.initial.ref.name}`);
-                }
-                for (const child of state.children) {
-                    emitState(child, `${indent}    `);
-                }
-                lines.push(`${indent}}`);
-            }
-            for (const tr of state.transitions) {
-                if (isEventTransition(tr)) {
-                    const evName = tr.event.ref?.name ?? '?';
-                    if (isDirectTransitionBody(tr.body)) {
-                        const target = tr.body.target.ref?.name ?? '?';
-                        const guardTxt = tr.body.guard?.guard.ref ? ` [${tr.body.guard.guard.ref.name}]` : '';
-                        lines.push(`${indent}${state.name} --> ${target} : ${evName}${guardTxt}`);
-                    } else if (isMatchTransitionBody(tr.body)) {
-                        const rsName = tr.body.ruleset.ref?.name ?? '?';
-                        for (const arm of tr.body.arms) {
-                            const target = arm.target.ref?.name ?? '?';
-                            lines.push(`${indent}${state.name} --> ${target} : ${evName} [${rsName} => ${patternLabel(arm.pattern)}]`);
-                        }
-                    }
-                } else {
-                    const target = tr.target.ref?.name ?? '?';
-                    const guardTxt = tr.guard?.guard.ref ? ` [${tr.guard.guard.ref.name}]` : '';
-                    lines.push(`${indent}${state.name} --> ${target} : after ${tr.delay}${guardTxt}`);
-                }
-            }
-            for (const inv of state.invokes) {
-                for (const br of inv.branches) {
-                    const target = br.target.ref?.name ?? '?';
-                    const guardTxt = br.guard?.guard.ref ? ` [${br.guard.guard.ref.name}]` : '';
-                    lines.push(`${indent}${state.name} --> ${target} : ${br.kind}${guardTxt}`);
-                }
-            }
-        } else if (isParallelState(state)) {
-            lines.push(`${indent}state ${state.name} {`);
-            state.regions.forEach((region, idx) => {
-                if (idx > 0) {
-                    lines.push(`${indent}    --`);
-                }
-                if (region.initial?.ref) {
-                    lines.push(`${indent}    [*] --> ${region.initial.ref.name}`);
-                }
-                for (const child of region.children) {
-                    emitState(child, `${indent}    `);
-                }
-            });
-            lines.push(`${indent}}`);
+        for (const child of state.children) {
+          emitState(child, `${indent}    `)
         }
-    };
-
-    for (const s of machine.states) {
-        emitState(s, '    ');
+        lines.push(`${indent}}`)
+      }
+      for (const tr of state.transitions) {
+        if (isEventTransition(tr)) {
+          const evName = tr.event.ref?.name ?? "?"
+          if (isDirectTransitionBody(tr.body)) {
+            const target = tr.body.target.ref?.name ?? "?"
+            const guardTxt = tr.body.guard?.guard.ref ? ` [${tr.body.guard.guard.ref.name}]` : ""
+            lines.push(`${indent}${state.name} --> ${target} : ${evName}${guardTxt}`)
+          } else if (isMatchTransitionBody(tr.body)) {
+            const rsName = tr.body.ruleset.ref?.name ?? "?"
+            for (const arm of tr.body.arms) {
+              const target = arm.target.ref?.name ?? "?"
+              lines.push(
+                `${indent}${state.name} --> ${target} : ${evName} [${rsName} => ${patternLabel(arm.pattern)}]`,
+              )
+            }
+          }
+        } else {
+          const target = tr.target.ref?.name ?? "?"
+          const guardTxt = tr.guard?.guard.ref ? ` [${tr.guard.guard.ref.name}]` : ""
+          lines.push(`${indent}${state.name} --> ${target} : after ${tr.delay}${guardTxt}`)
+        }
+      }
+      for (const inv of state.invokes) {
+        for (const br of inv.branches) {
+          const target = br.target.ref?.name ?? "?"
+          const guardTxt = br.guard?.guard.ref ? ` [${br.guard.guard.ref.name}]` : ""
+          lines.push(`${indent}${state.name} --> ${target} : ${br.kind}${guardTxt}`)
+        }
+      }
+    } else if (isParallelState(state)) {
+      lines.push(`${indent}state ${state.name} {`)
+      state.regions.forEach((region, idx) => {
+        if (idx > 0) {
+          lines.push(`${indent}    --`)
+        }
+        if (region.initial?.ref) {
+          lines.push(`${indent}    [*] --> ${region.initial.ref.name}`)
+        }
+        for (const child of region.children) {
+          emitState(child, `${indent}    `)
+        }
+      })
+      lines.push(`${indent}}`)
     }
+  }
 
-    return lines.join('\n') + '\n';
+  for (const s of machine.states) {
+    emitState(s, "    ")
+  }
+
+  return lines.join("\n") + "\n"
 }
 
 // ---------- Type Declarations (Nominal ADT, Newtype, Structural Type) ----------
 
 function buildTypeRegistry(decls: TopLevelDecl[]): TypeRegistry {
-    const dataDecls = new Map<string, DataDecl>();
-    const newtypeDecls = new Map<string, NewtypeDecl>();
-    const typeAliases = new Map<string, TypeAliasDecl>();
-    for (const d of decls) {
-        if (isDataDecl(d)) dataDecls.set(d.name, d);
-        else if (isNewtypeDecl(d)) newtypeDecls.set(d.name, d);
-        else if (isTypeAliasDecl(d)) typeAliases.set(d.name, d);
-    }
-    return { dataDecls, newtypeDecls, typeAliases };
+  const dataDecls = new Map<string, DataDecl>()
+  const newtypeDecls = new Map<string, NewtypeDecl>()
+  const typeAliases = new Map<string, TypeAliasDecl>()
+  for (const d of decls) {
+    if (isDataDecl(d)) dataDecls.set(d.name, d)
+    else if (isNewtypeDecl(d)) newtypeDecls.set(d.name, d)
+    else if (isTypeAliasDecl(d)) typeAliases.set(d.name, d)
+  }
+  return { dataDecls, newtypeDecls, typeAliases }
 }
 
 function renderTopLevelDecl(decl: TopLevelDecl): CompositeGeneratorNode {
-    if (isDataDecl(decl)) {
-        return renderDataDecl(decl);
-    }
-    if (isNewtypeDecl(decl)) {
-        return renderNewtypeDecl(decl);
-    }
-    return expandToNode`export type ${decl.name} = ${renderTypeExpr(decl.typeExpr)};`;
+  if (isDataDecl(decl)) {
+    return renderDataDecl(decl)
+  }
+  if (isNewtypeDecl(decl)) {
+    return renderNewtypeDecl(decl)
+  }
+  return expandToNode`export type ${decl.name} = ${renderTypeExpr(decl.typeExpr)};`
 }
 
 function renderDataDecl(decl: DataDecl): CompositeGeneratorNode {
-    const brand = `__${decl.name}Brand`;
-    return expandToNode`
+  const brand = `__${decl.name}Brand`
+  return expandToNode`
         declare const ${brand}: unique symbol;
         export type ${decl.name} =
-            ${joinToNode(decl.variants, v => {
-                const fields = v.params.map(p => `; readonly ${p.name}: ${renderTypeExpr(p.type)}`).join('');
-                return `| { readonly [${brand}]: true; readonly _adt: '${decl.name}'; readonly _tag: '${v.name}'${fields} }`;
-            }, { appendNewLineIfNotEmpty: true })};
+            ${joinToNode(
+              decl.variants,
+              (v) => {
+                const fields = v.params
+                  .map((p) => `; readonly ${p.name}: ${renderTypeExpr(p.type)}`)
+                  .join("")
+                return `| { readonly [${brand}]: true; readonly _adt: '${decl.name}'; readonly _tag: '${v.name}'${fields} }`
+              },
+              { appendNewLineIfNotEmpty: true },
+            )};
 
         export const ${decl.name} = {
-            ${joinToNode(decl.variants, v => {
+            ${joinToNode(
+              decl.variants,
+              (v) => {
                 if (v.params.length === 0) {
-                    return `${v.name}: { _adt: '${decl.name}', _tag: '${v.name}' } as ${decl.name},`;
+                  return `${v.name}: { _adt: '${decl.name}', _tag: '${v.name}' } as ${decl.name},`
                 }
-                const paramList = v.params.map(p => `${p.name}: ${renderTypeExpr(p.type)}`).join(', ');
-                const fieldNames = v.params.map(p => p.name).join(', ');
-                return `${v.name}: (${paramList}): ${decl.name} => ({ _adt: '${decl.name}', _tag: '${v.name}', ${fieldNames} } as ${decl.name}),`;
-            }, { appendNewLineIfNotEmpty: true })}
-            ${joinToNode(decl.variants, v =>
+                const paramList = v.params
+                  .map((p) => `${p.name}: ${renderTypeExpr(p.type)}`)
+                  .join(", ")
+                const fieldNames = v.params.map((p) => p.name).join(", ")
+                return `${v.name}: (${paramList}): ${decl.name} => ({ _adt: '${decl.name}', _tag: '${v.name}', ${fieldNames} } as ${decl.name}),`
+              },
+              { appendNewLineIfNotEmpty: true },
+            )}
+            ${joinToNode(
+              decl.variants,
+              (v) =>
                 `is${v.name}: (v: unknown): v is Extract<${decl.name}, { _tag: '${v.name}' }> => typeof v === 'object' && v !== null && (v as any)._adt === '${decl.name}' && (v as any)._tag === '${v.name}',`,
-                { appendNewLineIfNotEmpty: true },
+              { appendNewLineIfNotEmpty: true },
             )}
         } as const;
-    `;
+    `
 }
 
 function renderNewtypeDecl(decl: NewtypeDecl): CompositeGeneratorNode {
-    const brand = `__${decl.name}Brand`;
-    const wrapped = renderTypeExpr(decl.wrappedType);
-    return expandToNode`
+  const brand = `__${decl.name}Brand`
+  const wrapped = renderTypeExpr(decl.wrappedType)
+  return expandToNode`
         declare const ${brand}: unique symbol;
         export type ${decl.name} = {
             readonly [${brand}]: true;
@@ -350,86 +391,92 @@ function renderNewtypeDecl(decl: NewtypeDecl): CompositeGeneratorNode {
                     typeof v === 'object' && v !== null && (v as any)._tag === '${decl.name}',
             },
         );
-    `;
+    `
 }
 
 function renderTypeExpr(typeExpr: TypeExpr): string {
-    return typeExpr.members.map(renderPostfixType).join(' | ');
+  return typeExpr.members.map(renderPostfixType).join(" | ")
 }
 
 function renderPostfixType(pt: PostfixType): string {
-    const base = renderPrimaryType(pt.base);
-    if (pt.arrayDims.length === 0) {
-        return base;
-    }
-    return `${base}${'[]'.repeat(pt.arrayDims.length)}`;
+  const base = renderPrimaryType(pt.base)
+  if (pt.arrayDims.length === 0) {
+    return base
+  }
+  return `${base}${"[]".repeat(pt.arrayDims.length)}`
 }
 
 function renderPrimaryType(primary: PrimaryType): string {
-    if (isNamedTypeRef(primary)) {
-        if (primary.typeArgs.length === 0) {
-            return primary.name;
-        }
-        return `${primary.name}<${primary.typeArgs.map(renderTypeExpr).join(', ')}>`;
+  if (isNamedTypeRef(primary)) {
+    if (primary.typeArgs.length === 0) {
+      return primary.name
     }
-    if (isRecordType(primary)) {
-        const fields = primary.fields
-            .map(f => `${f.name}${f.optional ? '?' : ''}: ${renderTypeExpr(f.type)}`)
-            .join('; ');
-        return `{ ${fields} }`;
-    }
-    if (isLiteralType(primary)) {
-        if (primary.isNull) return 'null';
-        return primary.value ? renderLiteral(primary.value) : 'never';
-    }
-    if (isParenType(primary)) {
-        return `(${renderTypeExpr(primary.inner)})`;
-    }
-    return 'unknown';
+    return `${primary.name}<${primary.typeArgs.map(renderTypeExpr).join(", ")}>`
+  }
+  if (isRecordType(primary)) {
+    const fields = primary.fields
+      .map((f) => `${f.name}${f.optional ? "?" : ""}: ${renderTypeExpr(f.type)}`)
+      .join("; ")
+    return `{ ${fields} }`
+  }
+  if (isLiteralType(primary)) {
+    if (primary.isNull) return "null"
+    return primary.value ? renderLiteral(primary.value) : "never"
+  }
+  if (isParenType(primary)) {
+    return `(${renderTypeExpr(primary.inner)})`
+  }
+  return "unknown"
 }
 
 // ---------- Ruleset Pattern-Matching Compilation ----------
 
 function renderRulesetFunction(
-    ruleset: RulesetDecl,
-    machine: Machine,
-    registry: TypeRegistry,
+  ruleset: RulesetDecl,
+  machine: Machine,
+  registry: TypeRegistry,
 ): CompositeGeneratorNode {
-    const fnName = rulesetFnName(ruleset.name);
-    const retType = renderTypeExpr(ruleset.returnType);
+  const fnName = rulesetFnName(ruleset.name)
+  const retType = renderTypeExpr(ruleset.returnType)
 
-    return expandToNode`
+  return expandToNode`
         export function ${fnName}({ context, event }: { context: ${machine.name}Context; event: ${machine.name}Event }): ${retType} {
-            ${joinToNode(ruleset.arms, arm => {
+            ${joinToNode(
+              ruleset.arms,
+              (arm) => {
                 if (arm.wildcard) {
-                    return expandToNode`return ${renderValueExpr(arm.result, new Set(), registry)};`;
+                  return expandToNode`return ${renderValueExpr(arm.result, new Set(), registry)};`
                 }
-                const cond = arm.condition ? renderRuleArmCheck(arm.condition, arm.result, registry) : '';
-                return cond;
-            }, { appendNewLineIfNotEmpty: true })}
+                const cond = arm.condition
+                  ? renderRuleArmCheck(arm.condition, arm.result, registry)
+                  : ""
+                return cond
+              },
+              { appendNewLineIfNotEmpty: true },
+            )}
             throw new Error('Non-exhaustive ruleset: ${ruleset.name}');
         }
-    `;
+    `
 }
 
 function renderRuleArmCheck(
-    expr: RuleExpr,
-    result: ValueExpr,
-    registry: TypeRegistry,
+  expr: RuleExpr,
+  result: ValueExpr,
+  registry: TypeRegistry,
 ): CompositeGeneratorNode {
-    // Special case: top-level `subject is Pattern (where ...)?` so pattern bindings are in scope for `result`!
-    const directMatch = unwrapDirectMatch(expr);
-    if (directMatch && directMatch.isMatch && directMatch.pattern) {
-        const subj = renderValueExpr(directMatch.subject, new Set(), registry);
-        const compiled = compilePatternMatch('__v', directMatch.pattern, registry);
-        const bindingsSet = new Set(compiled.bindings.map(b => b.name));
-        const bindingStmts = compiled.bindings.map(b => `const ${b.name} = ${b.expr};`).join(' ');
-        const whereExpr = directMatch.whereClause
-            ? renderRuleExpr(directMatch.whereClause, bindingsSet, registry)
-            : undefined;
-        const resultExpr = renderValueExpr(result, bindingsSet, registry);
+  // Special case: top-level `subject is Pattern (where ...)?` so pattern bindings are in scope for `result`!
+  const directMatch = unwrapDirectMatch(expr)
+  if (directMatch && directMatch.isMatch && directMatch.pattern) {
+    const subj = renderValueExpr(directMatch.subject, new Set(), registry)
+    const compiled = compilePatternMatch("__v", directMatch.pattern, registry)
+    const bindingsSet = new Set(compiled.bindings.map((b) => b.name))
+    const bindingStmts = compiled.bindings.map((b) => `const ${b.name} = ${b.expr};`).join(" ")
+    const whereExpr = directMatch.whereClause
+      ? renderRuleExpr(directMatch.whereClause, bindingsSet, registry)
+      : undefined
+    const resultExpr = renderValueExpr(result, bindingsSet, registry)
 
-        return expandToNode`
+    return expandToNode`
             {
                 const __v: any = ${subj};
                 if (${compiled.check}) {
@@ -437,691 +484,717 @@ function renderRuleArmCheck(
                     ${whereExpr ? `if (${whereExpr}) { return ${resultExpr}; }` : `return ${resultExpr};`}
                 }
             }
-        `;
-    }
+        `
+  }
 
-    const condCode = renderRuleExpr(expr, new Set(), registry);
-    const resultCode = renderValueExpr(result, new Set(), registry);
-    return expandToNode`if (${condCode}) { return ${resultCode}; }`;
+  const condCode = renderRuleExpr(expr, new Set(), registry)
+  const resultCode = renderValueExpr(result, new Set(), registry)
+  return expandToNode`if (${condCode}) { return ${resultCode}; }`
 }
 
 function unwrapDirectMatch(expr: unknown) {
-    if (isRuleCompareOrMatch(expr as never)) {
-        return expr as ReturnType<typeof isRuleCompareOrMatch> extends true ? never : any;
-    }
+  if (isRuleCompareOrMatch(expr as never)) {
+    return expr as ReturnType<typeof isRuleCompareOrMatch> extends true ? never : any
+  }
 
-    if (typeof expr === 'object' && expr !== null && 'left' in expr && !('op' in expr)) {
-        return unwrapDirectMatch((expr as { left: unknown }).left);
-    }
-    return undefined;
+  if (typeof expr === "object" && expr !== null && "left" in expr && !("op" in expr)) {
+    return unwrapDirectMatch((expr as { left: unknown }).left)
+  }
+  return undefined
 }
 
 function renderRuleExpr(expr: unknown, locals: Set<string>, registry: TypeRegistry): string {
-    if (isRuleBinaryExpr(expr as never)) {
-        const bin = expr as { left: unknown; op: string; right: unknown };
-        const op = bin.op === 'and' ? '&&' : '||';
-        return `(${renderRuleExpr(bin.left, locals, registry)} ${op} ${renderRuleExpr(bin.right, locals, registry)})`;
-    }
-    if (isRuleUnaryNot(expr as never)) {
-        const un = expr as { operand: unknown };
-        return `!(${renderRuleExpr(un.operand, locals, registry)})`;
-    }
+  if (isRuleBinaryExpr(expr as never)) {
+    const bin = expr as { left: unknown; op: string; right: unknown }
+    const op = bin.op === "and" ? "&&" : "||"
+    return `(${renderRuleExpr(bin.left, locals, registry)} ${op} ${renderRuleExpr(bin.right, locals, registry)})`
+  }
+  if (isRuleUnaryNot(expr as never)) {
+    const un = expr as { operand: unknown }
+    return `!(${renderRuleExpr(un.operand, locals, registry)})`
+  }
 
-    if (isRuleCompareOrMatch(expr as never)) {
-        const cm = expr as {
-            subject: ValueExpr;
-            isMatch?: boolean;
-            pattern?: Pattern;
-            whereClause?: RuleExpr;
-            compOp?: string;
-            right?: ValueExpr;
-        };
-        const subj = renderValueExpr(cm.subject, locals, registry);
-        if (cm.isMatch && cm.pattern) {
-            const compiled = compilePatternMatch('__v', cm.pattern, registry);
-            const innerLocals = new Set([...locals, ...compiled.bindings.map(b => b.name)]);
-            const bindingStmts = compiled.bindings.map(b => `const ${b.name} = ${b.expr};`).join(' ');
-            const whereCode = cm.whereClause ? renderRuleExpr(cm.whereClause, innerLocals, registry) : 'true';
-            return `((__v: any) => { if (${compiled.check}) { ${bindingStmts} return Boolean(${whereCode}); } return false; })(${subj})`;
-        }
-        if (cm.compOp && cm.right) {
-            const jsOp = cm.compOp === '==' ? '===' : cm.compOp === '!=' ? '!==' : cm.compOp;
-            const rhs = renderValueExpr(cm.right, locals, registry);
-            return `(${subj} ${jsOp} ${rhs})`;
-        }
-        return `Boolean(${subj})`;
+  if (isRuleCompareOrMatch(expr as never)) {
+    const cm = expr as {
+      subject: ValueExpr
+      isMatch?: boolean
+      pattern?: Pattern
+      whereClause?: RuleExpr
+      compOp?: string
+      right?: ValueExpr
     }
-    if (typeof expr === 'object' && expr !== null && 'left' in expr) {
-        return renderRuleExpr((expr as { left: unknown }).left, locals, registry);
+    const subj = renderValueExpr(cm.subject, locals, registry)
+    if (cm.isMatch && cm.pattern) {
+      const compiled = compilePatternMatch("__v", cm.pattern, registry)
+      const innerLocals = new Set([...locals, ...compiled.bindings.map((b) => b.name)])
+      const bindingStmts = compiled.bindings.map((b) => `const ${b.name} = ${b.expr};`).join(" ")
+      const whereCode = cm.whereClause
+        ? renderRuleExpr(cm.whereClause, innerLocals, registry)
+        : "true"
+      return `((__v: any) => { if (${compiled.check}) { ${bindingStmts} return Boolean(${whereCode}); } return false; })(${subj})`
     }
-    return 'false';
+    if (cm.compOp && cm.right) {
+      const jsOp = cm.compOp === "==" ? "===" : cm.compOp === "!=" ? "!==" : cm.compOp
+      const rhs = renderValueExpr(cm.right, locals, registry)
+      return `(${subj} ${jsOp} ${rhs})`
+    }
+    return `Boolean(${subj})`
+  }
+  if (typeof expr === "object" && expr !== null && "left" in expr) {
+    return renderRuleExpr((expr as { left: unknown }).left, locals, registry)
+  }
+  return "false"
 }
 
 interface CompiledPattern {
-    check: string;
-    bindings: Array<{ name: string; expr: string }>;
+  check: string
+  bindings: Array<{ name: string; expr: string }>
 }
 
-function compilePatternMatch(varName: string, pattern: Pattern, registry: TypeRegistry): CompiledPattern {
-    if (isWildcardPattern(pattern)) {
-        return { check: 'true', bindings: [] };
+function compilePatternMatch(
+  varName: string,
+  pattern: Pattern,
+  registry: TypeRegistry,
+): CompiledPattern {
+  if (isWildcardPattern(pattern)) {
+    return { check: "true", bindings: [] }
+  }
+  if (isLiteralPattern(pattern)) {
+    if (pattern.isNull) {
+      return { check: `${varName} === null`, bindings: [] }
     }
-    if (isLiteralPattern(pattern)) {
-        if (pattern.isNull) {
-            return { check: `${varName} === null`, bindings: [] };
-        }
-        return { check: `${varName} === ${pattern.value ? renderLiteral(pattern.value) : 'undefined'}`, bindings: [] };
+    return {
+      check: `${varName} === ${pattern.value ? renderLiteral(pattern.value) : "undefined"}`,
+      bindings: [],
     }
-    if (isRecordPattern(pattern)) {
-        const checks: string[] = [
-            `typeof ${varName} === 'object'`,
-            `${varName} !== null`,
-            `!('_tag' in ${varName})`,
-        ];
-        const bindings: Array<{ name: string; expr: string }> = [];
-        for (const f of pattern.fields) {
-            checks.push(`'${f.name}' in ${varName}`);
-            const access = `${varName}.${f.name}`;
-            if (f.pattern) {
-                const sub = compilePatternMatch(access, f.pattern, registry);
-                checks.push(sub.check);
-                bindings.push(...sub.bindings);
-            } else {
-                bindings.push({ name: f.name, expr: access });
-            }
-        }
-        return { check: checks.join(' && '), bindings };
+  }
+  if (isRecordPattern(pattern)) {
+    const checks: string[] = [
+      `typeof ${varName} === 'object'`,
+      `${varName} !== null`,
+      `!('_tag' in ${varName})`,
+    ]
+    const bindings: Array<{ name: string; expr: string }> = []
+    for (const f of pattern.fields) {
+      checks.push(`'${f.name}' in ${varName}`)
+      const access = `${varName}.${f.name}`
+      if (f.pattern) {
+        const sub = compilePatternMatch(access, f.pattern, registry)
+        checks.push(sub.check)
+        bindings.push(...sub.bindings)
+      } else {
+        bindings.push({ name: f.name, expr: access })
+      }
     }
-    if (isConstructorPattern(pattern)) {
-        return compileConstructorPattern(varName, pattern, registry);
-    }
-    return { check: 'false', bindings: [] };
+    return { check: checks.join(" && "), bindings }
+  }
+  if (isConstructorPattern(pattern)) {
+    return compileConstructorPattern(varName, pattern, registry)
+  }
+  return { check: "false", bindings: [] }
 }
 
 function compileConstructorPattern(
-    varName: string,
-    pattern: ConstructorPattern,
-    registry: TypeRegistry,
+  varName: string,
+  pattern: ConstructorPattern,
+  registry: TypeRegistry,
 ): CompiledPattern {
-    const parts = pattern.name.split('.');
-    const bindings: Array<{ name: string; expr: string }> = [];
+  const parts = pattern.name.split(".")
+  const bindings: Array<{ name: string; expr: string }> = []
 
-    // Nominal ADT variant: DataName.VariantName(...)
-    if (parts.length === 2) {
-        const [dataName, variantName] = parts;
-        const dataDecl = registry.dataDecls.get(dataName);
-        const variant = dataDecl?.variants.find(v => v.name === variantName);
-        const checks: string[] = [
-            `typeof ${varName} === 'object'`,
-            `${varName} !== null`,
-            `${varName}._adt === '${dataName}'`,
-            `${varName}._tag === '${variantName}'`,
-        ];
+  // Nominal ADT variant: DataName.VariantName(...)
+  if (parts.length === 2) {
+    const [dataName, variantName] = parts
+    const dataDecl = registry.dataDecls.get(dataName)
+    const variant = dataDecl?.variants.find((v) => v.name === variantName)
+    const checks: string[] = [
+      `typeof ${varName} === 'object'`,
+      `${varName} !== null`,
+      `${varName}._adt === '${dataName}'`,
+      `${varName}._tag === '${variantName}'`,
+    ]
 
-        pattern.args.forEach((arg, idx) => {
-            if (isNamedPatternArg(arg)) {
-                const access = `${varName}.${arg.fieldName}`;
-                const sub = compilePatternMatch(access, arg.pattern, registry);
-                checks.push(sub.check);
-                bindings.push(...sub.bindings);
-            } else if (isPositionalPatternArg(arg)) {
-                const paramName = variant?.params[idx]?.name ?? `arg${idx}`;
-                const access = `${varName}.${paramName}`;
-                if (arg.literal) {
-                    checks.push(`${access} === ${renderLiteral(arg.literal)}`);
-                } else if (arg.binding) {
-                    bindings.push({ name: arg.binding, expr: access });
-                }
-            }
-        });
-        return { check: checks.join(' && '), bindings };
-    }
-
-    // Nominal Newtype: NewtypeName(binding)
-    const singleName = parts[0];
-    if (registry.newtypeDecls.has(singleName)) {
-        const checks: string[] = [
-            `typeof ${varName} === 'object'`,
-            `${varName} !== null`,
-            `${varName}._tag === '${singleName}'`,
-        ];
-        const firstArg = pattern.args[0];
-        if (firstArg && isPositionalPatternArg(firstArg)) {
-            if (firstArg.literal) {
-                checks.push(`${varName}.value === ${renderLiteral(firstArg.literal)}`);
-            } else if (firstArg.binding) {
-                bindings.push({ name: firstArg.binding, expr: `${varName}.value` });
-            }
+    pattern.args.forEach((arg, idx) => {
+      if (isNamedPatternArg(arg)) {
+        const access = `${varName}.${arg.fieldName}`
+        const sub = compilePatternMatch(access, arg.pattern, registry)
+        checks.push(sub.check)
+        bindings.push(...sub.bindings)
+      } else if (isPositionalPatternArg(arg)) {
+        const paramName = variant?.params[idx]?.name ?? `arg${idx}`
+        const access = `${varName}.${paramName}`
+        if (arg.literal) {
+          checks.push(`${access} === ${renderLiteral(arg.literal)}`)
+        } else if (arg.binding) {
+          bindings.push({ name: arg.binding, expr: access })
         }
-        return { check: checks.join(' && '), bindings };
-    }
+      }
+    })
+    return { check: checks.join(" && "), bindings }
+  }
 
-    // Fallback: primitive type name check (string | number | boolean)
-    if (singleName === 'string' || singleName === 'number' || singleName === 'boolean') {
-        return { check: `typeof ${varName} === '${singleName}'`, bindings: [] };
+  // Nominal Newtype: NewtypeName(binding)
+  const singleName = parts[0]
+  if (registry.newtypeDecls.has(singleName)) {
+    const checks: string[] = [
+      `typeof ${varName} === 'object'`,
+      `${varName} !== null`,
+      `${varName}._tag === '${singleName}'`,
+    ]
+    const firstArg = pattern.args[0]
+    if (firstArg && isPositionalPatternArg(firstArg)) {
+      if (firstArg.literal) {
+        checks.push(`${varName}.value === ${renderLiteral(firstArg.literal)}`)
+      } else if (firstArg.binding) {
+        bindings.push({ name: firstArg.binding, expr: `${varName}.value` })
+      }
     }
+    return { check: checks.join(" && "), bindings }
+  }
 
-    return {
-        check: `typeof ${varName} === 'object' && ${varName} !== null && ${varName}._tag === '${singleName}'`,
-        bindings,
-    };
+  // Fallback: primitive type name check (string | number | boolean)
+  if (singleName === "string" || singleName === "number" || singleName === "boolean") {
+    return { check: `typeof ${varName} === '${singleName}'`, bindings: [] }
+  }
+
+  return {
+    check: `typeof ${varName} === 'object' && ${varName} !== null && ${varName}._tag === '${singleName}'`,
+    bindings,
+  }
 }
 
 // ---------- States & Transitions ----------
 
 function renderStateNode(
-    state: StateNode,
-    machine: Machine,
-    qualifiedMap: Map<StateNode, string>,
-    registry: TypeRegistry,
+  state: StateNode,
+  machine: Machine,
+  qualifiedMap: Map<StateNode, string>,
+  registry: TypeRegistry,
 ): CompositeGeneratorNode {
-    if (isFinalState(state)) {
-        return expandToNode`
+  if (isFinalState(state)) {
+    return expandToNode`
             ${state.name}: {
                 type: 'final',
             },
-        `;
-    }
-    if (isParallelState(state)) {
-        return renderParallelState(state, machine, qualifiedMap, registry);
-    }
-    return renderCompoundState(state, machine, qualifiedMap, registry);
+        `
+  }
+  if (isParallelState(state)) {
+    return renderParallelState(state, machine, qualifiedMap, registry)
+  }
+  return renderCompoundState(state, machine, qualifiedMap, registry)
 }
 
 function renderParallelState(
-    state: ParallelState,
-    machine: Machine,
-    qualifiedMap: Map<StateNode, string>,
-    registry: TypeRegistry,
+  state: ParallelState,
+  machine: Machine,
+  qualifiedMap: Map<StateNode, string>,
+  registry: TypeRegistry,
 ): CompositeGeneratorNode {
-    return expandToNode`
+  return expandToNode`
         ${state.name}: {
             type: 'parallel',
             states: {
-                ${joinToNode(state.regions, r => renderRegion(r, machine, qualifiedMap, registry), { appendNewLineIfNotEmpty: true })}
+                ${joinToNode(state.regions, (r) => renderRegion(r, machine, qualifiedMap, registry), { appendNewLineIfNotEmpty: true })}
             },
         },
-    `;
+    `
 }
 
 function renderRegion(
-    region: Region,
-    machine: Machine,
-    qualifiedMap: Map<StateNode, string>,
-    registry: TypeRegistry,
+  region: Region,
+  machine: Machine,
+  qualifiedMap: Map<StateNode, string>,
+  registry: TypeRegistry,
 ): CompositeGeneratorNode {
-    return expandToNode`
+  return expandToNode`
         ${region.name}: {
-            ${region.initial?.ref ? `initial: '${region.initial.ref.name}',` : ''}
+            ${region.initial?.ref ? `initial: '${region.initial.ref.name}',` : ""}
             states: {
-                ${joinToNode(region.children, c => renderStateNode(c, machine, qualifiedMap, registry), { appendNewLineIfNotEmpty: true })}
+                ${joinToNode(region.children, (c) => renderStateNode(c, machine, qualifiedMap, registry), { appendNewLineIfNotEmpty: true })}
             },
         },
-    `;
+    `
 }
 
 function renderCompoundState(
-    state: CompoundState,
-    machine: Machine,
-    qualifiedMap: Map<StateNode, string>,
-    registry: TypeRegistry,
+  state: CompoundState,
+  machine: Machine,
+  qualifiedMap: Map<StateNode, string>,
+  registry: TypeRegistry,
 ): CompositeGeneratorNode {
-    const entryActions = state.entryExit.filter(h => h.kind === 'entry').flatMap(h => h.actions);
-    const exitActions = state.entryExit.filter(h => h.kind === 'exit').flatMap(h => h.actions);
-    const eventTransitions = state.transitions.filter(isEventTransition);
-    const afterTransitions = state.transitions.filter(isAfterTransition);
+  const entryActions = state.entryExit.filter((h) => h.kind === "entry").flatMap((h) => h.actions)
+  const exitActions = state.entryExit.filter((h) => h.kind === "exit").flatMap((h) => h.actions)
+  const eventTransitions = state.transitions.filter(isEventTransition)
+  const afterTransitions = state.transitions.filter(isAfterTransition)
 
-    const onByEvent = new Map<string, EventTransition[]>();
-    for (const tr of eventTransitions) {
-        const evName = tr.event.ref?.name ?? 'UNKNOWN';
-        const list = onByEvent.get(evName) ?? [];
-        list.push(tr);
-        onByEvent.set(evName, list);
-    }
+  const onByEvent = new Map<string, EventTransition[]>()
+  for (const tr of eventTransitions) {
+    const evName = tr.event.ref?.name ?? "UNKNOWN"
+    const list = onByEvent.get(evName) ?? []
+    list.push(tr)
+    onByEvent.set(evName, list)
+  }
 
-    const afterByMs = new Map<number, AfterTransition[]>();
-    for (const tr of afterTransitions) {
-        const ms = parseDurationToMs(tr.delay);
-        const list = afterByMs.get(ms) ?? [];
-        list.push(tr);
-        afterByMs.set(ms, list);
-    }
+  const afterByMs = new Map<number, AfterTransition[]>()
+  for (const tr of afterTransitions) {
+    const ms = parseDurationToMs(tr.delay)
+    const list = afterByMs.get(ms) ?? []
+    list.push(tr)
+    afterByMs.set(ms, list)
+  }
 
-    const lines: Array<string | CompositeGeneratorNode> = [];
+  const lines: Array<string | CompositeGeneratorNode> = []
 
-    if (state.initial?.ref) {
-        lines.push(`initial: '${state.initial.ref.name}',`);
-    } else if (state.children.length === 1) {
-        lines.push(`initial: '${state.children[0].name}',`);
-    }
+  if (state.initial?.ref) {
+    lines.push(`initial: '${state.initial.ref.name}',`)
+  } else if (state.children.length === 1) {
+    lines.push(`initial: '${state.children[0].name}',`)
+  }
 
-    if (entryActions.length > 0) {
-        lines.push(`entry: [${entryActions.map(a => renderActionCall(a, new Set(), undefined, registry)).join(', ')}],`);
-    }
-    if (exitActions.length > 0) {
-        lines.push(`exit: [${exitActions.map(a => renderActionCall(a, new Set(), undefined, registry)).join(', ')}],`);
-    }
+  if (entryActions.length > 0) {
+    lines.push(
+      `entry: [${entryActions.map((a) => renderActionCall(a, new Set(), undefined, registry)).join(", ")}],`,
+    )
+  }
+  if (exitActions.length > 0) {
+    lines.push(
+      `exit: [${exitActions.map((a) => renderActionCall(a, new Set(), undefined, registry)).join(", ")}],`,
+    )
+  }
 
-    if (state.invokes.length > 0) {
-        const invokeNodes = state.invokes.map(inv => renderInvoke(inv, state, machine, qualifiedMap, registry));
-        if (invokeNodes.length === 1) {
-            lines.push(expandToNode`invoke: ${invokeNodes[0]},`);
-        } else {
-            lines.push(expandToNode`
+  if (state.invokes.length > 0) {
+    const invokeNodes = state.invokes.map((inv) =>
+      renderInvoke(inv, state, machine, qualifiedMap, registry),
+    )
+    if (invokeNodes.length === 1) {
+      lines.push(expandToNode`invoke: ${invokeNodes[0]},`)
+    } else {
+      lines.push(expandToNode`
                 invoke: [
-                    ${joinToNode(invokeNodes, n => expandToNode`${n},`, { appendNewLineIfNotEmpty: true })}
+                    ${joinToNode(invokeNodes, (n) => expandToNode`${n},`, { appendNewLineIfNotEmpty: true })}
                 ],
-            `);
-        }
+            `)
     }
+  }
 
-    if (onByEvent.size > 0) {
-        const entries = Array.from(onByEvent.entries());
-        lines.push(expandToNode`
+  if (onByEvent.size > 0) {
+    const entries = Array.from(onByEvent.entries())
+    lines.push(expandToNode`
             on: {
                 ${joinToNode(entries, ([evName, trs]) => renderEventTransitionGroup(evName, trs, state, machine, qualifiedMap, registry), { appendNewLineIfNotEmpty: true })}
             },
-        `);
-    }
+        `)
+  }
 
-    if (afterByMs.size > 0) {
-        const entries = Array.from(afterByMs.entries());
-        lines.push(expandToNode`
+  if (afterByMs.size > 0) {
+    const entries = Array.from(afterByMs.entries())
+    lines.push(expandToNode`
             after: {
                 ${joinToNode(entries, ([ms, trs]) => renderAfterTransitionGroup(String(ms), trs, state, machine, qualifiedMap, registry), { appendNewLineIfNotEmpty: true })}
             },
-        `);
-    }
+        `)
+  }
 
-    if (state.children.length > 0) {
-        lines.push(expandToNode`
+  if (state.children.length > 0) {
+    lines.push(expandToNode`
             states: {
-                ${joinToNode(state.children, c => renderStateNode(c, machine, qualifiedMap, registry), { appendNewLineIfNotEmpty: true })}
+                ${joinToNode(state.children, (c) => renderStateNode(c, machine, qualifiedMap, registry), { appendNewLineIfNotEmpty: true })}
             },
-        `);
-    }
+        `)
+  }
 
-    return expandToNode`
+  return expandToNode`
         ${state.name}: {
-            ${joinToNode(lines, l => l, { appendNewLineIfNotEmpty: true })}
+            ${joinToNode(lines, (l) => l, { appendNewLineIfNotEmpty: true })}
         },
-    `;
+    `
 }
 
 function renderEventTransitionGroup(
-    evName: string,
-    transitions: EventTransition[],
-    ownerState: CompoundState,
-    machine: Machine,
-    qualifiedMap: Map<StateNode, string>,
-    registry: TypeRegistry,
+  evName: string,
+  transitions: EventTransition[],
+  ownerState: CompoundState,
+  machine: Machine,
+  qualifiedMap: Map<StateNode, string>,
+  registry: TypeRegistry,
 ): CompositeGeneratorNode {
-    const configs: string[] = [];
-    for (const tr of transitions) {
-        if (isDirectTransitionBody(tr.body)) {
-            configs.push(renderDirectTransitionConfig(tr.body, ownerState, machine, qualifiedMap, registry));
-        } else if (isMatchTransitionBody(tr.body)) {
-            configs.push(...renderMatchTransitionConfigs(tr.body, ownerState, machine, qualifiedMap, registry));
-        }
+  const configs: string[] = []
+  for (const tr of transitions) {
+    if (isDirectTransitionBody(tr.body)) {
+      configs.push(
+        renderDirectTransitionConfig(tr.body, ownerState, machine, qualifiedMap, registry),
+      )
+    } else if (isMatchTransitionBody(tr.body)) {
+      configs.push(
+        ...renderMatchTransitionConfigs(tr.body, ownerState, machine, qualifiedMap, registry),
+      )
     }
+  }
 
-    if (configs.length === 1) {
-        return expandToNode`${evName}: ${configs[0]},`;
-    }
-    return expandToNode`
+  if (configs.length === 1) {
+    return expandToNode`${evName}: ${configs[0]},`
+  }
+  return expandToNode`
         ${evName}: [
-            ${joinToNode(configs, c => `${c},`, { appendNewLineIfNotEmpty: true })}
+            ${joinToNode(configs, (c) => `${c},`, { appendNewLineIfNotEmpty: true })}
         ],
-    `;
+    `
 }
 
 function renderMatchTransitionConfigs(
-    matchBody: MatchTransitionBody,
-    ownerState: CompoundState,
-    machine: Machine,
-    qualifiedMap: Map<StateNode, string>,
-    registry: TypeRegistry,
+  matchBody: MatchTransitionBody,
+  ownerState: CompoundState,
+  machine: Machine,
+  qualifiedMap: Map<StateNode, string>,
+  registry: TypeRegistry,
 ): string[] {
-    const rsName = matchBody.ruleset.ref?.name ?? 'UNKNOWN_RULESET';
-    const fnName = rulesetFnName(rsName);
+  const rsName = matchBody.ruleset.ref?.name ?? "UNKNOWN_RULESET"
+  const fnName = rulesetFnName(rsName)
 
-    return matchBody.arms.map((arm: MatchArm) => {
-        const targetStr = resolveTargetPath(arm.target.ref, ownerState, machine, qualifiedMap);
-        const parts: string[] = [`target: '${targetStr}'`];
-        const compiled = compilePatternMatch('__r', arm.pattern, registry);
+  return matchBody.arms.map((arm: MatchArm) => {
+    const targetStr = resolveTargetPath(arm.target.ref, ownerState, machine, qualifiedMap)
+    const parts: string[] = [`target: '${targetStr}'`]
+    const compiled = compilePatternMatch("__r", arm.pattern, registry)
 
-        if (!isWildcardPattern(arm.pattern)) {
-            parts.push(
-                `guard: ({ context, event }) => { const __r: any = ${fnName}({ context, event }); return Boolean(${compiled.check}); }`,
-            );
-        }
+    if (!isWildcardPattern(arm.pattern)) {
+      parts.push(
+        `guard: ({ context, event }) => { const __r: any = ${fnName}({ context, event }); return Boolean(${compiled.check}); }`,
+      )
+    }
 
-        if (arm.actions.length > 0) {
-            const bindingPreamble =
-                compiled.bindings.length > 0
-                    ? `const __r: any = ${fnName}({ context, event }); ${compiled.bindings.map(b => `const ${b.name} = ${b.expr};`).join(' ')}`
-                    : undefined;
-            const localSet = new Set(compiled.bindings.map(b => b.name));
-            const renderedActions = arm.actions.map(a =>
-                renderActionCall(a, localSet, bindingPreamble, registry),
-            );
-            if (renderedActions.length === 1) {
-                parts.push(`actions: ${renderedActions[0]}`);
-            } else {
-                parts.push(`actions: [${renderedActions.join(', ')}]`);
-            }
-        }
+    if (arm.actions.length > 0) {
+      const bindingPreamble =
+        compiled.bindings.length > 0
+          ? `const __r: any = ${fnName}({ context, event }); ${compiled.bindings.map((b) => `const ${b.name} = ${b.expr};`).join(" ")}`
+          : undefined
+      const localSet = new Set(compiled.bindings.map((b) => b.name))
+      const renderedActions = arm.actions.map((a) =>
+        renderActionCall(a, localSet, bindingPreamble, registry),
+      )
+      if (renderedActions.length === 1) {
+        parts.push(`actions: ${renderedActions[0]}`)
+      } else {
+        parts.push(`actions: [${renderedActions.join(", ")}]`)
+      }
+    }
 
-        return `{ ${parts.join(', ')} }`;
-    });
+    return `{ ${parts.join(", ")} }`
+  })
 }
 
 function renderAfterTransitionGroup(
-    key: string,
-    transitions: AfterTransition[],
-    ownerState: CompoundState,
-    machine: Machine,
-    qualifiedMap: Map<StateNode, string>,
-    registry: TypeRegistry,
+  key: string,
+  transitions: AfterTransition[],
+  ownerState: CompoundState,
+  machine: Machine,
+  qualifiedMap: Map<StateNode, string>,
+  registry: TypeRegistry,
 ): CompositeGeneratorNode {
-    if (transitions.length === 1) {
-        return expandToNode`${key}: ${renderDirectTransitionConfig(transitions[0], ownerState, machine, qualifiedMap, registry)},`;
-    }
-    return expandToNode`
+  if (transitions.length === 1) {
+    return expandToNode`${key}: ${renderDirectTransitionConfig(transitions[0], ownerState, machine, qualifiedMap, registry)},`
+  }
+  return expandToNode`
         ${key}: [
-            ${joinToNode(transitions, tr => expandToNode`${renderDirectTransitionConfig(tr, ownerState, machine, qualifiedMap, registry)},`, { appendNewLineIfNotEmpty: true })}
+            ${joinToNode(transitions, (tr) => expandToNode`${renderDirectTransitionConfig(tr, ownerState, machine, qualifiedMap, registry)},`, { appendNewLineIfNotEmpty: true })}
         ],
-    `;
+    `
 }
 
 function renderInvoke(
-    invoke: Invoke,
-    ownerState: CompoundState,
-    machine: Machine,
-    qualifiedMap: Map<StateNode, string>,
-    registry: TypeRegistry,
+  invoke: Invoke,
+  ownerState: CompoundState,
+  machine: Machine,
+  qualifiedMap: Map<StateNode, string>,
+  registry: TypeRegistry,
 ): CompositeGeneratorNode {
-    const actorDecl = invoke.actor.ref;
-    const actorName = actorDecl?.name ?? 'UNKNOWN_ACTOR';
-    const doneBranches = invoke.branches.filter(b => b.kind === 'onDone');
-    const errorBranches = invoke.branches.filter(b => b.kind === 'onError');
+  const actorDecl = invoke.actor.ref
+  const actorName = actorDecl?.name ?? "UNKNOWN_ACTOR"
+  const doneBranches = invoke.branches.filter((b) => b.kind === "onDone")
+  const errorBranches = invoke.branches.filter((b) => b.kind === "onError")
 
-    const props: Array<string | CompositeGeneratorNode> = [`src: '${actorName}',`];
+  const props: Array<string | CompositeGeneratorNode> = [`src: '${actorName}',`]
 
-    if (actorDecl && actorDecl.params.length > 0) {
-        props.push(`input: ({ context, event }) => (${renderParamObject(actorDecl.params, invoke.args, new Set(), registry)}),`);
-    }
-    if (doneBranches.length > 0) {
-        props.push(renderBranchList('onDone', doneBranches, ownerState, machine, qualifiedMap, registry));
-    }
-    if (errorBranches.length > 0) {
-        props.push(renderBranchList('onError', errorBranches, ownerState, machine, qualifiedMap, registry));
-    }
+  if (actorDecl && actorDecl.params.length > 0) {
+    props.push(
+      `input: ({ context, event }) => (${renderParamObject(actorDecl.params, invoke.args, new Set(), registry)}),`,
+    )
+  }
+  if (doneBranches.length > 0) {
+    props.push(
+      renderBranchList("onDone", doneBranches, ownerState, machine, qualifiedMap, registry),
+    )
+  }
+  if (errorBranches.length > 0) {
+    props.push(
+      renderBranchList("onError", errorBranches, ownerState, machine, qualifiedMap, registry),
+    )
+  }
 
-    return expandToNode`{
-        ${joinToNode(props, p => p, { appendNewLineIfNotEmpty: true })}
-    }`;
+  return expandToNode`{
+        ${joinToNode(props, (p) => p, { appendNewLineIfNotEmpty: true })}
+    }`
 }
 
 function renderBranchList(
-    key: 'onDone' | 'onError',
-    branches: InvokeBranch[],
-    ownerState: CompoundState,
-    machine: Machine,
-    qualifiedMap: Map<StateNode, string>,
-    registry: TypeRegistry,
+  key: "onDone" | "onError",
+  branches: InvokeBranch[],
+  ownerState: CompoundState,
+  machine: Machine,
+  qualifiedMap: Map<StateNode, string>,
+  registry: TypeRegistry,
 ): CompositeGeneratorNode {
-    if (branches.length === 1) {
-        return expandToNode`${key}: ${renderDirectTransitionConfig(branches[0], ownerState, machine, qualifiedMap, registry)},`;
-    }
-    return expandToNode`
+  if (branches.length === 1) {
+    return expandToNode`${key}: ${renderDirectTransitionConfig(branches[0], ownerState, machine, qualifiedMap, registry)},`
+  }
+  return expandToNode`
         ${key}: [
-            ${joinToNode(branches, b => expandToNode`${renderDirectTransitionConfig(b, ownerState, machine, qualifiedMap, registry)},`, { appendNewLineIfNotEmpty: true })}
+            ${joinToNode(branches, (b) => expandToNode`${renderDirectTransitionConfig(b, ownerState, machine, qualifiedMap, registry)},`, { appendNewLineIfNotEmpty: true })}
         ],
-    `;
+    `
 }
 
 function renderDirectTransitionConfig(
-    tr: DirectTransitionBody | AfterTransition | InvokeBranch,
-    ownerState: CompoundState,
-    machine: Machine,
-    qualifiedMap: Map<StateNode, string>,
-    registry: TypeRegistry,
+  tr: DirectTransitionBody | AfterTransition | InvokeBranch,
+  ownerState: CompoundState,
+  machine: Machine,
+  qualifiedMap: Map<StateNode, string>,
+  registry: TypeRegistry,
 ): string {
-    const targetStr = resolveTargetPath(tr.target.ref, ownerState, machine, qualifiedMap);
-    const parts: string[] = [`target: '${targetStr}'`];
+  const targetStr = resolveTargetPath(tr.target.ref, ownerState, machine, qualifiedMap)
+  const parts: string[] = [`target: '${targetStr}'`]
 
-    if (tr.guard) {
-        parts.push(`guard: ${renderGuardCall(tr.guard, registry)}`);
+  if (tr.guard) {
+    parts.push(`guard: ${renderGuardCall(tr.guard, registry)}`)
+  }
+  if (tr.actions.length > 0) {
+    const rendered = tr.actions.map((a) => renderActionCall(a, new Set(), undefined, registry))
+    if (rendered.length === 1) {
+      parts.push(`actions: ${rendered[0]}`)
+    } else {
+      parts.push(`actions: [${rendered.join(", ")}]`)
     }
-    if (tr.actions.length > 0) {
-        const rendered = tr.actions.map(a => renderActionCall(a, new Set(), undefined, registry));
-        if (rendered.length === 1) {
-            parts.push(`actions: ${rendered[0]}`);
-        } else {
-            parts.push(`actions: [${rendered.join(', ')}]`);
-        }
-    }
+  }
 
-    return `{ ${parts.join(', ')} }`;
+  return `{ ${parts.join(", ")} }`
 }
 
 function resolveTargetPath(
-    target: StateNode | undefined,
-    ownerState: CompoundState,
-    machine: Machine,
-    qualifiedMap: Map<StateNode, string>,
+  target: StateNode | undefined,
+  ownerState: CompoundState,
+  machine: Machine,
+  qualifiedMap: Map<StateNode, string>,
 ): string {
-    if (!target) return 'UNKNOWN';
-    if (target.$container === ownerState.$container) return target.name;
-    if (target.$container === ownerState) return `.${target.name}`;
-    const qPath = qualifiedMap.get(target);
-    return qPath ? `#${machine.name}.${qPath}` : target.name;
+  if (!target) return "UNKNOWN"
+  if (target.$container === ownerState.$container) return target.name
+  if (target.$container === ownerState) return `.${target.name}`
+  const qPath = qualifiedMap.get(target)
+  return qPath ? `#${machine.name}.${qPath}` : target.name
 }
 
 // ---------- Value Expressions, Calls & Stubs ----------
 
 function renderActionCall(
-    call: ActionCall,
-    locals: Set<string>,
-    preamble: string | undefined,
-    registry: TypeRegistry,
+  call: ActionCall,
+  locals: Set<string>,
+  preamble: string | undefined,
+  registry: TypeRegistry,
 ): string {
-    const decl = call.action.ref;
-    const name = decl?.name ?? 'UNKNOWN_ACTION';
-    if (!decl || decl.params.length === 0) {
-        return `'${name}'`;
-    }
-    const paramObj = renderParamObject(decl.params, call.args, locals, registry);
-    if (preamble) {
-        return `{ type: '${name}', params: ({ context, event }) => { ${preamble} return ${paramObj}; } }`;
-    }
-    return `{ type: '${name}', params: ({ context, event }) => (${paramObj}) }`;
+  const decl = call.action.ref
+  const name = decl?.name ?? "UNKNOWN_ACTION"
+  if (!decl || decl.params.length === 0) {
+    return `'${name}'`
+  }
+  const paramObj = renderParamObject(decl.params, call.args, locals, registry)
+  if (preamble) {
+    return `{ type: '${name}', params: ({ context, event }) => { ${preamble} return ${paramObj}; } }`
+  }
+  return `{ type: '${name}', params: ({ context, event }) => (${paramObj}) }`
 }
 
 function renderGuardCall(call: GuardCall, registry: TypeRegistry): string {
-    const decl = call.guard.ref;
-    const name = decl?.name ?? 'UNKNOWN_GUARD';
-    if (!decl || decl.params.length === 0) {
-        return `'${name}'`;
-    }
-    return `{ type: '${name}', params: ({ context, event }) => (${renderParamObject(decl.params, call.args, new Set(), registry)}) }`;
+  const decl = call.guard.ref
+  const name = decl?.name ?? "UNKNOWN_GUARD"
+  if (!decl || decl.params.length === 0) {
+    return `'${name}'`
+  }
+  return `{ type: '${name}', params: ({ context, event }) => (${renderParamObject(decl.params, call.args, new Set(), registry)}) }`
 }
 
 function renderParamObject(
-    params: Param[],
-    args: ValueExpr[],
-    locals: Set<string>,
-    registry: TypeRegistry,
+  params: Param[],
+  args: ValueExpr[],
+  locals: Set<string>,
+  registry: TypeRegistry,
 ): string {
-    const entries = params.map((p, i) => {
-        const arg = args[i];
-        return `${p.name}: ${arg ? renderValueExpr(arg, locals, registry) : 'undefined'}`;
-    });
-    return `{ ${entries.join(', ')} }`;
+  const entries = params.map((p, i) => {
+    const arg = args[i]
+    return `${p.name}: ${arg ? renderValueExpr(arg, locals, registry) : "undefined"}`
+  })
+  return `{ ${entries.join(", ")} }`
 }
 
 function renderValueExpr(expr: ValueExpr, locals: Set<string>, registry: TypeRegistry): string {
-    if (isLiteralValue(expr)) {
-        return renderLiteral(expr.value);
+  if (isLiteralValue(expr)) {
+    return renderLiteral(expr.value)
+  }
+  if (isNullValue(expr)) {
+    return "null"
+  }
+  if (isCallOrPathValue(expr)) {
+    const rawPath = expr.path
+    if (expr.isCall) {
+      const argsCode = expr.args.map((a) => renderValueExpr(a, locals, registry)).join(", ")
+      return `${rawPath}(${argsCode})`
     }
-    if (isNullValue(expr)) {
-        return 'null';
+    if (rawPath.startsWith("ctx.")) {
+      return `context.${rawPath.slice(4)}`
     }
-    if (isCallOrPathValue(expr)) {
-        const rawPath = expr.path;
-        if (expr.isCall) {
-            const argsCode = expr.args.map(a => renderValueExpr(a, locals, registry)).join(', ');
-            return `${rawPath}(${argsCode})`;
-        }
-        if (rawPath.startsWith('ctx.')) {
-            return `context.${rawPath.slice(4)}`;
-        }
-        if (rawPath.startsWith('event.')) {
-            return `(event as any).${rawPath.slice(6)}`;
-        }
-        const rootIdent = rawPath.split('.')[0];
-        if (locals.has(rootIdent)) {
-            return rawPath;
-        }
-        // ADT unit variant constructor (e.g. RiskLevel.Low or Decision.Approve)
-        if (registry.dataDecls.has(rootIdent)) {
-            return rawPath;
-        }
-        return rawPath;
+    if (rawPath.startsWith("event.")) {
+      return `(event as any).${rawPath.slice(6)}`
     }
-    return 'undefined';
+    const rootIdent = rawPath.split(".")[0]
+    if (locals.has(rootIdent)) {
+      return rawPath
+    }
+    // ADT unit variant constructor (e.g. RiskLevel.Low or Decision.Approve)
+    if (registry.dataDecls.has(rootIdent)) {
+      return rawPath
+    }
+    return rawPath
+  }
+  return "undefined"
 }
 
 function renderLiteral(lit: Literal): string {
-    if (isStringLiteral(lit)) return JSON.stringify(lit.value);
-    if (isNumberLiteral(lit)) return String(lit.value);
-    if (isBooleanLiteral(lit)) return lit.value;
-    return 'undefined';
+  if (isStringLiteral(lit)) return JSON.stringify(lit.value)
+  if (isNumberLiteral(lit)) return String(lit.value)
+  if (isBooleanLiteral(lit)) return lit.value
+  return "undefined"
 }
 
 function renderEventType(event: EventDecl): string {
-    if (event.params.length === 0) {
-        return `{ type: '${event.name}' }`;
-    }
-    const fields = event.params.map(p => `${p.name}: ${renderTypeExpr(p.type)}`).join('; ');
-    return `{ type: '${event.name}'; ${fields} }`;
+  if (event.params.length === 0) {
+    return `{ type: '${event.name}' }`
+  }
+  const fields = event.params.map((p) => `${p.name}: ${renderTypeExpr(p.type)}`).join("; ")
+  return `{ type: '${event.name}'; ${fields} }`
 }
 
 function renderActionStub(action: ActionDecl): string {
-    if (action.params.length === 0) {
-        return `${action.name}: () => {},`;
-    }
-    const paramType = `{ ${action.params.map(p => `${p.name}: ${renderTypeExpr(p.type)}`).join('; ')} }`;
-    return `${action.name}: (_args, _params: ${paramType}) => {},`;
+  if (action.params.length === 0) {
+    return `${action.name}: () => {},`
+  }
+  const paramType = `{ ${action.params.map((p) => `${p.name}: ${renderTypeExpr(p.type)}`).join("; ")} }`
+  return `${action.name}: (_args, _params: ${paramType}) => {},`
 }
 
 function renderGuardStub(guard: GuardDecl): string {
-    if (guard.params.length === 0) {
-        return `${guard.name}: () => false,`;
-    }
-    const paramType = `{ ${guard.params.map(p => `${p.name}: ${renderTypeExpr(p.type)}`).join('; ')} }`;
-    return `${guard.name}: (_args, _params: ${paramType}) => false,`;
+  if (guard.params.length === 0) {
+    return `${guard.name}: () => false,`
+  }
+  const paramType = `{ ${guard.params.map((p) => `${p.name}: ${renderTypeExpr(p.type)}`).join("; ")} }`
+  return `${guard.name}: (_args, _params: ${paramType}) => false,`
 }
 
 function renderActorStub(actor: ActorDecl): string {
-    const outType = unwrapPromiseType(actor.returnType);
-    const inputType =
-        actor.params.length > 0
-            ? `{ ${actor.params.map(p => `${p.name}: ${renderTypeExpr(p.type)}`).join('; ')} }`
-            : 'void';
-    return `${actor.name}: fromPromise<${outType}, ${inputType}>(async () => { throw new Error('Actor "${actor.name}" is not implemented.'); }),`;
+  const outType = unwrapPromiseType(actor.returnType)
+  const inputType =
+    actor.params.length > 0
+      ? `{ ${actor.params.map((p) => `${p.name}: ${renderTypeExpr(p.type)}`).join("; ")} }`
+      : "void"
+  return `${actor.name}: fromPromise<${outType}, ${inputType}>(async () => { throw new Error('Actor "${actor.name}" is not implemented.'); }),`
 }
 
 function renderActionImplStub(action: ActionDecl): string {
-    if (action.params.length === 0) {
-        return `${action.name}: ({ context, event }) => {\n            // TODO: implement ${action.name}\n        },`;
-    }
-    return `${action.name}: ({ context, event }, params) => {\n            // TODO: implement ${action.name} with params\n        },`;
+  if (action.params.length === 0) {
+    return `${action.name}: ({ context, event }) => {\n            // TODO: implement ${action.name}\n        },`
+  }
+  return `${action.name}: ({ context, event }, params) => {\n            // TODO: implement ${action.name} with params\n        },`
 }
 
 function renderGuardImplStub(guard: GuardDecl): string {
-    if (guard.params.length === 0) {
-        return `${guard.name}: ({ context, event }) => {\n            // TODO: implement ${guard.name}\n            return false;\n        },`;
-    }
-    return `${guard.name}: ({ context, event }, params) => {\n            // TODO: implement ${guard.name} with params\n            return false;\n        },`;
+  if (guard.params.length === 0) {
+    return `${guard.name}: ({ context, event }) => {\n            // TODO: implement ${guard.name}\n            return false;\n        },`
+  }
+  return `${guard.name}: ({ context, event }, params) => {\n            // TODO: implement ${guard.name} with params\n            return false;\n        },`
 }
 
 function renderActorImplStub(actor: ActorDecl): string {
-    const outType = unwrapPromiseType(actor.returnType);
-    const inputType =
-        actor.params.length > 0
-            ? `{ ${actor.params.map(p => `${p.name}: ${renderTypeExpr(p.type)}`).join('; ')} }`
-            : 'void';
-    return `${actor.name}: fromPromise<${outType}, ${inputType}>(async ({ input }) => {\n            // TODO: implement ${actor.name}\n            throw new Error('Not implemented');\n        }),`;
+  const outType = unwrapPromiseType(actor.returnType)
+  const inputType =
+    actor.params.length > 0
+      ? `{ ${actor.params.map((p) => `${p.name}: ${renderTypeExpr(p.type)}`).join("; ")} }`
+      : "void"
+  return `${actor.name}: fromPromise<${outType}, ${inputType}>(async ({ input }) => {\n            // TODO: implement ${actor.name}\n            throw new Error('Not implemented');\n        }),`
 }
 
 function unwrapPromiseType(typeExpr: TypeExpr): string {
-    if (typeExpr.members.length === 1 && typeExpr.members[0].arrayDims.length === 0) {
-        const base = typeExpr.members[0].base;
-        if (isNamedTypeRef(base) && base.name === 'Promise' && base.typeArgs.length === 1) {
-            return renderTypeExpr(base.typeArgs[0]);
-        }
+  if (typeExpr.members.length === 1 && typeExpr.members[0].arrayDims.length === 0) {
+    const base = typeExpr.members[0].base
+    if (isNamedTypeRef(base) && base.name === "Promise" && base.typeArgs.length === 1) {
+      return renderTypeExpr(base.typeArgs[0])
     }
-    return renderTypeExpr(typeExpr);
+  }
+  return renderTypeExpr(typeExpr)
 }
 
 function renderDefaultValue(field: FieldDecl, registry: TypeRegistry): string {
-    if (field.defaultValue !== undefined) {
-        return renderValueExpr(field.defaultValue, new Set(), registry);
-    }
-    const rendered = renderTypeExpr(field.type);
-    switch (rendered) {
-        case 'string':
-            return `''`;
-        case 'number':
-            return '0';
-        case 'boolean':
-            return 'false';
-        default:
-            return `undefined as unknown as ${rendered}`;
-    }
+  if (field.defaultValue !== undefined) {
+    return renderValueExpr(field.defaultValue, new Set(), registry)
+  }
+  const rendered = renderTypeExpr(field.type)
+  switch (rendered) {
+    case "string":
+      return `''`
+    case "number":
+      return "0"
+    case "boolean":
+      return "false"
+    default:
+      return `undefined as unknown as ${rendered}`
+  }
 }
 
 function patternLabel(pattern: Pattern): string {
-    if (isWildcardPattern(pattern)) return '_';
-    if (isLiteralPattern(pattern)) return pattern.isNull ? 'null' : (pattern.value ? renderLiteral(pattern.value) : '?');
-    if (isConstructorPattern(pattern)) return pattern.name;
-    if (isRecordPattern(pattern)) return `{ ${pattern.fields.map(f => f.name).join(', ')} }`;
-    return '?';
+  if (isWildcardPattern(pattern)) return "_"
+  if (isLiteralPattern(pattern))
+    return pattern.isNull ? "null" : pattern.value ? renderLiteral(pattern.value) : "?"
+  if (isConstructorPattern(pattern)) return pattern.name
+  if (isRecordPattern(pattern)) return `{ ${pattern.fields.map((f) => f.name).join(", ")} }`
+  return "?"
 }
 
 function rulesetFnName(name: string): string {
-    return `evalRule_${name}`;
+  return `evalRule_${name}`
 }
 
 export function parseDurationToMs(raw: string): number {
-    const match = /^([0-9]+)(ms|s|m|h)$/.exec(raw);
-    if (!match) {
-        throw new Error(`Invalid duration literal: ${raw}`);
-    }
-    const value = Number(match[1]);
-    switch (match[2]) {
-        case 'ms':
-            return value;
-        case 's':
-            return value * 1000;
-        case 'm':
-            return value * 60 * 1000;
-        case 'h':
-            return value * 60 * 60 * 1000;
-        default:
-            return value;
-    }
+  const match = /^([0-9]+)(ms|s|m|h)$/.exec(raw)
+  if (!match) {
+    throw new Error(`Invalid duration literal: ${raw}`)
+  }
+  const value = Number(match[1])
+  switch (match[2]) {
+    case "ms":
+      return value
+    case "s":
+      return value * 1000
+    case "m":
+      return value * 60 * 1000
+    case "h":
+      return value * 60 * 60 * 1000
+    default:
+      return value
+  }
 }
 
 function toCamelCase(name: string): string {
-    return name.charAt(0).toLowerCase() + name.slice(1);
+  return name.charAt(0).toLowerCase() + name.slice(1)
 }
 
 function toKebabCase(name: string): string {
-    return name
-        .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
-        .replace(/_/g, '-')
-        .toLowerCase();
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, "$1-$2")
+    .replace(/_/g, "-")
+    .toLowerCase()
 }

@@ -2,10 +2,6 @@
   "name": "@starter/web",
   "private": true,
   "type": "module",
-  "scripts": {
-    "compile:statecharts": "statechart-cli generate statecharts -d src/generated --mermaid",
-    "watch:workspace": "vp dev"
-  },
   "dependencies": {
     "@starter/contract": "workspace:*",
     "@starter/shared": "workspace:*",

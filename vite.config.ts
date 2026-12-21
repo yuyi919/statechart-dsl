@@ -8,16 +8,16 @@ export default defineConfig({
     pack: "./apps/server",
   },
   run: {
-    cache: { scripts: false, tasks: false },
+    cache: { scripts: false, tasks: true },
 
     tasks: {
       "compile:statecharts": {
-        command: "vp run --filter \"./apps/web\" compile:statecharts",
-        cache: false,
+        command: 'vp run --filter "./apps/web" compile:statecharts',
+        cache: true,
       },
       "build:workspace": {
         command: "vp run -r build:unit",
-        cache: false,
+        cache: true,
       },
       "check:workspace": {
         command: "vp check",
@@ -53,6 +53,11 @@ export default defineConfig({
         dependsOn: ["build:workspace"],
       },
 
+      "build:full": {
+        command: "echo success",
+        dependsOn: ["dev:prepare-libraries", "compile:statecharts"],
+        cache: false,
+      },
       "dev:stack": {
         command: "vp run -r --parallel watch:workspace",
         dependsOn: ["dev:prepare-libraries", "compile:statecharts"],

@@ -10,7 +10,7 @@
     },
     {
       "name": "keyword.control.statechart",
-      "match": "\\b(actions|actors|after|and|context|data|entry|events|exit|false|final|guards|initial|invoke|is|machine|match|newtype|not|null|on|onDone|onError|or|parallel|region|ruleset|state|true|type|where)\\b"
+      "match": "\\b(parallel|actions|context|initial|machine|newtype|onError|ruleset|actors|events|guards|invoke|onDone|region|after|entry|false|final|match|state|where|data|exit|null|true|type|and|not|is|on|or)\\b"
     },
     {
       "name": "string.quoted.double.statechart",
