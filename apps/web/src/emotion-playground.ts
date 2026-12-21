@@ -405,13 +405,22 @@ export function mountEmotionIntakePlayground(
     },
   })
 
-  const renderDiagnostics = (diagnostics: readonly LiveDiagnostic[]) => {
+  const renderDiagnostics = (diagnostics: readonly LiveDiagnostic[], summaryText?: string) => {
     diagEl.innerHTML = ""
+    if (summaryText) {
+      const banner = document.createElement("div")
+      const hasError = diagnostics.some((d) => d.severity === "error")
+      banner.className = hasError ? "diag-error" : "diag-ok"
+      banner.textContent = summaryText
+      diagEl.append(banner)
+    }
     if (diagnostics.length === 0) {
-      const ok = document.createElement("span")
-      ok.className = "diag-ok"
-      ok.textContent = "Langium 校验通过（0 错误）"
-      diagEl.append(ok)
+      if (!summaryText) {
+        const ok = document.createElement("span")
+        ok.className = "diag-ok"
+        ok.textContent = "Langium 校验通过（0 错误）"
+        diagEl.append(ok)
+      }
       return
     }
     for (const d of diagnostics) {
@@ -515,18 +524,27 @@ export function mountEmotionIntakePlayground(
   let applySeq = 0
   const applyAndRender = async (source: string, label: string): Promise<boolean> => {
     const reqId = ++applySeq
+    const startedAt = performance.now()
     const res = await store.apply(source)
     if (disposed || reqId !== applySeq) return false
-    renderDiagnostics(res.diagnostics)
+    const elapsedMs = Math.round(performance.now() - startedAt)
+    const timeStr = new Date().toLocaleTimeString("zh-CN", { hour12: false })
     updateVersionUi()
     if (!res.ok) {
-      host.pushLog(`${label} 校验失败（${res.errors.length} 处错误），已保留上一有效版本`)
+      const currentVer = store.getCurrent()?.version
+      const keepText = currentVer ? `继续运行 v${currentVer}` : "尚未加载有效版本"
+      const summary = `❌ ${label} 校验失败（${res.errors.length} 处错误 · ${timeStr}），未热替换，${keepText}`
+      renderDiagnostics(res.diagnostics, summary)
+      host.pushLog(summary)
       return false
     }
+    const warnSuffix = res.warnings.length > 0 ? `，${res.warnings.length} 条警告` : ""
+    const summary = `✅ ${label} 已热替换生效 → v${res.bundle.version}（${timeStr} · ${elapsedMs}ms${warnSuffix}）`
+    renderDiagnostics(res.diagnostics, summary)
     host.dslEl.textContent = res.bundle.source
     host.showMermaid(res.bundle.mermaid)
     renderEvaluation(res.bundle)
-    host.pushLog(`${label} 热替换成功 → v${res.bundle.version}`)
+    host.pushLog(summary)
     return true
   }
 

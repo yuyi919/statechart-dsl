@@ -7,6 +7,7 @@ import {
 } from "./facts-utils.js"
 import {
   isBooleanLiteral,
+  isCallOrPathValue,
   isCompoundState,
   isConstructorPattern,
   isDataDecl,
@@ -16,11 +17,16 @@ import {
   isLiteralPattern,
   isLiteralType,
   isMachine,
+  isMatchArm,
   isMatchTransitionBody,
   isModel,
+  isNamedPatternArg,
   isNamedTypeRef,
+  isNewtypeDecl,
   isNumberLiteral,
   isParallelState,
+  isPositionalPatternArg,
+  isRecordPattern,
   isStringLiteral,
   isWildcardPattern,
   type ActionCall,
@@ -31,14 +37,17 @@ import {
   type Invoke,
   type Literal,
   type Machine,
+  type MatchArm,
   type MatchTransitionBody,
   type Model,
+  type Pattern,
   type RecordType,
   type Region,
   type RulesetDecl,
   type StatechartAstType,
   type StateNode,
   type TypeExpr,
+  type ValueExpr,
 } from "./generated/ast.js"
 import type { StatechartServices } from "./statechart-module.js"
 
@@ -50,6 +59,7 @@ export function registerValidationChecks(services: StatechartServices): void {
     RecordType: [validator.checkRecordNoReservedFields],
     RulesetDecl: [validator.checkRulesetWildcardPosition],
     MatchTransitionBody: [validator.checkMatchExhaustiveness],
+    MatchArm: [validator.checkMatchArmActionBindings],
     Machine: [
       validator.checkMachineHasInitial,
       validator.checkUniqueTopLevelStateNames,
@@ -259,6 +269,32 @@ export class StatechartValidator {
     }
   }
 
+  checkMatchArmActionBindings = (arm: MatchArm, accept: ValidationAcceptor): void => {
+    if (arm.actions.length === 0) return
+    const bindings = new Set<string>()
+    collectPatternBindings(arm.pattern, bindings)
+
+    const allowedRoots = new Set<string>(["ctx", "context", "event", "facts", ...bindings])
+    const model = AstUtils.getContainerOfType(arm, isModel)
+    const machine = AstUtils.getContainerOfType(arm, isMachine)
+    for (const decl of [...(model?.declarations ?? []), ...(machine?.declarations ?? [])]) {
+      if (isDataDecl(decl) || isNewtypeDecl(decl)) {
+        allowedRoots.add(decl.name)
+      }
+    }
+
+    const hint =
+      bindings.size > 0
+        ? ` Pattern-bound variable(s): ${Array.from(bindings).join(", ")}.`
+        : ""
+
+    for (const call of arm.actions) {
+      for (const arg of call.args) {
+        validateActionValueExpr(arg, allowedRoots, hint, call, accept)
+      }
+    }
+  }
+
   checkMachineHasInitial = (machine: Machine, accept: ValidationAcceptor): void => {
     if (machine.states.length > 0 && !machine.initial) {
       accept("error", `Machine '${machine.name}' must declare an 'initial' state.`, {
@@ -405,6 +441,52 @@ function checkArgCount(
       `${kind} '${decl.name}' expects ${decl.params.length} argument(s), but got ${args.length}.`,
       { node },
     )
+  }
+}
+
+function collectPatternBindings(pattern: Pattern | undefined, out: Set<string>): void {
+  if (!pattern) return
+  if (isRecordPattern(pattern)) {
+    for (const field of pattern.fields) {
+      if (field.pattern) {
+        collectPatternBindings(field.pattern, out)
+      } else {
+        out.add(field.name)
+      }
+    }
+    return
+  }
+  if (isConstructorPattern(pattern)) {
+    for (const arg of pattern.args) {
+      if (isNamedPatternArg(arg)) {
+        collectPatternBindings(arg.pattern, out)
+      } else if (isPositionalPatternArg(arg) && arg.binding) {
+        out.add(arg.binding)
+      }
+    }
+  }
+}
+
+function validateActionValueExpr(
+  expr: ValueExpr,
+  allowedRoots: ReadonlySet<string>,
+  hint: string,
+  call: ActionCall,
+  accept: ValidationAcceptor,
+): void {
+  if (!isCallOrPathValue(expr)) return
+  const root = expr.path.split(".")[0] ?? ""
+  if (root && !allowedRoots.has(root)) {
+    accept(
+      "error",
+      `Unbound identifier '${root}' in action '${call.action.ref?.name ?? "action"}' argument.${hint}`,
+      { node: expr },
+    )
+  }
+  if (expr.isCall) {
+    for (const sub of expr.args) {
+      validateActionValueExpr(sub, allowedRoots, hint, call, accept)
+    }
   }
 }
 
