@@ -1,0 +1,32 @@
+---
+id: TASK-3
+title: 情绪模拟引擎前置输入规则与前端 LLM 动态热更新闭环
+status: To Do
+assignee: []
+created_date: '2026-12-21T07:22:54Z'
+labels:
+  - rule-engine
+  - emotion-intake
+  - llm-hot-reload
+dependencies: []
+references:
+  - packages/statechart-compiler/src/language/statechart.langium
+  - packages/reasoner/README.md
+  - apps/web/src/main.ts
+priority: high
+ordinal: 3000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+面向情绪模拟引擎的前置输入评估层，在现有 Langium 4.5 编译器与 Playground 基础上，扩展 Statechart DSL 规则引擎（facts 派生事实、多命中策略、自动 Trace），提供纯浏览器零 eval 运行时入口，并在 apps/web 实现由前端 LLM 动态输入并热更新规则的闭环演示（预留与 @starter/reasoner 符号推理层的桥接点）。
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 编译器内核支持 facts 派生事实、ruleset 多命中策略（first/collect/sum/max）与自动决策 Trace
+- [ ] #2 提供零 node:fs、零 eval 的 @starter/statechart-compiler/browser 运行时，支持实时校验、热替换与快照回滚
+- [ ] #3 apps/web 提供情绪前置规则演示面板，支持前端编辑/LLM 改写 .sc、诊断自动回传修复及命中规则 Trace 高亮
+- [ ] #4 工作区 pnpm run verify 全部通过且不破坏现有跨包边界与 Mermaid 渲染测试
+<!-- AC:END -->
