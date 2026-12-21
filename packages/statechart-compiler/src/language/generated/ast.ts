@@ -4,2158 +4,2186 @@
  ******************************************************************************/
 
 /* eslint-disable */
-import * as langium from 'langium';
+import * as langium from "langium"
 
 export const StatechartTerminals = {
-    WS: /\s+/,
-    Duration: /[0-9]+(ms|s|m|h)/,
-    ID: /[_a-zA-Z][\w_]*/,
-    INT: /[0-9]+/,
-    STRING: /"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/,
-    ML_COMMENT: /\/\*[\s\S]*?\*\//,
-    SL_COMMENT: /\/\/[^\n\r]*/,
-};
+  WS: /\s+/,
+  Duration: /[0-9]+(ms|s|m|h)/,
+  ID: /[_a-zA-Z][\w_]*/,
+  INT: /[0-9]+/,
+  STRING: /"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/,
+  ML_COMMENT: /\/\*[\s\S]*?\*\//,
+  SL_COMMENT: /\/\/[^\n\r]*/,
+}
 
-export type StatechartTerminalNames = keyof typeof StatechartTerminals;
+export type StatechartTerminalNames = keyof typeof StatechartTerminals
 
 export type StatechartKeywordNames =
-    | "!"
-    | "!="
-    | "("
-    | ")"
-    | ","
-    | "->"
-    | "."
-    | "/"
-    | ":"
-    | "<"
-    | "<="
-    | "="
-    | "=="
-    | "=>"
-    | ">"
-    | ">="
-    | "?"
-    | "["
-    | "]"
-    | "_"
-    | "actions"
-    | "actors"
-    | "after"
-    | "and"
-    | "context"
-    | "data"
-    | "entry"
-    | "events"
-    | "exit"
-    | "false"
-    | "final"
-    | "guards"
-    | "initial"
-    | "invoke"
-    | "is"
-    | "machine"
-    | "match"
-    | "newtype"
-    | "not"
-    | "null"
-    | "on"
-    | "onDone"
-    | "onError"
-    | "or"
-    | "parallel"
-    | "region"
-    | "ruleset"
-    | "state"
-    | "true"
-    | "type"
-    | "where"
-    | "{"
-    | "|"
-    | "}";
+  | "!"
+  | "!="
+  | "("
+  | ")"
+  | ","
+  | "->"
+  | "."
+  | "/"
+  | ":"
+  | "<"
+  | "<="
+  | "="
+  | "=="
+  | "=>"
+  | ">"
+  | ">="
+  | "?"
+  | "["
+  | "]"
+  | "_"
+  | "actions"
+  | "actors"
+  | "after"
+  | "and"
+  | "context"
+  | "data"
+  | "entry"
+  | "events"
+  | "exit"
+  | "false"
+  | "final"
+  | "guards"
+  | "initial"
+  | "invoke"
+  | "is"
+  | "machine"
+  | "match"
+  | "newtype"
+  | "not"
+  | "null"
+  | "on"
+  | "onDone"
+  | "onError"
+  | "or"
+  | "parallel"
+  | "region"
+  | "ruleset"
+  | "state"
+  | "true"
+  | "type"
+  | "where"
+  | "{"
+  | "|"
+  | "}"
 
-export type StatechartTokenNames = StatechartTerminalNames | StatechartKeywordNames;
+export type StatechartTokenNames = StatechartTerminalNames | StatechartKeywordNames
 
 export interface ActionCall extends langium.AstNode {
-    readonly $container: AfterTransition | DirectTransitionBody | InvokeBranch | LifecycleHook | MatchArm;
-    readonly $type: 'ActionCall';
-    action: langium.Reference<ActionDecl>;
-    args: Array<ValueExpr>;
+  readonly $container:
+    | AfterTransition
+    | DirectTransitionBody
+    | InvokeBranch
+    | LifecycleHook
+    | MatchArm
+  readonly $type: "ActionCall"
+  action: langium.Reference<ActionDecl>
+  args: Array<ValueExpr>
 }
 
 export const ActionCall = {
-    $type: 'ActionCall',
-    action: 'action',
-    args: 'args'
-} as const;
+  $type: "ActionCall",
+  action: "action",
+  args: "args",
+} as const
 
 export function isActionCall(item: unknown): item is ActionCall {
-    return reflection.isInstance(item, ActionCall.$type);
+  return reflection.isInstance(item, ActionCall.$type)
 }
 
 export interface ActionDecl extends langium.AstNode {
-    readonly $container: ActionsSection;
-    readonly $type: 'ActionDecl';
-    name: string;
-    params: Array<Param>;
+  readonly $container: ActionsSection
+  readonly $type: "ActionDecl"
+  name: string
+  params: Array<Param>
 }
 
 export const ActionDecl = {
-    $type: 'ActionDecl',
-    name: 'name',
-    params: 'params'
-} as const;
+  $type: "ActionDecl",
+  name: "name",
+  params: "params",
+} as const
 
 export function isActionDecl(item: unknown): item is ActionDecl {
-    return reflection.isInstance(item, ActionDecl.$type);
+  return reflection.isInstance(item, ActionDecl.$type)
 }
 
 export interface ActionsSection extends langium.AstNode {
-    readonly $container: Machine;
-    readonly $type: 'ActionsSection';
-    actions: Array<ActionDecl>;
+  readonly $container: Machine
+  readonly $type: "ActionsSection"
+  actions: Array<ActionDecl>
 }
 
 export const ActionsSection = {
-    $type: 'ActionsSection',
-    actions: 'actions'
-} as const;
+  $type: "ActionsSection",
+  actions: "actions",
+} as const
 
 export function isActionsSection(item: unknown): item is ActionsSection {
-    return reflection.isInstance(item, ActionsSection.$type);
+  return reflection.isInstance(item, ActionsSection.$type)
 }
 
 export interface ActorDecl extends langium.AstNode {
-    readonly $container: ActorsSection;
-    readonly $type: 'ActorDecl';
-    name: string;
-    params: Array<Param>;
-    returnType: TypeExpr;
+  readonly $container: ActorsSection
+  readonly $type: "ActorDecl"
+  name: string
+  params: Array<Param>
+  returnType: TypeExpr
 }
 
 export const ActorDecl = {
-    $type: 'ActorDecl',
-    name: 'name',
-    params: 'params',
-    returnType: 'returnType'
-} as const;
+  $type: "ActorDecl",
+  name: "name",
+  params: "params",
+  returnType: "returnType",
+} as const
 
 export function isActorDecl(item: unknown): item is ActorDecl {
-    return reflection.isInstance(item, ActorDecl.$type);
+  return reflection.isInstance(item, ActorDecl.$type)
 }
 
 export interface ActorsSection extends langium.AstNode {
-    readonly $container: Machine;
-    readonly $type: 'ActorsSection';
-    actors: Array<ActorDecl>;
+  readonly $container: Machine
+  readonly $type: "ActorsSection"
+  actors: Array<ActorDecl>
 }
 
 export const ActorsSection = {
-    $type: 'ActorsSection',
-    actors: 'actors'
-} as const;
+  $type: "ActorsSection",
+  actors: "actors",
+} as const
 
 export function isActorsSection(item: unknown): item is ActorsSection {
-    return reflection.isInstance(item, ActorsSection.$type);
+  return reflection.isInstance(item, ActorsSection.$type)
 }
 
 export interface AfterTransition extends langium.AstNode {
-    readonly $container: CompoundState;
-    readonly $type: 'AfterTransition';
-    actions: Array<ActionCall>;
-    delay: string;
-    guard?: GuardCall;
-    target: langium.Reference<StateNode>;
+  readonly $container: CompoundState
+  readonly $type: "AfterTransition"
+  actions: Array<ActionCall>
+  delay: string
+  guard?: GuardCall
+  target: langium.Reference<StateNode>
 }
 
 export const AfterTransition = {
-    $type: 'AfterTransition',
-    actions: 'actions',
-    delay: 'delay',
-    guard: 'guard',
-    target: 'target'
-} as const;
+  $type: "AfterTransition",
+  actions: "actions",
+  delay: "delay",
+  guard: "guard",
+  target: "target",
+} as const
 
 export function isAfterTransition(item: unknown): item is AfterTransition {
-    return reflection.isInstance(item, AfterTransition.$type);
+  return reflection.isInstance(item, AfterTransition.$type)
 }
 
-export type BOOLEAN = 'false' | 'true';
+export type BOOLEAN = "false" | "true"
 
 export function isBOOLEAN(item: unknown): item is BOOLEAN {
-    return item === 'true' || item === 'false';
+  return item === "true" || item === "false"
 }
 
 export interface BooleanLiteral extends langium.AstNode {
-    readonly $container: LiteralPattern | LiteralType | LiteralValue | PositionalPatternArg;
-    readonly $type: 'BooleanLiteral';
-    value: BOOLEAN;
+  readonly $container: LiteralPattern | LiteralType | LiteralValue | PositionalPatternArg
+  readonly $type: "BooleanLiteral"
+  value: BOOLEAN
 }
 
 export const BooleanLiteral = {
-    $type: 'BooleanLiteral',
-    value: 'value'
-} as const;
+  $type: "BooleanLiteral",
+  value: "value",
+} as const
 
 export function isBooleanLiteral(item: unknown): item is BooleanLiteral {
-    return reflection.isInstance(item, BooleanLiteral.$type);
+  return reflection.isInstance(item, BooleanLiteral.$type)
 }
 
 export interface CallOrPathValue extends langium.AstNode {
-    readonly $container: ActionCall | CallOrPathValue | FieldDecl | GuardCall | Invoke | RuleArm | RuleCompareOrMatch;
-    readonly $type: 'CallOrPathValue';
-    args: Array<ValueExpr>;
-    isCall: boolean;
-    path: QualifiedName;
+  readonly $container:
+    | ActionCall
+    | CallOrPathValue
+    | FieldDecl
+    | GuardCall
+    | Invoke
+    | RuleArm
+    | RuleCompareOrMatch
+  readonly $type: "CallOrPathValue"
+  args: Array<ValueExpr>
+  isCall: boolean
+  path: QualifiedName
 }
 
 export const CallOrPathValue = {
-    $type: 'CallOrPathValue',
-    args: 'args',
-    isCall: 'isCall',
-    path: 'path'
-} as const;
+  $type: "CallOrPathValue",
+  args: "args",
+  isCall: "isCall",
+  path: "path",
+} as const
 
 export function isCallOrPathValue(item: unknown): item is CallOrPathValue {
-    return reflection.isInstance(item, CallOrPathValue.$type);
+  return reflection.isInstance(item, CallOrPathValue.$type)
 }
 
 export interface CompoundState extends langium.AstNode {
-    readonly $container: CompoundState | Machine | Region;
-    readonly $type: 'CompoundState';
-    children: Array<StateNode>;
-    entryExit: Array<LifecycleHook>;
-    initial?: langium.Reference<StateNode>;
-    invokes: Array<Invoke>;
-    name: string;
-    transitions: Array<Transition>;
+  readonly $container: CompoundState | Machine | Region
+  readonly $type: "CompoundState"
+  children: Array<StateNode>
+  entryExit: Array<LifecycleHook>
+  initial?: langium.Reference<StateNode>
+  invokes: Array<Invoke>
+  name: string
+  transitions: Array<Transition>
 }
 
 export const CompoundState = {
-    $type: 'CompoundState',
-    children: 'children',
-    entryExit: 'entryExit',
-    initial: 'initial',
-    invokes: 'invokes',
-    name: 'name',
-    transitions: 'transitions'
-} as const;
+  $type: "CompoundState",
+  children: "children",
+  entryExit: "entryExit",
+  initial: "initial",
+  invokes: "invokes",
+  name: "name",
+  transitions: "transitions",
+} as const
 
 export function isCompoundState(item: unknown): item is CompoundState {
-    return reflection.isInstance(item, CompoundState.$type);
+  return reflection.isInstance(item, CompoundState.$type)
 }
 
 export interface ConstructorPattern extends langium.AstNode {
-    readonly $container: MatchArm | NamedPatternArg | RecordPatternField | RuleCompareOrMatch;
-    readonly $type: 'ConstructorPattern';
-    args: Array<PatternArg>;
-    name: QualifiedName;
+  readonly $container: MatchArm | NamedPatternArg | RecordPatternField | RuleCompareOrMatch
+  readonly $type: "ConstructorPattern"
+  args: Array<PatternArg>
+  name: QualifiedName
 }
 
 export const ConstructorPattern = {
-    $type: 'ConstructorPattern',
-    args: 'args',
-    name: 'name'
-} as const;
+  $type: "ConstructorPattern",
+  args: "args",
+  name: "name",
+} as const
 
 export function isConstructorPattern(item: unknown): item is ConstructorPattern {
-    return reflection.isInstance(item, ConstructorPattern.$type);
+  return reflection.isInstance(item, ConstructorPattern.$type)
 }
 
 export interface ContextSection extends langium.AstNode {
-    readonly $container: Machine;
-    readonly $type: 'ContextSection';
-    fields: Array<FieldDecl>;
+  readonly $container: Machine
+  readonly $type: "ContextSection"
+  fields: Array<FieldDecl>
 }
 
 export const ContextSection = {
-    $type: 'ContextSection',
-    fields: 'fields'
-} as const;
+  $type: "ContextSection",
+  fields: "fields",
+} as const
 
 export function isContextSection(item: unknown): item is ContextSection {
-    return reflection.isInstance(item, ContextSection.$type);
+  return reflection.isInstance(item, ContextSection.$type)
 }
 
 export interface DataDecl extends langium.AstNode {
-    readonly $container: Machine | Model;
-    readonly $type: 'DataDecl';
-    name: string;
-    variants: Array<VariantDecl>;
+  readonly $container: Machine | Model
+  readonly $type: "DataDecl"
+  name: string
+  variants: Array<VariantDecl>
 }
 
 export const DataDecl = {
-    $type: 'DataDecl',
-    name: 'name',
-    variants: 'variants'
-} as const;
+  $type: "DataDecl",
+  name: "name",
+  variants: "variants",
+} as const
 
 export function isDataDecl(item: unknown): item is DataDecl {
-    return reflection.isInstance(item, DataDecl.$type);
+  return reflection.isInstance(item, DataDecl.$type)
 }
 
 export interface DirectTransitionBody extends langium.AstNode {
-    readonly $container: EventTransition;
-    readonly $type: 'DirectTransitionBody';
-    actions: Array<ActionCall>;
-    guard?: GuardCall;
-    target: langium.Reference<StateNode>;
+  readonly $container: EventTransition
+  readonly $type: "DirectTransitionBody"
+  actions: Array<ActionCall>
+  guard?: GuardCall
+  target: langium.Reference<StateNode>
 }
 
 export const DirectTransitionBody = {
-    $type: 'DirectTransitionBody',
-    actions: 'actions',
-    guard: 'guard',
-    target: 'target'
-} as const;
+  $type: "DirectTransitionBody",
+  actions: "actions",
+  guard: "guard",
+  target: "target",
+} as const
 
 export function isDirectTransitionBody(item: unknown): item is DirectTransitionBody {
-    return reflection.isInstance(item, DirectTransitionBody.$type);
+  return reflection.isInstance(item, DirectTransitionBody.$type)
 }
 
 export interface EventDecl extends langium.AstNode {
-    readonly $container: EventsSection;
-    readonly $type: 'EventDecl';
-    name: string;
-    params: Array<Param>;
+  readonly $container: EventsSection
+  readonly $type: "EventDecl"
+  name: string
+  params: Array<Param>
 }
 
 export const EventDecl = {
-    $type: 'EventDecl',
-    name: 'name',
-    params: 'params'
-} as const;
+  $type: "EventDecl",
+  name: "name",
+  params: "params",
+} as const
 
 export function isEventDecl(item: unknown): item is EventDecl {
-    return reflection.isInstance(item, EventDecl.$type);
+  return reflection.isInstance(item, EventDecl.$type)
 }
 
 export interface EventsSection extends langium.AstNode {
-    readonly $container: Machine;
-    readonly $type: 'EventsSection';
-    events: Array<EventDecl>;
+  readonly $container: Machine
+  readonly $type: "EventsSection"
+  events: Array<EventDecl>
 }
 
 export const EventsSection = {
-    $type: 'EventsSection',
-    events: 'events'
-} as const;
+  $type: "EventsSection",
+  events: "events",
+} as const
 
 export function isEventsSection(item: unknown): item is EventsSection {
-    return reflection.isInstance(item, EventsSection.$type);
+  return reflection.isInstance(item, EventsSection.$type)
 }
 
 export interface EventTransition extends langium.AstNode {
-    readonly $container: CompoundState;
-    readonly $type: 'EventTransition';
-    body: EventTransitionBody;
-    event: langium.Reference<EventDecl>;
+  readonly $container: CompoundState
+  readonly $type: "EventTransition"
+  body: EventTransitionBody
+  event: langium.Reference<EventDecl>
 }
 
 export const EventTransition = {
-    $type: 'EventTransition',
-    body: 'body',
-    event: 'event'
-} as const;
+  $type: "EventTransition",
+  body: "body",
+  event: "event",
+} as const
 
 export function isEventTransition(item: unknown): item is EventTransition {
-    return reflection.isInstance(item, EventTransition.$type);
+  return reflection.isInstance(item, EventTransition.$type)
 }
 
-export type EventTransitionBody = DirectTransitionBody | MatchTransitionBody;
+export type EventTransitionBody = DirectTransitionBody | MatchTransitionBody
 
 export const EventTransitionBody = {
-    $type: 'EventTransitionBody'
-} as const;
+  $type: "EventTransitionBody",
+} as const
 
 export function isEventTransitionBody(item: unknown): item is EventTransitionBody {
-    return reflection.isInstance(item, EventTransitionBody.$type);
+  return reflection.isInstance(item, EventTransitionBody.$type)
 }
 
 export interface FieldDecl extends langium.AstNode {
-    readonly $container: ContextSection;
-    readonly $type: 'FieldDecl';
-    defaultValue?: ValueExpr;
-    name: string;
-    type: TypeExpr;
+  readonly $container: ContextSection
+  readonly $type: "FieldDecl"
+  defaultValue?: ValueExpr
+  name: string
+  type: TypeExpr
 }
 
 export const FieldDecl = {
-    $type: 'FieldDecl',
-    defaultValue: 'defaultValue',
-    name: 'name',
-    type: 'type'
-} as const;
+  $type: "FieldDecl",
+  defaultValue: "defaultValue",
+  name: "name",
+  type: "type",
+} as const
 
 export function isFieldDecl(item: unknown): item is FieldDecl {
-    return reflection.isInstance(item, FieldDecl.$type);
+  return reflection.isInstance(item, FieldDecl.$type)
 }
 
 export interface FinalState extends langium.AstNode {
-    readonly $container: CompoundState | Machine | Region;
-    readonly $type: 'FinalState';
-    name: string;
+  readonly $container: CompoundState | Machine | Region
+  readonly $type: "FinalState"
+  name: string
 }
 
 export const FinalState = {
-    $type: 'FinalState',
-    name: 'name'
-} as const;
+  $type: "FinalState",
+  name: "name",
+} as const
 
 export function isFinalState(item: unknown): item is FinalState {
-    return reflection.isInstance(item, FinalState.$type);
+  return reflection.isInstance(item, FinalState.$type)
 }
 
 export interface GuardCall extends langium.AstNode {
-    readonly $container: AfterTransition | DirectTransitionBody | InvokeBranch;
-    readonly $type: 'GuardCall';
-    args: Array<ValueExpr>;
-    guard: langium.Reference<GuardDecl>;
+  readonly $container: AfterTransition | DirectTransitionBody | InvokeBranch
+  readonly $type: "GuardCall"
+  args: Array<ValueExpr>
+  guard: langium.Reference<GuardDecl>
 }
 
 export const GuardCall = {
-    $type: 'GuardCall',
-    args: 'args',
-    guard: 'guard'
-} as const;
+  $type: "GuardCall",
+  args: "args",
+  guard: "guard",
+} as const
 
 export function isGuardCall(item: unknown): item is GuardCall {
-    return reflection.isInstance(item, GuardCall.$type);
+  return reflection.isInstance(item, GuardCall.$type)
 }
 
 export interface GuardDecl extends langium.AstNode {
-    readonly $container: GuardsSection;
-    readonly $type: 'GuardDecl';
-    name: string;
-    params: Array<Param>;
+  readonly $container: GuardsSection
+  readonly $type: "GuardDecl"
+  name: string
+  params: Array<Param>
 }
 
 export const GuardDecl = {
-    $type: 'GuardDecl',
-    name: 'name',
-    params: 'params'
-} as const;
+  $type: "GuardDecl",
+  name: "name",
+  params: "params",
+} as const
 
 export function isGuardDecl(item: unknown): item is GuardDecl {
-    return reflection.isInstance(item, GuardDecl.$type);
+  return reflection.isInstance(item, GuardDecl.$type)
 }
 
 export interface GuardsSection extends langium.AstNode {
-    readonly $container: Machine;
-    readonly $type: 'GuardsSection';
-    guards: Array<GuardDecl>;
+  readonly $container: Machine
+  readonly $type: "GuardsSection"
+  guards: Array<GuardDecl>
 }
 
 export const GuardsSection = {
-    $type: 'GuardsSection',
-    guards: 'guards'
-} as const;
+  $type: "GuardsSection",
+  guards: "guards",
+} as const
 
 export function isGuardsSection(item: unknown): item is GuardsSection {
-    return reflection.isInstance(item, GuardsSection.$type);
+  return reflection.isInstance(item, GuardsSection.$type)
 }
 
 export interface Invoke extends langium.AstNode {
-    readonly $container: CompoundState;
-    readonly $type: 'Invoke';
-    actor: langium.Reference<ActorDecl>;
-    args: Array<ValueExpr>;
-    branches: Array<InvokeBranch>;
+  readonly $container: CompoundState
+  readonly $type: "Invoke"
+  actor: langium.Reference<ActorDecl>
+  args: Array<ValueExpr>
+  branches: Array<InvokeBranch>
 }
 
 export const Invoke = {
-    $type: 'Invoke',
-    actor: 'actor',
-    args: 'args',
-    branches: 'branches'
-} as const;
+  $type: "Invoke",
+  actor: "actor",
+  args: "args",
+  branches: "branches",
+} as const
 
 export function isInvoke(item: unknown): item is Invoke {
-    return reflection.isInstance(item, Invoke.$type);
+  return reflection.isInstance(item, Invoke.$type)
 }
 
 export interface InvokeBranch extends langium.AstNode {
-    readonly $container: Invoke;
-    readonly $type: 'InvokeBranch';
-    actions: Array<ActionCall>;
-    guard?: GuardCall;
-    kind: 'onDone' | 'onError';
-    target: langium.Reference<StateNode>;
+  readonly $container: Invoke
+  readonly $type: "InvokeBranch"
+  actions: Array<ActionCall>
+  guard?: GuardCall
+  kind: "onDone" | "onError"
+  target: langium.Reference<StateNode>
 }
 
 export const InvokeBranch = {
-    $type: 'InvokeBranch',
-    actions: 'actions',
-    guard: 'guard',
-    kind: 'kind',
-    target: 'target'
-} as const;
+  $type: "InvokeBranch",
+  actions: "actions",
+  guard: "guard",
+  kind: "kind",
+  target: "target",
+} as const
 
 export function isInvokeBranch(item: unknown): item is InvokeBranch {
-    return reflection.isInstance(item, InvokeBranch.$type);
+  return reflection.isInstance(item, InvokeBranch.$type)
 }
 
 export interface LifecycleHook extends langium.AstNode {
-    readonly $container: CompoundState;
-    readonly $type: 'LifecycleHook';
-    actions: Array<ActionCall>;
-    kind: 'entry' | 'exit';
+  readonly $container: CompoundState
+  readonly $type: "LifecycleHook"
+  actions: Array<ActionCall>
+  kind: "entry" | "exit"
 }
 
 export const LifecycleHook = {
-    $type: 'LifecycleHook',
-    actions: 'actions',
-    kind: 'kind'
-} as const;
+  $type: "LifecycleHook",
+  actions: "actions",
+  kind: "kind",
+} as const
 
 export function isLifecycleHook(item: unknown): item is LifecycleHook {
-    return reflection.isInstance(item, LifecycleHook.$type);
+  return reflection.isInstance(item, LifecycleHook.$type)
 }
 
-export type Literal = BooleanLiteral | NumberLiteral | StringLiteral;
+export type Literal = BooleanLiteral | NumberLiteral | StringLiteral
 
 export const Literal = {
-    $type: 'Literal'
-} as const;
+  $type: "Literal",
+} as const
 
 export function isLiteral(item: unknown): item is Literal {
-    return reflection.isInstance(item, Literal.$type);
+  return reflection.isInstance(item, Literal.$type)
 }
 
 export interface LiteralPattern extends langium.AstNode {
-    readonly $container: MatchArm | NamedPatternArg | RecordPatternField | RuleCompareOrMatch;
-    readonly $type: 'LiteralPattern';
-    isNull: boolean;
-    value?: Literal;
+  readonly $container: MatchArm | NamedPatternArg | RecordPatternField | RuleCompareOrMatch
+  readonly $type: "LiteralPattern"
+  isNull: boolean
+  value?: Literal
 }
 
 export const LiteralPattern = {
-    $type: 'LiteralPattern',
-    isNull: 'isNull',
-    value: 'value'
-} as const;
+  $type: "LiteralPattern",
+  isNull: "isNull",
+  value: "value",
+} as const
 
 export function isLiteralPattern(item: unknown): item is LiteralPattern {
-    return reflection.isInstance(item, LiteralPattern.$type);
+  return reflection.isInstance(item, LiteralPattern.$type)
 }
 
 export interface LiteralType extends langium.AstNode {
-    readonly $container: PostfixType;
-    readonly $type: 'LiteralType';
-    isNull: boolean;
-    value?: Literal;
+  readonly $container: PostfixType
+  readonly $type: "LiteralType"
+  isNull: boolean
+  value?: Literal
 }
 
 export const LiteralType = {
-    $type: 'LiteralType',
-    isNull: 'isNull',
-    value: 'value'
-} as const;
+  $type: "LiteralType",
+  isNull: "isNull",
+  value: "value",
+} as const
 
 export function isLiteralType(item: unknown): item is LiteralType {
-    return reflection.isInstance(item, LiteralType.$type);
+  return reflection.isInstance(item, LiteralType.$type)
 }
 
 export interface LiteralValue extends langium.AstNode {
-    readonly $container: ActionCall | CallOrPathValue | FieldDecl | GuardCall | Invoke | RuleArm | RuleCompareOrMatch;
-    readonly $type: 'LiteralValue';
-    value: Literal;
+  readonly $container:
+    | ActionCall
+    | CallOrPathValue
+    | FieldDecl
+    | GuardCall
+    | Invoke
+    | RuleArm
+    | RuleCompareOrMatch
+  readonly $type: "LiteralValue"
+  value: Literal
 }
 
 export const LiteralValue = {
-    $type: 'LiteralValue',
-    value: 'value'
-} as const;
+  $type: "LiteralValue",
+  value: "value",
+} as const
 
 export function isLiteralValue(item: unknown): item is LiteralValue {
-    return reflection.isInstance(item, LiteralValue.$type);
+  return reflection.isInstance(item, LiteralValue.$type)
 }
 
 export interface Machine extends langium.AstNode {
-    readonly $container: Model;
-    readonly $type: 'Machine';
-    initial?: langium.Reference<StateNode>;
-    name: string;
-    rulesets: Array<RulesetDecl>;
-    sections: Array<Section>;
-    states: Array<StateNode>;
-    typeDecls: Array<TopLevelDecl>;
+  readonly $container: Model
+  readonly $type: "Machine"
+  initial?: langium.Reference<StateNode>
+  name: string
+  rulesets: Array<RulesetDecl>
+  sections: Array<Section>
+  states: Array<StateNode>
+  typeDecls: Array<TopLevelDecl>
 }
 
 export const Machine = {
-    $type: 'Machine',
-    initial: 'initial',
-    name: 'name',
-    rulesets: 'rulesets',
-    sections: 'sections',
-    states: 'states',
-    typeDecls: 'typeDecls'
-} as const;
+  $type: "Machine",
+  initial: "initial",
+  name: "name",
+  rulesets: "rulesets",
+  sections: "sections",
+  states: "states",
+  typeDecls: "typeDecls",
+} as const
 
 export function isMachine(item: unknown): item is Machine {
-    return reflection.isInstance(item, Machine.$type);
+  return reflection.isInstance(item, Machine.$type)
 }
 
 export interface MatchArm extends langium.AstNode {
-    readonly $container: MatchTransitionBody;
-    readonly $type: 'MatchArm';
-    actions: Array<ActionCall>;
-    pattern: Pattern;
-    target: langium.Reference<StateNode>;
+  readonly $container: MatchTransitionBody
+  readonly $type: "MatchArm"
+  actions: Array<ActionCall>
+  pattern: Pattern
+  target: langium.Reference<StateNode>
 }
 
 export const MatchArm = {
-    $type: 'MatchArm',
-    actions: 'actions',
-    pattern: 'pattern',
-    target: 'target'
-} as const;
+  $type: "MatchArm",
+  actions: "actions",
+  pattern: "pattern",
+  target: "target",
+} as const
 
 export function isMatchArm(item: unknown): item is MatchArm {
-    return reflection.isInstance(item, MatchArm.$type);
+  return reflection.isInstance(item, MatchArm.$type)
 }
 
 export interface MatchTransitionBody extends langium.AstNode {
-    readonly $container: EventTransition;
-    readonly $type: 'MatchTransitionBody';
-    arms: Array<MatchArm>;
-    ruleset: langium.Reference<RulesetDecl>;
+  readonly $container: EventTransition
+  readonly $type: "MatchTransitionBody"
+  arms: Array<MatchArm>
+  ruleset: langium.Reference<RulesetDecl>
 }
 
 export const MatchTransitionBody = {
-    $type: 'MatchTransitionBody',
-    arms: 'arms',
-    ruleset: 'ruleset'
-} as const;
+  $type: "MatchTransitionBody",
+  arms: "arms",
+  ruleset: "ruleset",
+} as const
 
 export function isMatchTransitionBody(item: unknown): item is MatchTransitionBody {
-    return reflection.isInstance(item, MatchTransitionBody.$type);
+  return reflection.isInstance(item, MatchTransitionBody.$type)
 }
 
 export interface Model extends langium.AstNode {
-    readonly $type: 'Model';
-    declarations: Array<TopLevelDecl>;
-    machines: Array<Machine>;
+  readonly $type: "Model"
+  declarations: Array<TopLevelDecl>
+  machines: Array<Machine>
 }
 
 export const Model = {
-    $type: 'Model',
-    declarations: 'declarations',
-    machines: 'machines'
-} as const;
+  $type: "Model",
+  declarations: "declarations",
+  machines: "machines",
+} as const
 
 export function isModel(item: unknown): item is Model {
-    return reflection.isInstance(item, Model.$type);
+  return reflection.isInstance(item, Model.$type)
 }
 
 export interface NamedPatternArg extends langium.AstNode {
-    readonly $container: ConstructorPattern;
-    readonly $type: 'NamedPatternArg';
-    fieldName: string;
-    pattern: Pattern;
+  readonly $container: ConstructorPattern
+  readonly $type: "NamedPatternArg"
+  fieldName: string
+  pattern: Pattern
 }
 
 export const NamedPatternArg = {
-    $type: 'NamedPatternArg',
-    fieldName: 'fieldName',
-    pattern: 'pattern'
-} as const;
+  $type: "NamedPatternArg",
+  fieldName: "fieldName",
+  pattern: "pattern",
+} as const
 
 export function isNamedPatternArg(item: unknown): item is NamedPatternArg {
-    return reflection.isInstance(item, NamedPatternArg.$type);
+  return reflection.isInstance(item, NamedPatternArg.$type)
 }
 
 export interface NamedTypeRef extends langium.AstNode {
-    readonly $container: PostfixType;
-    readonly $type: 'NamedTypeRef';
-    name: QualifiedName;
-    typeArgs: Array<TypeExpr>;
+  readonly $container: PostfixType
+  readonly $type: "NamedTypeRef"
+  name: QualifiedName
+  typeArgs: Array<TypeExpr>
 }
 
 export const NamedTypeRef = {
-    $type: 'NamedTypeRef',
-    name: 'name',
-    typeArgs: 'typeArgs'
-} as const;
+  $type: "NamedTypeRef",
+  name: "name",
+  typeArgs: "typeArgs",
+} as const
 
 export function isNamedTypeRef(item: unknown): item is NamedTypeRef {
-    return reflection.isInstance(item, NamedTypeRef.$type);
+  return reflection.isInstance(item, NamedTypeRef.$type)
 }
 
 export interface NewtypeDecl extends langium.AstNode {
-    readonly $container: Machine | Model;
-    readonly $type: 'NewtypeDecl';
-    name: string;
-    wrappedType: TypeExpr;
+  readonly $container: Machine | Model
+  readonly $type: "NewtypeDecl"
+  name: string
+  wrappedType: TypeExpr
 }
 
 export const NewtypeDecl = {
-    $type: 'NewtypeDecl',
-    name: 'name',
-    wrappedType: 'wrappedType'
-} as const;
+  $type: "NewtypeDecl",
+  name: "name",
+  wrappedType: "wrappedType",
+} as const
 
 export function isNewtypeDecl(item: unknown): item is NewtypeDecl {
-    return reflection.isInstance(item, NewtypeDecl.$type);
+  return reflection.isInstance(item, NewtypeDecl.$type)
 }
 
 export interface NullValue extends langium.AstNode {
-    readonly $container: ActionCall | CallOrPathValue | FieldDecl | GuardCall | Invoke | RuleArm | RuleCompareOrMatch;
-    readonly $type: 'NullValue';
-    isNull: 'null';
+  readonly $container:
+    | ActionCall
+    | CallOrPathValue
+    | FieldDecl
+    | GuardCall
+    | Invoke
+    | RuleArm
+    | RuleCompareOrMatch
+  readonly $type: "NullValue"
+  isNull: "null"
 }
 
 export const NullValue = {
-    $type: 'NullValue',
-    isNull: 'isNull'
-} as const;
+  $type: "NullValue",
+  isNull: "isNull",
+} as const
 
 export function isNullValue(item: unknown): item is NullValue {
-    return reflection.isInstance(item, NullValue.$type);
+  return reflection.isInstance(item, NullValue.$type)
 }
 
 export interface NumberLiteral extends langium.AstNode {
-    readonly $container: LiteralPattern | LiteralType | LiteralValue | PositionalPatternArg;
-    readonly $type: 'NumberLiteral';
-    value: number;
+  readonly $container: LiteralPattern | LiteralType | LiteralValue | PositionalPatternArg
+  readonly $type: "NumberLiteral"
+  value: number
 }
 
 export const NumberLiteral = {
-    $type: 'NumberLiteral',
-    value: 'value'
-} as const;
+  $type: "NumberLiteral",
+  value: "value",
+} as const
 
 export function isNumberLiteral(item: unknown): item is NumberLiteral {
-    return reflection.isInstance(item, NumberLiteral.$type);
+  return reflection.isInstance(item, NumberLiteral.$type)
 }
 
 export interface ParallelState extends langium.AstNode {
-    readonly $container: CompoundState | Machine | Region;
-    readonly $type: 'ParallelState';
-    name: string;
-    regions: Array<Region>;
+  readonly $container: CompoundState | Machine | Region
+  readonly $type: "ParallelState"
+  name: string
+  regions: Array<Region>
 }
 
 export const ParallelState = {
-    $type: 'ParallelState',
-    name: 'name',
-    regions: 'regions'
-} as const;
+  $type: "ParallelState",
+  name: "name",
+  regions: "regions",
+} as const
 
 export function isParallelState(item: unknown): item is ParallelState {
-    return reflection.isInstance(item, ParallelState.$type);
+  return reflection.isInstance(item, ParallelState.$type)
 }
 
 export interface Param extends langium.AstNode {
-    readonly $container: ActionDecl | ActorDecl | EventDecl | GuardDecl | VariantDecl;
-    readonly $type: 'Param';
-    name: string;
-    type: TypeExpr;
+  readonly $container: ActionDecl | ActorDecl | EventDecl | GuardDecl | VariantDecl
+  readonly $type: "Param"
+  name: string
+  type: TypeExpr
 }
 
 export const Param = {
-    $type: 'Param',
-    name: 'name',
-    type: 'type'
-} as const;
+  $type: "Param",
+  name: "name",
+  type: "type",
+} as const
 
 export function isParam(item: unknown): item is Param {
-    return reflection.isInstance(item, Param.$type);
+  return reflection.isInstance(item, Param.$type)
 }
 
 export interface ParenType extends langium.AstNode {
-    readonly $container: PostfixType;
-    readonly $type: 'ParenType';
-    inner: TypeExpr;
+  readonly $container: PostfixType
+  readonly $type: "ParenType"
+  inner: TypeExpr
 }
 
 export const ParenType = {
-    $type: 'ParenType',
-    inner: 'inner'
-} as const;
+  $type: "ParenType",
+  inner: "inner",
+} as const
 
 export function isParenType(item: unknown): item is ParenType {
-    return reflection.isInstance(item, ParenType.$type);
+  return reflection.isInstance(item, ParenType.$type)
 }
 
-export type Pattern = ConstructorPattern | LiteralPattern | RecordPattern | WildcardPattern;
+export type Pattern = ConstructorPattern | LiteralPattern | RecordPattern | WildcardPattern
 
 export const Pattern = {
-    $type: 'Pattern'
-} as const;
+  $type: "Pattern",
+} as const
 
 export function isPattern(item: unknown): item is Pattern {
-    return reflection.isInstance(item, Pattern.$type);
+  return reflection.isInstance(item, Pattern.$type)
 }
 
-export type PatternArg = NamedPatternArg | PositionalPatternArg;
+export type PatternArg = NamedPatternArg | PositionalPatternArg
 
 export const PatternArg = {
-    $type: 'PatternArg'
-} as const;
+  $type: "PatternArg",
+} as const
 
 export function isPatternArg(item: unknown): item is PatternArg {
-    return reflection.isInstance(item, PatternArg.$type);
+  return reflection.isInstance(item, PatternArg.$type)
 }
 
 export interface PositionalPatternArg extends langium.AstNode {
-    readonly $container: ConstructorPattern;
-    readonly $type: 'PositionalPatternArg';
-    binding?: string;
-    literal?: Literal;
-    wildcard: boolean;
+  readonly $container: ConstructorPattern
+  readonly $type: "PositionalPatternArg"
+  binding?: string
+  literal?: Literal
+  wildcard: boolean
 }
 
 export const PositionalPatternArg = {
-    $type: 'PositionalPatternArg',
-    binding: 'binding',
-    literal: 'literal',
-    wildcard: 'wildcard'
-} as const;
+  $type: "PositionalPatternArg",
+  binding: "binding",
+  literal: "literal",
+  wildcard: "wildcard",
+} as const
 
 export function isPositionalPatternArg(item: unknown): item is PositionalPatternArg {
-    return reflection.isInstance(item, PositionalPatternArg.$type);
+  return reflection.isInstance(item, PositionalPatternArg.$type)
 }
 
 export interface PostfixType extends langium.AstNode {
-    readonly $container: UnionType;
-    readonly $type: 'PostfixType';
-    arrayDims: Array<'['>;
-    base: PrimaryType;
+  readonly $container: UnionType
+  readonly $type: "PostfixType"
+  arrayDims: Array<"[">
+  base: PrimaryType
 }
 
 export const PostfixType = {
-    $type: 'PostfixType',
-    arrayDims: 'arrayDims',
-    base: 'base'
-} as const;
+  $type: "PostfixType",
+  arrayDims: "arrayDims",
+  base: "base",
+} as const
 
 export function isPostfixType(item: unknown): item is PostfixType {
-    return reflection.isInstance(item, PostfixType.$type);
+  return reflection.isInstance(item, PostfixType.$type)
 }
 
-export type PrimaryType = LiteralType | NamedTypeRef | ParenType | RecordType;
+export type PrimaryType = LiteralType | NamedTypeRef | ParenType | RecordType
 
 export const PrimaryType = {
-    $type: 'PrimaryType'
-} as const;
+  $type: "PrimaryType",
+} as const
 
 export function isPrimaryType(item: unknown): item is PrimaryType {
-    return reflection.isInstance(item, PrimaryType.$type);
+  return reflection.isInstance(item, PrimaryType.$type)
 }
 
-export type QualifiedName = string;
+export type QualifiedName = string
 
 export function isQualifiedName(item: unknown): item is QualifiedName {
-    return typeof item === 'string';
+  return typeof item === "string"
 }
 
 export interface RecordField extends langium.AstNode {
-    readonly $container: RecordType;
-    readonly $type: 'RecordField';
-    name: string;
-    optional: boolean;
-    type: TypeExpr;
+  readonly $container: RecordType
+  readonly $type: "RecordField"
+  name: string
+  optional: boolean
+  type: TypeExpr
 }
 
 export const RecordField = {
-    $type: 'RecordField',
-    name: 'name',
-    optional: 'optional',
-    type: 'type'
-} as const;
+  $type: "RecordField",
+  name: "name",
+  optional: "optional",
+  type: "type",
+} as const
 
 export function isRecordField(item: unknown): item is RecordField {
-    return reflection.isInstance(item, RecordField.$type);
+  return reflection.isInstance(item, RecordField.$type)
 }
 
 export interface RecordPattern extends langium.AstNode {
-    readonly $container: MatchArm | NamedPatternArg | RecordPatternField | RuleCompareOrMatch;
-    readonly $type: 'RecordPattern';
-    fields: Array<RecordPatternField>;
+  readonly $container: MatchArm | NamedPatternArg | RecordPatternField | RuleCompareOrMatch
+  readonly $type: "RecordPattern"
+  fields: Array<RecordPatternField>
 }
 
 export const RecordPattern = {
-    $type: 'RecordPattern',
-    fields: 'fields'
-} as const;
+  $type: "RecordPattern",
+  fields: "fields",
+} as const
 
 export function isRecordPattern(item: unknown): item is RecordPattern {
-    return reflection.isInstance(item, RecordPattern.$type);
+  return reflection.isInstance(item, RecordPattern.$type)
 }
 
 export interface RecordPatternField extends langium.AstNode {
-    readonly $container: RecordPattern;
-    readonly $type: 'RecordPatternField';
-    name: string;
-    pattern?: Pattern;
+  readonly $container: RecordPattern
+  readonly $type: "RecordPatternField"
+  name: string
+  pattern?: Pattern
 }
 
 export const RecordPatternField = {
-    $type: 'RecordPatternField',
-    name: 'name',
-    pattern: 'pattern'
-} as const;
+  $type: "RecordPatternField",
+  name: "name",
+  pattern: "pattern",
+} as const
 
 export function isRecordPatternField(item: unknown): item is RecordPatternField {
-    return reflection.isInstance(item, RecordPatternField.$type);
+  return reflection.isInstance(item, RecordPatternField.$type)
 }
 
 export interface RecordType extends langium.AstNode {
-    readonly $container: PostfixType;
-    readonly $type: 'RecordType';
-    fields: Array<RecordField>;
+  readonly $container: PostfixType
+  readonly $type: "RecordType"
+  fields: Array<RecordField>
 }
 
 export const RecordType = {
-    $type: 'RecordType',
-    fields: 'fields'
-} as const;
+  $type: "RecordType",
+  fields: "fields",
+} as const
 
 export function isRecordType(item: unknown): item is RecordType {
-    return reflection.isInstance(item, RecordType.$type);
+  return reflection.isInstance(item, RecordType.$type)
 }
 
 export interface Region extends langium.AstNode {
-    readonly $container: ParallelState;
-    readonly $type: 'Region';
-    children: Array<StateNode>;
-    initial?: langium.Reference<StateNode>;
-    name: string;
+  readonly $container: ParallelState
+  readonly $type: "Region"
+  children: Array<StateNode>
+  initial?: langium.Reference<StateNode>
+  name: string
 }
 
 export const Region = {
-    $type: 'Region',
-    children: 'children',
-    initial: 'initial',
-    name: 'name'
-} as const;
+  $type: "Region",
+  children: "children",
+  initial: "initial",
+  name: "name",
+} as const
 
 export function isRegion(item: unknown): item is Region {
-    return reflection.isInstance(item, Region.$type);
+  return reflection.isInstance(item, Region.$type)
 }
 
 export interface RuleArm extends langium.AstNode {
-    readonly $container: RulesetDecl;
-    readonly $type: 'RuleArm';
-    condition?: RuleExpr;
-    result: ValueExpr;
-    wildcard: boolean;
+  readonly $container: RulesetDecl
+  readonly $type: "RuleArm"
+  condition?: RuleExpr
+  result: ValueExpr
+  wildcard: boolean
 }
 
 export const RuleArm = {
-    $type: 'RuleArm',
-    condition: 'condition',
-    result: 'result',
-    wildcard: 'wildcard'
-} as const;
+  $type: "RuleArm",
+  condition: "condition",
+  result: "result",
+  wildcard: "wildcard",
+} as const
 
 export function isRuleArm(item: unknown): item is RuleArm {
-    return reflection.isInstance(item, RuleArm.$type);
+  return reflection.isInstance(item, RuleArm.$type)
 }
 
 export interface RuleBinaryExpr extends langium.AstNode {
-    readonly $container: RuleArm | RuleBinaryExpr | RuleCompareOrMatch | RuleUnaryNot;
-    readonly $type: 'RuleBinaryExpr';
-    left: RuleExpr;
-    op: 'and' | 'or';
-    right: RuleExpr;
+  readonly $container: RuleArm | RuleBinaryExpr | RuleCompareOrMatch | RuleUnaryNot
+  readonly $type: "RuleBinaryExpr"
+  left: RuleExpr
+  op: "and" | "or"
+  right: RuleExpr
 }
 
 export const RuleBinaryExpr = {
-    $type: 'RuleBinaryExpr',
-    left: 'left',
-    op: 'op',
-    right: 'right'
-} as const;
+  $type: "RuleBinaryExpr",
+  left: "left",
+  op: "op",
+  right: "right",
+} as const
 
 export function isRuleBinaryExpr(item: unknown): item is RuleBinaryExpr {
-    return reflection.isInstance(item, RuleBinaryExpr.$type);
+  return reflection.isInstance(item, RuleBinaryExpr.$type)
 }
 
 export interface RuleCompareOrMatch extends langium.AstNode {
-    readonly $container: RuleArm | RuleBinaryExpr | RuleCompareOrMatch | RuleUnaryNot;
-    readonly $type: 'RuleCompareOrMatch';
-    compOp?: '!=' | '<' | '<=' | '==' | '>' | '>=';
-    isMatch: boolean;
-    pattern?: Pattern;
-    right?: ValueExpr;
-    subject: ValueExpr;
-    whereClause?: RuleExpr;
+  readonly $container: RuleArm | RuleBinaryExpr | RuleCompareOrMatch | RuleUnaryNot
+  readonly $type: "RuleCompareOrMatch"
+  compOp?: "!=" | "<" | "<=" | "==" | ">" | ">="
+  isMatch: boolean
+  pattern?: Pattern
+  right?: ValueExpr
+  subject: ValueExpr
+  whereClause?: RuleExpr
 }
 
 export const RuleCompareOrMatch = {
-    $type: 'RuleCompareOrMatch',
-    compOp: 'compOp',
-    isMatch: 'isMatch',
-    pattern: 'pattern',
-    right: 'right',
-    subject: 'subject',
-    whereClause: 'whereClause'
-} as const;
+  $type: "RuleCompareOrMatch",
+  compOp: "compOp",
+  isMatch: "isMatch",
+  pattern: "pattern",
+  right: "right",
+  subject: "subject",
+  whereClause: "whereClause",
+} as const
 
 export function isRuleCompareOrMatch(item: unknown): item is RuleCompareOrMatch {
-    return reflection.isInstance(item, RuleCompareOrMatch.$type);
+  return reflection.isInstance(item, RuleCompareOrMatch.$type)
 }
 
-export type RuleExpr = RuleBinaryExpr | RuleCompareOrMatch | RuleUnaryNot;
+export type RuleExpr = RuleBinaryExpr | RuleCompareOrMatch | RuleUnaryNot
 
 export const RuleExpr = {
-    $type: 'RuleExpr'
-} as const;
+  $type: "RuleExpr",
+} as const
 
 export function isRuleExpr(item: unknown): item is RuleExpr {
-    return reflection.isInstance(item, RuleExpr.$type);
+  return reflection.isInstance(item, RuleExpr.$type)
 }
 
 export interface RulesetDecl extends langium.AstNode {
-    readonly $container: Machine;
-    readonly $type: 'RulesetDecl';
-    arms: Array<RuleArm>;
-    name: string;
-    returnType: TypeExpr;
+  readonly $container: Machine
+  readonly $type: "RulesetDecl"
+  arms: Array<RuleArm>
+  name: string
+  returnType: TypeExpr
 }
 
 export const RulesetDecl = {
-    $type: 'RulesetDecl',
-    arms: 'arms',
-    name: 'name',
-    returnType: 'returnType'
-} as const;
+  $type: "RulesetDecl",
+  arms: "arms",
+  name: "name",
+  returnType: "returnType",
+} as const
 
 export function isRulesetDecl(item: unknown): item is RulesetDecl {
-    return reflection.isInstance(item, RulesetDecl.$type);
+  return reflection.isInstance(item, RulesetDecl.$type)
 }
 
 export interface RuleUnaryNot extends langium.AstNode {
-    readonly $container: RuleArm | RuleBinaryExpr | RuleCompareOrMatch | RuleUnaryNot;
-    readonly $type: 'RuleUnaryNot';
-    op: '!' | 'not';
-    operand: RuleExpr;
+  readonly $container: RuleArm | RuleBinaryExpr | RuleCompareOrMatch | RuleUnaryNot
+  readonly $type: "RuleUnaryNot"
+  op: "!" | "not"
+  operand: RuleExpr
 }
 
 export const RuleUnaryNot = {
-    $type: 'RuleUnaryNot',
-    op: 'op',
-    operand: 'operand'
-} as const;
+  $type: "RuleUnaryNot",
+  op: "op",
+  operand: "operand",
+} as const
 
 export function isRuleUnaryNot(item: unknown): item is RuleUnaryNot {
-    return reflection.isInstance(item, RuleUnaryNot.$type);
+  return reflection.isInstance(item, RuleUnaryNot.$type)
 }
 
-export type Section = ActionsSection | ActorsSection | ContextSection | EventsSection | GuardsSection;
+export type Section =
+  | ActionsSection
+  | ActorsSection
+  | ContextSection
+  | EventsSection
+  | GuardsSection
 
 export const Section = {
-    $type: 'Section'
-} as const;
+  $type: "Section",
+} as const
 
 export function isSection(item: unknown): item is Section {
-    return reflection.isInstance(item, Section.$type);
+  return reflection.isInstance(item, Section.$type)
 }
 
-export type StateNode = CompoundState | FinalState | ParallelState;
+export type StateNode = CompoundState | FinalState | ParallelState
 
 export const StateNode = {
-    $type: 'StateNode'
-} as const;
+  $type: "StateNode",
+} as const
 
 export function isStateNode(item: unknown): item is StateNode {
-    return reflection.isInstance(item, StateNode.$type);
+  return reflection.isInstance(item, StateNode.$type)
 }
 
 export interface StringLiteral extends langium.AstNode {
-    readonly $container: LiteralPattern | LiteralType | LiteralValue | PositionalPatternArg;
-    readonly $type: 'StringLiteral';
-    value: string;
+  readonly $container: LiteralPattern | LiteralType | LiteralValue | PositionalPatternArg
+  readonly $type: "StringLiteral"
+  value: string
 }
 
 export const StringLiteral = {
-    $type: 'StringLiteral',
-    value: 'value'
-} as const;
+  $type: "StringLiteral",
+  value: "value",
+} as const
 
 export function isStringLiteral(item: unknown): item is StringLiteral {
-    return reflection.isInstance(item, StringLiteral.$type);
+  return reflection.isInstance(item, StringLiteral.$type)
 }
 
-export type TopLevelDecl = DataDecl | NewtypeDecl | TypeAliasDecl;
+export type TopLevelDecl = DataDecl | NewtypeDecl | TypeAliasDecl
 
 export const TopLevelDecl = {
-    $type: 'TopLevelDecl'
-} as const;
+  $type: "TopLevelDecl",
+} as const
 
 export function isTopLevelDecl(item: unknown): item is TopLevelDecl {
-    return reflection.isInstance(item, TopLevelDecl.$type);
+  return reflection.isInstance(item, TopLevelDecl.$type)
 }
 
-export type Transition = AfterTransition | EventTransition;
+export type Transition = AfterTransition | EventTransition
 
 export const Transition = {
-    $type: 'Transition'
-} as const;
+  $type: "Transition",
+} as const
 
 export function isTransition(item: unknown): item is Transition {
-    return reflection.isInstance(item, Transition.$type);
+  return reflection.isInstance(item, Transition.$type)
 }
 
 export interface TypeAliasDecl extends langium.AstNode {
-    readonly $container: Machine | Model;
-    readonly $type: 'TypeAliasDecl';
-    name: string;
-    typeExpr: TypeExpr;
+  readonly $container: Machine | Model
+  readonly $type: "TypeAliasDecl"
+  name: string
+  typeExpr: TypeExpr
 }
 
 export const TypeAliasDecl = {
-    $type: 'TypeAliasDecl',
-    name: 'name',
-    typeExpr: 'typeExpr'
-} as const;
+  $type: "TypeAliasDecl",
+  name: "name",
+  typeExpr: "typeExpr",
+} as const
 
 export function isTypeAliasDecl(item: unknown): item is TypeAliasDecl {
-    return reflection.isInstance(item, TypeAliasDecl.$type);
+  return reflection.isInstance(item, TypeAliasDecl.$type)
 }
 
-export type TypeExpr = UnionType;
+export type TypeExpr = UnionType
 
 export const TypeExpr = {
-    $type: 'TypeExpr'
-} as const;
+  $type: "TypeExpr",
+} as const
 
 export function isTypeExpr(item: unknown): item is TypeExpr {
-    return reflection.isInstance(item, TypeExpr.$type);
+  return reflection.isInstance(item, TypeExpr.$type)
 }
 
 export interface UnionType extends langium.AstNode {
-    readonly $container: ActorDecl | FieldDecl | NamedTypeRef | NewtypeDecl | Param | ParenType | RecordField | RulesetDecl | TypeAliasDecl;
-    readonly $type: 'UnionType';
-    members: Array<PostfixType>;
+  readonly $container:
+    | ActorDecl
+    | FieldDecl
+    | NamedTypeRef
+    | NewtypeDecl
+    | Param
+    | ParenType
+    | RecordField
+    | RulesetDecl
+    | TypeAliasDecl
+  readonly $type: "UnionType"
+  members: Array<PostfixType>
 }
 
 export const UnionType = {
-    $type: 'UnionType',
-    members: 'members'
-} as const;
+  $type: "UnionType",
+  members: "members",
+} as const
 
 export function isUnionType(item: unknown): item is UnionType {
-    return reflection.isInstance(item, UnionType.$type);
+  return reflection.isInstance(item, UnionType.$type)
 }
 
-export type ValueExpr = CallOrPathValue | LiteralValue | NullValue;
+export type ValueExpr = CallOrPathValue | LiteralValue | NullValue
 
 export const ValueExpr = {
-    $type: 'ValueExpr'
-} as const;
+  $type: "ValueExpr",
+} as const
 
 export function isValueExpr(item: unknown): item is ValueExpr {
-    return reflection.isInstance(item, ValueExpr.$type);
+  return reflection.isInstance(item, ValueExpr.$type)
 }
 
 export interface VariantDecl extends langium.AstNode {
-    readonly $container: DataDecl;
-    readonly $type: 'VariantDecl';
-    name: string;
-    params: Array<Param>;
+  readonly $container: DataDecl
+  readonly $type: "VariantDecl"
+  name: string
+  params: Array<Param>
 }
 
 export const VariantDecl = {
-    $type: 'VariantDecl',
-    name: 'name',
-    params: 'params'
-} as const;
+  $type: "VariantDecl",
+  name: "name",
+  params: "params",
+} as const
 
 export function isVariantDecl(item: unknown): item is VariantDecl {
-    return reflection.isInstance(item, VariantDecl.$type);
+  return reflection.isInstance(item, VariantDecl.$type)
 }
 
 export interface WildcardPattern extends langium.AstNode {
-    readonly $container: MatchArm | NamedPatternArg | RecordPatternField | RuleCompareOrMatch;
-    readonly $type: 'WildcardPattern';
-    wildcard: '_';
+  readonly $container: MatchArm | NamedPatternArg | RecordPatternField | RuleCompareOrMatch
+  readonly $type: "WildcardPattern"
+  wildcard: "_"
 }
 
 export const WildcardPattern = {
-    $type: 'WildcardPattern',
-    wildcard: 'wildcard'
-} as const;
+  $type: "WildcardPattern",
+  wildcard: "wildcard",
+} as const
 
 export function isWildcardPattern(item: unknown): item is WildcardPattern {
-    return reflection.isInstance(item, WildcardPattern.$type);
+  return reflection.isInstance(item, WildcardPattern.$type)
 }
 
 export type StatechartAstType = {
-    ActionCall: ActionCall
-    ActionDecl: ActionDecl
-    ActionsSection: ActionsSection
-    ActorDecl: ActorDecl
-    ActorsSection: ActorsSection
-    AfterTransition: AfterTransition
-    BooleanLiteral: BooleanLiteral
-    CallOrPathValue: CallOrPathValue
-    CompoundState: CompoundState
-    ConstructorPattern: ConstructorPattern
-    ContextSection: ContextSection
-    DataDecl: DataDecl
-    DirectTransitionBody: DirectTransitionBody
-    EventDecl: EventDecl
-    EventTransition: EventTransition
-    EventTransitionBody: EventTransitionBody
-    EventsSection: EventsSection
-    FieldDecl: FieldDecl
-    FinalState: FinalState
-    GuardCall: GuardCall
-    GuardDecl: GuardDecl
-    GuardsSection: GuardsSection
-    Invoke: Invoke
-    InvokeBranch: InvokeBranch
-    LifecycleHook: LifecycleHook
-    Literal: Literal
-    LiteralPattern: LiteralPattern
-    LiteralType: LiteralType
-    LiteralValue: LiteralValue
-    Machine: Machine
-    MatchArm: MatchArm
-    MatchTransitionBody: MatchTransitionBody
-    Model: Model
-    NamedPatternArg: NamedPatternArg
-    NamedTypeRef: NamedTypeRef
-    NewtypeDecl: NewtypeDecl
-    NullValue: NullValue
-    NumberLiteral: NumberLiteral
-    ParallelState: ParallelState
-    Param: Param
-    ParenType: ParenType
-    Pattern: Pattern
-    PatternArg: PatternArg
-    PositionalPatternArg: PositionalPatternArg
-    PostfixType: PostfixType
-    PrimaryType: PrimaryType
-    RecordField: RecordField
-    RecordPattern: RecordPattern
-    RecordPatternField: RecordPatternField
-    RecordType: RecordType
-    Region: Region
-    RuleArm: RuleArm
-    RuleBinaryExpr: RuleBinaryExpr
-    RuleCompareOrMatch: RuleCompareOrMatch
-    RuleExpr: RuleExpr
-    RuleUnaryNot: RuleUnaryNot
-    RulesetDecl: RulesetDecl
-    Section: Section
-    StateNode: StateNode
-    StringLiteral: StringLiteral
-    TopLevelDecl: TopLevelDecl
-    Transition: Transition
-    TypeAliasDecl: TypeAliasDecl
-    TypeExpr: TypeExpr
-    UnionType: UnionType
-    ValueExpr: ValueExpr
-    VariantDecl: VariantDecl
-    WildcardPattern: WildcardPattern
+  ActionCall: ActionCall
+  ActionDecl: ActionDecl
+  ActionsSection: ActionsSection
+  ActorDecl: ActorDecl
+  ActorsSection: ActorsSection
+  AfterTransition: AfterTransition
+  BooleanLiteral: BooleanLiteral
+  CallOrPathValue: CallOrPathValue
+  CompoundState: CompoundState
+  ConstructorPattern: ConstructorPattern
+  ContextSection: ContextSection
+  DataDecl: DataDecl
+  DirectTransitionBody: DirectTransitionBody
+  EventDecl: EventDecl
+  EventTransition: EventTransition
+  EventTransitionBody: EventTransitionBody
+  EventsSection: EventsSection
+  FieldDecl: FieldDecl
+  FinalState: FinalState
+  GuardCall: GuardCall
+  GuardDecl: GuardDecl
+  GuardsSection: GuardsSection
+  Invoke: Invoke
+  InvokeBranch: InvokeBranch
+  LifecycleHook: LifecycleHook
+  Literal: Literal
+  LiteralPattern: LiteralPattern
+  LiteralType: LiteralType
+  LiteralValue: LiteralValue
+  Machine: Machine
+  MatchArm: MatchArm
+  MatchTransitionBody: MatchTransitionBody
+  Model: Model
+  NamedPatternArg: NamedPatternArg
+  NamedTypeRef: NamedTypeRef
+  NewtypeDecl: NewtypeDecl
+  NullValue: NullValue
+  NumberLiteral: NumberLiteral
+  ParallelState: ParallelState
+  Param: Param
+  ParenType: ParenType
+  Pattern: Pattern
+  PatternArg: PatternArg
+  PositionalPatternArg: PositionalPatternArg
+  PostfixType: PostfixType
+  PrimaryType: PrimaryType
+  RecordField: RecordField
+  RecordPattern: RecordPattern
+  RecordPatternField: RecordPatternField
+  RecordType: RecordType
+  Region: Region
+  RuleArm: RuleArm
+  RuleBinaryExpr: RuleBinaryExpr
+  RuleCompareOrMatch: RuleCompareOrMatch
+  RuleExpr: RuleExpr
+  RuleUnaryNot: RuleUnaryNot
+  RulesetDecl: RulesetDecl
+  Section: Section
+  StateNode: StateNode
+  StringLiteral: StringLiteral
+  TopLevelDecl: TopLevelDecl
+  Transition: Transition
+  TypeAliasDecl: TypeAliasDecl
+  TypeExpr: TypeExpr
+  UnionType: UnionType
+  ValueExpr: ValueExpr
+  VariantDecl: VariantDecl
+  WildcardPattern: WildcardPattern
 }
 
 export class StatechartAstReflection extends langium.AbstractAstReflection {
-    override readonly types = {
-        ActionCall: {
-            name: ActionCall.$type,
-            properties: {
-                action: {
-                    name: ActionCall.action,
-                    referenceType: ActionDecl.$type
-                },
-                args: {
-                    name: ActionCall.args,
-                    defaultValue: [],
-                    optional: true
-                }
-            },
-            superTypes: []
-        },
-        ActionDecl: {
-            name: ActionDecl.$type,
-            properties: {
-                name: {
-                    name: ActionDecl.name
-                },
-                params: {
-                    name: ActionDecl.params,
-                    defaultValue: [],
-                    optional: true
-                }
-            },
-            superTypes: []
-        },
-        ActionsSection: {
-            name: ActionsSection.$type,
-            properties: {
-                actions: {
-                    name: ActionsSection.actions,
-                    defaultValue: [],
-                    optional: true
-                }
-            },
-            superTypes: [Section.$type]
-        },
-        ActorDecl: {
-            name: ActorDecl.$type,
-            properties: {
-                name: {
-                    name: ActorDecl.name
-                },
-                params: {
-                    name: ActorDecl.params,
-                    defaultValue: [],
-                    optional: true
-                },
-                returnType: {
-                    name: ActorDecl.returnType
-                }
-            },
-            superTypes: []
-        },
-        ActorsSection: {
-            name: ActorsSection.$type,
-            properties: {
-                actors: {
-                    name: ActorsSection.actors,
-                    defaultValue: [],
-                    optional: true
-                }
-            },
-            superTypes: [Section.$type]
-        },
-        AfterTransition: {
-            name: AfterTransition.$type,
-            properties: {
-                actions: {
-                    name: AfterTransition.actions,
-                    defaultValue: [],
-                    optional: true
-                },
-                delay: {
-                    name: AfterTransition.delay
-                },
-                guard: {
-                    name: AfterTransition.guard,
-                    optional: true
-                },
-                target: {
-                    name: AfterTransition.target,
-                    referenceType: StateNode.$type
-                }
-            },
-            superTypes: [Transition.$type]
-        },
-        BooleanLiteral: {
-            name: BooleanLiteral.$type,
-            properties: {
-                value: {
-                    name: BooleanLiteral.value
-                }
-            },
-            superTypes: [Literal.$type]
-        },
-        CallOrPathValue: {
-            name: CallOrPathValue.$type,
-            properties: {
-                args: {
-                    name: CallOrPathValue.args,
-                    defaultValue: [],
-                    optional: true
-                },
-                isCall: {
-                    name: CallOrPathValue.isCall,
-                    defaultValue: false,
-                    optional: true
-                },
-                path: {
-                    name: CallOrPathValue.path
-                }
-            },
-            superTypes: [ValueExpr.$type]
-        },
-        CompoundState: {
-            name: CompoundState.$type,
-            properties: {
-                children: {
-                    name: CompoundState.children,
-                    defaultValue: [],
-                    optional: true
-                },
-                entryExit: {
-                    name: CompoundState.entryExit,
-                    defaultValue: [],
-                    optional: true
-                },
-                initial: {
-                    name: CompoundState.initial,
-                    referenceType: StateNode.$type,
-                    optional: true
-                },
-                invokes: {
-                    name: CompoundState.invokes,
-                    defaultValue: [],
-                    optional: true
-                },
-                name: {
-                    name: CompoundState.name
-                },
-                transitions: {
-                    name: CompoundState.transitions,
-                    defaultValue: [],
-                    optional: true
-                }
-            },
-            superTypes: [StateNode.$type]
-        },
-        ConstructorPattern: {
-            name: ConstructorPattern.$type,
-            properties: {
-                args: {
-                    name: ConstructorPattern.args,
-                    defaultValue: [],
-                    optional: true
-                },
-                name: {
-                    name: ConstructorPattern.name
-                }
-            },
-            superTypes: [Pattern.$type]
-        },
-        ContextSection: {
-            name: ContextSection.$type,
-            properties: {
-                fields: {
-                    name: ContextSection.fields,
-                    defaultValue: [],
-                    optional: true
-                }
-            },
-            superTypes: [Section.$type]
-        },
-        DataDecl: {
-            name: DataDecl.$type,
-            properties: {
-                name: {
-                    name: DataDecl.name
-                },
-                variants: {
-                    name: DataDecl.variants,
-                    defaultValue: []
-                }
-            },
-            superTypes: [TopLevelDecl.$type]
-        },
-        DirectTransitionBody: {
-            name: DirectTransitionBody.$type,
-            properties: {
-                actions: {
-                    name: DirectTransitionBody.actions,
-                    defaultValue: [],
-                    optional: true
-                },
-                guard: {
-                    name: DirectTransitionBody.guard,
-                    optional: true
-                },
-                target: {
-                    name: DirectTransitionBody.target,
-                    referenceType: StateNode.$type
-                }
-            },
-            superTypes: [EventTransitionBody.$type]
-        },
-        EventDecl: {
-            name: EventDecl.$type,
-            properties: {
-                name: {
-                    name: EventDecl.name
-                },
-                params: {
-                    name: EventDecl.params,
-                    defaultValue: [],
-                    optional: true
-                }
-            },
-            superTypes: []
-        },
-        EventTransition: {
-            name: EventTransition.$type,
-            properties: {
-                body: {
-                    name: EventTransition.body
-                },
-                event: {
-                    name: EventTransition.event,
-                    referenceType: EventDecl.$type
-                }
-            },
-            superTypes: [Transition.$type]
-        },
-        EventTransitionBody: {
-            name: EventTransitionBody.$type,
-            properties: {
-            },
-            superTypes: []
-        },
-        EventsSection: {
-            name: EventsSection.$type,
-            properties: {
-                events: {
-                    name: EventsSection.events,
-                    defaultValue: [],
-                    optional: true
-                }
-            },
-            superTypes: [Section.$type]
-        },
-        FieldDecl: {
-            name: FieldDecl.$type,
-            properties: {
-                defaultValue: {
-                    name: FieldDecl.defaultValue,
-                    optional: true
-                },
-                name: {
-                    name: FieldDecl.name
-                },
-                type: {
-                    name: FieldDecl.type
-                }
-            },
-            superTypes: []
-        },
-        FinalState: {
-            name: FinalState.$type,
-            properties: {
-                name: {
-                    name: FinalState.name
-                }
-            },
-            superTypes: [StateNode.$type]
-        },
-        GuardCall: {
-            name: GuardCall.$type,
-            properties: {
-                args: {
-                    name: GuardCall.args,
-                    defaultValue: [],
-                    optional: true
-                },
-                guard: {
-                    name: GuardCall.guard,
-                    referenceType: GuardDecl.$type
-                }
-            },
-            superTypes: []
-        },
-        GuardDecl: {
-            name: GuardDecl.$type,
-            properties: {
-                name: {
-                    name: GuardDecl.name
-                },
-                params: {
-                    name: GuardDecl.params,
-                    defaultValue: [],
-                    optional: true
-                }
-            },
-            superTypes: []
-        },
-        GuardsSection: {
-            name: GuardsSection.$type,
-            properties: {
-                guards: {
-                    name: GuardsSection.guards,
-                    defaultValue: [],
-                    optional: true
-                }
-            },
-            superTypes: [Section.$type]
-        },
-        Invoke: {
-            name: Invoke.$type,
-            properties: {
-                actor: {
-                    name: Invoke.actor,
-                    referenceType: ActorDecl.$type
-                },
-                args: {
-                    name: Invoke.args,
-                    defaultValue: [],
-                    optional: true
-                },
-                branches: {
-                    name: Invoke.branches,
-                    defaultValue: [],
-                    optional: true
-                }
-            },
-            superTypes: []
-        },
-        InvokeBranch: {
-            name: InvokeBranch.$type,
-            properties: {
-                actions: {
-                    name: InvokeBranch.actions,
-                    defaultValue: [],
-                    optional: true
-                },
-                guard: {
-                    name: InvokeBranch.guard,
-                    optional: true
-                },
-                kind: {
-                    name: InvokeBranch.kind
-                },
-                target: {
-                    name: InvokeBranch.target,
-                    referenceType: StateNode.$type
-                }
-            },
-            superTypes: []
-        },
-        LifecycleHook: {
-            name: LifecycleHook.$type,
-            properties: {
-                actions: {
-                    name: LifecycleHook.actions,
-                    defaultValue: []
-                },
-                kind: {
-                    name: LifecycleHook.kind
-                }
-            },
-            superTypes: []
-        },
-        Literal: {
-            name: Literal.$type,
-            properties: {
-            },
-            superTypes: []
-        },
-        LiteralPattern: {
-            name: LiteralPattern.$type,
-            properties: {
-                isNull: {
-                    name: LiteralPattern.isNull,
-                    defaultValue: false,
-                    optional: true
-                },
-                value: {
-                    name: LiteralPattern.value,
-                    optional: true
-                }
-            },
-            superTypes: [Pattern.$type]
-        },
-        LiteralType: {
-            name: LiteralType.$type,
-            properties: {
-                isNull: {
-                    name: LiteralType.isNull,
-                    defaultValue: false,
-                    optional: true
-                },
-                value: {
-                    name: LiteralType.value,
-                    optional: true
-                }
-            },
-            superTypes: [PrimaryType.$type]
-        },
-        LiteralValue: {
-            name: LiteralValue.$type,
-            properties: {
-                value: {
-                    name: LiteralValue.value
-                }
-            },
-            superTypes: [ValueExpr.$type]
-        },
-        Machine: {
-            name: Machine.$type,
-            properties: {
-                initial: {
-                    name: Machine.initial,
-                    referenceType: StateNode.$type,
-                    optional: true
-                },
-                name: {
-                    name: Machine.name
-                },
-                rulesets: {
-                    name: Machine.rulesets,
-                    defaultValue: [],
-                    optional: true
-                },
-                sections: {
-                    name: Machine.sections,
-                    defaultValue: [],
-                    optional: true
-                },
-                states: {
-                    name: Machine.states,
-                    defaultValue: [],
-                    optional: true
-                },
-                typeDecls: {
-                    name: Machine.typeDecls,
-                    defaultValue: [],
-                    optional: true
-                }
-            },
-            superTypes: []
-        },
-        MatchArm: {
-            name: MatchArm.$type,
-            properties: {
-                actions: {
-                    name: MatchArm.actions,
-                    defaultValue: [],
-                    optional: true
-                },
-                pattern: {
-                    name: MatchArm.pattern
-                },
-                target: {
-                    name: MatchArm.target,
-                    referenceType: StateNode.$type
-                }
-            },
-            superTypes: []
-        },
-        MatchTransitionBody: {
-            name: MatchTransitionBody.$type,
-            properties: {
-                arms: {
-                    name: MatchTransitionBody.arms,
-                    defaultValue: []
-                },
-                ruleset: {
-                    name: MatchTransitionBody.ruleset,
-                    referenceType: RulesetDecl.$type
-                }
-            },
-            superTypes: [EventTransitionBody.$type]
-        },
-        Model: {
-            name: Model.$type,
-            properties: {
-                declarations: {
-                    name: Model.declarations,
-                    defaultValue: [],
-                    optional: true
-                },
-                machines: {
-                    name: Model.machines,
-                    defaultValue: [],
-                    optional: true
-                }
-            },
-            superTypes: []
-        },
-        NamedPatternArg: {
-            name: NamedPatternArg.$type,
-            properties: {
-                fieldName: {
-                    name: NamedPatternArg.fieldName
-                },
-                pattern: {
-                    name: NamedPatternArg.pattern
-                }
-            },
-            superTypes: [PatternArg.$type]
-        },
-        NamedTypeRef: {
-            name: NamedTypeRef.$type,
-            properties: {
-                name: {
-                    name: NamedTypeRef.name
-                },
-                typeArgs: {
-                    name: NamedTypeRef.typeArgs,
-                    defaultValue: [],
-                    optional: true
-                }
-            },
-            superTypes: [PrimaryType.$type]
-        },
-        NewtypeDecl: {
-            name: NewtypeDecl.$type,
-            properties: {
-                name: {
-                    name: NewtypeDecl.name
-                },
-                wrappedType: {
-                    name: NewtypeDecl.wrappedType
-                }
-            },
-            superTypes: [TopLevelDecl.$type]
-        },
-        NullValue: {
-            name: NullValue.$type,
-            properties: {
-                isNull: {
-                    name: NullValue.isNull
-                }
-            },
-            superTypes: [ValueExpr.$type]
-        },
-        NumberLiteral: {
-            name: NumberLiteral.$type,
-            properties: {
-                value: {
-                    name: NumberLiteral.value
-                }
-            },
-            superTypes: [Literal.$type]
-        },
-        ParallelState: {
-            name: ParallelState.$type,
-            properties: {
-                name: {
-                    name: ParallelState.name
-                },
-                regions: {
-                    name: ParallelState.regions,
-                    defaultValue: []
-                }
-            },
-            superTypes: [StateNode.$type]
-        },
-        Param: {
-            name: Param.$type,
-            properties: {
-                name: {
-                    name: Param.name
-                },
-                type: {
-                    name: Param.type
-                }
-            },
-            superTypes: []
-        },
-        ParenType: {
-            name: ParenType.$type,
-            properties: {
-                inner: {
-                    name: ParenType.inner
-                }
-            },
-            superTypes: [PrimaryType.$type]
-        },
-        Pattern: {
-            name: Pattern.$type,
-            properties: {
-            },
-            superTypes: []
-        },
-        PatternArg: {
-            name: PatternArg.$type,
-            properties: {
-            },
-            superTypes: []
-        },
-        PositionalPatternArg: {
-            name: PositionalPatternArg.$type,
-            properties: {
-                binding: {
-                    name: PositionalPatternArg.binding,
-                    optional: true
-                },
-                literal: {
-                    name: PositionalPatternArg.literal,
-                    optional: true
-                },
-                wildcard: {
-                    name: PositionalPatternArg.wildcard,
-                    defaultValue: false,
-                    optional: true
-                }
-            },
-            superTypes: [PatternArg.$type]
-        },
-        PostfixType: {
-            name: PostfixType.$type,
-            properties: {
-                arrayDims: {
-                    name: PostfixType.arrayDims,
-                    defaultValue: [],
-                    optional: true
-                },
-                base: {
-                    name: PostfixType.base
-                }
-            },
-            superTypes: []
-        },
-        PrimaryType: {
-            name: PrimaryType.$type,
-            properties: {
-            },
-            superTypes: []
-        },
-        RecordField: {
-            name: RecordField.$type,
-            properties: {
-                name: {
-                    name: RecordField.name
-                },
-                optional: {
-                    name: RecordField.optional,
-                    defaultValue: false,
-                    optional: true
-                },
-                type: {
-                    name: RecordField.type
-                }
-            },
-            superTypes: []
-        },
-        RecordPattern: {
-            name: RecordPattern.$type,
-            properties: {
-                fields: {
-                    name: RecordPattern.fields,
-                    defaultValue: [],
-                    optional: true
-                }
-            },
-            superTypes: [Pattern.$type]
-        },
-        RecordPatternField: {
-            name: RecordPatternField.$type,
-            properties: {
-                name: {
-                    name: RecordPatternField.name
-                },
-                pattern: {
-                    name: RecordPatternField.pattern,
-                    optional: true
-                }
-            },
-            superTypes: []
-        },
-        RecordType: {
-            name: RecordType.$type,
-            properties: {
-                fields: {
-                    name: RecordType.fields,
-                    defaultValue: [],
-                    optional: true
-                }
-            },
-            superTypes: [PrimaryType.$type]
-        },
-        Region: {
-            name: Region.$type,
-            properties: {
-                children: {
-                    name: Region.children,
-                    defaultValue: [],
-                    optional: true
-                },
-                initial: {
-                    name: Region.initial,
-                    referenceType: StateNode.$type,
-                    optional: true
-                },
-                name: {
-                    name: Region.name
-                }
-            },
-            superTypes: []
-        },
-        RuleArm: {
-            name: RuleArm.$type,
-            properties: {
-                condition: {
-                    name: RuleArm.condition,
-                    optional: true
-                },
-                result: {
-                    name: RuleArm.result
-                },
-                wildcard: {
-                    name: RuleArm.wildcard,
-                    defaultValue: false,
-                    optional: true
-                }
-            },
-            superTypes: []
-        },
-        RuleBinaryExpr: {
-            name: RuleBinaryExpr.$type,
-            properties: {
-                left: {
-                    name: RuleBinaryExpr.left
-                },
-                op: {
-                    name: RuleBinaryExpr.op
-                },
-                right: {
-                    name: RuleBinaryExpr.right
-                }
-            },
-            superTypes: [RuleExpr.$type]
-        },
-        RuleCompareOrMatch: {
-            name: RuleCompareOrMatch.$type,
-            properties: {
-                compOp: {
-                    name: RuleCompareOrMatch.compOp,
-                    optional: true
-                },
-                isMatch: {
-                    name: RuleCompareOrMatch.isMatch,
-                    defaultValue: false,
-                    optional: true
-                },
-                pattern: {
-                    name: RuleCompareOrMatch.pattern,
-                    optional: true
-                },
-                right: {
-                    name: RuleCompareOrMatch.right,
-                    optional: true
-                },
-                subject: {
-                    name: RuleCompareOrMatch.subject
-                },
-                whereClause: {
-                    name: RuleCompareOrMatch.whereClause,
-                    optional: true
-                }
-            },
-            superTypes: [RuleExpr.$type]
-        },
-        RuleExpr: {
-            name: RuleExpr.$type,
-            properties: {
-            },
-            superTypes: []
-        },
-        RuleUnaryNot: {
-            name: RuleUnaryNot.$type,
-            properties: {
-                op: {
-                    name: RuleUnaryNot.op
-                },
-                operand: {
-                    name: RuleUnaryNot.operand
-                }
-            },
-            superTypes: [RuleExpr.$type]
-        },
-        RulesetDecl: {
-            name: RulesetDecl.$type,
-            properties: {
-                arms: {
-                    name: RulesetDecl.arms,
-                    defaultValue: []
-                },
-                name: {
-                    name: RulesetDecl.name
-                },
-                returnType: {
-                    name: RulesetDecl.returnType
-                }
-            },
-            superTypes: []
-        },
-        Section: {
-            name: Section.$type,
-            properties: {
-            },
-            superTypes: []
-        },
-        StateNode: {
-            name: StateNode.$type,
-            properties: {
-            },
-            superTypes: []
-        },
-        StringLiteral: {
-            name: StringLiteral.$type,
-            properties: {
-                value: {
-                    name: StringLiteral.value
-                }
-            },
-            superTypes: [Literal.$type]
-        },
-        TopLevelDecl: {
-            name: TopLevelDecl.$type,
-            properties: {
-            },
-            superTypes: []
-        },
-        Transition: {
-            name: Transition.$type,
-            properties: {
-            },
-            superTypes: []
-        },
-        TypeAliasDecl: {
-            name: TypeAliasDecl.$type,
-            properties: {
-                name: {
-                    name: TypeAliasDecl.name
-                },
-                typeExpr: {
-                    name: TypeAliasDecl.typeExpr
-                }
-            },
-            superTypes: [TopLevelDecl.$type]
-        },
-        TypeExpr: {
-            name: TypeExpr.$type,
-            properties: {
-            },
-            superTypes: []
-        },
-        UnionType: {
-            name: UnionType.$type,
-            properties: {
-                members: {
-                    name: UnionType.members,
-                    defaultValue: []
-                }
-            },
-            superTypes: [TypeExpr.$type]
-        },
-        ValueExpr: {
-            name: ValueExpr.$type,
-            properties: {
-            },
-            superTypes: []
-        },
-        VariantDecl: {
-            name: VariantDecl.$type,
-            properties: {
-                name: {
-                    name: VariantDecl.name
-                },
-                params: {
-                    name: VariantDecl.params,
-                    defaultValue: [],
-                    optional: true
-                }
-            },
-            superTypes: []
-        },
-        WildcardPattern: {
-            name: WildcardPattern.$type,
-            properties: {
-                wildcard: {
-                    name: WildcardPattern.wildcard
-                }
-            },
-            superTypes: [Pattern.$type]
-        }
-    } as const satisfies langium.AstMetaData
+  override readonly types = {
+    ActionCall: {
+      name: ActionCall.$type,
+      properties: {
+        action: {
+          name: ActionCall.action,
+          referenceType: ActionDecl.$type,
+        },
+        args: {
+          name: ActionCall.args,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [],
+    },
+    ActionDecl: {
+      name: ActionDecl.$type,
+      properties: {
+        name: {
+          name: ActionDecl.name,
+        },
+        params: {
+          name: ActionDecl.params,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [],
+    },
+    ActionsSection: {
+      name: ActionsSection.$type,
+      properties: {
+        actions: {
+          name: ActionsSection.actions,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [Section.$type],
+    },
+    ActorDecl: {
+      name: ActorDecl.$type,
+      properties: {
+        name: {
+          name: ActorDecl.name,
+        },
+        params: {
+          name: ActorDecl.params,
+          defaultValue: [],
+          optional: true,
+        },
+        returnType: {
+          name: ActorDecl.returnType,
+        },
+      },
+      superTypes: [],
+    },
+    ActorsSection: {
+      name: ActorsSection.$type,
+      properties: {
+        actors: {
+          name: ActorsSection.actors,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [Section.$type],
+    },
+    AfterTransition: {
+      name: AfterTransition.$type,
+      properties: {
+        actions: {
+          name: AfterTransition.actions,
+          defaultValue: [],
+          optional: true,
+        },
+        delay: {
+          name: AfterTransition.delay,
+        },
+        guard: {
+          name: AfterTransition.guard,
+          optional: true,
+        },
+        target: {
+          name: AfterTransition.target,
+          referenceType: StateNode.$type,
+        },
+      },
+      superTypes: [Transition.$type],
+    },
+    BooleanLiteral: {
+      name: BooleanLiteral.$type,
+      properties: {
+        value: {
+          name: BooleanLiteral.value,
+        },
+      },
+      superTypes: [Literal.$type],
+    },
+    CallOrPathValue: {
+      name: CallOrPathValue.$type,
+      properties: {
+        args: {
+          name: CallOrPathValue.args,
+          defaultValue: [],
+          optional: true,
+        },
+        isCall: {
+          name: CallOrPathValue.isCall,
+          defaultValue: false,
+          optional: true,
+        },
+        path: {
+          name: CallOrPathValue.path,
+        },
+      },
+      superTypes: [ValueExpr.$type],
+    },
+    CompoundState: {
+      name: CompoundState.$type,
+      properties: {
+        children: {
+          name: CompoundState.children,
+          defaultValue: [],
+          optional: true,
+        },
+        entryExit: {
+          name: CompoundState.entryExit,
+          defaultValue: [],
+          optional: true,
+        },
+        initial: {
+          name: CompoundState.initial,
+          referenceType: StateNode.$type,
+          optional: true,
+        },
+        invokes: {
+          name: CompoundState.invokes,
+          defaultValue: [],
+          optional: true,
+        },
+        name: {
+          name: CompoundState.name,
+        },
+        transitions: {
+          name: CompoundState.transitions,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [StateNode.$type],
+    },
+    ConstructorPattern: {
+      name: ConstructorPattern.$type,
+      properties: {
+        args: {
+          name: ConstructorPattern.args,
+          defaultValue: [],
+          optional: true,
+        },
+        name: {
+          name: ConstructorPattern.name,
+        },
+      },
+      superTypes: [Pattern.$type],
+    },
+    ContextSection: {
+      name: ContextSection.$type,
+      properties: {
+        fields: {
+          name: ContextSection.fields,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [Section.$type],
+    },
+    DataDecl: {
+      name: DataDecl.$type,
+      properties: {
+        name: {
+          name: DataDecl.name,
+        },
+        variants: {
+          name: DataDecl.variants,
+          defaultValue: [],
+        },
+      },
+      superTypes: [TopLevelDecl.$type],
+    },
+    DirectTransitionBody: {
+      name: DirectTransitionBody.$type,
+      properties: {
+        actions: {
+          name: DirectTransitionBody.actions,
+          defaultValue: [],
+          optional: true,
+        },
+        guard: {
+          name: DirectTransitionBody.guard,
+          optional: true,
+        },
+        target: {
+          name: DirectTransitionBody.target,
+          referenceType: StateNode.$type,
+        },
+      },
+      superTypes: [EventTransitionBody.$type],
+    },
+    EventDecl: {
+      name: EventDecl.$type,
+      properties: {
+        name: {
+          name: EventDecl.name,
+        },
+        params: {
+          name: EventDecl.params,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [],
+    },
+    EventTransition: {
+      name: EventTransition.$type,
+      properties: {
+        body: {
+          name: EventTransition.body,
+        },
+        event: {
+          name: EventTransition.event,
+          referenceType: EventDecl.$type,
+        },
+      },
+      superTypes: [Transition.$type],
+    },
+    EventTransitionBody: {
+      name: EventTransitionBody.$type,
+      properties: {},
+      superTypes: [],
+    },
+    EventsSection: {
+      name: EventsSection.$type,
+      properties: {
+        events: {
+          name: EventsSection.events,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [Section.$type],
+    },
+    FieldDecl: {
+      name: FieldDecl.$type,
+      properties: {
+        defaultValue: {
+          name: FieldDecl.defaultValue,
+          optional: true,
+        },
+        name: {
+          name: FieldDecl.name,
+        },
+        type: {
+          name: FieldDecl.type,
+        },
+      },
+      superTypes: [],
+    },
+    FinalState: {
+      name: FinalState.$type,
+      properties: {
+        name: {
+          name: FinalState.name,
+        },
+      },
+      superTypes: [StateNode.$type],
+    },
+    GuardCall: {
+      name: GuardCall.$type,
+      properties: {
+        args: {
+          name: GuardCall.args,
+          defaultValue: [],
+          optional: true,
+        },
+        guard: {
+          name: GuardCall.guard,
+          referenceType: GuardDecl.$type,
+        },
+      },
+      superTypes: [],
+    },
+    GuardDecl: {
+      name: GuardDecl.$type,
+      properties: {
+        name: {
+          name: GuardDecl.name,
+        },
+        params: {
+          name: GuardDecl.params,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [],
+    },
+    GuardsSection: {
+      name: GuardsSection.$type,
+      properties: {
+        guards: {
+          name: GuardsSection.guards,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [Section.$type],
+    },
+    Invoke: {
+      name: Invoke.$type,
+      properties: {
+        actor: {
+          name: Invoke.actor,
+          referenceType: ActorDecl.$type,
+        },
+        args: {
+          name: Invoke.args,
+          defaultValue: [],
+          optional: true,
+        },
+        branches: {
+          name: Invoke.branches,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [],
+    },
+    InvokeBranch: {
+      name: InvokeBranch.$type,
+      properties: {
+        actions: {
+          name: InvokeBranch.actions,
+          defaultValue: [],
+          optional: true,
+        },
+        guard: {
+          name: InvokeBranch.guard,
+          optional: true,
+        },
+        kind: {
+          name: InvokeBranch.kind,
+        },
+        target: {
+          name: InvokeBranch.target,
+          referenceType: StateNode.$type,
+        },
+      },
+      superTypes: [],
+    },
+    LifecycleHook: {
+      name: LifecycleHook.$type,
+      properties: {
+        actions: {
+          name: LifecycleHook.actions,
+          defaultValue: [],
+        },
+        kind: {
+          name: LifecycleHook.kind,
+        },
+      },
+      superTypes: [],
+    },
+    Literal: {
+      name: Literal.$type,
+      properties: {},
+      superTypes: [],
+    },
+    LiteralPattern: {
+      name: LiteralPattern.$type,
+      properties: {
+        isNull: {
+          name: LiteralPattern.isNull,
+          defaultValue: false,
+          optional: true,
+        },
+        value: {
+          name: LiteralPattern.value,
+          optional: true,
+        },
+      },
+      superTypes: [Pattern.$type],
+    },
+    LiteralType: {
+      name: LiteralType.$type,
+      properties: {
+        isNull: {
+          name: LiteralType.isNull,
+          defaultValue: false,
+          optional: true,
+        },
+        value: {
+          name: LiteralType.value,
+          optional: true,
+        },
+      },
+      superTypes: [PrimaryType.$type],
+    },
+    LiteralValue: {
+      name: LiteralValue.$type,
+      properties: {
+        value: {
+          name: LiteralValue.value,
+        },
+      },
+      superTypes: [ValueExpr.$type],
+    },
+    Machine: {
+      name: Machine.$type,
+      properties: {
+        initial: {
+          name: Machine.initial,
+          referenceType: StateNode.$type,
+          optional: true,
+        },
+        name: {
+          name: Machine.name,
+        },
+        rulesets: {
+          name: Machine.rulesets,
+          defaultValue: [],
+          optional: true,
+        },
+        sections: {
+          name: Machine.sections,
+          defaultValue: [],
+          optional: true,
+        },
+        states: {
+          name: Machine.states,
+          defaultValue: [],
+          optional: true,
+        },
+        typeDecls: {
+          name: Machine.typeDecls,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [],
+    },
+    MatchArm: {
+      name: MatchArm.$type,
+      properties: {
+        actions: {
+          name: MatchArm.actions,
+          defaultValue: [],
+          optional: true,
+        },
+        pattern: {
+          name: MatchArm.pattern,
+        },
+        target: {
+          name: MatchArm.target,
+          referenceType: StateNode.$type,
+        },
+      },
+      superTypes: [],
+    },
+    MatchTransitionBody: {
+      name: MatchTransitionBody.$type,
+      properties: {
+        arms: {
+          name: MatchTransitionBody.arms,
+          defaultValue: [],
+        },
+        ruleset: {
+          name: MatchTransitionBody.ruleset,
+          referenceType: RulesetDecl.$type,
+        },
+      },
+      superTypes: [EventTransitionBody.$type],
+    },
+    Model: {
+      name: Model.$type,
+      properties: {
+        declarations: {
+          name: Model.declarations,
+          defaultValue: [],
+          optional: true,
+        },
+        machines: {
+          name: Model.machines,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [],
+    },
+    NamedPatternArg: {
+      name: NamedPatternArg.$type,
+      properties: {
+        fieldName: {
+          name: NamedPatternArg.fieldName,
+        },
+        pattern: {
+          name: NamedPatternArg.pattern,
+        },
+      },
+      superTypes: [PatternArg.$type],
+    },
+    NamedTypeRef: {
+      name: NamedTypeRef.$type,
+      properties: {
+        name: {
+          name: NamedTypeRef.name,
+        },
+        typeArgs: {
+          name: NamedTypeRef.typeArgs,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [PrimaryType.$type],
+    },
+    NewtypeDecl: {
+      name: NewtypeDecl.$type,
+      properties: {
+        name: {
+          name: NewtypeDecl.name,
+        },
+        wrappedType: {
+          name: NewtypeDecl.wrappedType,
+        },
+      },
+      superTypes: [TopLevelDecl.$type],
+    },
+    NullValue: {
+      name: NullValue.$type,
+      properties: {
+        isNull: {
+          name: NullValue.isNull,
+        },
+      },
+      superTypes: [ValueExpr.$type],
+    },
+    NumberLiteral: {
+      name: NumberLiteral.$type,
+      properties: {
+        value: {
+          name: NumberLiteral.value,
+        },
+      },
+      superTypes: [Literal.$type],
+    },
+    ParallelState: {
+      name: ParallelState.$type,
+      properties: {
+        name: {
+          name: ParallelState.name,
+        },
+        regions: {
+          name: ParallelState.regions,
+          defaultValue: [],
+        },
+      },
+      superTypes: [StateNode.$type],
+    },
+    Param: {
+      name: Param.$type,
+      properties: {
+        name: {
+          name: Param.name,
+        },
+        type: {
+          name: Param.type,
+        },
+      },
+      superTypes: [],
+    },
+    ParenType: {
+      name: ParenType.$type,
+      properties: {
+        inner: {
+          name: ParenType.inner,
+        },
+      },
+      superTypes: [PrimaryType.$type],
+    },
+    Pattern: {
+      name: Pattern.$type,
+      properties: {},
+      superTypes: [],
+    },
+    PatternArg: {
+      name: PatternArg.$type,
+      properties: {},
+      superTypes: [],
+    },
+    PositionalPatternArg: {
+      name: PositionalPatternArg.$type,
+      properties: {
+        binding: {
+          name: PositionalPatternArg.binding,
+          optional: true,
+        },
+        literal: {
+          name: PositionalPatternArg.literal,
+          optional: true,
+        },
+        wildcard: {
+          name: PositionalPatternArg.wildcard,
+          defaultValue: false,
+          optional: true,
+        },
+      },
+      superTypes: [PatternArg.$type],
+    },
+    PostfixType: {
+      name: PostfixType.$type,
+      properties: {
+        arrayDims: {
+          name: PostfixType.arrayDims,
+          defaultValue: [],
+          optional: true,
+        },
+        base: {
+          name: PostfixType.base,
+        },
+      },
+      superTypes: [],
+    },
+    PrimaryType: {
+      name: PrimaryType.$type,
+      properties: {},
+      superTypes: [],
+    },
+    RecordField: {
+      name: RecordField.$type,
+      properties: {
+        name: {
+          name: RecordField.name,
+        },
+        optional: {
+          name: RecordField.optional,
+          defaultValue: false,
+          optional: true,
+        },
+        type: {
+          name: RecordField.type,
+        },
+      },
+      superTypes: [],
+    },
+    RecordPattern: {
+      name: RecordPattern.$type,
+      properties: {
+        fields: {
+          name: RecordPattern.fields,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [Pattern.$type],
+    },
+    RecordPatternField: {
+      name: RecordPatternField.$type,
+      properties: {
+        name: {
+          name: RecordPatternField.name,
+        },
+        pattern: {
+          name: RecordPatternField.pattern,
+          optional: true,
+        },
+      },
+      superTypes: [],
+    },
+    RecordType: {
+      name: RecordType.$type,
+      properties: {
+        fields: {
+          name: RecordType.fields,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [PrimaryType.$type],
+    },
+    Region: {
+      name: Region.$type,
+      properties: {
+        children: {
+          name: Region.children,
+          defaultValue: [],
+          optional: true,
+        },
+        initial: {
+          name: Region.initial,
+          referenceType: StateNode.$type,
+          optional: true,
+        },
+        name: {
+          name: Region.name,
+        },
+      },
+      superTypes: [],
+    },
+    RuleArm: {
+      name: RuleArm.$type,
+      properties: {
+        condition: {
+          name: RuleArm.condition,
+          optional: true,
+        },
+        result: {
+          name: RuleArm.result,
+        },
+        wildcard: {
+          name: RuleArm.wildcard,
+          defaultValue: false,
+          optional: true,
+        },
+      },
+      superTypes: [],
+    },
+    RuleBinaryExpr: {
+      name: RuleBinaryExpr.$type,
+      properties: {
+        left: {
+          name: RuleBinaryExpr.left,
+        },
+        op: {
+          name: RuleBinaryExpr.op,
+        },
+        right: {
+          name: RuleBinaryExpr.right,
+        },
+      },
+      superTypes: [RuleExpr.$type],
+    },
+    RuleCompareOrMatch: {
+      name: RuleCompareOrMatch.$type,
+      properties: {
+        compOp: {
+          name: RuleCompareOrMatch.compOp,
+          optional: true,
+        },
+        isMatch: {
+          name: RuleCompareOrMatch.isMatch,
+          defaultValue: false,
+          optional: true,
+        },
+        pattern: {
+          name: RuleCompareOrMatch.pattern,
+          optional: true,
+        },
+        right: {
+          name: RuleCompareOrMatch.right,
+          optional: true,
+        },
+        subject: {
+          name: RuleCompareOrMatch.subject,
+        },
+        whereClause: {
+          name: RuleCompareOrMatch.whereClause,
+          optional: true,
+        },
+      },
+      superTypes: [RuleExpr.$type],
+    },
+    RuleExpr: {
+      name: RuleExpr.$type,
+      properties: {},
+      superTypes: [],
+    },
+    RuleUnaryNot: {
+      name: RuleUnaryNot.$type,
+      properties: {
+        op: {
+          name: RuleUnaryNot.op,
+        },
+        operand: {
+          name: RuleUnaryNot.operand,
+        },
+      },
+      superTypes: [RuleExpr.$type],
+    },
+    RulesetDecl: {
+      name: RulesetDecl.$type,
+      properties: {
+        arms: {
+          name: RulesetDecl.arms,
+          defaultValue: [],
+        },
+        name: {
+          name: RulesetDecl.name,
+        },
+        returnType: {
+          name: RulesetDecl.returnType,
+        },
+      },
+      superTypes: [],
+    },
+    Section: {
+      name: Section.$type,
+      properties: {},
+      superTypes: [],
+    },
+    StateNode: {
+      name: StateNode.$type,
+      properties: {},
+      superTypes: [],
+    },
+    StringLiteral: {
+      name: StringLiteral.$type,
+      properties: {
+        value: {
+          name: StringLiteral.value,
+        },
+      },
+      superTypes: [Literal.$type],
+    },
+    TopLevelDecl: {
+      name: TopLevelDecl.$type,
+      properties: {},
+      superTypes: [],
+    },
+    Transition: {
+      name: Transition.$type,
+      properties: {},
+      superTypes: [],
+    },
+    TypeAliasDecl: {
+      name: TypeAliasDecl.$type,
+      properties: {
+        name: {
+          name: TypeAliasDecl.name,
+        },
+        typeExpr: {
+          name: TypeAliasDecl.typeExpr,
+        },
+      },
+      superTypes: [TopLevelDecl.$type],
+    },
+    TypeExpr: {
+      name: TypeExpr.$type,
+      properties: {},
+      superTypes: [],
+    },
+    UnionType: {
+      name: UnionType.$type,
+      properties: {
+        members: {
+          name: UnionType.members,
+          defaultValue: [],
+        },
+      },
+      superTypes: [TypeExpr.$type],
+    },
+    ValueExpr: {
+      name: ValueExpr.$type,
+      properties: {},
+      superTypes: [],
+    },
+    VariantDecl: {
+      name: VariantDecl.$type,
+      properties: {
+        name: {
+          name: VariantDecl.name,
+        },
+        params: {
+          name: VariantDecl.params,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [],
+    },
+    WildcardPattern: {
+      name: WildcardPattern.$type,
+      properties: {
+        wildcard: {
+          name: WildcardPattern.wildcard,
+        },
+      },
+      superTypes: [Pattern.$type],
+    },
+  } as const satisfies langium.AstMetaData
 }
 
-export const reflection = new StatechartAstReflection();
+export const reflection = new StatechartAstReflection()

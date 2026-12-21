@@ -3,11 +3,13 @@
  * DO NOT EDIT MANUALLY!
  ******************************************************************************/
 
-import type { Grammar } from 'langium';
-import { loadGrammarFromJson } from 'langium';
+import type { Grammar } from "langium"
+import { loadGrammarFromJson } from "langium"
 
-let loadedStatechartGrammar: Grammar | undefined;
-export const StatechartGrammar = (): Grammar => loadedStatechartGrammar ?? (loadedStatechartGrammar = loadGrammarFromJson(`{
+let loadedStatechartGrammar: Grammar | undefined
+export const StatechartGrammar = (): Grammar =>
+  loadedStatechartGrammar ??
+  (loadedStatechartGrammar = loadGrammarFromJson(`{
   "$type": "Grammar",
   "isDeclared": true,
   "name": "Statechart",
@@ -3982,4 +3984,4 @@ export const StatechartGrammar = (): Grammar => loadedStatechartGrammar ?? (load
   "imports": [],
   "interfaces": [],
   "types": []
-}`));
+}`))
