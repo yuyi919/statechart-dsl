@@ -70,14 +70,7 @@ export default defineConfig({
   fmt: {
     semi: false,
     singleQuote: false,
-    ignorePatterns: [
-      ".agents/skills/**",
-      "AGENTS.md",
-      "backlog/**",
-      "packages/statechart-compiler/src/language/generated/**",
-      "packages/statechart-compiler/syntaxes/**",
-      "apps/web/src/generated/**",
-    ],
+    ignorePatterns: [".agents/skills/**", "AGENTS.md", "backlog/**"],
   },
   test: { include: ["{apps,packages}/*/tests/**/*.test.ts", "tests/**/*.test.ts"] },
 })

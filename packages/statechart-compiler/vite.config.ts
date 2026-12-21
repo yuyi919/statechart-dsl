@@ -4,7 +4,7 @@ export default defineConfig({
   run: {
     tasks: {
       "langium:generate": {
-        command: "langium generate",
+        command: "langium generate && vp fmt src/language/generated syntaxes",
         cache: {
           input: ["src/language/statechart.langium", "langium-config.json"],
           output: ["src/language/generated/**", "syntaxes/**"],

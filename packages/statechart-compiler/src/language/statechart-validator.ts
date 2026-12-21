@@ -62,7 +62,7 @@ export function registerValidationChecks(services: StatechartServices): void {
 }
 
 export class StatechartValidator {
-  checkUniqueDataVariants(dataDecl: DataDecl, accept: ValidationAcceptor): void {
+  checkUniqueDataVariants = (dataDecl: DataDecl, accept: ValidationAcceptor): void => {
     const seen = new Set<string>()
     for (const variant of dataDecl.variants) {
       if (seen.has(variant.name)) {
@@ -75,7 +75,7 @@ export class StatechartValidator {
     }
   }
 
-  checkRecordNoReservedFields(record: RecordType, accept: ValidationAcceptor): void {
+  checkRecordNoReservedFields = (record: RecordType, accept: ValidationAcceptor): void => {
     for (const field of record.fields) {
       if (field.name === "_tag" || field.name === "_adt") {
         accept(
@@ -87,7 +87,7 @@ export class StatechartValidator {
     }
   }
 
-  checkRulesetWildcardPosition(ruleset: RulesetDecl, accept: ValidationAcceptor): void {
+  checkRulesetWildcardPosition = (ruleset: RulesetDecl, accept: ValidationAcceptor): void => {
     let seenWildcard = false
     for (const arm of ruleset.arms) {
       if (seenWildcard) {
@@ -101,7 +101,7 @@ export class StatechartValidator {
     }
   }
 
-  checkMatchExhaustiveness(matchBody: MatchTransitionBody, accept: ValidationAcceptor): void {
+  checkMatchExhaustiveness = (matchBody: MatchTransitionBody, accept: ValidationAcceptor): void => {
     const ruleset = matchBody.ruleset.ref
     if (!ruleset) {
       return
@@ -141,7 +141,7 @@ export class StatechartValidator {
     }
   }
 
-  checkMachineHasInitial(machine: Machine, accept: ValidationAcceptor): void {
+  checkMachineHasInitial = (machine: Machine, accept: ValidationAcceptor): void => {
     if (machine.states.length > 0 && !machine.initial) {
       accept("error", `Machine '${machine.name}' must declare an 'initial' state.`, {
         node: machine,
@@ -150,7 +150,7 @@ export class StatechartValidator {
     }
   }
 
-  checkUniqueTopLevelStateNames(machine: Machine, accept: ValidationAcceptor): void {
+  checkUniqueTopLevelStateNames = (machine: Machine, accept: ValidationAcceptor): void => {
     const seen = new Set<string>()
     for (const state of machine.states) {
       if (seen.has(state.name)) {
@@ -163,7 +163,7 @@ export class StatechartValidator {
     }
   }
 
-  checkCompoundStateInitial(state: CompoundState, accept: ValidationAcceptor): void {
+  checkCompoundStateInitial = (state: CompoundState, accept: ValidationAcceptor): void => {
     if (state.children.length > 1 && !state.initial) {
       accept(
         "error",
@@ -173,7 +173,7 @@ export class StatechartValidator {
     }
   }
 
-  checkRegionHasInitial(region: Region, accept: ValidationAcceptor): void {
+  checkRegionHasInitial = (region: Region, accept: ValidationAcceptor): void => {
     if (region.children.length > 0 && !region.initial) {
       accept("error", `Parallel region '${region.name}' must declare an 'initial' state.`, {
         node: region,
@@ -182,7 +182,7 @@ export class StatechartValidator {
     }
   }
 
-  checkDuplicateUnguardedTransitions(state: CompoundState, accept: ValidationAcceptor): void {
+  checkDuplicateUnguardedTransitions = (state: CompoundState, accept: ValidationAcceptor): void => {
     const unguardedEvents = new Set<string>()
     for (const transition of state.transitions) {
       if (isEventTransition(transition)) {
@@ -207,7 +207,7 @@ export class StatechartValidator {
     }
   }
 
-  checkDeadEndLeafState(state: CompoundState, accept: ValidationAcceptor): void {
+  checkDeadEndLeafState = (state: CompoundState, accept: ValidationAcceptor): void => {
     const isLeaf = state.children.length === 0
     const hasOutgoing = state.transitions.length > 0 || state.invokes.length > 0
     if (isLeaf && !hasOutgoing) {
@@ -219,7 +219,7 @@ export class StatechartValidator {
     }
   }
 
-  checkUnreachableTopStates(machine: Machine, accept: ValidationAcceptor): void {
+  checkUnreachableTopStates = (machine: Machine, accept: ValidationAcceptor): void => {
     const initialRef = machine.initial?.ref
     if (!initialRef) {
       return
@@ -261,7 +261,7 @@ export class StatechartValidator {
     }
   }
 
-  checkActionArgCount(call: ActionCall, accept: ValidationAcceptor): void {
+  checkActionArgCount = (call: ActionCall, accept: ValidationAcceptor): void => {
     const decl = call.action.ref
     if (!decl) {
       return
@@ -275,7 +275,7 @@ export class StatechartValidator {
     }
   }
 
-  checkGuardArgCount(call: GuardCall, accept: ValidationAcceptor): void {
+  checkGuardArgCount = (call: GuardCall, accept: ValidationAcceptor): void => {
     const decl = call.guard.ref
     if (!decl) {
       return
@@ -289,7 +289,7 @@ export class StatechartValidator {
     }
   }
 
-  checkInvokeArgCount(invoke: Invoke, accept: ValidationAcceptor): void {
+  checkInvokeArgCount = (invoke: Invoke, accept: ValidationAcceptor): void => {
     const decl = invoke.actor.ref
     if (!decl) {
       return
