@@ -31,4 +31,4 @@ pnpm install
 | `pnpm run lsp`                               | 通过 `--stdio` 启动 Langium LSP Server                                                               |
 | `vp run fuzz:openai` / `vp run fuzz:minimax` | 自动构建编译器后调用 OpenAI 或 MiniMax 跑 validate → fix 闭环 Fuzzing                                |
 
-更多协作与构建约定见 [AGENTS.md](AGENTS.md)、[CONTRIBUTING.md](CONTRIBUTING.md) 与 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)；TypeScript 7 的双版本共存约定见 [docs/typescript-7-upgrade.md](docs/typescript-7-upgrade.md)。
+`.sc` 语法速查与完整示例见 [docs/dsl-syntax.md](docs/dsl-syntax.md)；更多协作与构建约定见 [AGENTS.md](AGENTS.md)、[CONTRIBUTING.md](CONTRIBUTING.md) 与 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)；TypeScript 7 的双版本共存约定见 [docs/typescript-7-upgrade.md](docs/typescript-7-upgrade.md)。

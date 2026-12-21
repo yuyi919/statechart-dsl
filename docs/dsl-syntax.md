@@ -1,0 +1,222 @@
+# Statechart DSL (`.sc`) 语法与使用手册
+
+`.sc` 是本仓库的轻量状态图与规则脚本语言：用来描述**类型、单轮派生事实（`facts`）、多策略规则表（`ruleset`）和状态机流转**。既可编译为 XState v5 TypeScript 代码，也可在浏览器里零 `eval` 实时校验与热替换。
+
+## 1. 1 分钟上手：最小完整样例
+
+```sc
+// 单行注释用 //，多行注释用 /* ... */
+data Mood {
+  Calm
+  Happy(reason: string)
+  Upset(reason: string, level: number)
+}
+
+machine Greeting {
+  context {
+    trust: number = 50
+  }
+
+  events {
+    MSG(kind: string, intensity: number)
+    RESET
+  }
+
+  actions {
+    logMood(note: string)
+  }
+
+  facts {
+    isStrong = event.intensity >= 70
+    isNice   = event.kind == "praise"
+    isHurt   = event.kind == "insult" and facts.isStrong
+  }
+
+  ruleset scoreDelta strategy sum -> number {
+    | facts.isHurt => 25
+    | facts.isNice => -10
+    | _ => 0
+  }
+
+  ruleset moodTags strategy collect -> string[] {
+    | facts.isHurt => "hurt"
+    | facts.isNice => "nice"
+    | _ => "neutral"
+  }
+
+  ruleset pickMood -> Mood {
+    | facts.isHurt => Mood.Upset("harsh_words", event.intensity)
+    | facts.isNice => Mood.Happy("kind_words")
+    | _ => Mood.Calm
+  }
+
+  initial idle
+
+  state idle {
+    on MSG -> match pickMood {
+      | Mood.Calm             => idle
+      | Mood.Happy(reason)    => warm / logMood(reason)
+      | Mood.Upset(reason, _) => defensive / logMood(reason)
+    }
+  }
+
+  state warm {
+    entry logMood("enter_warm")
+    on RESET -> idle
+  }
+
+  state defensive {
+    on RESET -> idle
+  }
+}
+```
+
+阅读顺序：**先定义类型（`data` / `newtype` / `type`）→ 声明输入与动作 → 用 `facts` 算中间特征 → 用 `ruleset` 产出打分或结论 → 用 `state` + `on ... -> match` 控制流转。**
+
+> **重要边界（先看懂再写）**：`.sc` 只负责**声明式规则求值与状态流转**，不会在脚本里直接修改 `context` 变量，也没有内置 `+ - * /` 算术、`if/else` 三元或字符串拼接。`scoreDelta`（`sum`）、`moodTags`（`collect`）、`peakIntensity`（`max`）这类结果，是在宿主 TypeScript 里通过 `evalRule_<name>(input)` / `evalRule_<name>WithTrace(input)`（AOT）或 `bundle.evaluateAll(input)`（浏览器运行时）消费并更新真实状态的。
+
+## 2. 词法与基础规则速查
+
+| 语法项 | 规则 |
+| --- | --- |
+| 注释 | 支持 `// 单行注释` 与 `/* 多行注释 */`（**不支持 `#`**） |
+| 字符串 | 支持双引号 `"..."` 和单引号 `'...'`，支持 `\` 转义 |
+| 数字 | **仅支持有符号整数**（如 `-10`、`0`、`85`），**不支持小数/浮点数**（如 `1.5`） |
+| 布尔与空值 | `true`、`false`、`null` |
+| 分支竖线 `\|` | `ruleset` 和 `match` 分支前的 `\|` 均为**可选**，建议统一写上（包括 `\| _ => ...`） |
+| 分隔符与结尾 | 语句间靠空白/换行分隔，**不需要分号**；record 字段 `{ a: number, b?: string }` 用逗号分隔（允许尾逗号） |
+| 数组类型 | 后缀写法 `string[]`、`number[][]`（也适用于 `actions` / `events` 参数与 `ruleset` 返回类型） |
+
+## 3. 类型声明
+
+类型可写在文件顶层（供多状态机共享）或 `machine` 内部：
+
+| 语法 | 用途与注意点 |
+| --- | --- |
+| `newtype UserId = string` | 给基础类型加个专属标签（编译为 `{ _tag: 'UserId', value: string }`），防止把普通字符串当 ID 混传 |
+| `data Decision { Approve Review(reason: string) }` | 枚举式联合类型（每个选项叫变体，可无参或带具名字段，运行期带 `_adt` + `_tag`） |
+| `type Payload = { score: number, note?: string }` | 对象结构类型（`?` 表示可选）。**禁止在 `{ ... }` 内使用 `_tag` 或 `_adt`**（与上面两种类型的内部标签冲突） |
+| `type Mixed = Decision \| UserId \| "bypass" \| null` | 自由混用多种类型、字符串/数字字面量与 `null` |
+
+## 4. `machine` 内部声明块
+
+- `context { name: type = defaultValue }`：状态机上下文结构（默认值可选）。
+- `events { EVENT_NAME(param: type, ...) }`：外部输入事件及载荷字段。
+- `actions { actionName(param: type, ...) }`：转移或进入/退出时触发的动作（只能传声明过的参数个数）。
+- `guards { guardName(param: type, ...) }`：用于直连转移 `[guard(arg)]` 的守卫函数（真实实现在宿主 TypeScript 中提供）。
+- `actors { actorName(param: type): returnType }`：用于 `invoke` 异步调用的声明。
+
+## 5. `facts`：单轮无环派生特征
+
+`facts` 用于把零散条件提炼成可复用的布尔/特征值，规则内通过 `facts.<name>` 引用：
+
+```sc
+facts {
+  isStrong   = event.intensity >= 70
+  isLowTrust = ctx.trust < 30
+  escalated  = event.kind == "insult" and (facts.isStrong or facts.isLowTrust)
+}
+```
+
+规则与约束：
+- **允许互相引用，但不能成环**：编译器会按依赖先后顺序自动排序计算；若 `a` 依赖 `b`、`b` 依赖 `a` 会直接报错。
+- **同机器内名称唯一**：重复声明同名 `fact` 会报错。
+- **只能引用已声明的 `facts.<name>`**：拼错名字会报错。
+- **多事件共享提醒**：如果机器里有多个载荷不同的事件（如 `WAIT_TICK(minutes)` 与 `FRIEND_MSG(kind, text)`），在 `facts` 里访问某个事件独有字段时，另一事件上该字段会是 `undefined`（`undefined >= 30` 为 `false`，不会直接崩溃，但逻辑上要留意）。
+- `facts` 只做**单轮特征计算**，不保留跨轮历史记忆；不支持 `+ - * /` 或 `if/else`。
+
+## 6. `ruleset`：规则表与 4 种命中策略
+
+```sc
+ruleset <规则名> [strategy first | collect | sum | max] -> <返回类型> {
+  | <条件表达式> => <返回值>
+  ...
+  | _ => <兜底返回值>
+}
+```
+
+注意：`strategy` 后面是**空格**加策略名（如 `strategy sum`），不要加括号；不写时默认 `first`。
+
+| 策略 | 行为 | 典型用途 | 注意点 |
+| --- | --- | --- | --- |
+| `first`（默认） | 按顺序返回**第一条**命中分支 | 最终状态分类（如 `Mood`） | 强烈建议以 `\| _ => ...` 结尾，否则全不命中时运行期会抛错（Validator 会警告）；`_` 后不能再写分支 |
+| `collect` | 收集**所有**命中分支的结果为数组 | 打标签（如 `tags -> string[]`） | 若写 `\| _ => ...`，仅在前面 **0 条命中**时生效 |
+| `sum` | 对所有命中分支求和 | 累加增量（如 `scoreDelta`） | 返回类型必须是 `number` |
+| `max` | 取所有命中分支最大值 | 取情绪峰值（如 `peakIntensity`） | 返回类型必须是 `number`；0 条命中且无 `_` 时返回 `0` |
+
+条件表达式支持：
+- 逻辑：`or`、`and`、`!` / `not`、圆括号 `(...)`（优先级：`!` > `and` > `or`）
+- 比较：`==`、`!=`、`>=`、`<=`、`>`、`<`
+- 模式匹配：`is <Pattern> [where <RuleExpr>]`
+  - 当需要在返回值里引用 `is` 解构出的变量（如 `sev`）时，把额外条件写进 `where`：
+    ```sc
+    // ✅ 正确：is 作为顶层条件，额外条件放 where 里
+    | ctx.tone is Tone.Harsh(sev) where sev >= 85 and facts.isLowTrust => sev
+
+    // ❌ 避免：顶层混写 and/or，会导致 sev 变量无法绑定到右侧返回值
+    | ctx.tone is Tone.Harsh(sev) and facts.isLowTrust => sev
+    ```
+
+值与路径引用：
+- 允许的根对象：`ctx.<field>`（或 `context.<field>`）、`event.<field>`、`facts.<name>`、字面量（`"ok"`、`10`、`true`、`null`）。
+- 构造函数：`Mood.Upset("reason", 80)` 或无参 `Mood.Calm`。
+- 禁止访问 `__proto__`、`constructor`、`prototype` 等原型链键。
+
+## 7. 状态、转移、`entry`/`exit` 与 `match` 绑定规则
+
+- 每个 `machine` 及包含多个子状态的复合 `state`（或 `parallel` 中的 `region`）必须声明 `initial <stateName>`。
+- 没有任何出边的终态应写成 `final <name>`（不要写成空的 `state <name>`）；`final` 上不能挂 `entry`/`exit`。
+- 普通 `state` 内部可用生命周期钩子：`entry action1, action2("note")` 和 `exit cleanup`。
+- `on` 每次只能写**一个事件名**（不支持 `on A | B`）；4 种转移写法：
+  1. **直连转移**：`on EVENT [guard(arg)] -> target / action1, action2(arg)`（`[...]` 里只能写 `guards` 块声明的函数）
+  2. **定时转移**：`after 24h -> target / action`（单位：`ms`、`s`、`m`、`h`）
+  3. **异步调用**：`invoke actor(ctx.id) { onDone -> ok  onError [canRetry] -> retry / inc }`
+  4. **规则集分流（`match`）**：
+     ```sc
+     on MSG -> match pickMood {
+       | Mood.Calm             => idle
+       | Mood.Happy(reason)    => warm / logMood(reason)
+       | Mood.Upset(reason, _) => defensive / logMood(reason)
+     }
+     ```
+     - **跳回自身**：直接写当前状态名（如 `=> idle`）。
+     - **穷尽性**：对 `strategy first` 的规则集，`match` 必须覆盖返回类型（如 `Mood`）的全部变体，或者用 `| _ => ...` 兜底；重复分支会报错。
+     - **动作参数绑定**：`/ action(arg)` 里的每个参数可以是字面量（如 `"made_it"`、`10`），若是标识符则必须来自当前分支 `pattern` 绑定的变量（如 `reason`）、`ctx`/`context`/`event`/`facts`，或已声明的 `data`/`newtype` 类型名；**未绑定标识符会被 Validator 直接拦截报错**。
+
+嵌套复合状态 / 并行区域（可选进阶）：
+```sc
+parallel Session {
+  region audio {
+    initial muted
+    state muted { on UNMUTE -> live }
+    state live  { on MUTE -> muted }
+  }
+  region chat {
+    initial open
+    state open { on CLOSE -> closed }
+    final closed
+  }
+}
+```
+
+## 8. 模式匹配写法速查
+
+| 模式 | 示例 | 说明 |
+| --- | --- | --- |
+| 通配符 | `_` | 匹配任意值且不绑定变量 |
+| 字面量 / `null` | `"ok"`、`100`、`true`、`null` | 精确匹配 |
+| ADT 构造器（位置） | `Mood.Upset(reason, _)` | 按顺序绑定 `reason`，忽略第二个字段 |
+| ADT 构造器（具名） | `Mood.Upset(reason: r)` | 按字段名匹配并绑定到 `r` |
+| 记录解构 | `{ score: s, note }` | 匹配包含对应字段的对象（不匹配原型链继承属性）；`note` 同名绑定 |
+
+## 9. 常见报错速查
+
+| 报错关键词 | 原因 | 怎么改 |
+| --- | --- | --- |
+| `Unbound identifier 'xxx' in action` | `match` 分支动作里用了当前分支没绑定的变量名 | 确认变量名与左侧模式括号里的名字一致，或改用 `ctx.*`/`event.*`/`facts.*`/字面量 |
+| `Non-exhaustive match on ruleset` | `match` 漏写了某个 `data` 变体且无 `_` 兜底 | 补齐缺失变体或加 `\| _ => ...` |
+| `Cyclic dependency detected in facts` | `facts` 里出现循环引用（如 `a` 依赖 `b`，`b` 依赖 `a`） | 拆开或改为单向依赖 |
+| `Duplicate fact 'xxx'` | 同一台机器里写了两个同名 `fact` | 改名或合并 |
+| `strategy 'sum'/'max' must declare return type 'number'` | `sum`/`max` 返回类型不是 `number` | 把 `->` 后改成 `number` |
+| `Unreachable rule arm after wildcard '_'` | `first` 规则集里 `_` 后面又写了分支 | 把 `\| _ => ...` 移到最后一行 |
+| 保留字段 `_tag` / `_adt` 报错 | 在 `{ ... }` record 里用了保留名 | 改用其他字段名 |
