@@ -4,7 +4,7 @@ title: 升级 Langium 3.2 → 4.5 并排查破坏性变更
 status: Done
 assignee: []
 created_date: '2026-12-21T04:50:43Z'
-updated_date: '2026-12-21T05:34:06Z'
+updated_date: '2026-12-21T05:38:34Z'
 labels:
   - deps
   - langium
@@ -44,6 +44,8 @@ pnpm-workspace.yaml catalog 中 langium/langium-cli 停留在 3.2.0，vscode-lan
 验证：vp check 0 error（剩 14 条 unbound-method 警告为误报，Langium 以 check.call(validator) 绑定 this，validator 方法未用 this）；pnpm run verify 全绿（11/11 任务、19 用例、smoke packages 与 smoke production 通过）；LSP 入口用 LSP 帧 initialize 握手验证可正常返回 capabilities。
 
 收尾：StatechartValidator 的 14 个方法改为箭头函数类属性（= () =>），unbound-method 警告归零；代码生成后自动格式化——langium:generate 与 compile:statecharts 命令追加 vp fmt，根 vite.config.ts 的 fmt.ignorePatterns 移除 generated/syntaxes 目录，生成产物按仓库风格提交。验证：vp check 无错误无警告；pnpm run verify 13/13 任务与 19 用例全绿；--no-cache 重跑两个生成任务后 git 工作树保持干净，说明生成产物已稳定。
+
+Langium 3.2→4.5 差异对比（对比 node_modules 中 langium@3.2.0 与 langium@4.5.0 包源码与两版生成物）：1) 传递依赖 chevrotain 11.0.3→13.2.0、chevrotain-allstar 0.3→0.5、vscode-uri 3.0.8→3.2.0，新增 vscode-languageserver-protocol 3.18.7 / types 3.18.6 / @chevrotain/regexp-to-ast；engines node>=16 → ^22.22.2||^24.15.0||>=26；exports 表面不变。2) 生成物 ast.ts：类型常量由字符串改为 { $type, 属性名映射 } as const，类型守卫改用 X.$type；AstReflection 由 getAllTypes()+computeIsSubtype() 改为静态 types 映射（带 referenceType/defaultValue/optional 元数据）；AST 接口字段逐项比对语义等价。3) 旧生成物带 mode:'development' 而运行时 langium 3.2 无该字段，旧基线 TS2353 报错，4.5 后消失。4) Langium 4 语法新增 assoc/infix/left/right/on 关键字。5) LSP 11 破坏点：导出改 ./node（node.js 失效）、Diagnostic.message 变 string|MarkupContent（需 Diagnostic.getMessageString）。
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

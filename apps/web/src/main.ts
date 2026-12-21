@@ -3,6 +3,8 @@ import { greetingPath, parseGreetingResponse } from "@starter/contract"
 import { maxLabelLength, normalizeLabel } from "@starter/shared"
 import { createActor, fromPromise, type AnyActorRef } from "xstate"
 
+import { renderMermaid } from "./mermaid-view"
+
 import { trafficLightMachine } from "./generated/traffic-light.machine.js"
 import { checkoutFlowMachine } from "./generated/checkout-flow.machine.js"
 import { orderFlowMachine } from "./generated/order-flow.machine.js"
@@ -33,6 +35,7 @@ const ctxEl = document.querySelector<HTMLPreElement>("#context-view")!
 const logEl = document.querySelector<HTMLUListElement>("#event-log")!
 const dslEl = document.querySelector<HTMLPreElement>("#dsl-source")!
 const mmdEl = document.querySelector<HTMLPreElement>("#mermaid-source")!
+const diagramEl = document.querySelector<HTMLDivElement>("#mermaid-diagram")!
 const resetBtn = document.querySelector<HTMLButtonElement>("#reset-btn")!
 const tabButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("#demo-tabs button"))
 
@@ -48,6 +51,11 @@ function pushLog(entry: string) {
 
 function escapeHtml(s: string): string {
   return s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
+}
+
+function showMermaid(source: string) {
+  mmdEl.textContent = source
+  void renderMermaid(diagramEl, source)
 }
 
 function renderSnapshot(actor: AnyActorRef) {
@@ -72,7 +80,7 @@ function mountDemo(key: DemoKey) {
     titleEl.textContent = "1. TrafficLight (简单)"
     descEl.textContent = "定时 after 自动切灯 + 手动 NEXT / EMERGENCY / RESUME 转移。"
     dslEl.textContent = trafficSc
-    mmdEl.textContent = trafficMmd
+    showMermaid(trafficMmd)
 
     const machine = trafficLightMachine.provide({
       actions: {
@@ -99,7 +107,7 @@ function mountDemo(key: DemoKey) {
     titleEl.textContent = "2. CheckoutFlow (并行状态)"
     descEl.textContent = "parallel active 内包含 payment 与 shipping 两个独立正交 region。"
     dslEl.textContent = checkoutSc
-    mmdEl.textContent = checkoutMmd
+    showMermaid(checkoutMmd)
 
     const actor = createActor(checkoutFlowMachine)
     actor.subscribe(() => renderSnapshot(actor))
@@ -133,7 +141,7 @@ function mountDemo(key: DemoKey) {
     descEl.textContent =
       "高额订单 (>= 1000) 进入审批并带 15s after 超时；扣款通过 invoke Actor 执行并支持重试。"
     dslEl.textContent = orderSc
-    mmdEl.textContent = orderMmd
+    showMermaid(orderMmd)
 
     let shouldFail = false
     let retries = 0
@@ -222,7 +230,7 @@ function mountDemo(key: DemoKey) {
   descEl.textContent =
     "切换不同 RiskInput（ADT / newtype / 结构对象 / 字面量），观察 ruleset 模式匹配与 match 穷尽路由。"
   dslEl.textContent = riskSc
-  mmdEl.textContent = riskMmd
+  showMermaid(riskMmd)
 
   const riskPresets: Record<string, RiskInput> = {
     low: RiskLevel.Low,

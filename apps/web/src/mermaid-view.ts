@@ -1,0 +1,57 @@
+/**
+ * 浏览器端 Mermaid 渲染封装。
+ *
+ * - `mermaid` 通过动态 `import()` 按需加载，模块级缓存 promise，切换 demo 不会重复加载。
+ * - `initialize()` 只跑一次；每次渲染使用唯一 id，避免同一页面里 svg id 冲突。
+ * - 渲染失败（语法错误、加载失败）时不抛异常：容器内显示错误信息 + 源码文本回退。
+ */
+
+type MermaidApi = (typeof import("mermaid"))["default"]
+
+let mermaidPromise: Promise<MermaidApi> | undefined
+let renderToken = 0
+
+function loadMermaid(): Promise<MermaidApi> {
+  mermaidPromise ??= import("mermaid")
+    .then((mod) => {
+      const mermaid = mod.default
+      mermaid.initialize({ startOnLoad: false, securityLevel: "strict" })
+      return mermaid
+    })
+    .catch((error: unknown) => {
+      // 允许下次切换 demo 时重新尝试加载。
+      mermaidPromise = undefined
+      throw error
+    })
+  return mermaidPromise
+}
+
+function showFailure(container: HTMLElement, source: string, error: unknown): void {
+  const message = error instanceof Error ? error.message : String(error)
+  const box = document.createElement("div")
+  box.className = "mermaid-error"
+  box.setAttribute("role", "alert")
+  box.textContent = `Mermaid 渲染失败：${message}`
+  const fallback = document.createElement("pre")
+  fallback.className = "code-view"
+  fallback.textContent = source
+  container.replaceChildren(box, fallback)
+}
+
+/** 把 `source`（stateDiagram-v2 文本）渲染成 SVG 写入 `container`；失败时显示错误 + 源码回退。 */
+export async function renderMermaid(container: HTMLElement, source: string): Promise<void> {
+  const token = ++renderToken
+  container.replaceChildren()
+
+  try {
+    const mermaid = await loadMermaid()
+    const { svg, bindFunctions } = await mermaid.render(`mermaid-diagram-${token}`, source)
+    // 期间又发生了新的渲染请求：丢弃过期结果，避免旧图覆盖新图。
+    if (token !== renderToken) return
+    container.innerHTML = svg
+    bindFunctions?.(container)
+  } catch (error: unknown) {
+    if (token !== renderToken) return
+    showFailure(container, source, error)
+  }
+}

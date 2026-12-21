@@ -5,6 +5,7 @@
   "dependencies": {
     "@starter/contract": "workspace:*",
     "@starter/shared": "workspace:*",
+    "mermaid": "catalog:",
     "xstate": "catalog:"
   },
   "devDependencies": {
