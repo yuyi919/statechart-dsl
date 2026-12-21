@@ -14,6 +14,18 @@ export {
   type RuleBundle,
   type RuleStrategyKind,
 } from "./runtime/live-rules.js"
+export {
+  evalStatechartSource,
+  outlineStatechartSource,
+  validateStatechartSource,
+  type EvalSourceReport,
+  type MachineOutline,
+  type OutlineSourceReport,
+  type RulesetOutline,
+  type StateOutline,
+  type TypeDeclOutline,
+  type ValidateSourceReport,
+} from "./runtime/agent-tools.js"
 export { compileMachineToMermaid } from "./language/mermaid.js"
 export {
   collectMachineFacts,

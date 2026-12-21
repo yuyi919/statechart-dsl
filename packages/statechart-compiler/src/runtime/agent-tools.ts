@@ -1,0 +1,270 @@
+import { EmptyFileSystem, URI } from "langium"
+import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
+import {
+  isActionsSection,
+  isActorsSection,
+  isCompoundState,
+  isContextSection,
+  isDataDecl,
+  isEventsSection,
+  isFinalState,
+  isGuardsSection,
+  isNewtypeDecl,
+  isParallelState,
+  isTypeAliasDecl,
+  type Machine,
+  type Model,
+  type StateNode,
+  type TopLevelDecl,
+} from "../language/generated/ast.js"
+import { createStatechartServices, type StatechartServices } from "../language/statechart-module.js"
+import {
+  loadLiveRules,
+  type LiveDiagnostic,
+  type LiveEvalInput,
+  type LiveRuleEvaluation,
+  type RuleStrategyKind,
+} from "./live-rules.js"
+
+export interface ValidateSourceReport {
+  readonly ok: boolean
+  readonly machineName: string | null
+  readonly errorCount: number
+  readonly warningCount: number
+  readonly diagnostics: readonly LiveDiagnostic[]
+}
+
+export interface TypeDeclOutline {
+  readonly kind: "data" | "newtype" | "type"
+  readonly name: string
+  readonly variants?: readonly string[]
+}
+
+export interface RulesetOutline {
+  readonly name: string
+  readonly strategy: RuleStrategyKind
+  readonly armCount: number
+  readonly hasWildcard: boolean
+}
+
+export interface StateOutline {
+  readonly name: string
+  readonly kind: "compound" | "parallel" | "final"
+}
+
+export interface MachineOutline {
+  readonly name: string
+  readonly initial: string | null
+  readonly types: readonly TypeDeclOutline[]
+  readonly contextFields: readonly string[]
+  readonly events: readonly string[]
+  readonly actions: readonly string[]
+  readonly guards: readonly string[]
+  readonly actors: readonly string[]
+  readonly facts: readonly string[]
+  readonly rulesets: readonly RulesetOutline[]
+  readonly states: readonly StateOutline[]
+}
+
+export interface OutlineSourceReport {
+  readonly ok: boolean
+  readonly types: readonly TypeDeclOutline[]
+  readonly machines: readonly MachineOutline[]
+  readonly diagnostics: readonly LiveDiagnostic[]
+}
+
+export interface EvalSourceReport {
+  readonly ok: boolean
+  readonly machineName: string | null
+  readonly facts: Readonly<Record<string, unknown>>
+  readonly results: Readonly<Record<string, LiveRuleEvaluation>>
+  readonly diagnostics: readonly LiveDiagnostic[]
+  readonly error?: string
+}
+
+let cachedServices: StatechartServices | undefined
+let outlineDocCounter = 0
+
+function getOutlineServices(): StatechartServices {
+  if (!cachedServices) {
+    cachedServices = createStatechartServices(EmptyFileSystem).Statechart
+  }
+  return cachedServices
+}
+
+function summarizeTypeDecl(decl: TopLevelDecl): TypeDeclOutline {
+  if (isDataDecl(decl)) {
+    return Object.freeze({
+      kind: "data",
+      name: decl.name,
+      variants: Object.freeze(decl.variants.map((v) => v.name)),
+    })
+  }
+  if (isNewtypeDecl(decl)) {
+    return Object.freeze({ kind: "newtype", name: decl.name })
+  }
+  if (isTypeAliasDecl(decl)) {
+    return Object.freeze({ kind: "type", name: decl.name })
+  }
+  return Object.freeze({ kind: "type", name: "" })
+}
+
+function summarizeState(node: StateNode): StateOutline {
+  const kind: StateOutline["kind"] = isFinalState(node)
+    ? "final"
+    : isParallelState(node)
+      ? "parallel"
+      : isCompoundState(node)
+        ? "compound"
+        : "compound"
+  return Object.freeze({ name: node.name, kind })
+}
+
+function summarizeMachine(machine: Machine): MachineOutline {
+  const contextFields = machine.sections
+    .filter(isContextSection)
+    .flatMap((s) => s.fields.map((f) => f.name))
+  const events = machine.sections
+    .filter(isEventsSection)
+    .flatMap((s) => s.events.map((e) => e.name))
+  const actions = machine.sections
+    .filter(isActionsSection)
+    .flatMap((s) => s.actions.map((a) => a.name))
+  const guards = machine.sections
+    .filter(isGuardsSection)
+    .flatMap((s) => s.guards.map((g) => g.name))
+  const actors = machine.sections
+    .filter(isActorsSection)
+    .flatMap((s) => s.actors.map((a) => a.name))
+
+  const rawFacts = collectMachineFacts(machine)
+  const factSort = sortFactsTopologically(rawFacts)
+  const factNames =
+    factSort.cycles.length === 0
+      ? factSort.ordered.map((f) => f.name)
+      : rawFacts.map((f) => f.name)
+
+  const rulesets: RulesetOutline[] = machine.rulesets.map((rs) =>
+    Object.freeze({
+      name: rs.name,
+      strategy: (rs.strategy ?? "first") as RuleStrategyKind,
+      armCount: rs.arms.length,
+      hasWildcard: rs.arms.some((a) => Boolean(a.wildcard)),
+    }),
+  )
+
+  return Object.freeze({
+    name: machine.name,
+    initial: machine.initial?.$refText ?? null,
+    types: Object.freeze(machine.typeDecls.map(summarizeTypeDecl)),
+    contextFields: Object.freeze(contextFields),
+    events: Object.freeze(events),
+    actions: Object.freeze(actions),
+    guards: Object.freeze(guards),
+    actors: Object.freeze(actors),
+    facts: Object.freeze(factNames),
+    rulesets: Object.freeze(rulesets),
+    states: Object.freeze(machine.states.map(summarizeState)),
+  })
+}
+
+export async function validateStatechartSource(source: string): Promise<ValidateSourceReport> {
+  const res = await loadLiveRules(source)
+  if (res.ok) {
+    return Object.freeze({
+      ok: true,
+      machineName: res.bundle.machineName,
+      errorCount: 0,
+      warningCount: res.warnings.length,
+      diagnostics: res.diagnostics,
+    })
+  }
+  return Object.freeze({
+    ok: false,
+    machineName: null,
+    errorCount: res.errors.length,
+    warningCount: res.warnings.length,
+    diagnostics: res.diagnostics,
+  })
+}
+
+export async function outlineStatechartSource(source: string): Promise<OutlineSourceReport> {
+  const services = getOutlineServices()
+  const shared = services.shared
+  const uri = URI.parse(`memory:///outline-statechart-${++outlineDocCounter}.sc`)
+  const document = shared.workspace.LangiumDocumentFactory.fromString<Model>(source, uri)
+  shared.workspace.LangiumDocuments.addDocument(document)
+
+  try {
+    await shared.workspace.DocumentBuilder.build([document], { validation: true })
+    const diagnostics: LiveDiagnostic[] = (document.diagnostics ?? []).map((diag) =>
+      Object.freeze({
+        severity: diag.severity === 1 ? "error" : diag.severity === 2 ? "warning" : "info",
+        message: diag.message,
+        line: diag.range.start.line + 1,
+        column: diag.range.start.character + 1,
+        endLine: diag.range.end.line + 1,
+        endColumn: diag.range.end.character + 1,
+      }),
+    )
+    const model = document.parseResult.value
+    const hasErrors = diagnostics.some((d) => d.severity === "error")
+    return Object.freeze({
+      ok: !hasErrors,
+      types: Object.freeze((model?.declarations ?? []).map(summarizeTypeDecl)),
+      machines: Object.freeze((model?.machines ?? []).map(summarizeMachine)),
+      diagnostics: Object.freeze(diagnostics),
+    })
+  } finally {
+    shared.workspace.LangiumDocuments.deleteDocument(uri)
+  }
+}
+
+export async function evalStatechartSource(
+  source: string,
+  input: LiveEvalInput,
+  options?: { ruleset?: string; maxSteps?: number },
+): Promise<EvalSourceReport> {
+  const res = await loadLiveRules(source, { maxSteps: options?.maxSteps })
+  if (!res.ok) {
+    return Object.freeze({
+      ok: false,
+      machineName: null,
+      facts: Object.freeze({}),
+      results: Object.freeze({}),
+      diagnostics: res.diagnostics,
+      error: `Validation failed with ${res.errors.length} error(s).`,
+    })
+  }
+
+  try {
+    const facts = res.bundle.evaluateFacts(input, options?.maxSteps)
+    if (options?.ruleset) {
+      const single = res.bundle.evaluateRuleset(options.ruleset, input, options?.maxSteps)
+      return Object.freeze({
+        ok: true,
+        machineName: res.bundle.machineName,
+        facts,
+        results: Object.freeze({ [options.ruleset]: single }),
+        diagnostics: res.diagnostics,
+      })
+    }
+    const results = res.bundle.evaluateAll(input, options?.maxSteps)
+    return Object.freeze({
+      ok: true,
+      machineName: res.bundle.machineName,
+      facts,
+      results,
+      diagnostics: res.diagnostics,
+    })
+  } catch (err) {
+    return Object.freeze({
+      ok: false,
+      machineName: res.bundle.machineName,
+      facts: Object.freeze({}),
+      results: Object.freeze({}),
+      diagnostics: res.diagnostics,
+      error: err instanceof Error ? err.message : String(err),
+    })
+  }
+}

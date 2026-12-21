@@ -1,9 +1,13 @@
 ---
 id: TASK-4.2
 title: 扩展 statechart-cli 面向 Agent 的确定性 JSON 子命令（validate / outline / eval）
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-21T10:22:30Z'
+updated_date: '2026-12-21T10:24:55Z'
+field_updated_at:
+  status: '2026-12-21T10:24:55.975Z'
+  content: '2026-12-21T10:24:55.975Z'
 labels:
   - cli
   - agent-tooling
@@ -14,6 +18,10 @@ ordinal: 9000
 workflow_history:
   - at: '2026-12-21T10:22:30Z'
     status: To Do
+  - at: '2026-12-21T10:24:55Z'
+    from: To Do
+    status: In Progress
+    checked: {ac: [1, 2, 3]}
 ---
 
 ## Description
@@ -24,8 +32,14 @@ workflow_history:
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 新增 validate --json：输出精确行/列/severity/message 诊断列表，存在 error 时退出非零
-- [ ] #2 新增 outline --json：输出文件的类型、facts、ruleset 签名（含 strategy）与状态列表
-- [ ] #3 新增 eval --ruleset <name> --input <json> --json：复用零 eval 运行时执行规则求值并返回 RuleEvalTrace
+- [x] #1 新增 validate --json：输出精确行/列/severity/message 诊断列表，存在 error 时退出非零
+- [x] #2 新增 outline --json：输出文件的类型、facts、ruleset 签名（含 strategy）与状态列表
+- [x] #3 新增 eval --ruleset <name> --input <json> --json：复用零 eval 运行时执行规则求值并返回 RuleEvalTrace
 - [ ] #4 补充对应单测覆盖成功、静态报错与运行时求值路径
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+Implemented validateStatechartSource, outlineStatechartSource, evalStatechartSource in src/runtime/agent-tools.ts (exported from both root and /browser), wired validate/outline/eval --json into statechart-cli, and added unit tests in tests/agent-tools.test.ts. Run pnpm run verify locally to check off AC #4.
+<!-- SECTION:NOTES:END -->

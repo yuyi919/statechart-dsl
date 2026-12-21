@@ -8,6 +8,12 @@ import type { Model } from "../language/generated/ast.js"
 import { createStatechartServices } from "../language/statechart-module.js"
 import { extractAstNode } from "./cli-util.js"
 import { generateFromModel } from "./generator.js"
+import {
+  evalStatechartSource,
+  outlineStatechartSource,
+  validateStatechartSource,
+} from "../runtime/agent-tools.js"
+import type { LiveEvalInput } from "../runtime/live-rules.js"
 
 function resolveInputFiles(target: string): string[] {
   const abs = path.resolve(target)
@@ -75,6 +81,107 @@ program
         chalk.green(`OK: ${file} (${model.machines.length} machine(s) validated with 0 errors)`),
       )
     }
+  })
+
+function readJsonInput(raw: string): LiveEvalInput {
+  const text = raw.startsWith("@") ? fs.readFileSync(path.resolve(raw.slice(1)), "utf-8") : raw
+  const parsed = JSON.parse(text) as Partial<LiveEvalInput>
+  return {
+    context: parsed.context ?? {},
+    event: parsed.event ?? {},
+  }
+}
+
+program
+  .command("validate")
+  .argument("<target>", "Source .sc file or directory containing .sc files")
+  .option("--json", "Emit machine-readable JSON diagnostics", false)
+  .description("Validate .sc file(s) with structured diagnostics for CI and AI agents")
+  .action(async (target: string, opts: { json: boolean }) => {
+    const inputs = resolveInputFiles(target)
+    const results = []
+    let hasErrors = false
+    for (const file of inputs) {
+      const source = fs.readFileSync(file, "utf-8")
+      const report = await validateStatechartSource(source)
+      if (!report.ok) hasErrors = true
+      results.push({ file, ...report })
+    }
+    if (opts.json) {
+      console.log(JSON.stringify({ ok: !hasErrors, files: results }, null, 2))
+    } else {
+      for (const r of results) {
+        if (r.ok) {
+          console.log(chalk.green(`OK: ${r.file} (${r.warningCount} warning(s))`))
+        } else {
+          console.error(chalk.red(`FAIL: ${r.file} (${r.errorCount} error(s))`))
+          for (const d of r.diagnostics) {
+            const line = `  [${d.severity}] L${d.line}:${d.column} ${d.message}`
+            console.error(d.severity === "error" ? chalk.red(line) : chalk.yellow(line))
+          }
+        }
+      }
+    }
+    if (hasErrors) process.exit(1)
+  })
+
+program
+  .command("outline")
+  .argument("<target>", "Source .sc file or directory containing .sc files")
+  .option("--json", "Emit machine-readable JSON outline", false)
+  .description("Inspect types, facts, rulesets, and states of .sc file(s)")
+  .action(async (target: string, opts: { json: boolean }) => {
+    const inputs = resolveInputFiles(target)
+    const results = []
+    let hasErrors = false
+    for (const file of inputs) {
+      const source = fs.readFileSync(file, "utf-8")
+      const report = await outlineStatechartSource(source)
+      if (!report.ok) hasErrors = true
+      results.push({ file, ...report })
+    }
+    if (opts.json) {
+      console.log(JSON.stringify({ ok: !hasErrors, files: results }, null, 2))
+    } else {
+      for (const r of results) {
+        console.log(chalk.cyan(`${r.file} (${r.machines.length} machine(s))`))
+        for (const m of r.machines) {
+          console.log(
+            `  machine ${m.name}: facts=[${m.facts.join(", ")}] rulesets=[${m.rulesets.map((rs) => `${rs.name}:${rs.strategy}`).join(", ")}] states=[${m.states.map((s) => s.name).join(", ")}]`,
+          )
+        }
+      }
+    }
+    if (hasErrors) process.exit(1)
+  })
+
+program
+  .command("eval")
+  .argument("<file>", "Source .sc file to evaluate")
+  .requiredOption("-i, --input <json-or-@file>", "JSON input { context, event } or @path/to/input.json")
+  .option("-r, --ruleset <name>", "Evaluate only the specified ruleset (defaults to all)")
+  .option("--json", "Emit machine-readable JSON evaluation trace", false)
+  .description("Evaluate .sc ruleset(s) deterministically using the zero-eval runtime")
+  .action(async (file: string, opts: { input: string; ruleset?: string; json: boolean }) => {
+    const abs = path.resolve(file)
+    if (!fs.existsSync(abs)) {
+      console.error(chalk.red(`File does not exist: ${file}`))
+      process.exit(1)
+    }
+    const source = fs.readFileSync(abs, "utf-8")
+    const input = readJsonInput(opts.input)
+    const report = await evalStatechartSource(source, input, { ruleset: opts.ruleset })
+    if (opts.json) {
+      console.log(JSON.stringify({ file: abs, ...report }, null, 2))
+    } else if (report.ok) {
+      console.log(chalk.green(`Evaluated ${report.machineName ?? abs}:`))
+      for (const [name, ev] of Object.entries(report.results)) {
+        console.log(`  ${name} (${ev.strategy}) => ${JSON.stringify(ev.value)} [${ev.matchedArms.length} hit(s)]`)
+      }
+    } else {
+      console.error(chalk.red(`Eval failed: ${report.error ?? "unknown error"}`))
+    }
+    if (!report.ok) process.exit(1)
   })
 
 program.parse(process.argv)

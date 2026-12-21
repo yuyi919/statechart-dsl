@@ -11,6 +11,18 @@ export {
   sortFactsTopologically,
   type FactSortResult,
 } from "./language/facts-utils.js"
+export {
+  evalStatechartSource,
+  outlineStatechartSource,
+  validateStatechartSource,
+  type EvalSourceReport,
+  type MachineOutline,
+  type OutlineSourceReport,
+  type RulesetOutline,
+  type StateOutline,
+  type TypeDeclOutline,
+  type ValidateSourceReport,
+} from "./runtime/agent-tools.js"
 export { compileMachineToMermaid } from "./language/mermaid.js"
 export {
   compileMachineToXState,
