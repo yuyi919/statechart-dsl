@@ -242,7 +242,7 @@ export function mountEmotionIntakePlayground(
     ["warm", "Tone: Warm"],
     ["harsh75", "Tone: Harsh(75)"],
     ["harsh90", "Tone: Harsh(90)"],
-  ]) {
+  ] as const) {
     const opt = document.createElement("option")
     opt.value = val
     opt.textContent = label
@@ -439,6 +439,9 @@ export function mountEmotionIntakePlayground(
     rollbackBtn.disabled = snap.historyDepth === 0
   }
 
+  const displayValue = (value: unknown) =>
+    typeof value === "string" ? value : value == null ? "-" : JSON.stringify(value)
+
   const renderEvaluation = (bundle: RuleBundle) => {
     const input = currentInput()
     const all = bundle.evaluateAll(input)
@@ -450,8 +453,8 @@ export function mountEmotionIntakePlayground(
     const triggerVal = trigger?.value as Record<string, unknown> | undefined
     const triggerLabel =
       triggerVal && typeof triggerVal === "object" && "_tag" in triggerVal
-        ? `${String(triggerVal._tag)}${triggerVal.reason ? `(${String(triggerVal.reason)})` : ""}`
-        : String(trigger?.value ?? "-")
+        ? `${displayValue(triggerVal._tag)}${triggerVal.reason ? `(${displayValue(triggerVal.reason)})` : ""}`
+        : displayValue(trigger?.value)
 
     host.stateEl.textContent = triggerLabel
     host.ctxEl.textContent = JSON.stringify(
@@ -477,8 +480,8 @@ export function mountEmotionIntakePlayground(
     const summaryRow = document.createElement("div")
     summaryRow.className = "metric-row"
     summaryRow.append(
-      makeMetricPill("arousalDelta", String(arousal?.value ?? "-")),
-      makeMetricPill("peakIntensity", String(peak?.value ?? "-")),
+      makeMetricPill("arousalDelta", displayValue(arousal?.value)),
+      makeMetricPill("peakIntensity", displayValue(peak?.value)),
       makeMetricPill("tags", Array.isArray(tags?.value) ? tags.value.join(", ") : "-"),
       makeMetricPill("EmotionTrigger", triggerLabel),
     )

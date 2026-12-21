@@ -62,7 +62,8 @@ describe("StatechartMcpServer (JSON-RPC 2.0 MCP protocol)", () => {
     expect(ping?.result).toEqual({})
 
     const list = await server.handleMessage({ jsonrpc: "2.0", id: 3, method: "tools/list" })
-    const tools = (list?.result as { tools: readonly { name: string }[] }).tools
+    expect.assert(list)
+    const tools = (list.result as { tools: readonly { name: string }[] }).tools
     expect(tools.map((t) => t.name)).toEqual([
       "validate_sc",
       "outline_sc",

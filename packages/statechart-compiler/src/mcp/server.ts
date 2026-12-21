@@ -175,12 +175,17 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
-function parseEvalInput(raw: unknown): { ok: true; input: LiveEvalInput } | { ok: false; error: string } {
+function parseEvalInput(
+  raw: unknown,
+): { ok: true; input: LiveEvalInput } | { ok: false; error: string } {
   if (raw === undefined) {
     return { ok: true, input: { context: {}, event: {} } }
   }
   if (!isPlainObject(raw)) {
-    return { ok: false, error: "'input' must be an object with optional 'context' and 'event' objects." }
+    return {
+      ok: false,
+      error: "'input' must be an object with optional 'context' and 'event' objects.",
+    }
   }
   const context = raw.context === undefined ? {} : isPlainObject(raw.context) ? raw.context : null
   const event = raw.event === undefined ? {} : isPlainObject(raw.event) ? raw.event : null
@@ -211,7 +216,10 @@ export class StatechartMcpServer {
       }
     }
 
-    if (request.method === "notifications/initialized" || request.method.startsWith("notifications/")) {
+    if (
+      request.method === "notifications/initialized" ||
+      request.method.startsWith("notifications/")
+    ) {
       return null
     }
 
@@ -295,7 +303,9 @@ export class StatechartMcpServer {
         }
         if (
           args.maxSteps !== undefined &&
-          (typeof args.maxSteps !== "number" || !Number.isInteger(args.maxSteps) || args.maxSteps < 1)
+          (typeof args.maxSteps !== "number" ||
+            !Number.isInteger(args.maxSteps) ||
+            args.maxSteps < 1)
         ) {
           return textResult("Invalid arguments: 'maxSteps' must be a positive integer.", true)
         }

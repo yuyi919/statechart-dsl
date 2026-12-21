@@ -51,10 +51,14 @@ async function main(): Promise<void> {
   if (json) {
     console.log(JSON.stringify(summary, null, 2))
   } else {
-    console.log(`Statechart DSL Eval (${mode}): ${passedCount}/${outcomes.length} passed (${passRate}%, avg score ${avgScore})`)
+    console.log(
+      `Statechart DSL Eval (${mode}): ${passedCount}/${outcomes.length} passed (${passRate}%, avg score ${avgScore})`,
+    )
     for (const o of outcomes) {
       const status = o.passed ? "PASS" : "FAIL"
-      console.log(`  [${status}] (${o.category}) ${o.id}: score=${o.score} syntax=${o.syntaxValid} kw=${o.keywordScore} beh=${o.behavioralScore}`)
+      console.log(
+        `  [${status}] (${o.category}) ${o.id}: score=${o.score} syntax=${o.syntaxValid} kw=${o.keywordScore} beh=${o.behavioralScore}`,
+      )
       for (const f of o.behavioralFailures) {
         console.log(`      - ${f}`)
       }

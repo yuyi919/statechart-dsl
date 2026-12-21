@@ -206,7 +206,12 @@ export function evalRule_evaluateOrderWithTrace({
       __v._tag === "High"
     ) {
       const score = __v.score
-      if (score > 80) {
+      if (
+        ((__a: any, __b: any) =>
+          typeof __a === "string" && typeof __b === "string"
+            ? __a > __b
+            : Number(__a) > Number(__b))(score, 80)
+      ) {
         const __res = Decision.Reject("high_risk")
         return {
           ruleset: "evaluateOrder",
@@ -255,7 +260,14 @@ export function evalRule_evaluateOrderWithTrace({
       }
     }
   }
-  if ((event as any).money.amount >= 10000 && !Boolean(context.isVip)) {
+  if (
+    ((__a: any, __b: any) =>
+      typeof __a === "string" && typeof __b === "string" ? __a >= __b : Number(__a) >= Number(__b))(
+      (event as any).money.amount,
+      10000,
+    ) &&
+    !Boolean(context.isVip)
+  ) {
     const __res = Decision.Review("high_amount")
     return {
       ruleset: "evaluateOrder",

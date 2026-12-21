@@ -150,20 +150,18 @@ export async function scoreStatechartCandidate(
   })
 }
 
-export async function generateResponse(
-  prompt: string,
-  options: GenerateOptions,
-): Promise<string> {
+export async function generateResponse(prompt: string, options: GenerateOptions): Promise<string> {
   const apiKey = options.apiKey ?? process.env.OPENAI_API_KEY
   if (!apiKey) {
     throw new Error(
       "OPENAI_API_KEY is not set. Run with --mode=reference for offline baseline checks, or set OPENAI_API_KEY for live LLM evaluation.",
     )
   }
-  const baseUrl = (options.baseUrl ?? process.env.OPENAI_BASE_URL ?? "https://api.openai.com/v1").replace(
-    /\/+$/,
-    "",
-  )
+  const baseUrl = (
+    options.baseUrl ??
+    process.env.OPENAI_BASE_URL ??
+    "https://api.openai.com/v1"
+  ).replace(/\/+$/, "")
   const model = options.model ?? process.env.OPENAI_MODEL ?? "gpt-4o-mini"
 
   const response = await fetch(`${baseUrl}/chat/completions`, {

@@ -214,7 +214,7 @@ export async function loadLiveRules(
     for (const diag of doc.diagnostics ?? []) {
       const severity: LiveDiagnostic["severity"] =
         diag.severity === 1 ? "error" : diag.severity === 2 ? "warning" : "info"
-      const message = typeof diag.message === "string" ? diag.message : String(diag.message)
+      const message = typeof diag.message === "string" ? diag.message : diag.message.value
       diagnostics.push({
         severity,
         message,
@@ -743,7 +743,10 @@ function matchPattern(
     }
     const rec = value as Record<string, unknown>
     for (const field of pattern.fields) {
-      if (FORBIDDEN_KEYS.has(field.name) || !Object.prototype.hasOwnProperty.call(rec, field.name)) {
+      if (
+        FORBIDDEN_KEYS.has(field.name) ||
+        !Object.prototype.hasOwnProperty.call(rec, field.name)
+      ) {
         return false
       }
       const fieldVal = rec[field.name]

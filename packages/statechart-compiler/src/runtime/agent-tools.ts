@@ -149,7 +149,7 @@ async function parseAndValidateDocument(source: string): Promise<{
       diagnostics.push(
         Object.freeze({
           severity: diag.severity === 1 ? "error" : diag.severity === 2 ? "warning" : "info",
-          message: diag.message,
+          message: typeof diag.message === "string" ? diag.message : diag.message.value,
           line: diag.range.start.line + 1,
           column: diag.range.start.character + 1,
           endLine: diag.range.end.line + 1,
@@ -214,9 +214,7 @@ function summarizeMachine(machine: Machine): MachineOutline {
   const rawFacts = collectMachineFacts(machine)
   const factSort = sortFactsTopologically(rawFacts)
   const factNames =
-    factSort.cycles.length === 0
-      ? factSort.ordered.map((f) => f.name)
-      : rawFacts.map((f) => f.name)
+    factSort.cycles.length === 0 ? factSort.ordered.map((f) => f.name) : rawFacts.map((f) => f.name)
 
   const rulesets: RulesetOutline[] = machine.rulesets.map((rs) =>
     Object.freeze({

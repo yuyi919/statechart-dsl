@@ -258,16 +258,15 @@ importers:
       '@starter/shared':
         specifier: workspace:*
         version: link:../../packages/shared
+      '@starter/statechart-compiler':
+        specifier: workspace:*
+        version: link:../../packages/statechart-compiler
       mermaid:
         specifier: 'catalog:'
         version: 13.0.0
       xstate:
         specifier: 'catalog:'
         version: 5.19.2
-    devDependencies:
-      '@starter/statechart-compiler':
-        specifier: workspace:*
-        version: link:../../packages/statechart-compiler
 
   packages/contract: {}
 

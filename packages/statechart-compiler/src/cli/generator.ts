@@ -9,7 +9,6 @@ import {
   isAfterTransition,
   isBooleanLiteral,
   isCallOrPathValue,
-  isCompoundState,
   isConstructorPattern,
   isContextSection,
   isDataDecl,

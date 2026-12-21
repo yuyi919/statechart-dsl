@@ -290,9 +290,7 @@ export class StatechartValidator {
     }
 
     const hint =
-      bindings.size > 0
-        ? ` Pattern-bound variable(s): ${Array.from(bindings).join(", ")}.`
-        : ""
+      bindings.size > 0 ? ` Pattern-bound variable(s): ${Array.from(bindings).join(", ")}.` : ""
 
     for (const call of arm.actions) {
       for (const arg of call.args) {

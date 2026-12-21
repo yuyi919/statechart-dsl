@@ -20,17 +20,17 @@ pnpm install
 
 常用一站式命令（均由 `vite.config.ts` 的 `run.tasks` 自动串联依赖图）：
 
-| 命令                                         | 自动编排流程                                                                                         |
-| -------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| `pnpm run build`                             | `langium:generate` → 构建编译器与其他子包 → `apps/web` 编译全部 `.sc` → 打包 Web 与 Server           |
-| `vp run build:full`                          | 忽略缓存的完整构建：子包 `vp pack` → `apps/web` 编译 `.sc` 并 `vp build` → `apps/server` 打包        |
-| `vp run compile:statecharts`                 | 确保编译器子包构建完毕 → 批量编译 `apps/web/statecharts/*.sc` 到 `apps/web/src/generated/`           |
-| `pnpm run test`                              | 自动构建工作区 → 运行全部 Vitest（含编译器、规则引擎、MCP、Eval 基线、语法覆盖率与文档漂移校验）      |
-| `pnpm run verify`                            | 一键串联 `build` → `vp check` + `vp test run` + `smoke:packages` → `smoke:production`                |
-| `pnpm run dev`                               | 先构建子包并编译 `.sc` → 并行启动所有 `watch:workspace` 与 Web 开发服务器（`http://127.0.0.1:5173`） |
-| `pnpm run lsp`                               | 通过 `--stdio` 启动 Langium LSP Server                                                               |
+| 命令                                         | 自动编排流程                                                                                                                                      |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm run build`                             | `langium:generate` → 构建编译器与其他子包 → `apps/web` 编译全部 `.sc` → 打包 Web 与 Server                                                        |
+| `vp run build:full`                          | 忽略缓存的完整构建：子包 `vp pack` → `apps/web` 编译 `.sc` 并 `vp build` → `apps/server` 打包                                                     |
+| `vp run compile:statecharts`                 | 确保编译器子包构建完毕 → 批量编译 `apps/web/statecharts/*.sc` 到 `apps/web/src/generated/`                                                        |
+| `pnpm run test`                              | 自动构建工作区 → 运行全部 Vitest（含编译器、规则引擎、MCP、Eval 基线、语法覆盖率与文档漂移校验）                                                  |
+| `pnpm run verify`                            | 一键串联 `build` → `vp check` + `vp test run` + `smoke:packages` → `smoke:production`                                                             |
+| `pnpm run dev`                               | 先构建子包并编译 `.sc` → 并行启动所有 `watch:workspace` 与 Web 开发服务器（`http://127.0.0.1:5173`）                                              |
+| `pnpm run lsp`                               | 通过 `--stdio` 启动 Langium LSP Server                                                                                                            |
 | `pnpm run mcp`                               | 通过 stdio 启动零外部依赖的 `statechart-mcp`（暴露 `validate_sc` / `outline_sc` / `eval_sc_ruleset` / `compile_mermaid` / `get_sc_syntax_guide`） |
-| `vp run fuzz:openai` / `vp run fuzz:minimax` | 自动构建编译器后调用 OpenAI 或 MiniMax 跑 validate → fix 闭环 Fuzzing                                |
+| `vp run fuzz:openai` / `vp run fuzz:minimax` | 自动构建编译器后调用 OpenAI 或 MiniMax 跑 validate → fix 闭环 Fuzzing                                                                             |
 
 ## 面向 AI Agent 的确定性工具链
 

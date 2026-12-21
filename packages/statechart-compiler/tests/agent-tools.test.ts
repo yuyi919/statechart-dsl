@@ -75,9 +75,9 @@ describe("Agent deterministic tools (validate / outline / eval / mermaid / cover
     )
     const badSumRes = await validateStatechartSource(badSumSc)
     expect(badSumRes.ok).toBe(false)
-    expect(badSumRes.diagnostics.some((d) => d.message.includes("must declare return type 'number'"))).toBe(
-      true,
-    )
+    expect(
+      badSumRes.diagnostics.some((d) => d.message.includes("must declare return type 'number'")),
+    ).toBe(true)
 
     const syntaxErr = await validateStatechartSource("machine Broken { initial }")
     expect(syntaxErr.ok).toBe(false)

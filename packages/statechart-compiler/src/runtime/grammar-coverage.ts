@@ -238,8 +238,7 @@ export async function analyzeStatechartGrammarCoverage(
   const covered = TRACKED_GRAMMAR_CONSTRUCTS.filter((c) => totalHits.has(c))
   const missing = TRACKED_GRAMMAR_CONSTRUCTS.filter((c) => !totalHits.has(c))
   const totalConstructs = TRACKED_GRAMMAR_CONSTRUCTS.length
-  const coveragePercent =
-    totalConstructs === 0 ? 100 : Math.round((covered.length / totalConstructs) * 1000) / 10
+  const coveragePercent = Math.round((covered.length / totalConstructs) * 1000) / 10
 
   return Object.freeze({
     totalConstructs,

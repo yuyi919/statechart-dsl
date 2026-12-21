@@ -56,6 +56,7 @@ test("verification expands one workspace build and waits for all preflight tasks
   expect(Object.keys(expanded).map(slash).sort()).toEqual(
     [
       "apps/server#build:unit",
+      "packages/reasoner#build:unit",
       "apps/web#build:unit",
       "apps/web#compile:statecharts",
       "packages/statechart-compiler#langium:generate",

@@ -151,9 +151,21 @@ export function computeFacts_EmotionIntakeEngine({
 }): Record<string, any> {
   const facts: Record<string, any> = {}
   facts.isHostile = (event as any).kind === "insult" || (event as any).kind === "threat"
-  facts.isIntense = (event as any).intensity >= 70
-  facts.isLowTrust = context.trust < 30
-  facts.isFatigued = context.fatigue >= 65
+  facts.isIntense = ((__a: any, __b: any) =>
+    typeof __a === "string" && typeof __b === "string" ? __a >= __b : Number(__a) >= Number(__b))(
+    (event as any).intensity,
+    70,
+  )
+  facts.isLowTrust = ((__a: any, __b: any) =>
+    typeof __a === "string" && typeof __b === "string" ? __a < __b : Number(__a) < Number(__b))(
+    context.trust,
+    30,
+  )
+  facts.isFatigued = ((__a: any, __b: any) =>
+    typeof __a === "string" && typeof __b === "string" ? __a >= __b : Number(__a) >= Number(__b))(
+    context.fatigue,
+    65,
+  )
   facts.isPositive = (event as any).kind === "praise" || (event as any).kind === "apology"
   facts.escalated = Boolean(facts.isHostile) && Boolean(facts.isIntense)
   return facts
@@ -216,7 +228,12 @@ export function evalRule_arousalDeltaWithTrace({
       __v._tag === "Harsh"
     ) {
       const sev = __v.severity
-      if (sev >= 70) {
+      if (
+        ((__a: any, __b: any) =>
+          typeof __a === "string" && typeof __b === "string"
+            ? __a >= __b
+            : Number(__a) >= Number(__b))(sev, 70)
+      ) {
         const __res = 12
         __matched.push({
           armIndex: 4,
@@ -309,7 +326,12 @@ export function evalRule_peakIntensityWithTrace({
     })
   }
   const __value: number =
-    __matched.length > 0 ? Math.max(...__matched.map((m) => Number(m.result))) : 0
+    __matched.length > 0
+      ? __matched.reduce((acc, m) => {
+          const __n = Number(m.result)
+          return __n > acc ? __n : acc
+        }, Number(__matched[0]!.result))
+      : 0
   return {
     ruleset: "peakIntensity",
     strategy: "max",
@@ -391,7 +413,12 @@ export function evalRule_evaluateTriggerWithTrace({
       __v._tag === "Harsh"
     ) {
       const sev = __v.severity
-      if (sev >= 85) {
+      if (
+        ((__a: any, __b: any) =>
+          typeof __a === "string" && typeof __b === "string"
+            ? __a >= __b
+            : Number(__a) >= Number(__b))(sev, 85)
+      ) {
         const __res = EmotionTrigger.Hostility("harsh_tone_override")
         return {
           ruleset: "evaluateTrigger",
