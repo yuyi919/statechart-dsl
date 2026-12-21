@@ -15,10 +15,15 @@ import {
 } from "../runtime/agent-tools.js"
 import type { LiveEvalInput } from "../runtime/live-rules.js"
 
-function resolveInputFiles(target: string): string[] {
+function resolveInputFiles(target: string, jsonMode = false): string[] {
   const abs = path.resolve(target)
   if (!fs.existsSync(abs)) {
-    console.error(chalk.red(`Path does not exist: ${target}`))
+    const error = `Path does not exist: ${target}`
+    if (jsonMode) {
+      console.log(JSON.stringify({ ok: false, error, files: [] }, null, 2))
+    } else {
+      console.error(chalk.red(error))
+    }
     process.exit(1)
   }
   const stat = fs.statSync(abs)
@@ -118,7 +123,7 @@ program
   .option("--json", "Emit machine-readable JSON diagnostics", false)
   .description("Validate .sc file(s) with structured diagnostics for CI and AI agents")
   .action(async (target: string, opts: { json: boolean }) => {
-    const inputs = resolveInputFiles(target)
+    const inputs = resolveInputFiles(target, opts.json)
     const results = []
     let hasErrors = false
     for (const file of inputs) {
@@ -151,7 +156,7 @@ program
   .option("--json", "Emit machine-readable JSON outline", false)
   .description("Inspect types, facts, rulesets, and states of .sc file(s)")
   .action(async (target: string, opts: { json: boolean }) => {
-    const inputs = resolveInputFiles(target)
+    const inputs = resolveInputFiles(target, opts.json)
     const results = []
     let hasErrors = false
     for (const file of inputs) {
@@ -184,8 +189,10 @@ program
   .description("Evaluate .sc ruleset(s) deterministically using the zero-eval runtime")
   .action(async (file: string, opts: { input: string; ruleset?: string; json: boolean }) => {
     const abs = path.resolve(file)
-    if (!fs.existsSync(abs)) {
-      const error = `File does not exist: ${file}`
+    if (!fs.existsSync(abs) || !fs.statSync(abs).isFile()) {
+      const error = !fs.existsSync(abs)
+        ? `File does not exist: ${file}`
+        : `Expected a .sc file path, but got a directory: ${file}`
       if (opts.json) {
         console.log(JSON.stringify({ file: abs, ok: false, error }, null, 2))
       } else {

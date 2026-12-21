@@ -175,11 +175,18 @@ export class StatechartValidator {
     let seenWildcard = false
 
     if ((strategy === "sum" || strategy === "max") && ruleset.returnType) {
-      const ret = ruleset.returnType as { kind?: string; primitive?: string }
-      if (ret.primitive && ret.primitive !== "number") {
+      const members = ruleset.returnType.members
+      const single = members.length === 1 ? members[0] : undefined
+      const isPlainNumber =
+        single !== undefined &&
+        single.arrayDims.length === 0 &&
+        isNamedTypeRef(single.base) &&
+        single.base.name === "number" &&
+        single.base.typeArgs.length === 0
+      if (!isPlainNumber) {
         accept(
           "error",
-          `Ruleset '${ruleset.name}' with strategy '${strategy}' must declare return type 'number', got '${ret.primitive}'.`,
+          `Ruleset '${ruleset.name}' with strategy '${strategy}' must declare return type 'number'.`,
           { node: ruleset.returnType },
         )
       }

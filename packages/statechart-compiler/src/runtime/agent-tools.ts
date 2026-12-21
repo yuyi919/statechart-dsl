@@ -114,7 +114,7 @@ function summarizeState(node: StateNode): StateOutline {
     : isParallelState(node)
       ? "parallel"
       : "compound"
-  return Object.freeze({ name: node.name, kind })
+  return Object.freeze({ name: node.name ?? "", kind })
 }
 
 function summarizeMachine(machine: Machine): MachineOutline {
@@ -143,7 +143,7 @@ function summarizeMachine(machine: Machine): MachineOutline {
 
   const rulesets: RulesetOutline[] = machine.rulesets.map((rs) =>
     Object.freeze({
-      name: rs.name,
+      name: rs.name ?? "",
       strategy: (rs.strategy ?? "first") as RuleStrategyKind,
       armCount: rs.arms.length,
       hasWildcard: rs.arms.some((a) => Boolean(a.wildcard)),
@@ -151,7 +151,7 @@ function summarizeMachine(machine: Machine): MachineOutline {
   )
 
   return Object.freeze({
-    name: machine.name,
+    name: machine.name ?? "",
     initial: machine.initial?.$refText ?? null,
     types: Object.freeze(machine.typeDecls.map(summarizeTypeDecl)),
     contextFields: Object.freeze(contextFields),
@@ -194,16 +194,44 @@ export async function outlineStatechartSource(source: string): Promise<OutlineSo
 
   try {
     await shared.workspace.DocumentBuilder.build([document], { validation: true })
-    const diagnostics: LiveDiagnostic[] = (document.diagnostics ?? []).map((diag) =>
-      Object.freeze({
-        severity: diag.severity === 1 ? "error" : diag.severity === 2 ? "warning" : "info",
-        message: diag.message,
-        line: diag.range.start.line + 1,
-        column: diag.range.start.character + 1,
-        endLine: diag.range.end.line + 1,
-        endColumn: diag.range.end.character + 1,
-      }),
-    )
+    const diagnostics: LiveDiagnostic[] = []
+    for (const lexErr of document.parseResult.lexerErrors) {
+      diagnostics.push(
+        Object.freeze({
+          severity: "error",
+          message: lexErr.message,
+          line: lexErr.line ?? 1,
+          column: lexErr.column ?? 1,
+          endLine: lexErr.line ?? 1,
+          endColumn: (lexErr.column ?? 1) + Math.max(1, lexErr.length),
+        }),
+      )
+    }
+    for (const parseErr of document.parseResult.parserErrors) {
+      const tok = parseErr.token
+      diagnostics.push(
+        Object.freeze({
+          severity: "error",
+          message: parseErr.message,
+          line: tok.startLine ?? 1,
+          column: tok.startColumn ?? 1,
+          endLine: tok.endLine ?? tok.startLine ?? 1,
+          endColumn: (tok.endColumn ?? tok.startColumn ?? 1) + 1,
+        }),
+      )
+    }
+    for (const diag of document.diagnostics ?? []) {
+      diagnostics.push(
+        Object.freeze({
+          severity: diag.severity === 1 ? "error" : diag.severity === 2 ? "warning" : "info",
+          message: diag.message,
+          line: diag.range.start.line + 1,
+          column: diag.range.start.character + 1,
+          endLine: diag.range.end.line + 1,
+          endColumn: diag.range.end.character + 1,
+        }),
+      )
+    }
     const model = document.parseResult.value
     const hasErrors = diagnostics.some((d) => d.severity === "error")
     return Object.freeze({
