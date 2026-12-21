@@ -13,6 +13,7 @@
   "type": "module",
   "exports": {
     ".": "./dist/index.mjs",
+    "./browser": "./dist/browser.mjs",
     "./cli": "./dist/cli/main.mjs",
     "./lsp": "./dist/language/main.mjs",
     "./package.json": "./package.json"
