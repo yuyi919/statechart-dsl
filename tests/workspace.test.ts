@@ -2,7 +2,7 @@ import { existsSync, globSync, readFileSync } from "node:fs"
 import { dirname, extname, relative, resolve } from "node:path"
 import { isBuiltin } from "node:module"
 import { expect, test } from "vite-plus/test"
-import ts from "typescript"
+import ts from "ts-compiler"
 
 type Manifest = {
   name: string

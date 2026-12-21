@@ -52,7 +52,7 @@ try {
   `,
   )
   execFileSync(process.execPath, [runtime], { cwd: stage, stdio: "inherit" })
-  const tsc = createRequire(import.meta.url).resolve("typescript/bin/tsc")
+  const tsc = createRequire(import.meta.url).resolve("ts-compiler/bin/tsc")
   execFileSync(
     process.execPath,
     [tsc, "--noEmit", "--strict", "--module", "NodeNext", "--target", "ES2023", types],

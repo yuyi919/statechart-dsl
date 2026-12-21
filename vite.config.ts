@@ -58,11 +58,14 @@ export default defineConfig({
         cache: false,
       },
       "dev:stack": {
-        command: "vp run -r --parallel watch:workspace",
+        command: "vp run -r --parallel --concurrency-limit 8 watch:workspace",
         dependsOn: ["dev:prepare-libraries", "compile:statecharts"],
         cache: false,
       },
-      "dev:prepare-libraries": { command: "pnpm run build:packages", cache: false },
+      "dev:prepare-libraries": {
+        command: 'vp run --filter "./packages/*" build:unit',
+        cache: false,
+      },
     },
   },
   lint: { options: { typeAware: true, typeCheck: true } },

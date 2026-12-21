@@ -228,6 +228,9 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
+      ts-compiler:
+        specifier: npm:typescript@^6.0.3
+        version: typescript@6.0.3
       typescript:
         specifier: 'catalog:'
         version: 7.1.2
@@ -1557,6 +1560,11 @@ packages:
     engines: {node: '>=16.20.0'}
     hasBin: true
 
+  typescript@6.0.3:
+    resolution: {integrity: sha512-y2TvuxSZPDyQakkFRPZHKFm+KKVqIisdg9/CZwm9ftvKXLP8NRWj38/ODjNbr43SsoXqNuAisEf1GdCxqWcdBw==}
+    engines: {node: '>=14.17'}
+    hasBin: true
+
   typescript@7.1.2:
     resolution: {integrity: sha512-cdQgy9zeZD9/O33DgeCRmRCC2Krndfwy28I/iE3smiIe94nXIxVHOHTWDa/uVFOXVjsUlc6IWAgtn7cGAVIEog==}
     engines: {node: '>=16.20.0'}
@@ -2585,6 +2593,8 @@ snapshots:
       '@tsrs/linux-x64-musl': 7.1.0-rc.1
       '@tsrs/win32-arm64': 7.1.0-rc.1
       '@tsrs/win32-x64': 7.1.0-rc.1
+
+  typescript@6.0.3: {}
 
   typescript@7.1.2:
     optionalDependencies:

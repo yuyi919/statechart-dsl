@@ -31,7 +31,6 @@ export default defineConfig({
       },
       "watch:workspace": {
         command: "vp dev",
-        dependsOn: ["compile:statecharts"],
         cache: false,
       },
     },
