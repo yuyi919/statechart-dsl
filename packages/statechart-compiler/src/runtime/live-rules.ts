@@ -274,26 +274,41 @@ export async function loadLiveRules(
   }
 }
 
-export function createLiveRuleStore(options?: { maxSteps?: number }): LiveRuleStore {
+const DEFAULT_MAX_HISTORY = 20
+
+export function createLiveRuleStore(options?: {
+  maxSteps?: number
+  maxHistory?: number
+}): LiveRuleStore {
   const maxSteps = options?.maxSteps ?? DEFAULT_MAX_STEPS
+  const maxHistory = Math.max(1, options?.maxHistory ?? DEFAULT_MAX_HISTORY)
   let current: RuleBundle | null = null
   let version = 0
   const history: RuleBundle[] = []
   let lastDiagnostics: readonly LiveDiagnostic[] = Object.freeze([])
+  let pendingQueue: Promise<unknown> = Promise.resolve()
 
   return {
-    async apply(source: string): Promise<LoadLiveRulesResult> {
-      const nextVersion = version + 1
-      const result = await loadLiveRules(source, { maxSteps, version: nextVersion })
-      lastDiagnostics = result.diagnostics
-      if (result.ok) {
-        if (current) {
-          history.push(current)
+    apply(source: string): Promise<LoadLiveRulesResult> {
+      const run = async (): Promise<LoadLiveRulesResult> => {
+        const nextVersion = version + 1
+        const result = await loadLiveRules(source, { maxSteps, version: nextVersion })
+        lastDiagnostics = result.diagnostics
+        if (result.ok) {
+          if (current) {
+            history.push(current)
+            if (history.length > maxHistory) {
+              history.splice(0, history.length - maxHistory)
+            }
+          }
+          current = result.bundle
+          version = nextVersion
         }
-        current = result.bundle
-        version = nextVersion
+        return result
       }
-      return result
+      const next = pendingQueue.then(run, run)
+      pendingQueue = next.catch(() => undefined)
+      return next
     },
     rollback(): RuleBundle | null {
       const prev = history.pop() ?? null
@@ -386,7 +401,13 @@ function createImmutableRuleBundle(
   defaultMaxSteps: number,
 ): RuleBundle {
   const types = buildRuntimeTypeTable(model, machine)
-  const orderedFacts = sortFactsTopologically(collectMachineFacts(machine)).ordered
+  const factSort = sortFactsTopologically(collectMachineFacts(machine))
+  if (factSort.cycles.length > 0) {
+    throw new Error(
+      `Cyclic dependency detected in facts for machine '${machine.name}': ${factSort.cycles.map((c) => c.join(" -> ")).join("; ")}`,
+    )
+  }
+  const orderedFacts = factSort.ordered
   const rulesetMap = new Map<string, RulesetDecl>()
   for (const rs of machine.rulesets) {
     rulesetMap.set(rs.name, rs)
@@ -495,7 +516,13 @@ function createImmutableRuleBundle(
     } else if (strategy === "sum") {
       value = matchedArms.reduce((acc, m) => acc + Number(m.result), 0)
     } else {
-      value = matchedArms.length > 0 ? Math.max(...matchedArms.map((m) => Number(m.result))) : 0
+      value =
+        matchedArms.length > 0
+          ? matchedArms.reduce((acc, m) => {
+              const n = Number(m.result)
+              return n > acc ? n : acc
+            }, Number(matchedArms[0]!.result))
+          : 0
     }
 
     return Object.freeze({
@@ -675,13 +702,21 @@ function evaluateRuleExpr(
         case "!=":
           return subj !== rhs
         case ">=":
-          return Number(subj) >= Number(rhs)
+          return typeof subj === "string" && typeof rhs === "string"
+            ? subj >= rhs
+            : Number(subj) >= Number(rhs)
         case "<=":
-          return Number(subj) <= Number(rhs)
+          return typeof subj === "string" && typeof rhs === "string"
+            ? subj <= rhs
+            : Number(subj) <= Number(rhs)
         case ">":
-          return Number(subj) > Number(rhs)
+          return typeof subj === "string" && typeof rhs === "string"
+            ? subj > rhs
+            : Number(subj) > Number(rhs)
         case "<":
-          return Number(subj) < Number(rhs)
+          return typeof subj === "string" && typeof rhs === "string"
+            ? subj < rhs
+            : Number(subj) < Number(rhs)
         default:
           return false
       }
@@ -715,7 +750,7 @@ function matchPattern(
     }
     const rec = value as Record<string, unknown>
     for (const field of pattern.fields) {
-      if (FORBIDDEN_KEYS.has(field.name) || !(field.name in rec)) {
+      if (FORBIDDEN_KEYS.has(field.name) || !Object.prototype.hasOwnProperty.call(rec, field.name)) {
         return false
       }
       const fieldVal = rec[field.name]
@@ -864,6 +899,9 @@ function readPath(target: unknown, dotPath: string): unknown {
   for (const key of dotPath.split(".")) {
     if (FORBIDDEN_KEYS.has(key)) return undefined
     if (curr === null || curr === undefined || typeof curr !== "object") {
+      return undefined
+    }
+    if (!Object.prototype.hasOwnProperty.call(curr, key)) {
       return undefined
     }
     curr = (curr as Record<string, unknown>)[key]

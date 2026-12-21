@@ -148,7 +148,13 @@ export function compileMachineToXState(machine: Machine, model?: Model): string 
   }
 
   const machineFacts = collectMachineFacts(machine)
-  const sortedFacts = sortFactsTopologically(machineFacts).ordered
+  const factSort = sortFactsTopologically(machineFacts)
+  if (factSort.cycles.length > 0) {
+    throw new Error(
+      `Cyclic dependency detected in facts for machine '${machine.name}': ${factSort.cycles.map((c) => c.join(" -> ")).join("; ")}`,
+    )
+  }
+  const sortedFacts = factSort.ordered
   const hasFacts = sortedFacts.length > 0
   const hasRulesets = machine.rulesets.length > 0
   const hasActors = actors.length > 0
@@ -484,7 +490,7 @@ function renderRulesetFunction(
       ? `__matched.map((m) => m.result) as ${retType}`
       : strategy === "sum"
         ? `__matched.reduce((acc, m) => acc + Number(m.result), 0)`
-        : `__matched.length > 0 ? Math.max(...__matched.map((m) => Number(m.result))) : 0`
+        : `__matched.length > 0 ? __matched.reduce((acc, m) => { const __n = Number(m.result); return __n > acc ? __n : acc; }, Number(__matched[0]!.result)) : 0`
 
   return expandToNode`
         export function ${traceFnName}({ context, event }: { context: ${machine.name}Context; event: ${machine.name}Event }): RuleEvalTrace<${retType}> {
@@ -636,7 +642,10 @@ function renderRuleExpr(expr: unknown, locals: Set<string>, registry: TypeRegist
     if (cm.compOp && cm.right) {
       const jsOp = cm.compOp === "==" ? "===" : cm.compOp === "!=" ? "!==" : cm.compOp
       const rhs = renderValueExpr(cm.right, locals, registry)
-      return `(${subj} ${jsOp} ${rhs})`
+      if (cm.compOp === "==" || cm.compOp === "!=") {
+        return `(${subj} ${jsOp} ${rhs})`
+      }
+      return `((__a: any, __b: any) => (typeof __a === 'string' && typeof __b === 'string') ? (__a ${jsOp} __b) : (Number(__a) ${jsOp} Number(__b)))(${subj}, ${rhs})`
     }
     return `Boolean(${subj})`
   }

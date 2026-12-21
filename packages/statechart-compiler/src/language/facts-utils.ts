@@ -115,8 +115,9 @@ export function sortFactsTopologically(facts: readonly FactDecl[]): FactSortResu
   // Detect cycles among remaining nodes via DFS
   const cycles: string[][] = []
   if (ordered.length < byName.size) {
+    const orderedNames = new Set<string>(ordered.map((f) => f.name))
     const remaining = new Set<string>(
-      Array.from(byName.keys()).filter((name) => !ordered.some((f) => f.name === name)),
+      Array.from(byName.keys()).filter((name) => !orderedNames.has(name)),
     )
     const state = new Map<string, 0 | 1 | 2>() // 0=unvisited, 1=visiting, 2=done
     const stack: string[] = []

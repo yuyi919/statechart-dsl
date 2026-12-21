@@ -165,6 +165,25 @@ export class StatechartValidator {
     const strategy = ruleset.strategy ?? "first"
     let seenWildcard = false
 
+    if ((strategy === "sum" || strategy === "max") && ruleset.returnType) {
+      const ret = ruleset.returnType as { kind?: string; primitive?: string }
+      if (ret.primitive && ret.primitive !== "number") {
+        accept(
+          "error",
+          `Ruleset '${ruleset.name}' with strategy '${strategy}' must declare return type 'number', got '${ret.primitive}'.`,
+          { node: ruleset.returnType },
+        )
+      }
+    }
+
+    if (strategy === "first" && !ruleset.arms.some((arm) => arm.wildcard)) {
+      accept(
+        "warning",
+        `Ruleset '${ruleset.name}' (strategy 'first') has no wildcard '_' fallback and may throw at runtime.`,
+        { node: ruleset, property: "name" },
+      )
+    }
+
     for (const arm of ruleset.arms) {
       if (seenWildcard) {
         if (strategy === "first") {
