@@ -8,6 +8,38 @@ const ruleTest = test.each(["v5", "v6"] as const)
 
 type RuleModule = Record<string, (input: LiveEvalInput) => unknown>
 
+test.each(["v5", "v6", "browser"] as const)(
+  "%s reads string lengths in conditions and required results",
+  async (target) => {
+    const src = `machine Lengths {
+      context { prefix: string = "" }
+      events { GO(q: string) EMPTY }
+      ruleset measure -> number {
+        | event.q.slice => -2
+        | ctx.prefix.length > 0 => event.q.length
+        | event.q.length == 0 => ctx.prefix.length
+        _ => -1
+      }
+      initial idle
+      state idle { on GO -> idle on EMPTY -> idle }
+    }`
+    const live = await loadLiveRules(src)
+    assert(live.ok)
+    const { bundle } = live
+    const aot = target === "browser" ? undefined : await compileFixture<RuleModule>(src, target)
+    function measure(prefix: string, event: Record<string, unknown>) {
+      const input = { context: { prefix }, event }
+      return aot ? aot.evalRule_measure!(input) : bundle.evaluateRuleset("measure", input).value
+    }
+    expect(measure("x", { type: "GO", q: "abc" })).toBe(3)
+    expect(measure("", { type: "GO", q: "" })).toBe(0)
+    expect(measure("", { type: "EMPTY" })).toBe(-1)
+    expect(() => measure("x", { type: "EMPTY" })).toThrow(
+      "Missing required value: measure#1 event.q.length",
+    )
+  },
+)
+
 const source = `machine Probe {
   context { threshold: number = 70 }
   events { CHECK(score: number) }

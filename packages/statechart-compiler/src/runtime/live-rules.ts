@@ -867,6 +867,10 @@ function readPath(target: unknown, fields: readonly string[]): unknown {
   let curr: unknown = target
   for (const key of fields) {
     if (FORBIDDEN_KEYS.has(key)) return undefined
+    if (typeof curr === "string" && key === "length") {
+      curr = curr.length
+      continue
+    }
     if (curr === null || curr === undefined || typeof curr !== "object") {
       return undefined
     }

@@ -6,7 +6,9 @@ import { loadDocuments } from "../src/cli/cli-util.js"
 import { compileModuleIR } from "../src/ir/lower.js"
 import { emitSource } from "../src/v6/emit.js"
 
-test("invoke emits typed guards, outputs and rejection paths", async ({ onTestFinished }) => {
+test("invoke handles string lengths, typed guards, outputs and rejection paths", async ({
+  onTestFinished,
+}) => {
   const stage = mkdtempSync(join(import.meta.dirname, ".invoke-"))
   onTestFinished(() => rmSync(stage, { recursive: true, force: true }))
   copyFileSync(
@@ -37,6 +39,20 @@ machine OptionalSearch {
   initial idle
   state idle { on GO -> searching on EMPTY -> searching }
   state searching { invoke find(event.q, Filter.SearchBy(event.q)) { onDone -> done } }
+  final done
+}
+
+machine Lengths {
+  context { prefix: string = "abc" }
+  events { GO(q: string) }
+  actions { record(n: number) }
+  actors { measure(a: number, b: number): number }
+  initial idle
+  state idle { exit record(ctx.prefix.length) on GO -> measuring }
+  state measuring {
+    entry record(event.q.length)
+    invoke measure(ctx.prefix.length, event.q.length) { onDone -> done }
+  }
   final done
 }
 

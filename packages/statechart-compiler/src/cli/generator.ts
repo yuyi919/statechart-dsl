@@ -244,6 +244,7 @@ ${emitSource(compileMachineIR(machine, model))}`
             ? expandToNode`
             function $field<T, K extends string>(obj: T, key: K): T extends unknown ? K extends keyof T ? T[K] : undefined : never;
             function $field(obj: unknown, key: string): unknown {
+                if (typeof obj === "string" && key === "length") return obj.length;
                 return typeof obj === "object" && obj !== null && globalThis.Object.hasOwn(obj, key)
                     ? globalThis.Reflect.get(obj, key) : undefined;
             }

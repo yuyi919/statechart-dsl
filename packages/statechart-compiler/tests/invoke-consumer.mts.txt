@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { setImmediate } from "node:timers/promises"
 import { createActor } from "xstate"
 import {
+  implementLengths,
   implementLookup,
   implementOrderFlow,
   implementSearch,
@@ -153,3 +154,29 @@ await setImmediate()
 assert.deepEqual(optionalQueries, [undefined, undefined])
 assert.equal(optional.getSnapshot().value, "done")
 optional.stop()
+
+for (const q of ["", "hello"]) {
+  const hooks: number[] = []
+  const calls: number[][] = []
+  const actor = createActor(
+    implementLengths({
+      actions: {
+        record(n) {
+          hooks.push(n)
+        },
+      },
+      actors: {
+        async measure(a, b) {
+          calls.push([a, b])
+          return a + b
+        },
+      },
+    }),
+  ).start()
+  actor.send({ type: "GO", q })
+  await setImmediate()
+  assert.deepEqual(hooks, [3, q.length])
+  assert.deepEqual(calls, [[3, q.length]])
+  assert.equal(actor.getSnapshot().value, "done")
+  actor.stop()
+}
