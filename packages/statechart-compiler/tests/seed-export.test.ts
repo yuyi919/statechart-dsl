@@ -70,3 +70,62 @@ test.each(["rule_contribution", "fact_test"])("TASK-6.3 reserves %s", async (nam
   expect(r.ok).toBe(false)
   expect(r.diagnostics[0]?.message).toContain(name)
 })
+
+test("derived facts cannot silently drop a nested payment error", async () => {
+  const live = await loadLiveRules(`
+    error PaymentDeclined(reason: string)
+    machine Pay {
+      context { payment: Result<string, PaymentDeclined> = Result.Ok("paid") }
+      facts { receipt = ctx.payment }
+      ruleset score -> number { _ => 1 }
+    }`)
+  assert(live.ok, JSON.stringify(live.diagnostics))
+  const evaluate = (payment: unknown) =>
+    live.bundle.evaluateRuleset("score", { context: { payment }, event: {} })
+  const error = { _tag: "PaymentDeclined", reason: "limit" }
+  const trace = evaluate({ _adt: "Result", _tag: "Err", error })
+  expect(() => toReasonerFacts(trace)).toThrow(TypeError)
+  expect(trace.facts).toStrictEqual({ receipt: { _adt: "Result", _tag: "Err", error } })
+  expect(toReasonerFacts(evaluate(undefined)).map((seed) => seed.predicateName)).toEqual(["score"])
+  for (const invalid of [null, Infinity, { _adt: "Option", _tag: "Some", value: undefined }])
+    expect(() => toReasonerFacts(evaluate(invalid))).toThrow(TypeError)
+  const ok = evaluate({ _adt: "Result", _tag: "Ok", value: "paid" })
+  expect(toReasonerFacts(ok)[0]).toMatchObject({
+    predicateName: "fact_receipt",
+    args: ["user", "Ok", "paid"],
+  })
+})
+
+test("flat results export tag and scalar payloads, nested results preserve the rejected trace", async () => {
+  const live = await loadLiveRules(`
+    error PaymentDeclined(reason: string)
+    error Timeout
+    machine Pay {
+      ruleset none -> Option<number> { _ => Option.None }
+      ruleset some -> Option<number> { _ => Option.Some(0) }
+      ruleset paid -> Result<string, Timeout> { _ => Result.Ok("") }
+      ruleset denied -> PaymentDeclined { _ => PaymentDeclined("limit") }
+      ruleset pay -> string failure PaymentDeclined { _ => Result.Err(PaymentDeclined("limit")) }
+      ruleset expired -> Result<string, Timeout> { _ => Result.Err(Timeout()) }
+      ruleset mixed strategy collect -> Result<string, Timeout> {
+        | true => Result.Ok("paid")
+        | true => Result.Err(Timeout())
+      }
+    }`)
+  assert(live.ok, JSON.stringify(live.diagnostics))
+  const evaluate = (name: string) => live.bundle.evaluateRuleset(name, { context: {}, event: {} })
+  for (const [name, ...args] of [
+    ["none", "None"],
+    ["some", "Some", 0],
+    ["paid", "Ok", ""],
+    ["denied", "PaymentDeclined", "limit"],
+  ] as const) {
+    expect(toReasonerFacts(evaluate(name)).map((s) => s.args)).toStrictEqual([["user", ...args]])
+  }
+  for (const name of ["pay", "expired", "mixed"]) {
+    const trace = evaluate(name)
+    const before = structuredClone(trace)
+    expect(() => toReasonerFacts(trace)).toThrow(TypeError)
+    expect(trace).toStrictEqual(before)
+  }
+})

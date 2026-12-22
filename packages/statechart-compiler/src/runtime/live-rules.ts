@@ -307,22 +307,6 @@ export function toReasonerFacts(
   const timestamp = options?.timestamp ?? Date.now()
   const seeds: ReasonerFactSeed[] = []
 
-  // Derived boolean/scalar facts from the stratified facts block
-  for (const [factName, factVal] of Object.entries(evaluation.facts)) {
-    if (
-      typeof factVal === "boolean" ||
-      typeof factVal === "number" ||
-      typeof factVal === "string"
-    ) {
-      seeds.push({
-        predicateName: `fact_${factName}`,
-        args: [subject, factVal],
-        source: { kind: "base", origin: `statechart:${evaluation.machine}.facts.${factName}` },
-        meta: { timestamp },
-      })
-    }
-  }
-
   const { machine, ruleset, strategy, matchedArms, value } = evaluation
   function scalar(item: unknown): string | boolean | number {
     if (
@@ -335,9 +319,8 @@ export function toReasonerFacts(
       `Cannot export ${machine}.${ruleset}: expected a finite number, string, boolean or flat tagged value.`,
     )
   }
-  function emitResult(result: unknown, arm?: LiveRuleArmTrace) {
+  function factArgs(result: unknown, tags?: string[]) {
     const args: (string | number | boolean)[] = [subject]
-    const tags = arm ? [strategy, arm.ruleId] : [strategy, ...matchedArms.map((a) => a.ruleId)]
     if (
       result &&
       typeof result === "object" &&
@@ -345,14 +328,30 @@ export function toReasonerFacts(
       typeof result._tag === "string"
     ) {
       args.push(result._tag)
-      tags.push(result._tag)
+      tags?.push(result._tag)
       for (const [key, item] of Object.entries(result)) {
         if (key !== "_tag" && key !== "_adt") args.push(scalar(item))
       }
     } else args.push(scalar(result))
+    return args
+  }
+
+  for (const [factName, factVal] of Object.entries(evaluation.facts)) {
+    // An absent event field produces no derived fact. Present payloads must be lossless.
+    if (factVal === undefined) continue
+    seeds.push({
+      predicateName: `fact_${factName}`,
+      args: factArgs(factVal),
+      source: { kind: "base", origin: `statechart:${machine}.facts.${factName}` },
+      meta: { timestamp },
+    })
+  }
+
+  function emitResult(result: unknown, arm?: LiveRuleArmTrace) {
+    const tags = arm ? [strategy, arm.ruleId] : [strategy, ...matchedArms.map((a) => a.ruleId)]
     seeds.push({
       predicateName: ruleset,
-      args,
+      args: factArgs(result, tags),
       source: { kind: "base", origin: `statechart:${machine}.${arm?.ruleId ?? ruleset}` },
       meta: { timestamp, tags },
     })

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { assert, expect, test } from "vite-plus/test"
+import { assert, expect, test, vi } from "vite-plus/test"
+import { createActor, type AnyStateMachine } from "xstate"
 import { loadLiveRules, type LiveEvalInput, type LiveRuleEvaluation } from "../src/browser.js"
 import { compileFixture } from "./compile-fixture.js"
 
@@ -503,5 +504,127 @@ test.each(["browser", "v6", "v5"] as const)(
       value: "safe",
       matchedArms: [{ bindings: row }],
     })
+  },
+)
+
+const discount = "Option<number | null | undefined>"
+const quote = `Result<${discount}, PaymentDeclined>`
+
+test.each([`-> ${quote}`, `-> ${discount} failure PaymentDeclined`])(
+  "discount lookup %s preserves nested bindings in live rules, v6 traces and actions",
+  async (signature) => {
+    const src = `
+      error PaymentDeclined(reason: string)
+      machine Order {
+        context { quote: ${quote} = Result.Ok(Option.None) selected: string = "" }
+        events { SET(quote: ${quote}) CHECK BLOCK(reason: string) }
+        actions { record(text: string) }
+        facts { blocked = event.type == "BLOCK" }
+        ruleset lookup ${signature} {
+          | facts.blocked => Result.Err(PaymentDeclined(event.reason))
+          | ctx.quote is Result.Err(PaymentDeclined(reason)) => Result.Err(PaymentDeclined(reason))
+          | ctx.quote is Result.Ok(Option.Some(rate)) => Result.Ok(Option.Some(rate))
+          _ => Result.Ok(Option.None)
+        }
+        initial Idle
+        state Idle {
+          on SET -> Idle assign { quote = event.quote }
+          on CHECK -> match lookup {
+            | Result.Err(PaymentDeclined(reason)) => Denied assign { selected = reason } / record(reason)
+            | Result.Ok(Option.Some(rate)) => Applied assign { selected = "some" } / record("some")
+            | Result.Ok(Option.None) => FullPrice assign { selected = "none" } / record("none")
+          }
+        }
+        final Denied
+        final Applied
+        final FullPrice
+      }`
+    const live = await loadLiveRules(src)
+    assert(live.ok, JSON.stringify(live.diagnostics))
+    const { implementOrder, rulesOrder } = await compileFixture<{
+      implementOrder(this: void, impl: object): AnyStateMachine
+      rulesOrder: { evalRule_lookupWithTrace(input: LiveEvalInput): unknown }
+    }>(src)
+    const denied = (reason: string) => ({
+      _adt: "Result",
+      _tag: "Err",
+      error: { _tag: "PaymentDeclined", reason },
+    })
+    const some = (value: number | null | undefined) => ({
+      _adt: "Result",
+      _tag: "Ok",
+      value: { _adt: "Option", _tag: "Some", value },
+    })
+    const none = { _adt: "Result", _tag: "Ok", value: { _adt: "Option", _tag: "None" } }
+    const seed = 4601
+    const pick = generator(seed)
+    const cases = [
+      { value: none, index: 3, bindings: {}, target: "FullPrice", selected: "none" },
+      ...[0, null, undefined].map((rate) => ({
+        value: some(rate),
+        index: 2,
+        bindings: { rate },
+        target: "Applied",
+        selected: "some",
+      })),
+      {
+        value: denied("limit"),
+        index: 1,
+        bindings: { reason: "limit" },
+        target: "Denied",
+        selected: "limit",
+      },
+    ]
+    const calls = vi.spyOn(rulesOrder, "evalRule_lookupWithTrace")
+    for (const { value, target, selected } of cases) {
+      calls.mockClear()
+      const record = vi.fn()
+      const actor = createActor(implementOrder({ actions: { record } })).start()
+      try {
+        actor.send({ type: "SET", quote: value })
+        expect(calls).not.toHaveBeenCalled()
+        actor.send({ type: "CHECK" })
+        expect(calls).toHaveBeenCalledTimes(1)
+        expect(record.mock.calls).toStrictEqual([
+          [selected, { context: { quote: value, selected: "" }, event: { type: "CHECK" } }],
+        ])
+        expect(actor.getSnapshot()).toMatchObject({ value: target, context: { selected } })
+      } finally {
+        actor.stop()
+      }
+    }
+    const runs = [
+      (input: LiveEvalInput) => comparable(live.bundle.evaluateRuleset("lookup", input)),
+      (input: LiveEvalInput) => rulesOrder.evalRule_lookupWithTrace(input),
+    ]
+    for (let i = 0; i < cases.length + trials; i++) {
+      const { value, index, bindings } = cases[i] ?? pick(...cases)
+      const blocked = i >= cases.length && pick(true, false)
+      const reason = pick("", "invalid", "expired")
+      const event = blocked ? { type: "BLOCK", reason } : { type: "CHECK" }
+      const input = { context: { quote: value, selected: "" }, event }
+      const result = blocked ? denied(reason) : value
+      const expected = {
+        ruleset: "lookup",
+        strategy: "first",
+        facts: { blocked },
+        value: result,
+        matchedArms: [
+          arm(
+            "lookup",
+            blocked ? 0 : index,
+            result,
+            blocked ? {} : bindings,
+            !blocked && index === 3,
+          ),
+        ],
+      }
+      for (const run of runs)
+        expect(run(structuredClone(input)), `seed=${seed} trial=${i}`).toStrictEqual(expected)
+    }
+    for (const run of runs)
+      expect(() =>
+        run({ context: { quote: none, selected: "" }, event: { type: "BLOCK" } }),
+      ).toThrow(new TypeError("Missing required value: lookup#0 event.reason"))
   },
 )
