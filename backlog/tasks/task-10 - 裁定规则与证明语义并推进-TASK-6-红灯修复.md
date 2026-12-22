@@ -1,10 +1,10 @@
 ---
 id: TASK-10
 title: 裁定规则与证明语义并推进 TASK-6 红灯修复
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-22T02:56:53Z'
-updated_date: '2026-12-22T03:07:00Z'
+updated_date: '2026-12-22T03:45:09Z'
 labels:
   - semantics
   - adr
@@ -29,6 +29,12 @@ priority: high
 - [ ] #2 ADR 用 alice 三条证明和 bob 独立事实明确默认绑定、证明枚举、截断及来源追溯，记录兼容性与回退条件
 - [ ] #3 将确认的契约和断言调整理由回填 TASK-6.3、TASK-6.4，保留原始反例
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+将用户最终裁定与已复现的反例写入 ADR 0004，回填两个原缺陷并核验 API、预算和兼容性。
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
