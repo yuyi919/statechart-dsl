@@ -1,3 +1,4 @@
+import { machineTypes } from "../language/module-symbols.js"
 import { expandToNode, joinToNode, toString, type CompositeGeneratorNode } from "langium/generate"
 import * as fs from "node:fs"
 import * as path from "node:path"
@@ -120,7 +121,7 @@ export function generateFromModel(model: Model, options: GenerateOptions): strin
 }
 
 export function compileMachineToXState(machine: Machine, model?: Model): string {
-  const allTypeDecls: TopLevelDecl[] = [...(model?.declarations ?? []), ...machine.typeDecls]
+  const allTypeDecls: TopLevelDecl[] = machineTypes(machine, model)
   const registry = buildTypeRegistry(allTypeDecls)
 
   const contextFields = machine.sections.filter(isContextSection).flatMap((s) => s.fields)

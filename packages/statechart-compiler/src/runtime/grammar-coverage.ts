@@ -211,37 +211,48 @@ export async function collectCoverage(
   onValid?: (doc: LangiumDocument<Model>) => void,
 ): Promise<GrammarCoverageReport> {
   const shared = services.shared
-  const totalHits = new Set<GrammarConstructName>()
-  const perFile: FileCoverageEntry[] = []
-
+  const documents: { name: string; doc: LangiumDocument<Model> }[] = []
   for (const item of sources) {
-    const uri = URI.parse(`memory:///coverage-statechart-${++coverageDocCounter}.sc`)
+    const uri = URI.parse(`memory:///coverage-statechart-${++coverageDocCounter}/source.sc`)
     const doc = shared.workspace.LangiumDocumentFactory.fromString<Model>(item.source, uri)
     shared.workspace.LangiumDocuments.addDocument(doc)
     try {
       await shared.workspace.DocumentBuilder.build([doc], { validation: true })
-      const errorCount = normalizeDiagnostics(doc).filter((d) => d.severity === "error").length
-      if (errorCount === 0) onValid?.(doc)
-      const fileHits =
-        errorCount === 0
-          ? collectModelConstructs(doc.parseResult.value)
-          : new Set<GrammarConstructName>()
-      for (const h of fileHits) {
-        totalHits.add(h)
-      }
-      perFile.push(
-        Object.freeze({
-          name: item.name,
-          ok: errorCount === 0,
-          errorCount,
-          covered: Object.freeze(TRACKED_GRAMMAR_CONSTRUCTS.filter((c) => fileHits.has(c))),
-        }),
-      )
+      documents.push({ name: item.name, doc })
     } finally {
       shared.workspace.LangiumDocuments.deleteDocument(uri)
     }
   }
 
+  return summarizeCoverage(documents, onValid)
+}
+
+export function summarizeCoverage(
+  documents: readonly { name: string; doc: LangiumDocument<Model> }[],
+  onValid?: (doc: LangiumDocument<Model>) => void,
+): GrammarCoverageReport {
+  const totalHits = new Set<GrammarConstructName>()
+  const perFile: FileCoverageEntry[] = []
+
+  for (const { name, doc } of documents) {
+    const errorCount = normalizeDiagnostics(doc).filter((d) => d.severity === "error").length
+    if (errorCount === 0) onValid?.(doc)
+    const fileHits =
+      errorCount === 0
+        ? collectModelConstructs(doc.parseResult.value)
+        : new Set<GrammarConstructName>()
+    for (const h of fileHits) {
+      totalHits.add(h)
+    }
+    perFile.push(
+      Object.freeze({
+        name,
+        ok: errorCount === 0,
+        errorCount,
+        covered: Object.freeze(TRACKED_GRAMMAR_CONSTRUCTS.filter((c) => fileHits.has(c))),
+      }),
+    )
+  }
   const covered = TRACKED_GRAMMAR_CONSTRUCTS.filter((c) => totalHits.has(c))
   const missing = TRACKED_GRAMMAR_CONSTRUCTS.filter((c) => !totalHits.has(c))
   const totalConstructs = TRACKED_GRAMMAR_CONSTRUCTS.length

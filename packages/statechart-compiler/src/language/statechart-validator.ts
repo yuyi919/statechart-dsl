@@ -1,4 +1,5 @@
-import { AstUtils, type ValidationAcceptor, type ValidationChecks } from "langium"
+import { getModuleSymbols, sharedTypes, importedTypes } from "./module-symbols.js"
+import { AstUtils, GrammarUtils, type ValidationAcceptor, type ValidationChecks } from "langium"
 import {
   collectMachineFacts,
   extractFactReferencesFromRuleExpr,
@@ -28,6 +29,7 @@ import {
   isParallelState,
   isPositionalPatternArg,
   isRecordPattern,
+  isRecordType,
   isStringLiteral,
   isWildcardPattern,
   type ActionCall,
@@ -57,6 +59,7 @@ export function registerValidationChecks(services: StatechartServices): void {
   const registry = services.validation.ValidationRegistry
   const validator = services.validation.StatechartValidator
   const checks: ValidationChecks<StatechartAstType> = {
+    Model: [validator.checkModuleNames, validator.checkImportedTypes],
     DataDecl: [validator.checkUniqueDataVariants],
     NamedTypeRef: [validator.checkNamedTypeRef],
     RecordType: [validator.checkRecordNoReservedFields],
@@ -130,13 +133,58 @@ function isOneEditAway(a: string, b: string): boolean {
 }
 
 export class StatechartValidator {
+  checkModuleNames = (model: Model, accept: ValidationAcceptor): void => {
+    const { byName } = getModuleSymbols(model)
+    for (const node of [...model.declarations, ...model.machines]) {
+      const other = byName.get(node.name)?.find((d) => d !== node)
+      if (!other) continue
+      const range = GrammarUtils.findNodeForProperty(other.$cstNode, "name")?.range
+      if (!range) continue
+      const uri = AstUtils.getDocument(other).uri.toString()
+      accept(
+        "error",
+        `Duplicate module symbol '${node.name}'. Also declared at ${uri}:${range.start.line + 1}:${range.start.character + 1}.`,
+        {
+          node,
+          property: "name",
+          code: "duplicate-module-symbol",
+          relatedInformation: [{ location: { uri, range }, message: "Other declaration" }],
+        },
+      )
+    }
+  }
+
+  checkImportedTypes = (model: Model, accept: ValidationAcceptor): void => {
+    for (const [decl, origin] of importedTypes(model)) {
+      // Use the same checks regardless of the order in which documents validate.
+      const report: ValidationAcceptor = (severity, message, info) => {
+        if (severity !== "error") return
+        const uri = AstUtils.getDocument(decl).uri.toString()
+        const range = info.node.$cstNode?.range
+        accept("error", `Invalid shared type '${decl.name}' in ${uri}. ${message}`, {
+          node: origin,
+          relatedInformation: range ? [{ location: { uri, range }, message }] : [],
+        })
+      }
+      if (isDataDecl(decl)) this.checkUniqueDataVariants(decl, report)
+      for (const node of AstUtils.streamAllContents(decl)) {
+        if (isNamedTypeRef(node)) this.checkNamedTypeRef(node, report)
+        if (isRecordType(node)) this.checkRecordNoReservedFields(node, report)
+      }
+    }
+  }
+
   checkNamedTypeRef = (node: NamedTypeRef, accept: ValidationAcceptor): void => {
     const { name, typeArgs } = node
     if (!name) return
     const machine = AstUtils.getContainerOfType(node, isMachine)
     const model = AstUtils.getContainerOfType(node, isModel)
     const local = machine?.typeDecls ?? []
-    const shared = model?.declarations ?? []
+    const shared = sharedTypes(model)
+    if (model && (getModuleSymbols(model).byName.get(name)?.length ?? 0) > 1) {
+      accept("error", `Ambiguous type '${name}'.`, { node, property: "name" })
+      return
+    }
     const declared = local.some((d) => d.name === name) || shared.some((d) => d.name === name)
     const expected = declared ? 0 : builtinTypeArity.get(name)
     if (expected === undefined) {
@@ -404,7 +452,7 @@ export class StatechartValidator {
     const allowedRoots = new Set<string>(["ctx", "context", "event", "facts", ...bindings])
     const model = AstUtils.getContainerOfType(arm, isModel)
     const machine = AstUtils.getContainerOfType(arm, isMachine)
-    for (const decl of [...(model?.declarations ?? []), ...(machine?.typeDecls ?? [])]) {
+    for (const decl of [...sharedTypes(model), ...(machine?.typeDecls ?? [])]) {
       if (isDataDecl(decl) || isNewtypeDecl(decl)) {
         allowedRoots.add(decl.name)
       }
@@ -653,7 +701,7 @@ function collectDataDecls(
   machine: Machine | undefined,
 ): Map<string, DataDecl> {
   const map = new Map<string, DataDecl>()
-  for (const decl of model?.declarations ?? []) {
+  for (const decl of sharedTypes(model)) {
     if (isDataDecl(decl)) {
       map.set(decl.name, decl)
     }

@@ -1,3 +1,4 @@
+export { getModuleSymbols, type ModuleSymbols } from "./language/module-symbols.js"
 export { createStatechartServices, StatechartModule } from "./language/statechart-module.js"
 export type { StatechartServices, StatechartAddedServices } from "./language/statechart-module.js"
 export {

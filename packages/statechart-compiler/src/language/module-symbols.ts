@@ -1,0 +1,177 @@
+import type { CancellationToken } from "vscode-languageserver"
+import {
+  AstUtils,
+  DefaultDocumentBuilder,
+  DocumentState,
+  URI,
+  UriUtils,
+  type AstNode,
+  type BuildOptions,
+  type LangiumDocument,
+  type LangiumSharedCoreServices,
+} from "langium"
+import {
+  isCallOrPathValue,
+  isConstructorPattern,
+  isModel,
+  isNamedTypeRef,
+  isMachine,
+  type Machine,
+  type Model,
+  type TopLevelDecl,
+} from "./generated/ast.js"
+
+type ModuleDeclaration = Machine | TopLevelDecl
+
+export interface ModuleSymbols {
+  readonly models: readonly Model[]
+  readonly declarations: readonly TopLevelDecl[]
+  readonly machines: readonly Machine[]
+  readonly byName: ReadonlyMap<string, readonly ModuleDeclaration[]>
+}
+
+// AST identity keeps independent workspaces and historical snapshots separate.
+const symbols = new WeakMap<Model, ModuleSymbols>()
+
+function indexModels(models: Model[]): ModuleSymbols {
+  const declarations = models.flatMap((model) => model.declarations)
+  const machines = models.flatMap((model) => model.machines)
+  const byName = new Map<string, ModuleDeclaration[]>()
+  for (const node of [...declarations, ...machines]) {
+    if (!node.name) continue
+    const entries = byName.get(node.name)
+    if (entries) entries.push(node)
+    else byName.set(node.name, [node])
+  }
+  const table = { models, declarations, machines, byName }
+  for (const model of models) symbols.set(model, table)
+  return table
+}
+
+export function getModuleSymbols(model: Model): ModuleSymbols {
+  return symbols.get(model) ?? indexModels([model])
+}
+
+export function sharedTypes(model?: Model): readonly TopLevelDecl[] {
+  return model ? getModuleSymbols(model).declarations : []
+}
+
+// Preserve v5 file exports. Copy only reachable sibling declarations, including
+// constructors used as values and nested references in the declarations themselves.
+export function machineTypes(machine: Machine, model: Model = machine.$container): TopLevelDecl[] {
+  return [...model.declarations, ...machine.typeDecls, ...importedTypes(model, machine).keys()]
+}
+
+// Carry the original use site through the dependency graph so that an error
+// in a shared type is also visible when only its consumer is checked.
+export function importedTypes(model: Model, machine?: Machine): Map<TopLevelDecl, AstNode> {
+  const imports = new Map<TopLevelDecl, AstNode>()
+  const { byName, models } = getModuleSymbols(model)
+  if (models.length === 1) return imports
+  const pending: (Model | ModuleDeclaration)[] = machine
+    ? [machine, ...model.declarations]
+    : [model]
+  for (const root of pending) {
+    const origin = isModel(root) || isMachine(root) ? undefined : imports.get(root)
+    for (const node of AstUtils.streamAllContents(root)) {
+      const path =
+        isNamedTypeRef(node) || isConstructorPattern(node)
+          ? node.name
+          : isCallOrPathValue(node)
+            ? node.path
+            : undefined
+      const name = path?.split(".")[0]
+      if (!name) continue
+      const entries = byName.get(name)
+      const decl = entries?.[0]
+      if (
+        !decl ||
+        entries?.length !== 1 ||
+        isMachine(decl) ||
+        decl.$container === model ||
+        imports.has(decl)
+      )
+        continue
+      if (AstUtils.getContainerOfType(node, isMachine)?.typeDecls.some((d) => d.name === name))
+        continue
+      imports.set(decl, origin ?? node)
+      pending.push(decl)
+    }
+  }
+  return imports
+}
+
+function moduleKey(uri: URI): string {
+  return UriUtils.dirname(uri).toString()
+}
+
+export class ModuleDocumentBuilder extends DefaultDocumentBuilder {
+  constructor(services: LangiumSharedCoreServices) {
+    super(services)
+    this.onBuildPhase(DocumentState.IndexedReferences, (documents) => {
+      const groups = new Map<string, Model[]>()
+      for (const doc of documents) groups.set(moduleKey(doc.uri), [])
+      if (!groups.size) return
+      for (const doc of this.langiumDocuments.all) {
+        const group = groups.get(moduleKey(doc.uri))
+        const { value, lexerErrors, parserErrors } = doc.parseResult
+        if (!group || !isModel(value)) continue
+        // Recovery nodes from incomplete buffers must not become exports.
+        if (lexerErrors.length || parserErrors.length) indexModels([value])
+        else group.push(value)
+      }
+      for (const models of groups.values()) {
+        indexModels(
+          models.sort((a, b) => {
+            const left = AstUtils.getDocument(a).uri.toString()
+            const right = AstUtils.getDocument(b).uri.toString()
+            return left < right ? -1 : left > right ? 1 : 0
+          }),
+        )
+      }
+    })
+  }
+
+  override async build<T extends AstNode>(
+    documents: LangiumDocument<T>[],
+    options?: BuildOptions,
+    token?: CancellationToken,
+  ): Promise<void> {
+    const dirs = new Set(documents.map((doc) => moduleKey(doc.uri)))
+    const batch = new Set<LangiumDocument>(documents)
+    for (const doc of this.langiumDocuments.all) if (dirs.has(moduleKey(doc.uri))) batch.add(doc)
+    await super.build([...batch], options, token)
+  }
+
+  // NamedTypeRef and constructor paths are strings, not Langium references.
+  // A new export can satisfy a previously unresolved name anywhere in this module.
+  protected override shouldRelink(doc: LangiumDocument, changed: Set<string>): boolean {
+    const dir = moduleKey(doc.uri)
+    for (const uri of changed) if (moduleKey(URI.parse(uri)) === dir) return true
+    return super.shouldRelink(doc, changed)
+  }
+
+  // Language clients can open a file without supplying workspace folders.
+  protected override async findChangedUris(uri: URI): Promise<URI[]> {
+    const changed = await super.findChangedUris(uri)
+    if (
+      uri.scheme === "file" &&
+      uri.path.endsWith(".sc") &&
+      !this.langiumDocuments.hasDocument(uri)
+    ) {
+      const directory = UriUtils.dirname(uri)
+      if (await this.fileSystemProvider.exists(directory)) {
+        for (const entry of await this.fileSystemProvider.readDirectory(directory)) {
+          if (
+            entry.isFile &&
+            entry.uri.path.endsWith(".sc") &&
+            !UriUtils.equals(entry.uri, uri) &&
+            !this.langiumDocuments.hasDocument(entry.uri)
+          )
+            changed.push(entry.uri)
+        }
+      }
+    }
+    return changed
+  }
+}

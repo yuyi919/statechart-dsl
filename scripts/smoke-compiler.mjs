@@ -124,9 +124,15 @@ export async function checkCommands(stage, dest, runtime) {
       timeout: 30000,
     })
   }
-  writeFileSync(join(stage, "sample.sc"), sample)
+  const consumer = sample.replace("score -> number", "score -> Score")
+  writeFileSync(join(stage, "types.sc"), "type Score = number")
+  writeFileSync(join(stage, "sample.sc"), consumer)
+  assert.equal(JSON.parse(run([bin("cli"), "validate", ".", "--json"])).ok, true)
+  writeFileSync(join(stage, "unrelated.sc"), "type Score = ")
+
   run([bin("cli"), "generate", "sample.sc"])
   assert.match(read(join(stage, "generated/sample.machine.ts")), /createMachine\(/)
+  assert.match(read(join(stage, "generated/sample.machine.ts")), /type Score = number/)
   const report = JSON.parse(
     run([bin("cli"), "eval", "sample.sc", "--input", JSON.stringify(input), "--json"]),
   )
@@ -155,7 +161,7 @@ export async function checkCommands(stage, dest, runtime) {
   }
   const mcp = (missing) => checkMcp(run, bin("mcp"), guides, missing)
   mcp()
-  await checkLsp(stage, bin("lsp"))
+  await checkLsp(stage, bin("lsp"), consumer)
 
   // Mutate only staged copies. The CLI, MCP and LSP share the bin resolver above.
   for (const name of ["cli", "lsp", "mcp"]) {

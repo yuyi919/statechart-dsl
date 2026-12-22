@@ -21,6 +21,7 @@ import { compileMachineToMermaid } from "../language/mermaid.js"
 import { createStatechartServices, type StatechartServices } from "../language/statechart-module.js"
 import {
   loadLiveRules,
+  type LoadLiveRulesResult,
   type LiveDiagnostic,
   type LiveEvalInput,
   type LiveRuleEvaluation,
@@ -114,7 +115,7 @@ async function parseAndValidateDocument(source: string): Promise<{
 }> {
   const services = getLanguageServices()
   const shared = services.shared
-  const uri = URI.parse(`memory:///agent-tool-statechart-${++docCounter}.sc`)
+  const uri = URI.parse(`memory:///agent-tool-statechart-${++docCounter}/source.sc`)
   const document = shared.workspace.LangiumDocumentFactory.fromString<Model>(source, uri)
   shared.workspace.LangiumDocuments.addDocument(document)
 
@@ -226,7 +227,14 @@ export async function validateStatechartSource(source: string): Promise<Validate
 }
 
 export async function outlineStatechartSource(source: string): Promise<OutlineSourceReport> {
-  const { model, diagnostics, hasErrors } = await parseAndValidateDocument(source)
+  const { model, diagnostics } = await parseAndValidateDocument(source)
+  return outlineModel(model, diagnostics)
+}
+export function outlineModel(
+  model: Model | undefined,
+  diagnostics: readonly LiveDiagnostic[],
+): OutlineSourceReport {
+  const hasErrors = diagnostics.some((d) => d.severity === "error")
   return Object.freeze({
     ok: !hasErrors,
     types: Object.freeze((model?.declarations ?? []).map(summarizeTypeDecl)),
@@ -288,6 +296,14 @@ export async function evalStatechartSource(
     source,
     options?.maxSteps !== undefined ? { maxSteps: options.maxSteps } : undefined,
   )
+  return evaluateLoadedRules(res, input, options)
+}
+
+export function evaluateLoadedRules(
+  res: LoadLiveRulesResult,
+  input: LiveEvalInput,
+  options?: { ruleset?: string; maxSteps?: number },
+): EvalSourceReport {
   if (!res.ok) {
     return Object.freeze({
       ok: false,

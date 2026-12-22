@@ -11,7 +11,10 @@ import {
 } from "../src/index.js"
 
 const services = createStatechartServices(EmptyFileSystem).Statechart
-const parse = parseHelper<Model>(services)
+const parseSource = parseHelper<Model>(services)
+let fixture = 0
+const parse = (source: string) =>
+  parseSource(source, { validation: true, documentUri: `memory:///test-${++fixture}/source.sc` })
 
 describe("@stateclause/compiler", () => {
   test("parses and compiles nominal ADT + newtype + mixed union + ruleset + exhaustive match", async () => {
@@ -60,7 +63,7 @@ describe("@stateclause/compiler", () => {
         final rejected
       }
     `
-    const doc = await parse(src, { validation: true })
+    const doc = await parse(src)
     expect(doc.parseResult.lexerErrors).toHaveLength(0)
     expect(doc.parseResult.parserErrors).toHaveLength(0)
     const errors = (doc.diagnostics ?? []).filter((d) => d.severity === 1)
@@ -97,7 +100,7 @@ describe("@stateclause/compiler", () => {
         final done
       }
     `
-    const doc = await parse(bad, { validation: true })
+    const doc = await parse(bad)
     const messages = (doc.diagnostics ?? []).map((d) => Diagnostic.getMessageString(d))
     expect(messages.some((m) => m.includes("Reserved nominal discriminator field '_tag'"))).toBe(
       true,
@@ -148,7 +151,7 @@ describe("@stateclause/compiler", () => {
           final done
         }
       `
-      const doc = await parse(src, { validation: true })
+      const doc = await parse(src)
       expect(doc.parseResult.lexerErrors).toHaveLength(0)
       expect(doc.parseResult.parserErrors).toHaveLength(0)
       const errors = (doc.diagnostics ?? []).filter((d) => d.severity === 1)
@@ -220,7 +223,7 @@ describe("@stateclause/compiler", () => {
         final alert
       }
     `
-    const doc = await parse(src, { validation: true })
+    const doc = await parse(src)
     expect(doc.parseResult.lexerErrors).toHaveLength(0)
     expect(doc.parseResult.parserErrors).toHaveLength(0)
     const errors = (doc.diagnostics ?? []).filter((d) => d.severity === 1)
@@ -259,7 +262,7 @@ describe("@stateclause/compiler", () => {
         final done
       }
     `
-    const doc = await parse(bad, { validation: true })
+    const doc = await parse(bad)
     const messages = (doc.diagnostics ?? []).map((d) => Diagnostic.getMessageString(d))
     expect(messages.some((m) => m.includes("Duplicate fact 'a'"))).toBe(true)
     expect(messages.some((m) => m.includes("Unknown fact 'facts.missing'"))).toBe(true)

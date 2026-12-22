@@ -1,5 +1,6 @@
+import { machineTypes } from "../language/module-symbols.js"
 import { normalizeDiagnostics } from "./diagnostics.js"
-import { EmptyFileSystem, URI } from "langium"
+import { EmptyFileSystem, URI, type LangiumDocument } from "langium"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
 import {
   isBooleanLiteral,
@@ -181,62 +182,70 @@ export async function loadLiveRules(
   options?: LiveRuleOptions,
 ): Promise<LoadLiveRulesResult> {
   const { shared } = getRuntimeServices()
-  const uri = URI.parse(`memory:///live-rule-${++liveDocCounter}.sc`)
+  const uri = URI.parse(`memory:///live-rule-${++liveDocCounter}/source.sc`)
   const doc = shared.workspace.LangiumDocumentFactory.fromString<Model>(source, uri)
   shared.workspace.LangiumDocuments.addDocument(doc)
 
   try {
     await shared.workspace.DocumentBuilder.build([doc], { validation: true })
 
-    const diagnostics = normalizeDiagnostics(doc)
-    const errors = diagnostics.filter((d) => d.severity === "error")
-    const warnings = diagnostics.filter((d) => d.severity === "warning")
+    return loadLiveDocument(doc, options)
+  } finally {
+    shared.workspace.LangiumDocuments.deleteDocument(uri)
+  }
+}
 
-    const model = doc.parseResult.value
-    const machine = model.machines[0]
-    if (errors.length > 0 || !machine) {
-      if (!machine && errors.length === 0) {
-        const missingErr: LiveDiagnostic = {
-          severity: "error",
-          message: "No 'machine' declaration found in source.",
-          line: 1,
-          column: 1,
-          endLine: 1,
-          endColumn: 1,
-        }
-        return {
-          ok: false,
-          machineName: null,
-          diagnostics: [missingErr, ...diagnostics],
-          errors: [missingErr],
-          warnings,
-        }
+export function loadLiveDocument(
+  doc: LangiumDocument<Model>,
+  options?: LiveRuleOptions,
+): LoadLiveRulesResult {
+  const source = doc.textDocument.getText()
+  const diagnostics = normalizeDiagnostics(doc)
+  const errors = diagnostics.filter((d) => d.severity === "error")
+  const warnings = diagnostics.filter((d) => d.severity === "warning")
+
+  const model = doc.parseResult.value
+  const machine = model.machines[0]
+  if (errors.length > 0 || !machine) {
+    if (!machine && errors.length === 0) {
+      const missingErr: LiveDiagnostic = {
+        severity: "error",
+        message: "No 'machine' declaration found in source.",
+        line: 1,
+        column: 1,
+        endLine: 1,
+        endColumn: 1,
       }
       return {
         ok: false,
-        machineName: machine?.name || null,
-        diagnostics: Object.freeze(diagnostics),
-        errors: Object.freeze(errors),
-        warnings: Object.freeze(warnings),
+        machineName: null,
+        diagnostics: [missingErr, ...diagnostics],
+        errors: [missingErr],
+        warnings,
       }
     }
-
-    const bundle = createImmutableRuleBundle(
-      model,
-      machine,
-      source,
-      warnings,
-      options?.version ?? 1,
-      options?.maxSteps ?? DEFAULT_MAX_STEPS,
-    )
     return {
-      ok: true,
-      bundle,
+      ok: false,
+      machineName: machine?.name || null,
       diagnostics: Object.freeze(diagnostics),
+      errors: Object.freeze(errors),
       warnings: Object.freeze(warnings),
     }
-  } finally {
-    shared.workspace.LangiumDocuments.deleteDocument(uri)
+  }
+
+  const bundle = createImmutableRuleBundle(
+    model,
+    machine,
+    source,
+    warnings,
+    options?.version ?? 1,
+    options?.maxSteps ?? DEFAULT_MAX_STEPS,
+  )
+  return {
+    ok: true,
+    bundle,
+    diagnostics: Object.freeze(diagnostics),
+    warnings: Object.freeze(warnings),
   }
 }
 
@@ -548,7 +557,7 @@ function createImmutableRuleBundle(
 function buildRuntimeTypeTable(model: Model, machine: Machine): RuntimeTypeTable {
   const dataDecls = new Map<string, DataDecl>()
   const newtypeDecls = new Map<string, NewtypeDecl>()
-  for (const decl of [...model.declarations, ...machine.typeDecls]) {
+  for (const decl of machineTypes(machine, model)) {
     if (isDataDecl(decl)) dataDecls.set(decl.name, decl)
     else if (isNewtypeDecl(decl)) newtypeDecls.set(decl.name, decl)
   }

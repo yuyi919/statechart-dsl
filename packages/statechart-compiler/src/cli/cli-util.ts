@@ -1,4 +1,7 @@
-import type { AstNode, LangiumCoreServices, LangiumDocument } from "langium"
+import { NodeFileSystem } from "langium/node"
+import { createStatechartServices } from "../language/statechart-module.js"
+import type { Model } from "../language/generated/ast.js"
+import type { LangiumDocument } from "langium"
 import chalk from "chalk"
 import * as path from "node:path"
 import * as fs from "node:fs"
@@ -6,60 +9,63 @@ import { URI } from "langium"
 import { Diagnostic } from "vscode-languageserver"
 import type { LiveEvalInput } from "../runtime/live-rules.js"
 
-export async function extractDocument(
-  fileName: string,
-  services: LangiumCoreServices,
-): Promise<LangiumDocument> {
-  const extensions = services.LanguageMetaData.fileExtensions
-  if (!extensions.includes(path.extname(fileName))) {
-    console.error(
-      chalk.yellow(`Please choose a file with one of these extensions: ${extensions.join(", ")}.`),
-    )
-    process.exit(1)
+// Build complete directories once, retaining the caller's file selection and order.
+export async function loadDocuments(files: readonly string[]): Promise<LangiumDocument<Model>[]> {
+  const { LangiumDocuments, DocumentBuilder } =
+    createStatechartServices(NodeFileSystem).shared.workspace
+  const paths = new Set(files.map((file) => path.resolve(file)))
+  for (const dir of new Set([...paths].map((file) => path.dirname(file)))) {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      if (entry.isFile() && entry.name.endsWith(".sc")) paths.add(path.join(dir, entry.name))
+    }
   }
-
-  if (!fs.existsSync(fileName)) {
-    console.error(chalk.red(`File ${fileName} does not exist.`))
-    process.exit(1)
-  }
-
-  const document = await services.shared.workspace.LangiumDocuments.getOrCreateDocument(
-    URI.file(path.resolve(fileName)),
+  const docs = await Promise.all(
+    [...paths].map((file) => LangiumDocuments.getOrCreateDocument(URI.file(file))),
   )
-  await services.shared.workspace.DocumentBuilder.build([document], { validation: true })
-  return document
+  await DocumentBuilder.build(docs, { validation: true })
+  return files.map(
+    (file) => LangiumDocuments.getDocument(URI.file(path.resolve(file))) as LangiumDocument<Model>,
+  )
 }
 
-export async function extractAstNode<T extends AstNode>(
-  fileName: string,
-  services: LangiumCoreServices,
-): Promise<{ model: T; document: LangiumDocument }> {
-  const document = await extractDocument(fileName, services)
-  const diagnostics = document.diagnostics ?? []
-  const errors = diagnostics.filter((d) => d.severity === 1)
-  const warnings = diagnostics.filter((d) => d.severity === 2)
-
-  for (const w of warnings) {
-    console.warn(
-      chalk.yellow(
-        `warning line ${w.range.start.line + 1}:${w.range.start.character + 1} - ${Diagnostic.getMessageString(w)}`,
-      ),
-    )
+export async function checkedDocuments(
+  files: readonly string[],
+): Promise<LangiumDocument<Model>[]> {
+  for (const file of files) {
+    if (path.extname(file) !== ".sc") {
+      console.error(chalk.yellow("Please choose a file with one of these extensions: .sc."))
+      process.exit(1)
+    }
   }
+  const docs = await loadDocuments(files)
+  let failed = false
+  for (const document of docs) {
+    const diagnostics = document.diagnostics ?? []
+    const errors = diagnostics.filter((d) => d.severity === 1)
+    const warnings = diagnostics.filter((d) => d.severity === 2)
 
-  if (errors.length > 0) {
-    console.error(chalk.red("Validation errors found:"))
-    for (const err of errors) {
-      console.error(
-        chalk.red(
-          `  error line ${err.range.start.line + 1}:${err.range.start.character + 1} - ${Diagnostic.getMessageString(err)}`,
+    for (const w of warnings) {
+      console.warn(
+        chalk.yellow(
+          `warning line ${w.range.start.line + 1}:${w.range.start.character + 1} - ${Diagnostic.getMessageString(w)}`,
         ),
       )
     }
-    process.exit(1)
-  }
 
-  return { model: document.parseResult.value as T, document }
+    if (errors.length > 0) {
+      console.error(chalk.red("Validation errors found: " + document.uri.fsPath))
+      for (const err of errors) {
+        console.error(
+          chalk.red(
+            `  error line ${err.range.start.line + 1}:${err.range.start.character + 1} - ${Diagnostic.getMessageString(err)}`,
+          ),
+        )
+      }
+      failed = true
+    }
+  }
+  if (failed) process.exit(1)
+  return docs
 }
 
 export function readJsonInput(

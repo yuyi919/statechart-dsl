@@ -3,17 +3,12 @@ import { Command } from "commander"
 import chalk from "chalk"
 import * as fs from "node:fs"
 import * as path from "node:path"
-import { NodeFileSystem } from "langium/node"
-import type { Model } from "../language/generated/ast.js"
-import { createStatechartServices } from "../language/statechart-module.js"
-import { extractAstNode, readJsonInput } from "./cli-util.js"
+import { checkedDocuments, loadDocuments, readJsonInput } from "./cli-util.js"
 import { generateFromModel } from "./generator.js"
-import {
-  evalStatechartSource,
-  outlineStatechartSource,
-  validateStatechartSource,
-} from "../runtime/agent-tools.js"
-import { analyzeStatechartGrammarCoverage } from "../runtime/grammar-coverage.js"
+import { evaluateLoadedRules, outlineModel } from "../runtime/agent-tools.js"
+import { summarizeCoverage } from "../runtime/grammar-coverage.js"
+import { normalizeDiagnostics } from "../runtime/diagnostics.js"
+import { loadLiveDocument } from "../runtime/live-rules.js"
 
 function resolveInputFiles(target: string, jsonMode = false): string[] {
   const abs = path.resolve(target)
@@ -53,14 +48,13 @@ program
   .description("Compile .sc statechart file(s) into XState v5 TypeScript")
   .action(
     async (target: string, opts: { destination: string; impl: boolean; mermaid: boolean }) => {
-      const services = createStatechartServices(NodeFileSystem).Statechart
       const inputs = resolveInputFiles(target)
       if (inputs.length === 0) {
         console.warn(chalk.yellow(`No .sc files found in ${target}`))
         return
       }
-      for (const file of inputs) {
-        const { model } = await extractAstNode<Model>(file, services)
+      for (const doc of await checkedDocuments(inputs)) {
+        const model = doc.parseResult.value
         const files = generateFromModel(model, {
           destination: opts.destination,
           emitImplStub: opts.impl,
@@ -78,10 +72,10 @@ program
   .argument("<target>", "Source .sc file or directory containing .sc files")
   .description("Parse and statically validate .sc file(s) without emitting code")
   .action(async (target: string) => {
-    const services = createStatechartServices(NodeFileSystem).Statechart
     const inputs = resolveInputFiles(target)
-    for (const file of inputs) {
-      const { model } = await extractAstNode<Model>(file, services)
+    for (const doc of await checkedDocuments(inputs)) {
+      const file = doc.uri.fsPath
+      const model = doc.parseResult.value
       console.log(
         chalk.green(`OK: ${file} (${model.machines.length} machine(s) validated with 0 errors)`),
       )
@@ -97,9 +91,17 @@ program
     const inputs = resolveInputFiles(target, opts.json)
     const results = []
     let hasErrors = false
-    for (const file of inputs) {
-      const source = fs.readFileSync(file, "utf-8")
-      const report = await validateStatechartSource(source)
+    for (const doc of await loadDocuments(inputs)) {
+      const file = doc.uri.fsPath
+      const diagnostics = normalizeDiagnostics(doc)
+      const errorCount = diagnostics.filter((d) => d.severity === "error").length
+      const report = {
+        ok: errorCount === 0,
+        machineName: doc.parseResult.value.machines[0]?.name ?? null,
+        errorCount,
+        warningCount: diagnostics.filter((d) => d.severity === "warning").length,
+        diagnostics,
+      }
       if (!report.ok) hasErrors = true
       results.push({ file, ...report })
     }
@@ -130,9 +132,10 @@ program
     const inputs = resolveInputFiles(target, opts.json)
     const results = []
     let hasErrors = false
-    for (const file of inputs) {
-      const source = fs.readFileSync(file, "utf-8")
-      const report = await outlineStatechartSource(source)
+    for (const doc of await loadDocuments(inputs)) {
+      const file = doc.uri.fsPath
+      const diagnostics = normalizeDiagnostics(doc)
+      const report = outlineModel(doc.parseResult.value, diagnostics)
       if (!report.ok) hasErrors = true
       results.push({ file, ...report })
     }
@@ -183,9 +186,9 @@ program
       }
       process.exit(1)
     }
-    const source = fs.readFileSync(abs, "utf-8")
-    const report = await evalStatechartSource(
-      source,
+    const [doc] = await loadDocuments([abs])
+    const report = evaluateLoadedRules(
+      loadLiveDocument(doc!),
       parsedInput.input,
       opts.ruleset !== undefined ? { ruleset: opts.ruleset } : undefined,
     )
@@ -220,11 +223,8 @@ program
         }
       }
     }
-    const sources = files.map((file) => ({
-      name: file,
-      source: fs.readFileSync(file, "utf-8"),
-    }))
-    const report = await analyzeStatechartGrammarCoverage(sources)
+    const docs = await loadDocuments(files)
+    const report = summarizeCoverage(docs.map((doc) => ({ name: doc.uri.fsPath, doc })))
     const hasFileErrors = report.perFile.some((f) => !f.ok)
     if (opts.json) {
       console.log(JSON.stringify({ ok: !hasFileErrors, ...report }, null, 2))

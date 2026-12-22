@@ -1,6 +1,8 @@
 import assert from "node:assert/strict"
 import { spawn } from "node:child_process"
 import { once } from "node:events"
+import { fileURLToPath, pathToFileURL } from "node:url"
+import { join, relative } from "node:path"
 
 function message(method, params, id) {
   return JSON.stringify({ jsonrpc: "2.0", method, params, id })
@@ -63,7 +65,7 @@ async function* frames(stdout) {
   }
 }
 
-export async function checkLsp(cwd, bin) {
+export async function checkLsp(cwd, bin, consumer) {
   const server = spawn(process.execPath, [bin, "--stdio"], {
     cwd,
     timeout: 20000,
@@ -75,15 +77,56 @@ export async function checkLsp(cwd, bin) {
   }
   try {
     send(message("initialize", { processId: null, rootUri: null, capabilities: {} }, 1))
+    const uri = pathToFileURL(join(cwd, "sample.sc")).href
+    const types = pathToFileURL(join(cwd, "types.sc")).href
+    let step = 0
     let ready = false
     for await (const response of frames(server.stdout)) {
       if (response.id === 1) {
         assert.ok(response.result.capabilities.textDocumentSync)
         ready = true
         send(message("initialized", {}))
-        send(message("shutdown", null, 2))
+        send(
+          message("textDocument/didOpen", {
+            textDocument: { uri, languageId: "statechart", version: 1, text: consumer },
+          }),
+        )
+      } else if (
+        response.method === "textDocument/publishDiagnostics" &&
+        relative(fileURLToPath(uri), fileURLToPath(response.params.uri)) === ""
+      ) {
+        const errors = response.params.diagnostics.filter((d) => d.severity === 1)
+        if (step === 0) {
+          assert.deepEqual(errors, [])
+          send(
+            message("textDocument/didOpen", {
+              textDocument: {
+                uri: types,
+                languageId: "statechart",
+                version: 1,
+                text: "type NewName = number",
+              },
+            }),
+          )
+        } else if (step === 1) {
+          assert.match(errors[0]?.message, /Unknown type 'Score'/)
+          send(
+            message("textDocument/didChange", {
+              textDocument: { uri: types, version: 2 },
+              contentChanges: [{ text: "type Score = Unknown" }],
+            }),
+          )
+        } else if (step === 2) {
+          assert.match(errors[0]?.message, /Unknown type 'Unknown'/)
+          send(message("textDocument/didClose", { textDocument: { uri: types } }))
+        } else {
+          assert.deepEqual(errors, [])
+          send(message("shutdown", null, 2))
+        }
+        step++
       } else if (response.id === 2) {
         assert.ok(ready)
+        assert.equal(step, 4)
         assert.equal(response.result, null)
         send(message("exit"))
         assert.equal((await closed)[0], 0)

@@ -1,4 +1,5 @@
-import { type Module, inject } from "langium"
+import { ModuleDocumentBuilder } from "./module-symbols.js"
+import { type Module, inject, URI } from "langium"
 import {
   createDefaultModule,
   createDefaultSharedModule,
@@ -35,7 +36,11 @@ export function createStatechartServices(context: DefaultSharedModuleContext): {
   shared: LangiumSharedServices
   Statechart: StatechartServices
 } {
-  const shared = inject(createDefaultSharedModule(context), StatechartGeneratedSharedModule)
+  const shared = inject(createDefaultSharedModule(context), StatechartGeneratedSharedModule, {
+    workspace: {
+      DocumentBuilder: (services: LangiumSharedServices) => new ModuleDocumentBuilder(services),
+    },
+  })
   const Statechart = inject(
     createDefaultModule({ shared }),
     StatechartGeneratedModule,
@@ -43,6 +48,21 @@ export function createStatechartServices(context: DefaultSharedModuleContext): {
   )
   shared.ServiceRegistry.register(Statechart)
   registerValidationChecks(Statechart)
+  if (context.connection) {
+    // Discard unsaved exports when the editor releases its text buffer.
+    const { TextDocuments, WorkspaceManager, WorkspaceLock, DocumentBuilder, FileSystemProvider } =
+      shared.workspace
+    TextDocuments.onDidClose(async ({ document }) => {
+      const uri = URI.parse(document.uri)
+      await WorkspaceManager.ready
+      await WorkspaceLock.write(async (token) => {
+        if (TextDocuments.get(uri)) return
+        if (uri.scheme === "file" && (await FileSystemProvider.exists(uri)))
+          await DocumentBuilder.update([uri], [], token)
+        else await DocumentBuilder.update([], [uri], token)
+      })
+    })
+  }
   if (!context.connection) {
     void shared.workspace.ConfigurationProvider.initialized({})
   }
