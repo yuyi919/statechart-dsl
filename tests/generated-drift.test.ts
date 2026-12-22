@@ -1,5 +1,13 @@
 import { execFileSync, spawnSync } from "node:child_process"
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { test, expect } from "vite-plus/test"
@@ -12,7 +20,7 @@ test("CI reports changed, deleted and untracked generated files", () => {
       cwd,
       encoding: "utf8",
     })
-  const dirs = ["packages/example", "apps/web/src/generated"]
+  const dirs = ["packages/example", "apps/web/src/generated", "examples/npm-example"]
   try {
     git("init", "--quiet")
     for (const dir of dirs) {
@@ -45,6 +53,51 @@ test("CI reports changed, deleted and untracked generated files", () => {
       expect(result.stderr).toContain(` D ${dir}/deleted.ts`)
       expect(result.stderr).toContain(`?? ${dir}/new.ts`)
     }
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+}, 20000)
+
+test("re-emitting the built checkout keeps the generated files and pack exports byte-identical", () => {
+  const cwd = realpathSync(mkdtempSync(join(tmpdir(), "checkout package-")))
+  const files = [
+    ".stateclause.json",
+    "package.json",
+    "tsconfig.json",
+    "vite.config.ts",
+    "src/index.ts",
+  ]
+  try {
+    mkdirSync(join(cwd, "src"))
+    for (const file of files) copyFileSync(join("examples/npm-example", file), join(cwd, file))
+    const emit = () =>
+      spawnSync(
+        process.execPath,
+        [
+          "packages/statechart-compiler/dist/cli/main.mjs",
+          "emit-pkg",
+          "examples/checkout",
+          "-d",
+          cwd,
+          "--name",
+          "@stateclause/npm-example",
+        ],
+        { encoding: "utf8" },
+      )
+    const result = emit()
+    expect(result.status, result.stderr).toBe(0)
+    for (const file of files) {
+      expect(readFileSync(join(cwd, file), "utf8")).toBe(
+        readFileSync(join("examples/npm-example", file), "utf8"),
+      )
+    }
+
+    const source = join(cwd, "src/index.ts")
+    writeFileSync(source, "// local edit")
+    const refused = emit()
+    expect(refused.status).toBe(1)
+    expect(refused.stderr).toContain("Refusing to overwrite")
+    expect(readFileSync(source, "utf8")).toBe("// local edit")
   } finally {
     rmSync(cwd, { recursive: true, force: true })
   }

@@ -2,7 +2,15 @@ import { execFileSync } from "node:child_process"
 
 const changes = execFileSync(
   "git",
-  ["status", "--porcelain=v1", "--untracked-files=all", "--", "packages", "apps/web/src/generated"],
+  [
+    "status",
+    "--porcelain=v1",
+    "--untracked-files=all",
+    "--",
+    "packages",
+    "apps/web/src/generated",
+    "examples/npm-example",
+  ],
   { encoding: "utf8" },
 )
 if (changes) {

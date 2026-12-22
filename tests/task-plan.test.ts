@@ -34,12 +34,29 @@ const libraries = [
   "packages/statechart-compiler#build:unit",
 ]
 
+function expectCheckoutBuild(result: Plan, consumer: string) {
+  expect(result["apps/web#emit:checkout"]?.dependsOn?.map(slash)).toEqual([
+    "packages/statechart-compiler#build:unit",
+  ])
+  expect(result["apps/web#build:checkout"]?.dependsOn?.map(slash)).toEqual([
+    "apps/web#emit:checkout",
+  ])
+  expect(result[consumer]?.dependsOn?.map(slash)).toContain("apps/web#build:checkout")
+}
+
+test("development prepares checkout before starting watchers", () => {
+  expectCheckoutBuild(plan("dev:stack"), "dev:stack")
+})
+
 test("one Web build compiles statecharts via compiler package and skips the unrelated Server", () => {
   const web = JSON.parse(readFileSync("apps/web/package.json", "utf8")) as { name: string }
   const result = plan(`${web.name}#build:unit`)
+  expectCheckoutBuild(result, "apps/web#build:unit")
   expect(Object.keys(result).sort()).toEqual(
     [
       "apps/web#build:unit",
+      "apps/web#emit:checkout",
+      "apps/web#build:checkout",
       "apps/web#compile:statecharts",
       "packages/statechart-compiler#langium:generate",
       ...libraries,
@@ -58,6 +75,8 @@ test("verification expands one workspace build and waits for all preflight tasks
       "apps/server#build:unit",
       "packages/reasoner#build:unit",
       "apps/web#build:unit",
+      "apps/web#emit:checkout",
+      "apps/web#build:checkout",
       "apps/web#compile:statecharts",
       "packages/statechart-compiler#langium:generate",
       ...libraries,

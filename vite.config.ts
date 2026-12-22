@@ -72,6 +72,13 @@ export default defineConfig({
     options: { typeAware: true, typeCheck: true },
     // The v6 experiment has its own dependency graph and runs tsc via pnpm run check.
     ignorePatterns: ["experiments/xstate-v6/**"],
+    // Generated callbacks have fixed signatures and exhaustive rules keep a fallback.
+    overrides: [
+      {
+        files: ["examples/npm-example/src/index.ts"],
+        rules: { "no-unused-vars": "off", "no-unreachable": "off" },
+      },
+    ],
   },
   fmt: {
     semi: false,

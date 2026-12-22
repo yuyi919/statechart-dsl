@@ -8,6 +8,7 @@ type Manifest = {
   name: string
   private?: boolean
   dependencies?: Record<string, string>
+  peerDependencies?: Record<string, string>
   exports?: Record<string, string>
 }
 
@@ -42,7 +43,7 @@ function imports(source: string, path: string): SourceImport[] {
   return result
 }
 
-const packages = globSync("{apps,packages}/*/package.json").map((path) => ({
+const packages = globSync("{apps,examples,packages}/*/package.json").map((path) => ({
   path,
   root: dirname(path),
   manifest: JSON.parse(readFileSync(path, "utf8")) as Manifest,
@@ -75,12 +76,12 @@ function verifyImport(pkg: (typeof packages)[number], file: string, id: string):
     return
   }
   const name = packageName(id)
-  const spec = pkg.manifest.dependencies?.[name]
+  const spec = pkg.manifest.dependencies?.[name] ?? pkg.manifest.peerDependencies?.[name]
   if (!spec) throw fail("undeclared direct dependency")
   const workspace = byName.get(name)
   if (!workspace) return
   const target = workspace.root.replaceAll("\\", "/")
-  if (!target.startsWith("packages/")) throw fail("apps cannot be imported by other workspaces")
+  if (target.startsWith("apps/")) throw fail("apps cannot be imported by other workspaces")
   const entry = "." + id.slice(name.length)
   if (spec !== "workspace:*" || !workspace.manifest.exports?.[entry]) {
     throw fail("use workspace:* and a declared public export")
@@ -127,6 +128,11 @@ test("policy rejects app imports, undeclared packages, private paths and Node in
   if (!contract) throw new Error("Expected the contract fixture")
   const file = resolve(web.root, "src", "fixture.ts")
   expect(() => verifyImport(app, file, server.manifest.name)).toThrow(/apps cannot/)
+  expect(byName.get("@stateclause/npm-example")?.manifest.exports?.["."]).toBe("./dist/index.mjs")
+  expect(() => verifyImport(web, file, "@stateclause/npm-example")).not.toThrow()
+  expect(() => verifyImport(web, file, "@stateclause/npm-example/src/index")).toThrow(
+    /public export/,
+  )
   expect(() => verifyImport(web, file, "unlisted-module")).toThrow(/undeclared/)
   expect(() => verifyImport(web, file, contract.manifest.name + "/src/internal")).toThrow(
     /public export/,
