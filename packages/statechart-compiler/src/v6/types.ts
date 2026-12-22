@@ -7,6 +7,7 @@ export function unsupported(node: { source: SourceSpan }, feature: string): neve
 export function emitType(type: TypeIR, owner: { source: SourceSpan }, machine?: MachineIR): string {
   switch (type.kind) {
     case "named":
+      if (!type.name) unsupported(owner, "empty type reference")
       return (
         typeName(type.name, machine) +
         (type.args.length
@@ -31,7 +32,7 @@ export function fields(params: (ParamIR & { optional?: boolean })[], machine?: M
 
 // Public type aliases become bindings in an ES module.
 const reservedTypes = new Set(
-  `any await bigint boolean break case catch class const continue debugger default delete do
+  `globalThis any await bigint boolean break case catch class const continue debugger default delete do
    else enum export extends false finally for function if implements import in instanceof
    interface let never new null number object package private protected public return static
    string super switch symbol this throw true try typeof undefined unknown var void while with yield`.split(
@@ -61,7 +62,7 @@ export function declaration(t: TypeDeclIR, machine?: MachineIR) {
   if (t.kind !== "data") {
     const wrapped = type(t.type)
     shape = `{ ${base}; readonly _tag: "${t.name}"; readonly value: ${wrapped} }`
-    factory = `Object.assign((value: ${wrapped}): ${name} => ({ _tag: "${t.name}", value } as ${name}), {
+    factory = `globalThis.Object.assign((value: ${wrapped}): ${name} => ({ _tag: "${t.name}", value } as ${name}), {
    is: (v: unknown): v is ${name} => typeof v === "object" && v !== null && "_tag" in v && v._tag === "${t.name}"
  })`
   } else {
@@ -73,7 +74,7 @@ export function declaration(t: TypeDeclIR, machine?: MachineIR) {
       .join(" | ")
     const variants = t.variants.map((v) => {
       const tag = `"${v.name}"`
-      const variant = `Extract<${name}, { _tag: ${tag} }>`
+      const variant = `globalThis.Extract<${name}, { _tag: ${tag} }>`
       const args = v.params.map((p, i) => `$arg${i}: ${type(p.type)}`)
       const values = v.params.map((p, i) => `[${JSON.stringify(p.name)}]: $arg${i}`)
       const fn = args.length ? `(${args.join(", ")}) => ` : ""
@@ -95,15 +96,18 @@ export function value(
   owner: { source: SourceSpan },
   machine?: MachineIR,
   bindings?: Bindings,
+  resolvePath?: (path: string) => string | undefined,
 ): string {
   if (expr.kind === "literal") return JSON.stringify(expr.value)
   const [root, ...path] = expr.path.split(".")
   if (!root) return unsupported(owner, "empty expression")
   const suffix = path.length ? "." + path.join(".") : ""
   if (expr.kind === "call") {
-    const args = expr.args.map((a) => value(a, owner, machine, bindings))
+    const args = expr.args.map((a) => value(a, owner, machine, bindings, resolvePath))
     return `${constructorName(root, machine)}${suffix}(${args.join(", ")})`
   }
+  const resolved = resolvePath?.(expr.path)
+  if (resolved) return resolved
   const local = bindings?.get(root)
   if (local) return local + suffix
   if (root === "ctx" || root === "context") return "context" + suffix

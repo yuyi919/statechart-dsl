@@ -47,7 +47,9 @@ function pattern(
       case "record":
         checks.push(`typeof ${ref} === "object" && ${ref} !== null && !("_tag" in ${ref})`)
         for (const field of p.fields) {
-          checks.push(`"${field.name}" in ${ref} && Object.hasOwn(${ref}, "${field.name}")`)
+          checks.push(
+            `"${field.name}" in ${ref} && globalThis.Object.hasOwn(${ref}, "${field.name}")`,
+          )
           visit(field.pattern, ref + "." + field.name)
         }
         return
@@ -107,25 +109,15 @@ function emitMachineRules(machine: MachineIR, types: TypeDeclIR[]) {
   )
 
   function read(expr: ValueIR, bindings: Bindings, result = false): string {
-    if (expr.kind === "path" && expr.path.startsWith("facts.") && buildingFacts)
-      return "$fact$" + expr.path.slice(6)
-    if (expr.kind === "call") {
-      const [name, ...rest] = expr.path.split(".")
-      return (
-        [constructorName(name!, machine), ...rest].join(".") +
-        "(" +
-        expr.args.map((a) => read(a, bindings, result)).join(", ") +
-        ")"
-      )
-    }
-    if (expr.kind === "path" && expr.path.startsWith("event.")) {
-      const field = expr.path.split(".")[1]!
-      if (field !== "type" && machine.events.some((e) => !e.params.some((p) => p.name === field))) {
-        const absent = result ? `$missing("${field}")` : "undefined"
-        return `("${field}" in event ? ${expr.path} : ${absent})`
-      }
-    }
-    return value(expr, machine, machine, bindings)
+    return value(expr, machine, machine, bindings, (path) => {
+      if (path.startsWith("facts.") && buildingFacts) return "$fact$" + path.slice(6)
+      if (!path.startsWith("event.")) return
+      const field = path.split(".")[1]!
+      if (field === "type" || machine.events.every((e) => e.params.some((p) => p.name === field)))
+        return
+      const absent = result ? `$missing("${field}")` : "undefined"
+      return `("${field}" in event ? ${path} : ${absent})`
+    })
   }
 
   function match(
@@ -151,7 +143,7 @@ ${check}
       case "not":
         return `!(${condition(expr.operand, b)})`
       case "value":
-        return `Boolean(${read(expr.subject, b)})`
+        return `globalThis.Boolean(${read(expr.subject, b)})`
       case "is":
         return `(() => { ${match(expr, b, () => "return true")} return false })()`
       case "compare": {
@@ -159,7 +151,7 @@ ${check}
           right = read(expr.right, b),
           op = expr.op
         if (op === "==" || op === "!=") return `(${left} ${op}= ${right})`
-        return `((a: unknown, b: unknown) => typeof a === "string" && typeof b === "string" ? a ${op} b : Number(a) ${op} Number(b))(${left}, ${right})`
+        return `((a: unknown, b: unknown) => typeof a === "string" && typeof b === "string" ? a ${op} b : globalThis.Number(a) ${op} globalThis.Number(b))(${left}, ${right})`
       }
     }
   }
@@ -186,7 +178,7 @@ return { ${factObject} }
       rule,
       machine,
     )
-    const resultType = strategy === "collect" ? `Array<${item}>` : item
+    const resultType = strategy === "collect" ? `globalThis.Array<${item}>` : item
     const fn = "evalRule_" + rule.name
     function arm(i: number) {
       const { condition: when, result } = arms[i]!
@@ -207,14 +199,14 @@ ${first ? `return { ...$base, value: $result, matchedArms: [${trace}] }` : `$mat
       strategy === "collect"
         ? "$matched.map(m => m.result)"
         : strategy === "sum"
-          ? "$matched.reduce((a,m) => a + Number(m.result), 0)"
-          : "$matched.length ? $matched.reduce((a,m) => Number(m.result) > a ? Number(m.result) : a, Number($matched[0]!.result)) : 0"
-    return `function ${fn}WithTrace({context,event}: ${input}) {
+          ? "$matched.reduce((a,m) => a + globalThis.Number(m.result), 0)"
+          : "$matched.length ? $matched.reduce((a,m) => globalThis.Number(m.result) > a ? globalThis.Number(m.result) : a, globalThis.Number($matched[0]!.result)) : 0"
+    return `function ${fn}WithTrace({context,event}: ${input}): $Trace<${resultType}, ${item}, globalThis.ReturnType<typeof computeFacts>> {
 const facts = computeFacts({context,event})
 const $base = { ruleset: "${rule.name}", strategy: "${strategy}", facts } as const
 ${first ? "" : `const $matched: $Arm<${item}>[] = []`}
 ${checks.join("\n")}
-${first ? `throw new Error("Non-exhaustive ruleset: ${rule.name}")` : `return { ...$base, value: ${aggregate}, matchedArms: $matched }`}
+${first ? `throw new globalThis.Error("Non-exhaustive ruleset: ${rule.name}")` : `return { ...$base, value: ${aggregate}, matchedArms: $matched }`}
 }
 function ${fn}(input: ${input}): ${resultType} { return ${fn}WithTrace(input).value }`
   }
@@ -233,8 +225,9 @@ return { computeFacts, ${members.join(", ")} }
 export function emitRules(ir: ModuleIR) {
   const helpers = ir.machines.some((m) => m.rulesets.length || m.facts.length)
     ? `
-type $Arm<T> = { armIndex: number, ruleId: string, wildcard: boolean, bindings: Record<string, unknown>, result: T }
-function $missing(field:string):never { throw new Error("Missing event field: "+field) }
+type $Trace<T,A,F> = { ruleset: string, strategy: "first"|"sum"|"max"|"collect", facts: F, value: T, matchedArms: readonly $Arm<A>[] }
+type $Arm<T> = { armIndex: number, ruleId: string, wildcard: boolean, bindings: globalThis.Record<string, unknown>, result: T }
+function $missing(field:string):never { throw new globalThis.Error("Missing event field: "+field) }
 `
     : ""
   return [
