@@ -1,9 +1,7 @@
 import { actorCallbacks, actorSources, emitInvokes } from "./invoke.js"
 import { emitRules, emitMatch } from "./rules.js"
 import type { CallIR, EdgeIR, MachineIR, ModuleIR, StateIR, TransitionIR } from "../ir/model.js"
-import { emitType, fields, unsupported, value } from "./types.js"
-
-type Bindings = ReadonlyMap<string, string>
+import { type Bindings, emitType, fields, unsupported, value } from "./types.js"
 
 function args(machine: MachineIR, call: CallIR, bindings?: Bindings) {
   const params = call.args.map((arg) => value(arg, call, machine, bindings))

@@ -165,11 +165,15 @@ test("the entire Web module emits all five machines with rules and actors", asyn
   expect(source.indexOf("impl.guards.isHighValue(event.amount")).toBeLessThan(
     source.indexOf("#OrderFlow.charging"),
   )
+  const [tour] = await loadDocuments([join(import.meta.dirname, "../examples/full-syntax-tour.sc")])
+  const example = emitSource(compileModuleIR(tour!.parseResult.value))
+  expect(example).toContain("implementFullSyntaxTour")
   const dir = process.env.STATECLAUSE_V6_DIR
   if (dir) {
     const stage = mkdtempSync(join(dir, ".structures-"))
     try {
       writeFileSync(join(stage, "trees.mts"), source)
+      writeFileSync(join(stage, "example.mts"), example)
       execFileSync(
         process.execPath,
         [
@@ -182,6 +186,7 @@ test("the entire Web module emits all five machines with rules and actors", asyn
           "ES2024",
           "--noEmit",
           join(stage, "trees.mts"),
+          join(stage, "example.mts"),
         ],
         { stdio: "inherit" },
       )
@@ -189,7 +194,7 @@ test("the entire Web module emits all five machines with rules and actors", asyn
       rmSync(stage, { recursive: true, force: true })
     }
   }
-})
+}, 15000)
 
 test("timer guards and hooks observe v5 event names even with a Readonly alias", async ({
   onTestFinished,
