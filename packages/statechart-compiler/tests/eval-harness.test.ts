@@ -36,8 +36,13 @@ describe("Statechart DSL descriptor, system prompt, and eval harness", () => {
 })
 
 const door = STATECHART_EVAL_CASES[0]!
+test("accepts a 30 second timer expressed in milliseconds", async () => {
+  const result = await scoreStatechartCandidate(door, door.referenceCode.replace("30s", "30000ms"))
+  expect(result.passed).toBe(true)
+})
 test.each([
   "after 30s -> unlocked",
+  "after 29999ms -> locked",
   "after 1s -> locked // after 30s",
   "/* after 30s -> locked */",
 ])("rejects spoofed timer: %s", async (replacement) => {

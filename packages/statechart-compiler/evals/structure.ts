@@ -1,3 +1,4 @@
+import { parseDurationToMs } from "../src/cli/generator.js"
 import { AstUtils } from "langium"
 import {
   isCompoundState,
@@ -66,7 +67,7 @@ export const doorLock: StructureCheck = (m) => {
       timers?.length === 1 &&
       !!timer &&
       !timer.guard &&
-      timer.delay === "30s" &&
+      parseDurationToMs(timer.delay) === 30_000 &&
       timer.target.ref === locked,
   }
 }

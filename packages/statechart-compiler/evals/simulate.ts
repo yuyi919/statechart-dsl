@@ -24,7 +24,7 @@ export function simulate(
   initial: Observation,
   steps: readonly SimulationStep[],
 ) {
-  const clock = new SimulatedClock()
+  const clock = replayClock()
   const calls: string[] = []
   const actor = createActor(
     fixture((call) => {
@@ -52,15 +52,56 @@ export function simulate(
     for (const step of steps) {
       if (divergence) break
       if ("event" in step) actor.send(step.event)
-      else {
-        if (!Number.isSafeInteger(step.advanceMs) || step.advanceMs < 0)
-          throw new RangeError("Invalid clock increment")
-        clock.increment(step.advanceMs)
-      }
+      else clock.advance(step.advanceMs)
       divergence = observe(step.expected)
     }
     return { trace, divergence }
   } finally {
     actor.stop()
+  }
+}
+
+// SimulatedClock jumps to its target before dispatch. Stop at each deadline
+// so timers created by a transition start at that transition's virtual time.
+function replayClock() {
+  const clock = new SimulatedClock()
+  const timers = new Map<number, { deadline: number; run: () => void }>()
+  const ready: number[] = []
+  function deadline(ms: number) {
+    const end = clock.now() + ms
+    if (!Number.isSafeInteger(ms) || ms < 0 || !Number.isSafeInteger(end))
+      throw new RangeError("Invalid clock increment")
+    return end
+  }
+  return {
+    setTimeout(run: () => void, ms: number) {
+      const end = deadline(ms)
+      // Dispatch outside the clock flush to avoid recursive zero-delay chains.
+      const id: number = clock.setTimeout(() => ready.push(id), ms)
+      timers.set(id, { deadline: end, run })
+      return id
+    },
+    clearTimeout(id: number) {
+      timers.delete(id)
+      clock.clearTimeout(id)
+    },
+    advance(ms: number) {
+      const end = deadline(ms)
+      let remaining = 10000
+      while (true) {
+        let next = end
+        for (const timer of timers.values()) next = Math.min(next, timer.deadline)
+        clock.set(next)
+        if (!ready.length) return
+        for (const id of ready) {
+          const timer = timers.get(id)
+          if (!timer) continue // cancelled by an earlier callback at the same deadline
+          if (--remaining < 0) throw new RangeError("Timer limit exceeded in one advance")
+          timers.delete(id)
+          timer.run()
+        }
+        ready.length = 0
+      }
+    },
   }
 }

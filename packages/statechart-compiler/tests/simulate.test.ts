@@ -108,3 +108,41 @@ test("guard, exit, transition, entry and offline actor calls report the first di
     })
   }
 })
+
+test("a single clock advance visits intermediate deadlines like split advances", async () => {
+  const { chainMachine } = await compileFixture<{ chainMachine: AnyStateMachine }>(`machine Chain {
+    initial a
+    state a { after 100ms -> b }
+    state b { after 100ms -> c }
+    final c
+  }`)
+  const a = { state: "a", calls: [] }
+  const b = { state: "b", calls: [] }
+  const c = { state: "c", calls: [] }
+  const split = simulate(() => chainMachine, a, [
+    { advanceMs: 100, expected: b },
+    { advanceMs: 100, expected: c },
+  ])
+  const single = simulate(() => chainMachine, a, [{ advanceMs: 200, expected: c }])
+  expect(split.divergence).toBeUndefined()
+  expect(single.divergence).toBeUndefined()
+  expect(single.trace.at(-1)).toStrictEqual(split.trace.at(-1))
+  expect(() =>
+    simulate(() => chainMachine, a, [
+      { advanceMs: Number.MAX_SAFE_INTEGER, expected: c },
+      { advanceMs: 1, expected: c },
+    ]),
+  ).toThrow(RangeError)
+})
+
+test("zero-delay cycles stop at the timer budget", async () => {
+  const { cycleMachine } = await compileFixture<{ cycleMachine: AnyStateMachine }>(`machine Cycle {
+    initial a
+    state a { after 0ms -> b }
+    state b { after 0ms -> a }
+  }`)
+  const initial = { state: "a", calls: [] }
+  expect(() =>
+    simulate(() => cycleMachine, initial, [{ advanceMs: 0, expected: initial }]),
+  ).toThrow("Timer limit")
+})
