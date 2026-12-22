@@ -68,7 +68,11 @@ export default defineConfig({
       },
     },
   },
-  lint: { options: { typeAware: true, typeCheck: true } },
+  lint: {
+    options: { typeAware: true, typeCheck: true },
+    // The v6 experiment has its own dependency graph and runs tsc via pnpm run check.
+    ignorePatterns: ["experiments/xstate-v6/**"],
+  },
   fmt: {
     semi: false,
     // LAI 0.5.2 reads this JSONC file with JSON.parse after removing comments.

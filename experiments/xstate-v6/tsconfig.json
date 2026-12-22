@@ -6,8 +6,7 @@
     "strict": true,
     "verbatimModuleSyntax": true,
     "allowImportingTsExtensions": true,
-    "noEmit": true,
-    "skipLibCheck": true
+    "noEmit": true
   },
   "include": ["ir.ts", "ir.test.ts"]
 }

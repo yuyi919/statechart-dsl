@@ -3,9 +3,13 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "pnpm run check:ir",
+    "check": "pnpm run check:ir && pnpm run check:bindings && pnpm run check:traces && pnpm run check:pack && pnpm run check:probes",
     "check:ir": "tsc --noEmit && node --test ir.test.ts",
-    "generate": "tsc -p host && node generate.ts"
+    "generate": "tsc -p host && node generate.ts",
+    "check:bindings": "pnpm run generate && tsc -p tsconfig.shared.json && tsc -p tsconfig.dual.json",
+    "check:traces": "pnpm run generate && tsc -p traces && node --test traces/dist/traces/checkout.test.js",
+    "check:pack": "pnpm run generate && node pack/smoke.mjs",
+    "check:probes": "tsc --noEmit -p probes && node --experimental-test-module-mocks --test --test-timeout=15000 probes/*.test.ts"
   },
   "dependencies": {
     "@spike/services": "link:host",
