@@ -6,7 +6,7 @@ catalog:
   typescript: "7.1.2"
   sirv: "3.0.2"
   vite-plus: "1.10.0"
-  xstate: "^5.19.2"
+  xstate: "6.0.0-beta.14"
   langium: "~4.5.0"
   langium-cli: "~4.5.0"
   langium-ai-tools: "6.0.1"

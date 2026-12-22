@@ -34,6 +34,7 @@
     "langium-ai-tools": "catalog:",
     "langium-cli": "catalog:",
     "xstate": "catalog:",
+    "xstate-v5": "npm:xstate@5.19.2",
     "yaml": "catalog:"
   }
 }

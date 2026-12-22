@@ -217,8 +217,8 @@ catalogs:
       specifier: ~11.0.2
       version: 11.0.2
     xstate:
-      specifier: ^5.19.2
-      version: 5.19.2
+      specifier: 6.0.0-beta.14
+      version: 6.0.0-beta.14
     yaml:
       specifier: 2.9.1
       version: 2.9.1
@@ -272,7 +272,7 @@ importers:
         version: 13.0.0
       xstate:
         specifier: 'catalog:'
-        version: 5.19.2
+        version: 6.0.0-beta.14
 
   packages/contract: {}
 
@@ -303,7 +303,10 @@ importers:
         version: 4.5.0
       xstate:
         specifier: 'catalog:'
-        version: 5.19.2
+        version: 6.0.0-beta.14
+      xstate-v5:
+        specifier: npm:xstate@5.19.2
+        version: xstate@5.19.2
       yaml:
         specifier: 'catalog:'
         version: 2.9.1
@@ -1863,6 +1866,10 @@ packages:
   xstate@5.19.2:
     resolution: {integrity: sha512-B8fL2aP0ogn5aviAXFzI5oZseAMqN00fg/TeDa3ZtatyDcViYLIfuQl4y8qmHCiKZgGEzmnTyNtNQL9oeJE2gw==}
 
+  xstate@6.0.0-beta.14:
+    resolution: {integrity: sha512-HrnIZ9nrvwQDJsWwIg3sZ7Twu3keNvVTk3Jnz4mYlpsB1ATkiyc5H+XBcg04+M+kwK7u1ZGCrE64iF2eOvHw1g==}
+    hasBin: true
+
   yaml@2.9.1:
     resolution: {integrity: sha512-3NxN8+78OdzbT7C/WjGsyfPAtJaN3FNDsWxv7Y7mcDsT/oOmgW8BpyQQFFBnvZE3j9Y2Sdz1ULFLezL7Eb2yFw==}
     engines: {node: '>= 14.6'}
@@ -3051,6 +3058,8 @@ snapshots:
   ws@8.23.2: {}
 
   xstate@5.19.2: {}
+
+  xstate@6.0.0-beta.14: {}
 
   yaml@2.9.1: {}
 
