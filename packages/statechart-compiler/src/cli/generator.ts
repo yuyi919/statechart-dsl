@@ -15,6 +15,7 @@ import {
   isAfterTransition,
   isBooleanLiteral,
   isCallOrPathValue,
+  isCompoundState,
   isConstructorPattern,
   isContextSection,
   isDataDecl,
@@ -94,15 +95,18 @@ export interface GenerateOptions {
 }
 
 export function assertV5Compatible(machine: Machine): void {
-  for (const node of AstUtils.streamAllContents(machine)) {
+  for (const node of AstUtils.streamAst(machine)) {
     if (
+      (isCompoundState(node) && (node.params.length > 0 || node.refinements.length > 0)) ||
+      ("initialArgs" in node && Array.isArray(node.initialArgs) && node.initialArgs.length > 0) ||
+      ("targetArgs" in node && Array.isArray(node.targetArgs) && node.targetArgs.length > 0) ||
       node.$type === "InputSection" ||
       node.$type === "OutputSection" ||
       node.$type === "Assignment" ||
       (isFinalState(node) && node.output)
     ) {
       throw new Error(
-        `XState v5 does not support input, output or assign in machine ${machine.name}. Use --target v6.`,
+        `XState v5 does not support input, output, assign, state arguments or state where clauses in machine ${machine.name}. Use --target v6.`,
       )
     }
   }

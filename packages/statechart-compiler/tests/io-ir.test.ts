@@ -97,6 +97,11 @@ test("legacy names remain identifiers and add no optional IR properties", async 
     final output
   }`)
   const machine = compileModuleIR(model).machines[0]!
+  expect(machine).not.toHaveProperty("initialArgs")
+  expect(machine.states[0]).not.toHaveProperty("initialArgs")
+  expect(machine.states[0]).not.toHaveProperty("params")
+  expect(machine.states[0]).not.toHaveProperty("refinements")
+  expect(machine.states[0]!.transitions[0]).not.toHaveProperty("targetArgs")
   expect(machine).not.toHaveProperty("input")
   expect(machine).not.toHaveProperty("output")
   expect(machine.states[1]).not.toHaveProperty("output")
@@ -105,6 +110,8 @@ test("legacy names remain identifiers and add no optional IR properties", async 
 })
 
 test.each([
+  'initial outer state outer { initial a("start") state a(id: string) }',
+  'context { id: string | null = "x" } initial a state a where { id: string }',
   "input { id: string }",
   'output: string initial done final done output "ok"',
   'context { id: string = "" } initial outer state outer { initial a state a { after 1s -> b assign { id = "x" } } final b }',
@@ -135,4 +142,46 @@ test.each([
   const parseModel = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
   const doc = await parseModel(`machine M { state a { on GO -> b ${suffix} } final b }`)
   expect(doc.parseResult.parserErrors.length).toBeGreaterThan(0)
+})
+
+test.each([
+  "state a()",
+  "state a where {}",
+  "initial a() state a",
+  "state a { after 1s -> b() } state b",
+])("reject empty state parameter, argument or refinement lists %s", async (body) => {
+  const parseModel = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+  const doc = await parseModel(`machine M { ${body} }`)
+  expect(doc.parseResult.parserErrors.length).toBeGreaterThan(0)
+})
+
+test("nested initial arguments, match arms and invoke branches lower independently", async () => {
+  const model = await parse(`machine M {
+    events { ROUTE }
+    actors { pay: Promise<string> }
+    ruleset route -> boolean { _ => true }
+    initial active
+    parallel active {
+      region payFlow {
+        initial outer("A")
+        state outer(id: string) {
+          initial waiting("B")
+          state waiting(key: string) {
+            on ROUTE -> match route { _ => done("C") }
+            invoke pay { onDone -> done(event.output) }
+          }
+          state done(result: string) { after 1s -> waiting("D") }
+        }
+      }
+      region other { initial end final end }
+    }
+  }`)
+  const region = compileModuleIR(model).machines[0]!.states[0]!.children[0]!
+  expect(region.initialArgs).toEqual([{ kind: "literal", value: "A" }])
+  const outer = region.children[0]!
+  expect(outer.initialArgs).toEqual([{ kind: "literal", value: "B" }])
+  expect(outer.children[0]).toMatchObject({
+    transitions: [{ kind: "match", arms: [{ targetArgs: [{ kind: "literal", value: "C" }] }] }],
+    invokes: [{ branches: [{ targetArgs: [{ kind: "path", path: "event.output" }] }] }],
+  })
 })

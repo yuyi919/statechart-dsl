@@ -83,6 +83,10 @@ export const TRACKED_GRAMMAR_CONSTRUCTS = [
   "NamedPatternArg",
   "PositionalPatternArg",
   "Assignment",
+  "StateInput",
+  "StateRefinement",
+  "InitialArguments",
+  "TargetArguments",
   "CompoundState",
   "NestedCompoundState",
   "ParallelState",
@@ -185,7 +189,13 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
     if (isPositionalPatternArg(node)) hits.add("PositionalPatternArg")
 
     if (isAssignment(node)) hits.add("Assignment")
+    if ("initialArgs" in node && Array.isArray(node.initialArgs) && node.initialArgs.length > 0)
+      hits.add("InitialArguments")
+    if ("targetArgs" in node && Array.isArray(node.targetArgs) && node.targetArgs.length > 0)
+      hits.add("TargetArguments")
     if (isCompoundState(node)) {
+      if (node.params.length > 0) hits.add("StateInput")
+      if (node.refinements.length > 0) hits.add("StateRefinement")
       hits.add("CompoundState")
       if (node.children.length > 0) hits.add("NestedCompoundState")
     }

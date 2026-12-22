@@ -160,7 +160,7 @@ describe("Agent deterministic tools (validate / outline / eval / mermaid / cover
 
     const sources = [
       ...webFiles,
-      ...["full-syntax-tour.sc", "payment-receipt.sc"].map((file) => ({
+      ...["full-syntax-tour.sc", "payment-receipt.sc", "payment-status.sc"].map((file) => ({
         name: "examples/" + file,
         source: fs.readFileSync(path.resolve(PKG_ROOT, "examples", file), "utf-8"),
       })),
@@ -200,5 +200,33 @@ test("Mermaid labels show patch keys on every edge and omit arbitrary string con
     waiting --> done : onDone / assign receipt
     done --> [*] : output ctx.receipt
     failed --> [*] : output string
+`)
+})
+
+test("Mermaid separates state requirements, arguments and patches, hiding string contents", async () => {
+  const report = await compileStatechartSourceToMermaid(`machine M {
+    context { id: string | null = null }
+    events { GO(id: string) ROUTE }
+    actors { pay: Promise<string> }
+    ruleset route -> boolean { _ => true }
+    initial waiting("<img>")
+    state waiting(key: string) {
+      on GO -> done(event.id) assign { id = event.id }
+      on ROUTE -> match route { _ => done("<img>") assign { id = "ok" } }
+      after 1s -> done("<img>") assign { id = "timeout" }
+      invoke pay { onDone -> done(event.output) assign { id = event.output } }
+    }
+    state done(key: string) where { id: string } { after 2s -> waiting("retry") }
+  }`)
+  expect(report.mermaid).toBe(`stateDiagram-v2
+    [*] --> waiting : input(string)
+    waiting : input key
+    waiting --> done : GO / input(event.id) / assign id
+    waiting --> done : ROUTE [route => _] / input(string) / assign id
+    waiting --> done : after 1s / input(string) / assign id
+    waiting --> done : onDone / input(event.output) / assign id
+    done : input key
+    done : where id
+    done --> waiting : after 2s / input(string)
 `)
 })
