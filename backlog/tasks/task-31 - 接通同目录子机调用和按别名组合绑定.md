@@ -1,10 +1,11 @@
 ---
 id: TASK-31
 title: 接通同目录子机调用和按别名组合绑定
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-22T07:34:41Z'
-updated_date: '2026-12-22T09:04:29Z'
+updated_date: '2026-12-22T09:10:24Z'
 labels:
   - xstate-v6
   - phase-3
