@@ -10,9 +10,17 @@ function actors(machine: MachineIR) {
 function output(actor: Actor, machine: MachineIR) {
   const type = actor.returnType
   // As in v5, both T and Promise<T> describe an asynchronous result T.
-  if (type.kind === "named" && type.name === "Promise" && type.args.length === 1)
-    return emitType(type.args[0]!, actor, machine)
-  return emitType(type, actor, machine)
+  const result =
+    type.kind === "named" && type.name === "Promise" && type.args.length === 1
+      ? type.args[0]!
+      : type
+  const name = emitType(result, actor, machine)
+  // A type alias or union can also hide a promise. Keep simple outputs compact.
+  return result.kind === "union" ||
+    (result.kind === "named" &&
+      !["string", "number", "boolean", "void", "unknown", "any"].includes(name))
+    ? `globalThis.Awaited<${name}>`
+    : name
 }
 
 function input(actor: Actor, machine: MachineIR) {

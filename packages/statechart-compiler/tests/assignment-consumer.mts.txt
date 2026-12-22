@@ -1,0 +1,72 @@
+import assert from "node:assert/strict"
+import { setImmediate } from "node:timers/promises"
+import { createActor, SimulatedClock, type OutputFrom } from "xstate"
+import { implementCheckout } from "./checkout.mjs"
+import { implementSwap } from "./machines.mjs"
+
+const audit: unknown[] = []
+const machine = implementCheckout({
+  actions: { audit(previous, scope) { audit.push([previous, scope.context.receipt]) } },
+  actors: {
+    async charge(id) {
+      if (id === "declined") throw new Error("declined")
+      return "receipt-" + id
+    },
+  },
+})
+
+function checkTypes(output: OutputFrom<typeof machine>) {
+  const result: string | null = output
+  const success: OutputFrom<typeof machine> = "ok"
+  const failure: OutputFrom<typeof machine> = null
+  // @ts-expect-error input is required
+  createActor(machine)
+  // @ts-expect-error missing required orderId field
+  createActor(machine, { input: {} })
+  // @ts-expect-error the order ID must be a string
+  createActor(machine, { input: { orderId: 1 } })
+  // @ts-expect-error the result may be null
+  const receipt: string = output
+  // @ts-expect-error numbers are not checkout results
+  const invalid: OutputFrom<typeof machine> = 42
+}
+
+for (const orderId of ["ok", "declined"]) {
+  const actor = createActor(machine, { input: { orderId } }).start()
+  const initial = actor.getSnapshot()
+  actor.send({ type: "PAY", previous: "stale" })
+  const charging = actor.getSnapshot()
+  await setImmediate()
+  const done = actor.getSnapshot()
+  assert.equal(done.status, "done")
+  assert.deepEqual(initial.context, { id: orderId, receipt: null })
+  assert.deepEqual(charging.context, { id: orderId, receipt: "stale" })
+  const expected = orderId === "ok" ? "receipt-ok" : null
+  assert.equal(done.output, expected)
+  assert.equal(done.context.receipt, expected)
+}
+assert.deepEqual(audit, [["stale", "stale"], ["stale", "stale"]])
+
+for (const next of ["C", "D"]) {
+  const clock = new SimulatedClock()
+  const seen: string[][] = []
+  const actor = createActor(implementSwap({
+    actions: { see(a, b, { context }) { seen.push([a, b, context.a, context.b]) } },
+  }), { clock }).start()
+  const original = actor.getSnapshot()
+  actor.send({ type: "SWAP" })
+  const waiting = actor.getSnapshot()
+  clock.increment(1000)
+  actor.send({ type: "PICK", next })
+  assert.deepEqual(original.context, { a: "A", b: "B", selected: false })
+  assert.deepEqual(waiting.context, { a: "B", b: "A", selected: false })
+  assert.deepEqual(actor.getSnapshot().context, next === "C"
+    ? { a: "C", b: "timer", selected: true }
+    : { a: "B", b: "skipped", selected: false })
+  assert.deepEqual(seen, [
+    ["A", "B", "A", "B"],
+    ["B", "A", "B", "A"],
+    ["B", "A", "B", "A"],
+    ...(next === "C" ? [["B", "timer", "B", "timer"]] : []),
+  ])
+}

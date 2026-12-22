@@ -40,9 +40,17 @@ function actions(
 }
 
 function renderEdge(machine: MachineIR, edge: EdgeIR, bindings?: Bindings) {
+  // XState merges a single patch after the transition callback. Both the
+  // enqueued arguments and every RHS capture the original context.
+  const updates = edge.assignments?.map(
+    (field) => field.name + ": " + value(field.value, field, machine, bindings),
+  )
+  const patch = updates?.length
+    ? `, context: ${block(updates)} satisfies globalThis.Partial<$${machine.name}Context>`
+    : ""
   const body = [
     ...actions(machine, edge.actions, bindings),
-    `return { target: "#${machine.name}.${edge.target}" }`,
+    `return { target: "#${machine.name}.${edge.target}"${patch} }`,
   ].join("\n")
   if (!edge.guard) return body
   return `if (impl.guards.${edge.guard.name}(${args(machine, edge.guard, bindings).join(", ")})) {\n${body}\n}`
@@ -71,6 +79,12 @@ function stateConfig(machine: MachineIR, state: StateIR, types: ModuleIR["types"
       ),
     )
   if (state.kind === "final" || state.kind === "parallel") sections.push(`type: "${state.kind}"`)
+  if (state.output) {
+    if (!machine.output) unsupported(state, "final output without machine output type")
+    sections.push(
+      `output: ({ context }: { context: $${machine.name}Context }): ${emitType(machine.output, machine, machine)} => ${value(state.output, state, machine)}`,
+    )
+  }
   if (state.initial) sections.push(`initial: "${state.initial}"`)
   if (state.children.length)
     sections.push(
@@ -112,10 +126,11 @@ function stateConfig(machine: MachineIR, state: StateIR, types: ModuleIR["types"
 
 function contextConfig(machine: MachineIR, types: ModuleIR["types"]) {
   const visibleTypes = [...machine.types, ...types]
+  const bindings = machine.input ? new Map([["input", "input"]]) : undefined
   const entries = machine.context.map((field) => {
     if (field.name === "__proto__") unsupported(field, field.name)
     if (field.defaultValue) {
-      return field.name + ": " + value(field.defaultValue, field, machine)
+      return field.name + ": " + value(field.defaultValue, field, machine, bindings)
     }
     switch (emitType(field.type, field, machine)) {
       case "string":
@@ -129,7 +144,8 @@ function contextConfig(machine: MachineIR, types: ModuleIR["types"]) {
         return unsupported(field, "missing context default for " + field.name)
     }
   })
-  return `context: (): $${machine.name}Context => (${block(entries)}),`
+  const params = machine.input ? `{ input }: { input: ${fields(machine.input, machine)} }` : ""
+  return `context: (${params}): $${machine.name}Context => (${block(entries)}),`
 }
 
 function emitMachine(machine: MachineIR, types: ModuleIR["types"]) {
@@ -171,6 +187,10 @@ function emitMachine(machine: MachineIR, types: ModuleIR["types"]) {
   const events = machine.events.map(
     (event) => `${event.name}: $types<${fields(event.params, machine)}>()`,
   )
+  const schemas = [`context: $types<$${name}Context>()`, `events: { ${events.join(", ")} }`]
+  if (machine.input) schemas.push(`input: $types<${fields(machine.input, machine)}>()`)
+  if (machine.output)
+    schemas.push(`output: $types<${emitType(machine.output, machine, machine)}>()`)
   return `
 type $${name}Implementations${generic} = {
   ${groups.join("\n  ")}
@@ -191,7 +211,7 @@ export function implement${name}${generic}(impl: $${name}Implementations${generi
   ${checks.join("\n  ")}
   return $setup({
     ${actors.length ? `actors: { ${actorSources(machine).join(", ")} },` : ""}
-    schemas: { context: $types<$${name}Context>(), events: { ${events.join(", ")} } },
+    schemas: { ${schemas.join(", ")} },
   }).createMachine($config${name}(impl))
 }
 `
