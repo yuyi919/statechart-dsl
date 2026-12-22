@@ -40,7 +40,7 @@ function direct(
 ) {
   const transitions = source?.transitions
     .filter(isEventTransition)
-    .filter((t) => t.event.ref?.name === event)
+    .filter((t) => t.event.ref?.name === event && isEventsSection(t.event.ref.$container))
   const body = transitions?.[0]?.body
   return (
     !!target &&
@@ -77,7 +77,7 @@ function match(m: Machine, from: string, event: string, ruleset: string, returns
   if (!source || m.initial?.ref !== source) return
   const transitions = source.transitions
     .filter(isEventTransition)
-    .filter((t) => t.event.ref?.name === event)
+    .filter((t) => t.event.ref?.name === event && isEventsSection(t.event.ref.$container))
   const body = transitions[0]?.body
   if (transitions.length !== 1 || !body || !isMatchTransitionBody(body)) return
   const rule = body.ruleset.ref
@@ -154,6 +154,7 @@ export const accessGate: StructureCheck = (m) => {
     }),
     "Verdict.Deny(reason) / logDeny(reason)": !!deny?.actions.some(
       (a) =>
+        !a.kind &&
         a.action.ref?.name === "logDeny" &&
         a.args.some((arg) => isCallOrPathValue(arg) && arg.path === "reason"),
     ),

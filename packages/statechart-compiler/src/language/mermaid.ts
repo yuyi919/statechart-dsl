@@ -7,6 +7,8 @@ import {
   isEventTransition,
   isFinalState,
   isHistoryState,
+  isInternalEventsSection,
+  type ActionCall,
   isLiteralPattern,
   isMatchTransitionBody,
   isNumberLiteral,
@@ -85,6 +87,10 @@ export function compileMachineToMermaid(machine: Machine): string {
       if (state.params.length) details.push(`input ${state.params.map((p) => p.name).join(", ")}`)
       if (state.refinements.length)
         details.push(`where ${state.refinements.map((p) => p.name).join(", ")}`)
+      for (const hook of state.entryExit) {
+        if (hook.actions.some((a) => a.kind))
+          details.push(`${hook.kind} ${actionLabel(hook.actions)}`)
+      }
       if (state.children.length > 0) {
         lines.push(`${indent}state ${from} {`)
         const children = state.children.filter((child) => !isHistoryState(child))
@@ -99,7 +105,11 @@ export function compileMachineToMermaid(machine: Machine): string {
       }
       for (const tr of state.transitions) {
         if (isEventTransition(tr)) {
-          const evName = tr.event.ref?.name ?? "?"
+          const event = tr.event.ref
+          const evName =
+            event && isInternalEventsSection(event.$container)
+              ? `internal ${event.name}`
+              : (event?.name ?? "?")
           if (isDirectTransitionBody(tr.body)) {
             emitEdge(tr.body, evName)
           } else if (isMatchTransitionBody(tr.body)) {
@@ -159,13 +169,15 @@ function tagLabel(tag: string): string {
   return tag.replace(/[^\p{L}\p{N}_-]/gu, (c) => `#${c.codePointAt(0)};`)
 }
 
+function actionLabel(actions: ActionCall[]): string {
+  return actions.map((a) => `${a.kind ?? "action"} ${a.action.$refText}`).join(", ")
+}
+
 function edgeLabel(edge: Edge): string {
   const { actions, assignments, targetArgs } = edge
   const reenter = "reenter" in edge && edge.reenter ? " / reenter" : ""
   const patch = assignments.length ? ` / assign ${assignments.map((a) => a.name).join(", ")}` : ""
-  const effects = actions.length
-    ? ` / action ${actions.map((a) => a.action.$refText).join(", ")}`
-    : ""
+  const effects = actions.length ? ` / ${actionLabel(actions)}` : ""
   return inputLabel(targetArgs, " / ") + reenter + patch + effects
 }
 

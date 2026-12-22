@@ -184,3 +184,20 @@ test("targetless actions cannot satisfy required DoorLock destinations", async (
     "unlocked after 30s -> locked",
   ])
 })
+
+test("internal events cannot replace required public triggers", async () => {
+  const candidate = door.referenceCode.replace("events {", "internalEvents {")
+  const result = await scoreStatechartCandidate(door, candidate)
+  expect(result.validation.ok).toBe(true)
+  expect(result.structuralFailures).toContain("locked on UNLOCK -> unlocked")
+})
+
+test("an emitted event cannot replace a required host action", async () => {
+  const gate = STATECHART_EVAL_CASES[1]!
+  const candidate = gate.referenceCode
+    .replace("actions {", "emitted {")
+    .replace("/ logDeny", "/ emit logDeny")
+  const result = await scoreStatechartCandidate(gate, candidate)
+  expect(result.validation.ok).toBe(true)
+  expect(result.structuralFailures).toContain("Verdict.Deny(reason) / logDeny(reason)")
+})

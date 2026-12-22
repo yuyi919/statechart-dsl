@@ -411,3 +411,36 @@ test("Mermaid keeps tags in a single description even with diagram punctuation",
   }`)
   expect(report.mermaid).toContain("Join : Join (tags 编辑, x#58;#37;#37;)")
 })
+
+const protocols = `machine ReceiptNotice {
+  events { PAY(id: string) }
+  internalEvents { CONFIRM(id: string) }
+  emitted { CheckingPayment Paid(id: string) }
+  actions { audit }
+  initial Ready
+  state Ready { on PAY -> Checking / audit, raise CONFIRM(event.id) }
+  state Checking {
+    entry emit CheckingPayment
+    on CONFIRM -> Done / emit Paid(event.id), audit
+  }
+  final Done
+}`
+
+test("outline keeps sendable, internal and emitted events separate", async () => {
+  const report = await outlineStatechartSource(protocols)
+  expect(report.diagnostics).toEqual([])
+  expect(report.machines[0]).toMatchObject({
+    events: ["PAY"],
+    internalEvents: ["CONFIRM"],
+    emitted: ["CheckingPayment", "Paid"],
+    actions: ["audit"],
+  })
+})
+
+test("Mermaid identifies internal triggers and preserves interleaved effect order", async () => {
+  const report = await compileStatechartSourceToMermaid(protocols)
+  expect(report.diagnostics).toEqual([])
+  expect(report.mermaid).toContain("Ready --> Checking : PAY / action audit, raise CONFIRM")
+  expect(report.mermaid).toContain("Checking : Checking (entry emit CheckingPayment)")
+  expect(report.mermaid).toContain("Checking --> Done : internal CONFIRM / emit Paid, action audit")
+})

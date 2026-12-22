@@ -7,6 +7,8 @@ import {
   isContextSection,
   isDataDecl,
   isEventsSection,
+  isEmittedSection,
+  isInternalEventsSection,
   isChoiceState,
   isFinalState,
   isGuardsSection,
@@ -63,6 +65,8 @@ export interface MachineOutline {
   readonly types: readonly TypeDeclOutline[]
   readonly contextFields: readonly string[]
   readonly events: readonly string[]
+  readonly internalEvents?: readonly string[]
+  readonly emitted?: readonly string[]
   readonly actions: readonly string[]
   readonly guards: readonly string[]
   readonly actors: readonly string[]
@@ -181,6 +185,12 @@ function summarizeMachine(machine: Machine): MachineOutline {
   const events = machine.sections
     .filter(isEventsSection)
     .flatMap((s) => s.events.map((e) => e.name))
+  const internalEvents = machine.sections
+    .filter(isInternalEventsSection)
+    .flatMap((s) => s.events.map((e) => e.name))
+  const emitted = machine.sections
+    .filter(isEmittedSection)
+    .flatMap((s) => s.events.map((e) => e.name))
   const actions = machine.sections
     .filter(isActionsSection)
     .flatMap((s) => s.actions.map((a) => a.name))
@@ -211,6 +221,8 @@ function summarizeMachine(machine: Machine): MachineOutline {
     types: Object.freeze(machine.typeDecls.map(summarizeTypeDecl)),
     contextFields: Object.freeze(contextFields),
     events: Object.freeze(events),
+    ...(internalEvents.length ? { internalEvents: Object.freeze(internalEvents) } : {}),
+    ...(emitted.length ? { emitted: Object.freeze(emitted) } : {}),
     actions: Object.freeze(actions),
     guards: Object.freeze(guards),
     actors: Object.freeze(actors),
