@@ -89,11 +89,11 @@ function $configCheckout(impl: $CheckoutImplementations) {
   const event: { type: string } = $event($raw)
   const { value: $decision, facts } = $rulesCheckout.evalRule_needsReviewWithTrace({ context, event })
   if ($decision === true) {
-  
+
   return { target: "#Checkout.Review" as const, input: { amount: context.amount } satisfies { amount: number } }
   }
   if ($decision === false) {
-  
+
   return { target: "#Checkout.Primary" as const }
   }
   throw new globalThis.Error("Non-exhaustive choice: Route")
@@ -158,7 +158,7 @@ function $configCheckout(impl: $CheckoutImplementations) {
 }
 
 export function implementCheckout(impl: $CheckoutImplementations) {
-  
+
   return $setup({
     actors: { $child$primary: $child(impl?.children?.primary, "PaymentFlow", "Checkout requires children.primary"), $child$backup: $child(impl?.children?.backup, "PaymentFlow", "Checkout requires children.backup") },
     states: { Route: { id: "Checkout.Route", type: "choice" }, Review: { id: "Checkout.Review", schemas: { input: $types<{ amount: number }>() } }, Primary: { id: "Checkout.Primary" }, Backup: { id: "Checkout.Backup" }, Settled: { id: "Checkout.Settled", schemas: { context: $types<{ receipt: string }>() } }, Complete: { id: "Checkout.Complete" }, Declined: { id: "Checkout.Declined" } },

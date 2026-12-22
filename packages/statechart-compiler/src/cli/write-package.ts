@@ -33,7 +33,7 @@ function read(path: string) {
 export function writePackage(ir: ModuleIR, destination: string, name: string) {
   if (!/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(name) || name.length > 214)
     throw new Error("Invalid package name: " + name)
-  const source = emitSource(ir)
+  const source = emitSource(ir).replace(/\n[ \t]+(?=\n)/g, "\n")
   const root = resolve(destination)
   checkDirectory(join(root, "src"))
   const dist = join(root, "dist")
