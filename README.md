@@ -8,6 +8,8 @@ StateClause 是一门用 `.sc` 编写状态图与决策规则的语言。用 `fa
 
 [支付路由](packages/statechart-compiler/examples/payment-routing.sc)用 `choice` 判断是否需要审核。免审或审核通过后，零元订单直接完成，其他订单等扣款和归档都结束才通知宿主。见[纯路由与容器完成](docs/dsl-syntax.md#纯路由与容器完成)。
 
+[订单校验](packages/statechart-compiler/examples/order-check.sc)用 `Option.None` 表示查无折扣，订单仍可通过。超限则返回 `Result.Err(PaymentDeclined("limit"))`，由路由分支取出拒付原因。见[查询结果与名义错误](docs/dsl-syntax.md#查询结果与名义错误)。
+
 ## 工作区与导入路径
 
 根工作区 `@stateclause/workspace` 使用 pnpm 管理以下私有包。仓内依赖使用 `workspace:*`，从包的公开入口导入。
@@ -73,7 +75,7 @@ node packages/statechart-compiler/dist/cli/main.mjs eval apps/web/statecharts/em
 node packages/statechart-compiler/dist/cli/main.mjs coverage apps/web/statecharts packages/statechart-compiler/examples --json
 ```
 
-- 按 [ADR 0005](docs/adr/0005-module-binding.md)，同目录 `.sc` 共享顶层类型，宿主逐台机器绑定实现。用 [`emit-pkg <dir> -d <outDir>`](docs/emit-pkg.md#按别名绑定子机) 生成独立包，按 `children.primary` 和 `children.backup` 为[同一子机](packages/statechart-compiler/examples/child/child-checkout.sc)绑定不同实现。Effect 入口仍限于 [ADR 0006](docs/adr/0006-checkout-generation.md) 的实验。
+- 按 [ADR 0005](docs/adr/0005-module-binding.md)，同目录 `.sc` 共享顶层类型，宿主逐台机器绑定实现。用 [`emit-pkg <dir> -d <outDir>`](docs/emit-pkg.md#按别名绑定子机) 生成独立包，按 `children.primary` 和 `children.backup` 为[同一子机](packages/statechart-compiler/examples/child/child-checkout.sc)绑定不同实现。加上 [`--effect`](docs/emit-pkg.md#effect-与服务绑定) 可同时生成 `./rules` 和 `./effect` 入口。
 - `check <file>` 解析并静态校验，不生成文件。`generate <file> -d <outDir> --mermaid --impl` 输出 XState TypeScript、Mermaid 图和实现骨架，已有的 `.impl.ts` 会保留。单文件或目录 `generate` 只要选中了调用子机的父机，就会在写入前整体报错并提示改用 `emit-pkg`。仍可单独生成没有子机调用的文件。
 - 支付示例的 Mermaid 转移标签列出 `assign` 写入的字段，终态连到结束节点的边标注 `output`。同一转移的动作读取旧上下文，目标态的 `entry` 和终态输出读取更新后的值。见[赋值时序](docs/dsl-syntax.md#机器输入上下文赋值与终态输出)。
 - `validate` 返回诊断，`outline` 列出顶层状态及类型。每台机器的 [`structure` 报告](CONTRIBUTING.md#读取结构投影)说明能否交给 XState 的纯数据 CLI 验证，并列出需要的宿主实现。普通叶状态为 `atomic`，含子状态的普通状态为 `compound`，路由、并行态和终态分别为 `choice`、`parallel` 和 `final`。
@@ -106,7 +108,7 @@ JS
 )
 ```
 
-机器输入、终态输出、转移赋值、状态参数、状态约束、`choice`、容器 `onDone`、[超时、无目标转移、重入、历史与标签](docs/dsl-syntax.md#超时无目标转移重入与历史)、[内部事件与对外通知](docs/dsl-syntax.md#公开事件内部事件与对外通知)及[命名延迟](docs/dsl-syntax.md#操作契约与命名延迟)只支持 v6。显式选择 v5 会拒绝生成含这些语法的机器。原有的 `ctx.input` 和 `event.output` 等字段访问仍可使用。
+机器输入、终态输出、转移赋值、状态参数、状态约束、`choice`、容器 `onDone`、[超时、无目标转移、重入、历史与标签](docs/dsl-syntax.md#超时无目标转移重入与历史)、[内部事件与对外通知](docs/dsl-syntax.md#公开事件内部事件与对外通知)及[命名延迟](docs/dsl-syntax.md#操作契约与命名延迟)只支持 v6。显式选择 v5 会拒绝生成含这些语法的机器。内建 `Option`、`Result`、名义 `error` 和规则集的 `failure` 也要求 `--target v6`。旧模型自定义的 `data Result` 仍按原声明解析。原有的 `ctx.input` 和 `event.output` 等字段访问仍可使用。
 
 需要继续使用旧绑定时，在同一终端用 `--target v5` 重新生成，并在外部消费项目安装 `xstate@5.19.2`。两个目标都导入 `xstate`，仓内的 `xstate-v5` 开发别名仅供测试。
 

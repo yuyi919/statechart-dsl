@@ -22,11 +22,16 @@ Web 当前只展示事实种子，并未写入推理库。种子转 Term、版�
 
 - `generate` 与生成 API 默认按机器输出 TypeScript，Web 使用同一目标。[工作区](../pnpm-workspace.yaml)精确锁定 `xstate@6.0.0-beta.14`。只在显式选择 v5 时走旧生成器，消费方需单独提供 5.19.2，见[迁移与回退](../README.md#从-v5-迁移与回退)。
 - [`emit-pkg`](emit-pkg.md) 校验整个模块。只有该命令生成独立包。根入口导出共享类型、构造器、各机的 `implement<Name>` 和有规则或事实时的 `rules<Name>`。生成器不自动注册工作区包。
-- [`emit-pkg --effect`](emit-pkg.md#effect-与服务绑定) 增加 `./rules` 和 `./effect`。两个目标从同一 IR 生成具体配置，复用内部模块中的规则函数与构造器。纯入口和规则入口都不加载服务包。只有 Effect 绑定通过模块目录中的 `stateclause.module.json` 查找服务值，保留每个槽位和子机别名实际使用的依赖。
+- [`emit-pkg --effect`](emit-pkg.md#effect-与服务绑定) 增加 `./rules` 和 `./effect`。两个目标从同一 IR 生成具体配置，复用内部模块中的规则函数与构造器。根入口和 `./rules` 的 JavaScript 与声明文件均不依赖 Effect、适配器或宿主服务，`./rules` 也不依赖 XState。只有 Effect 绑定通过模块目录中的 `stateclause.module.json` 查找服务值，保留每个槽位和子机别名实际使用的依赖。
 - [结账示例包](emit-pkg.md#工作区结账示例)由 pnpm 的 `examples/*` 匹配。Web 通过 `workspace:*` 消费根入口的 `dist` 制品。[Vite 配置](../apps/web/vite.config.ts)另将两份 DSL 作为静态展示文本注入页面。[Web 宿主](../apps/web/src/checkout.ts)负责模拟扣款和响应取消信号。
 - 宿主按机器提供所声明的动作、同步守卫、同步延迟和异步 Actor。工厂检查必填实现并返回绑定后的逻辑，宿主负责创建、启动和停止实例。显式 `reenter` 重新执行退出与进入逻辑。指向已激活的参数化状态时，普通转移保留局部输入，重入则须传入完整的新参数。每个 `match` 决策复用一次求值的结果。
 - [机器输入](dsl-syntax.md#机器输入上下文赋值与终态输出)参与 Actor 上下文初始化。v6 转移返回浅补丁，转移动作沿用旧上下文，目标态和终态输出使用新上下文。显式 v5 回退拒绝机器输入、输出、转移赋值、状态参数、状态约束、`choice` 和容器 `onDone`。
 - [状态输入与约束](dsl-syntax.md#状态输入与-typestate-约束)分别描述局部参数和共享上下文的类型。IR 保留参数、初态与转移实参及 `where` 约束。校验器按进入路径检查参数和更新后的上下文。生成的快照可按激活状态窄化，局部参数不写入共享上下文。五类数据的边界见[术语表](GLOSSARY.md)。
 - [纯路由与容器完成](dsl-syntax.md#纯路由与容器完成)在 IR 中分别保留选择值与分支、容器完成边。生成器使用 v6 原生 `choice` 和 `onDone`。路由返回目标、可选的状态实参和上下文浅补丁，不入队动作。事件 `match` 仍可入队动作。
 - `invoke` 区分本机 Actor 的位置实参与[同目录子机](dsl-syntax.md#同目录子机调用)的具名实参。校验器检查调用环、父机内的别名和子机输入输出。只有 `emit-pkg` 生成组合，确保父子机共用顶层名义类型的同一份声明。`children` 按别名接收已绑定逻辑，每次调用创建独立实例。单机生成选中任一调用子机的机器时，整批生成会在写入前报错。
-- [ADR 0006](adr/0006-checkout-generation.md) 中的独立 `./rules` 和 `./effect` 入口及服务依赖推导仍属于隔离实验。
+
+## 内建容器与名义错误
+
+按 [ADR 0007](adr/0007-builtin-adt-errors.md)，校验器、outline、浏览器和 IR 共用[规则有效返回类型](../packages/statechart-compiler/src/language/ruleset-result.ts)。默认或显式 `first` 的 `-> T failure E` 在 `RulesetIR.returnType` 中表示为 `Result<T, E>`。用户声明优先，旧 `data Result` 保留原身份，同作用域再使用内建泛型或对应语法糖会报冲突。
+
+v6 按需导出结构化的 `Option` 和 `Result`。独立包可互传载荷兼容的容器。名义错误以独立的 `error` 节点进入 IR，生成类型保留声明品牌。两包各自声明的 `Timeout` 即使装入容器也不能混用。公开契约引用的错误须放在模块顶层，别名、联合或嵌套容器都不能暴露机内私有错误。见[跨包类型测试](../scripts/effect-pkg/cross-package.mts.txt)。

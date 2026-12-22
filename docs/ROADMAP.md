@@ -9,19 +9,20 @@
 ## 当前基线
 
 - 基于 Langium 4.5 的编译器已支持命名类型校验、XState 6.0.0-beta.14 AOT 代码生成、Mermaid、CLI、LSP 和 MCP。现有语法见[手册](dsl-syntax.md)，覆盖范围见 [XState 能力表](xstate-coverage.md)。
-- 规则层支持 data、newtype、type、无环 facts、多策略 ruleset 和求值轨迹。浏览器入口 `@stateclause/compiler/browser` 保持零 eval，符号推理由 `@stateclause/reasoner` 提供。
+- 规则层支持 data、newtype、type、[内建 Option 和 Result、名义错误](adr/0007-builtin-adt-errors.md)、无环 facts、多策略 ruleset 和求值轨迹。浏览器入口 `@stateclause/compiler/browser` 保持零 eval，符号推理由 `@stateclause/reasoner` 提供。
 - [显式回退](../README.md#从-v5-迁移与回退)使用 5.19.2。[四层验证](../CONTRIBUTING.md#xstate-v6-四层验证)覆盖 DSL、纯数据、类型和 Actor。持续运行 AOT 与浏览器规则差分、模拟时钟轨迹、[隔离制品验收](adr/0002-packed-shared-packages.md)和跨平台生成文件漂移检查。
 
 ## 主线与验收条件
 
-| 阶段             | Backlog              | 交付目标                                                                                    | 验收条件                                                                                                                       |
-| ---------------- | -------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| 0 · 可行性       | TASK-21 及 21.1–21.5 | 用手写模块中间表示（IR）比较共享配置工厂和从同一 IR 分别生成两个目标                        | 隔离安装后验证根入口、`./rules`、`./effect` 的运行行为和类型正负例。ADR 记录选择。两种方案均失败时保留 v5                      |
-| 1 · 模块与制品   | TASK-22–24           | 建立同目录符号表和最小 IR，按 [ADR 0002](adr/0002-packed-shared-packages.md) 显式输出独立包 | `emit-pkg` 只消费 TASK-23 的最小 IR，不接入旧 v5 生成器。重复生成无漂移，不覆盖宿主实现，保留单文件 CLI 与 Web 路径            |
-| 2 · 迁移与切换   | TASK-25–27           | 迁移层级、并行、定时、调用和规则转移。每次 match 决策只求值一次                             | 现有样例、工具、真实轨迹和制品通过差分与全量验证后再切换默认目标，同步能力表、[架构](ARCHITECTURE.md)和 [README](../README.md) |
-| 3 · 建模扩展     | TASK-28–33           | 依次引入机器输入输出与赋值、状态参数与约束、纯 choice 与容器完成、子机组合、时序和内部事件  | 语法、静态诊断、图示与运行行为一致。[术语表](GLOSSARY.md)区分 Machine Input、Context、State Input、Typestate 和 Output         |
-| 4 · Effect 接入  | TASK-34–35           | 通过 OperationContract 和宿主 Service 映射交付 Effect 入口                                  | 缺服务和混合运行时绑定可诊断，依赖推导深度有验证，取消释放资源。根入口和规则入口的 JS 与声明文件均不引入 Effect 或宿主服务     |
-| 5 · 工具与可靠性 | TASK-36–37           | 核验结构导出，评估机器版本、快照恢复与 Durable 工作流                                       | 区分 DSL 诊断、纯数据验证、TypeScript 检查和真实 Actor 轨迹。按故障复现结果明确恢复保证                                        |
+| 阶段             | Backlog              | 交付目标                                                                                    | 验收条件                                                                                                                             |
+| ---------------- | -------------------- | ------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| 0 · 可行性       | TASK-21 及 21.1–21.5 | 用手写模块中间表示（IR）比较共享配置工厂和从同一 IR 分别生成两个目标                        | 隔离安装后验证根入口、`./rules`、`./effect` 的运行行为和类型正负例。ADR 记录选择。两种方案均失败时保留 v5                            |
+| 1 · 模块与制品   | TASK-22–24           | 建立同目录符号表和最小 IR，按 [ADR 0002](adr/0002-packed-shared-packages.md) 显式输出独立包 | `emit-pkg` 只消费 TASK-23 的最小 IR，不接入旧 v5 生成器。重复生成无漂移，不覆盖宿主实现，保留单文件 CLI 与 Web 路径                  |
+| 2 · 迁移与切换   | TASK-25–27           | 迁移层级、并行、定时、调用和规则转移。每次 match 决策只求值一次                             | 现有样例、工具、真实轨迹和制品通过差分与全量验证后再切换默认目标，同步能力表、[架构](ARCHITECTURE.md)和 [README](../README.md)       |
+| 3 · 建模扩展     | TASK-28–33           | 依次引入机器输入输出与赋值、状态参数与约束、纯 choice 与容器完成、子机组合、时序和内部事件  | 语法、静态诊断、图示与运行行为一致。[术语表](GLOSSARY.md)区分 Machine Input、Context、State Input、Typestate 和 Output               |
+| 4 · Effect 接入  | TASK-34–35           | 通过 OperationContract 和宿主 Service 映射交付 Effect 入口                                  | 缺服务和混合运行时绑定可诊断，依赖推导深度有验证，取消释放资源。根入口和规则入口的 JS 与声明文件均不引入 Effect 或宿主服务           |
+| 5 · 工具与可靠性 | TASK-36–37           | 核验结构导出，评估机器版本、快照恢复与 Durable 工作流                                       | 区分 DSL 诊断、纯数据验证、TypeScript 检查和真实 Actor 轨迹。按故障复现结果明确恢复保证                                              |
+| 6 · 查询与失败   | TASK-41–46           | 统一嵌套模式、内建容器、名义错误和 first 的 failure 签名                                    | 核对订单校验的跨端行为、[独立包类型与宿主边界](../CONTRIBUTING.md#查询与失败的验收)及[事实导出限制](SEMANTICS.md#事实种子的表示范围) |
 
 TASK-32 至 TASK-35 已实现控制流、事件方向、操作契约与双目标包。TASK-36 已用[结构投影与真实 Actor 对照](../CONTRIBUTING.md#读取结构投影)核验工具链。TASK-37 的[恢复实验](../experiments/xstate-v6/probes/README.md)复现了完成事件丢失、外部操作重复和跨版本重放偏差。生产持久化仍未开放。
 

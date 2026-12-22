@@ -11,9 +11,14 @@
 | Emitted Event · 对外通知          | `emit` 向监听者发送的通知。它不会进入本机转移队列。                                                       |
 | OperationContract · 操作契约      | Actor 的参数、成功值、业务失败类型与可使用的服务。Promise 的拒绝值始终按 `unknown` 处理。                 |
 | Service · 服务                    | DSL 使用的逻辑服务名。Effect 入口引用宿主模块提供的服务值，`requires` 列出该操作可用的服务。              |
+| Option · 查询结果                 | `Option.Some(0)` 表示查到零，`Option.None` 表示查无结果。字段省略和显式 `null` 都不会自动产生 None。      |
+| Result · 业务结果                 | `Result.Ok(v)` 表示成功，`Result.Err(e)` 携带业务失败原因。Actor 成功交付任一值都走 `onDone`。            |
+| Nominal Error · 名义错误          | `error` 声明赋予错误独立的类型身份。两个包分别声明的 `Timeout` 即使字段相同也不能互换。                   |
+| 求值错误                          | 缺少必填载荷、first 零命中或超出步数预算时求值中止，不产生业务结果。                                      |
 | 单轮派生事实                      | `facts` 从本轮 context、event 和其他派生项算出，随本次求值结束，不自动进入事实库。                        |
 | Evaluation Result · 规范求值结果  | `evaluation.value`。例如 sum 得到 40，collect 保留有序重复值。                                            |
 | Rule Contribution · 规则分支贡献  | sum 或 max 的非兜底命中。25 和 15 分别有自己的 ruleId。                                                   |
+| 事实种子                          | `toReasonerFacts` 从本轮轨迹导出的谓词、参数及来源等数据，由宿主决定是否转换并入库。                      |
 | 持久事实                          | FactBase 中独立编号的记录，跨查询存在，直到显式撤回或丢弃实例。当前只驻留内存。                           |
 | 查询绑定                          | 一条解中查询变量到 Term 的映射，例如 x 绑定 alice。                                                       |
 | Logical Conclusion · 唯一逻辑结论 | 代换后的目标按谓词名、参数结构和值归并。alice 与 bob 各有一个 withdraw 结论。                             |

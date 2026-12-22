@@ -41,9 +41,15 @@ node scripts/smoke-effect-pkg.mjs
 | TypeScript 契约 | `verify` 检查生成源码与调用签名。[独立包脚本](scripts/smoke-emit-pkg.mjs)真正构建、打包和安装 tarball，在外部消费者对安装后的声明和默认单机输出运行类型正负例。                                                                                                                                                                  |
 | 真实 Actor      | [模拟测试](packages/statechart-compiler/tests/simulate.test.ts)用受控时钟核对 DoorLock 的 30 秒边界和旧定时器取消。[调用测试](packages/statechart-compiler/tests/invoke.test.ts)覆盖完成、失败与中止。独立包脚本把两种 v6 输出分别与隔离的 v5 对照，比较状态、上下文、动作与时序。                                               |
 
-[Effect 安装验收](scripts/smoke-effect-pkg.mjs)用同一 tarball 建立纯 XState 和 Effect 两个隔离宿主，检查三个入口的依赖边界、服务推导、失败通道和取消清理。首次运行会安装依赖，缓存齐备后可加 `--offline`。
+更新基线时同步[能力表](docs/xstate-coverage.md)。`check-generated.mjs` 检查 `packages`、`apps/web/src/generated` 和 `examples/npm-example` 的 Git 状态，未提交的指南改动也会触发它。
 
-更新基线时同步[能力表](docs/xstate-coverage.md)。`check-generated.mjs` 检查 `packages`、`apps/web/src/generated` 和 `examples/npm-example`的 Git 状态，未提交的指南改动也会触发它。
+### 查询与失败的验收
+
+按上方顺序逐条运行，避免编译器重建与重复生成检查相互干扰。
+
+- `verify` 中的[规则差分](packages/statechart-compiler/tests/rule-differential.test.ts)对照浏览器与生成代码的结果、事实、命中分支、绑定和异常。[事实导出测试](packages/statechart-compiler/tests/seed-export.test.ts)核对扁平值导出、嵌套值拒绝及原始轨迹保留。
+- [纯包脚本](scripts/smoke-emit-pkg.mjs)安装两个独立生成的包，用[严格类型正反例](scripts/effect-pkg/cross-package.mts.txt)检查结构兼容的容器可互传、独立声明的名义载荷不可混用。
+- [Effect 脚本](scripts/smoke-effect-pkg.mjs)将同一 tarball 装入两个隔离宿主，递归检查根入口和 `./rules` 的 JS 与声明依赖。[Pure 宿主](scripts/effect-pkg/pure.mts.txt)检查 Promise 拒绝值为 `unknown`。[Effect 宿主](scripts/effect-pkg/effect.mts.txt)检查服务推导、`fail`、`catchTag`、原始 Cause 和取消清理。缓存齐备时该脚本可加 `--offline`。
 
 ### 读取结构投影
 

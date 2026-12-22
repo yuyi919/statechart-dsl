@@ -9,7 +9,7 @@ Complete human- and LLM-facing reference: see [docs/dsl-syntax.md](../../../docs
 
 ## Quick Invariants
 
-1. **Types**: `newtype`, `data` (discriminated union), `type` (records & mixed unions). Never declare `_tag` or `_adt` inside `{ ... }`.
+1. **Types**: `error`, `newtype`, `data` (discriminated union), `type` (records & mixed unions). Never declare `_tag` or `_adt` inside `{ ... }`.
 2. **Machine sections**: `input`, `output`, `context`, `events`, `actions`, `guards`, `actors`, `delays`, `facts` (single-turn acyclic; reference via `facts.<name>`).
 3. **Rulesets**: `ruleset <name> [strategy first | collect | sum | max] -> <returnType> { | <cond> => <val>  _ => <fallback> }` (space after `strategy`, no parentheses).
    - `sum` / `max` must declare `-> number`.
@@ -33,6 +33,8 @@ Complete human- and LLM-facing reference: see [docs/dsl-syntax.md](../../../docs
 10. **Event direction (v6)**. Use `events` for external input, `internalEvents` for `raise`, and `emitted` for `emit`. Only the first two can trigger `on`. Event names must be unique across all three sections. Supply positional payloads, reserve `type` and avoid unbounded internal loops. See [ReceiptNotice](../../../packages/statechart-compiler/examples/receipt-notice.sc).
 
 11. **Operations (v6)**. Declare `services { Billing Audit }` at module scope. Actors may add `failure LookupError` before `requires Billing, Audit`. Promise errors stay `unknown`. Actions may declare `requires` and must handle failures internally. Each Effect implementation may use only listed services. Keep guards and delays synchronous and pure. Declare `delays { retry }` before using `after retry` or `timeout retry`. See [PaymentCheck](../../../packages/statechart-compiler/examples/payment-check.sc).
+
+12. **Queries and failures (v6)**. Use `Option.Some(x)` or `Option.None` for lookups. Only default or explicit `first` accepts `-> T failure E`, equivalent to `-> Result<T, E>`. Return a full result on each arm. Match `Result.Err(Timeout())` for a nullary error. In `Result.Err(Timeout)`, the name binds any error. Declare errors used by public contracts at module scope. See [OrderCheck](../../../packages/statechart-compiler/examples/order-check.sc).
 
 ## Workspace Commands
 
