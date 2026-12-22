@@ -97,6 +97,19 @@ ${arms.join("\n")}
 }`
 }
 
+function collectItemType(type: TypeIR, types: TypeDeclIR[]): TypeIR {
+  let current = type
+  const seen = new Set<string>()
+  while (current.kind === "named" && !seen.has(current.name)) {
+    const { name } = current
+    seen.add(name)
+    const alias = types.find((t) => t.name === name)
+    if (alias?.kind !== "type") break
+    current = alias.type
+  }
+  return current.kind === "array" ? current.element : type
+}
+
 function emitMachineRules(machine: MachineIR, types: TypeDeclIR[]) {
   const { name } = machine
   const context = `$${name}Context`
@@ -175,7 +188,7 @@ return { ${factObject} }
     const { strategy, arms } = rule
     const first = strategy === "first"
     const raw = rule.returnType
-    const itemType = strategy === "collect" && raw.kind === "array" ? raw.element : raw
+    const itemType = strategy === "collect" ? collectItemType(raw, visibleTypes) : raw
     const item = emitType(itemType, rule, machine)
     const resultType = strategy === "collect" ? `globalThis.Array<${item}>` : item
     const fn = "evalRule_" + rule.name

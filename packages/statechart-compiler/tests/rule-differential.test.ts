@@ -291,11 +291,13 @@ ruleTest("%s event fields shared across different payloads", async (target) => {
 
 const payloadRules = `type Maybe = number | undefined
 type OptionalCount = Maybe
+type Counts = OptionalCount[]
+type CountList = (Counts)
 newtype Count = number
 newtype MaybeCount = OptionalCount
 data Report { Full(n: number) Empty(n: OptionalCount) Wrapped(n: Count) }
 machine PayloadRules {
-  events { A(n: number, info: { inner?: { size: number } }) B }
+  events { A(n: number, counts: CountList, info: { inner?: { size: number } }) B }
   facts { copied = event.n large = event.info.inner.size >= 10 }
   ruleset raw -> number { _ => event.n }
   ruleset indirect -> number { _ => facts.copied }
@@ -310,6 +312,9 @@ machine PayloadRules {
   ruleset peak strategy max -> number { | facts.large => 1 _ => event.n }
   ruleset list strategy collect -> number[] { _ => event.n }
   ruleset optionalList strategy collect -> OptionalCount[] { _ => event.n }
+  ruleset grouped strategy collect -> (OptionalCount[]) { _ => event.n }
+  ruleset aliased strategy collect -> CountList { _ => event.n }
+  ruleset matrix strategy collect -> CountList[] { _ => event.counts }
   ruleset safe -> number { | facts.large => event.info.inner.size _ => 0 }
   initial idle
   state idle { on A -> idle on B -> idle }
@@ -348,17 +353,23 @@ test.each(["v5", "v6", "browser"] as const)(
       expect(() => run("nested", event)).toThrow(
         new TypeError("Missing required value: nested#0 event.info.inner.size"),
       )
+      expect(() => run("matrix", event)).toThrow(
+        new TypeError("Missing required value: matrix#0 event.counts"),
+      )
       for (const [rule, value] of [
         ["safe", 0],
         ["optional", undefined],
         ["alias", undefined],
         ["optionalList", [undefined]],
+        ["grouped", [undefined]],
+        ["aliased", [undefined]],
         ["empty", { _adt: "Report", _tag: "Empty", n: undefined }],
         ["maybeWrapped", { _tag: "MaybeCount", value: undefined }],
       ] as const)
         expect(run(rule, event)).toMatchObject({ value })
     }
-    const a = { type: "A", n: 0, info: { inner: { size: 11 } } }
+    const a = { type: "A", n: 0, counts: [undefined, 1], info: { inner: { size: 11 } } }
+    expect(run("matrix", a)).toMatchObject({ value: [[undefined, 1]] })
     expect(run("safe", a)).toMatchObject({ value: 11 })
     expect(run("raw", a)).toMatchObject({ value: 0 })
     expect(run("total", a)).toMatchObject({ value: 0, matchedArms: [] })

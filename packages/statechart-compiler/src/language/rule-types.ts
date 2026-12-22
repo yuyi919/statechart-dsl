@@ -16,6 +16,7 @@ import {
 export interface TypeRegistry {
   readonly dataDecls: ReadonlyMap<string, DataDecl>
   readonly newtypeDecls: ReadonlyMap<string, NewtypeDecl>
+  readonly collectArrays: ReadonlySet<TypeExpr>
   readonly requiredPaths: ReadonlyMap<ValueExpr, string>
 }
 
@@ -63,12 +64,24 @@ export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): Type
     })
   }
 
+  // A collect result can name the array through aliases or parentheses.
+  // Stop at the first array so that an array-valued item stays required.
+  function arrayType(type: TypeExpr, seen = new Set<TypeExpr>()): TypeExpr | undefined {
+    if (type.members.length !== 1 || seen.has(type)) return
+    seen.add(type)
+    const { base, arrayDims } = type.members[0]!
+    if (arrayDims.length) return type
+    if (isParenType(base)) return arrayType(base.inner, seen)
+    const alias = isNamedTypeRef(base) && aliases.get(base.name)
+    return alias ? arrayType(alias, seen) : undefined
+  }
+
+  const collectArrays = new Set<TypeExpr>()
   for (const rule of machine.rulesets) {
-    const { members } = rule.returnType
-    const unwrapArray =
-      rule.strategy === "collect" && members.length === 1 && members[0]!.arrayDims.length > 0
-    const optional = allowsUndefined(rule.returnType, unwrapArray)
+    const array = rule.strategy === "collect" ? arrayType(rule.returnType) : undefined
+    if (array) collectArrays.add(rule.returnType)
+    const optional = allowsUndefined(array ?? rule.returnType, !!array)
     rule.arms.forEach((arm, index) => visit(arm.result, `${rule.name}#${index}`, optional))
   }
-  return { dataDecls, newtypeDecls, requiredPaths }
+  return { dataDecls, newtypeDecls, collectArrays, requiredPaths }
 }

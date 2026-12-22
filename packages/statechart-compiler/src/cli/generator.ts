@@ -420,17 +420,14 @@ function renderFactExpr(expr: unknown, locals: Set<string>, registry: TypeRegist
   return renderRuleExpr(expr, locals, registry)
 }
 
-function resolveRulesetReturnType(ruleset: RulesetDecl): string {
+function resolveRulesetReturnType(ruleset: RulesetDecl, registry: TypeRegistry): string {
   const strategy = ruleset.strategy ?? "first"
   const raw = renderTypeExpr(ruleset.returnType)
   if (strategy === "sum" || strategy === "max") {
     return "number"
   }
   if (strategy === "collect") {
-    const isAlreadyArray =
-      ruleset.returnType.members.length === 1 &&
-      (ruleset.returnType.members[0]?.arrayDims.length ?? 0) > 0
-    return isAlreadyArray ? raw : `Array<${raw}>`
+    return registry.collectArrays.has(ruleset.returnType) ? raw : `Array<${raw}>`
   }
   return raw
 }
@@ -444,7 +441,7 @@ function renderRulesetFunction(
   const fnName = rulesetFnName(ruleset.name)
   const traceFnName = `${fnName}WithTrace`
   const strategy = (ruleset.strategy ?? "first") as "first" | "collect" | "sum" | "max"
-  const retType = resolveRulesetReturnType(ruleset)
+  const retType = resolveRulesetReturnType(ruleset, registry)
   const factsInit = hasFacts
     ? `const facts: Record<string, any> = computeFacts_${machine.name}({ context, event });`
     : `const facts: Record<string, any> = {};`
