@@ -166,8 +166,9 @@ export function usedBuiltins(declarations: readonly TopLevelDecl[], machines: re
     for (const node of AstUtils.streamAllContents(root)) {
       const name = referencedTypeName(node)
       if (!name || !builtinArities.has(name)) continue
-      if (isMachine(root) && root.typeDecls.some((d) => d.name === name)) continue
-      if (!declarations.some((d) => d.name === name)) used.add(name)
+      const owner = isMachine(root) ? root : root.$container
+      if (isMachine(owner) && owner.typeDecls.some((d) => d.name === name)) continue
+      if (!declarations.some((d) => isModel(d.$container) && d.name === name)) used.add(name)
     }
   }
   return [...used]

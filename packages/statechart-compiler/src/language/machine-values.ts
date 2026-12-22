@@ -271,27 +271,11 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     const [root, ...path] = node.path.split(".")
     const source = scope.get(root!)
     if (source && !node.isCall) {
-      const result = types.project(source, path)
-      if ((source === ruleEvent || source === rules.get("facts")) && path.length) {
-        // Ordinary rule conditions allow missing paths. An is pattern needs
-        // a valid subject type to check its constructor and bindings.
-        const parent = node.$container
-        if (result) return result.filter((t) => t !== "undefined")
-        // Do not treat an invalid projection through a tagged union as a
-        // missing event path, even if the path continues past that field.
-        const crossesVariant = path.some(
-          (_, i) =>
-            i > 0 &&
-            types
-              .project(source, path.slice(0, i))
-              ?.some((t) => typeof t !== "string" && "variant" in t),
-        )
-        if (
-          !crossesVariant &&
-          (path.length === 1 || !isRuleCompareOrMatch(parent) || !parent.isMatch)
-        )
-          return ["any"]
-      }
+      const rulePath = (source === ruleEvent || source === rules.get("facts")) && path.length > 0
+      const parent = node.$container
+      const match = path.length > 1 && isRuleCompareOrMatch(parent) && parent.isMatch
+      const result = types.project(source, path, rulePath ? (match ? "match" : "rule") : "strict")
+      if (result && rulePath) return result.filter((t) => t !== "undefined")
       if (!result) accept("error", `Unknown field '${node.path}'.`, { node, property: "path" })
       return result
     }

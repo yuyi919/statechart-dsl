@@ -56,11 +56,14 @@ export function compileMachineIR(machine: AST.Machine, model?: AST.Model): Modul
   const { services } = getModuleSymbols(model ?? machine.$container)
   const declarations = machineTypes(machine, model)
   const builtins = usedBuiltins(declarations, [machine])
+  // Keep the local scope intact when flattening would capture a module
+  // reference to a built-in, including references between local aliases.
+  const scoped = machine.typeDecls.some((d) => builtins.includes(d.name))
   return {
     ...(builtins.length && { builtins }),
     ...(services.length && { services: services.map(named) }),
-    types: declarations.map(declaration),
-    machines: [machineIR(machine, [])],
+    types: declarations.filter((d) => !scoped || d.$container !== machine).map(declaration),
+    machines: [machineIR(machine, scoped ? undefined : [])],
   }
 }
 

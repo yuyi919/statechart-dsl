@@ -133,3 +133,50 @@ test("v5 rejects a transitive reference and points to v6", async () => {
     /Option.*--target v6/,
   )
 })
+
+test("a machine alias cannot capture a module alias's built-in dependency", async () => {
+  const doc = await parse(`
+    type A = Option<number>
+    machine M { type Option = string events { GO(a: A, b: Option) } }
+  `)
+  expect(doc.diagnostics).toEqual([])
+  const code = compileMachineToXState(doc.parseResult.value.machines[0]!)
+  expect(code).toContain("type Option<T>")
+  expect(code).toContain("type $M$Option = string")
+  expect(code).toContain("b: $M$Option")
+})
+
+test.each(["A | B", "B | A", "Record<string, Option<number>>"])(
+  "preserves built-in payload checks through %s",
+  async (source) => {
+    const issues = await errors(`
+      type A = { x: Option<number> }
+      type B = { y: string }
+      machine M {
+        events { GO(v: ${source}) }
+        ruleset read -> Option<string> { _ => event.v.x }
+        ruleset unsafe -> number { _ => event.v.x.value }
+      }
+    `)
+    expect(issues).toContainEqual(expect.stringContaining("event.v.x'"))
+    expect(issues).toContainEqual(expect.stringContaining("Unknown field 'event.v.x.value'"))
+  },
+)
+
+test.each(["Partial<Shape>", 'Pick<Shape,"n">'])("allows Shape as %s", async (target) => {
+  expect(
+    await errors(`
+    type Shape = { n: number }
+    machine M { events { GO(v: Shape) } ruleset read -> ${target} { _ => event.v } }
+  `),
+  ).toEqual([])
+})
+
+test("Promise still checks its built-in payload type", async () => {
+  expect(
+    await errors(`machine M {
+    events { GO(v: Promise<Option<number>>) }
+    ruleset read -> Promise<Option<string>> { _ => event.v }
+  }`),
+  ).toContainEqual(expect.stringContaining("not assignable"))
+})

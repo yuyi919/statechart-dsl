@@ -51,6 +51,16 @@ export const builtinTypeArity = new Map<string, number>([
   ["Extract", 2],
 ])
 
+const containers = new Set([
+  "Promise",
+  "PromiseLike",
+  "Set",
+  "ReadonlySet",
+  "Map",
+  "ReadonlyMap",
+  "Record",
+])
+
 // Keep records lazy so that projecting a path through a recursive alias terminates.
 // Built-in utility types outside this subset remain the generated TS checker's job.
 type Field = { name: string; optional?: boolean; type: TypeExpr | ValueType }
@@ -149,14 +159,14 @@ export class ValueTypes {
           }
           result = instances
         } else
-          result = typeArgs.length
+          result = containers.has(name)
             ? [
                 {
                   generic: name,
                   args: typeArgs.map((t) => this.resolve(t, false, new Set(seen).add(type))),
                 },
               ]
-            : [name]
+            : [typeArgs.length ? "any" : name]
       }
       for (const _ of arrayDims) result = [{ element: result }]
       return result
@@ -183,14 +193,23 @@ export class ValueTypes {
       if (key === atom.variant.payload?.field) return this.resolve(atom.payload)
       return
     }
-    if ("generic" in atom) return
+    if ("generic" in atom) {
+      if (atom.generic === "Record" && this.accepts(atom.args[0]!, [JSON.stringify(key)]))
+        return atom.args[1]
+      return
+    }
     const field = atom.fields.find((f) => f.name === key)
     if (!field) return
     const type = this.resolve(field.type)
     return field.optional ? [...type, "undefined"] : type
   }
 
-  project(source: ValueType, path: string[]): ValueType | undefined {
+  project(
+    source: ValueType,
+    path: string[],
+    mode: "strict" | "rule" | "match" = "strict",
+  ): ValueType | undefined {
+    let crossedVariant = false
     for (const key of path) {
       const next: ValueType = []
       let nullable = false
@@ -199,11 +218,19 @@ export class ValueTypes {
           nullable = true
           continue
         }
+        const variant = typeof atom !== "string" && "variant" in atom
+        crossedVariant ||= variant
         const field = this.field(atom, key)
-        if (!field) return
+        if (!field) {
+          // Rule events may omit a field on some branches. Preserve the
+          // remaining branches, but never discard an unguarded ADT case.
+          if (mode === "strict" || variant) return
+          nullable = true
+          continue
+        }
         next.push(...field)
       }
-      if (!next.length) return
+      if (!next.length) return mode === "rule" && !crossedVariant ? ["any"] : undefined
       if (nullable) next.push("undefined")
       source = next
     }
