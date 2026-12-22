@@ -26,6 +26,8 @@ Complete human- and LLM-facing reference: see [docs/dsl-syntax.md](../../../docs
 
 7. **Routing and completion (v6)**. Enter `choice Route { match decide { ... } }` or use `match ctx.amount` for an immediate decision. Evaluate the selector once per visit. A `first` ruleset needs its own wildcard. Cover all results or put `_` last. Each arm must select a target and may pass arguments and an atomic `assign` from the same snapshot. Keep `/ actions` on event match arms or completion transitions. Put `onDone` on a compound state reaching a direct final child or on a parallel state waiting for all regions to finish. Atomic states cannot complete this way. See [PaymentRouting](../../../packages/statechart-compiler/examples/payment-routing.sc).
 
+8. **Child machines (v6)**. Use `invoke primary: PaymentFlow(orderId: ctx.id)` for a machine in the same directory. Require named inputs and an acyclic call graph. One alias per binding, one child type per alias. Bind logic under `children` using [emit-pkg](../../../docs/emit-pkg.md#按别名绑定子机). Every top-level child final triggers `onDone`, including business failures. Keep positional arguments for local actors.
+
 ## Workspace Commands
 
 - Compile all web statecharts: `vp run compile:statecharts`.

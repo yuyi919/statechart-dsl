@@ -1,6 +1,6 @@
 # StateClause 与 XState v6 能力对照表
 
-基线为 TASK-30 的纯路由与容器完成。[工作区版本配置](../pnpm-workspace.yaml)和[锁文件](../pnpm-lock.yaml)固定 **xstate@6.0.0-beta.14**。`generate`、Web 与 [`emit-pkg`](emit-pkg.md) 共用 [v6 生成器](../packages/statechart-compiler/src/v6/emit.ts)。[显式 v5 回退](../README.md#从-v5-迁移与回退)和 [Phase 0 手写 IR 实验](adr/0006-checkout-generation.md)另行验证。
+基线为 TASK-31 的同目录子机调用。[工作区版本配置](../pnpm-workspace.yaml)和[锁文件](../pnpm-lock.yaml)固定 **xstate@6.0.0-beta.14**。`generate`、Web 与 [`emit-pkg`](emit-pkg.md) 共用 [v6 生成器](../packages/statechart-compiler/src/v6/emit.ts)。[显式 v5 回退](../README.md#从-v5-迁移与回退)和 [Phase 0 手写 IR 实验](adr/0006-checkout-generation.md)另行验证。
 
 本表从 [`.sc` 语法](dsl-syntax.md)出发。**支持**表示语法和生成器均有实现，**部分**只覆盖列出的形式，**缺口**表示缺少专用声明，**宿主**表示由消费项目负责。表中的缺口仅描述 StateClause，不能据此判断上游 beta 的支持范围。
 
@@ -34,7 +34,7 @@
 | 守卫组合与状态判断 | 缺口 | 每个直接转移只能引用一个守卫。规则里的布尔运算只用于规则表达式                                                                                                       | `GuardCall`、`RuleExpr`                                                       |
 | 上下文更新         | 支持 | 事件、定时、match、容器完成和 invoke 分支支持 `assign` 浅补丁。所有右值和转移动作读旧快照，entry 和终态输出读新快照                                                  | [运行测试](../packages/statechart-compiler/tests/assignment-actor.test.ts)    |
 | 内部事件与取消     | 缺口 | 无内建 raise 或 cancel。同名自定义动作只调用宿主实现                                                                                                                 | `ActionCall`                                                                  |
-| 消息与动态子 Actor | 缺口 | 无声明式消息转发、创建或停止子 Actor                                                                                                                                 | `ActionCall`                                                                  |
+| 消息与动态子 Actor | 缺口 | 无消息转发、动态 spawn 或显式 stopChild。invoke 随调用状态启停                                                                                                       | `ActionCall`                                                                  |
 | 动作编排和对外事件 | 缺口 | 生成器内部用 enqueue 保序。DSL 无专用编排、emit、log 或对外事件类型                                                                                                  | `actions`、`renderEdge`                                                       |
 | 标签与元数据       | 缺口 | 无 tags、meta 或 description                                                                                                                                         | `StateNode`                                                                   |
 
@@ -44,8 +44,8 @@
 | ------------------------ | ---- | ------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
 | 异步调用                 | 部分 | `createAsyncLogic` 将 input 元组展开为位置参数，末尾追加 AbortSignal。宿主返回 Promise，退出状态时须响应取消 | [调用生成器](../packages/statechart-compiler/src/v6/invoke.ts)                                                            |
 | 完成与失败               | 支持 | invoke 内的 onDone、onError 可用守卫与动作。event.output 具有声明的结果类型，event.error 为 unknown          | [调用测试](../packages/statechart-compiler/tests/invoke.test.ts)                                                          |
-| 身份与快照               | 缺口 | 无调用 id、systemId、onSnapshot 或 children 类型声明                                                         | `Invoke`                                                                                                                  |
-| 子机复用与其他逻辑       | 缺口 | invoke 只引用本机声明的 Actor，不能直接调用另一台机器或选择其他逻辑来源                                      | [模块边界](adr/0005-module-binding.md)                                                                                    |
+| 身份与快照               | 缺口 | 无自定义调用 id、systemId 或 onSnapshot。children 别名仅用于绑定                                             | `Invoke`                                                                                                                  |
+| 子机复用与其他逻辑       | 部分 | 仅 emit-pkg 支持同目录子机。具名传参，按别名绑定，退出调用态取消。无跨目录或任意外部逻辑来源                 | [子机消费者](../packages/statechart-compiler/tests/child-consumer.mts.txt)                                                |
 | 启动、订阅、持久化与检查 | 宿主 | 工厂返回绑定逻辑。宿主创建和停止实例、订阅并管理快照。尚无异步子机跨重启恢复保证                             | [模拟时钟](../packages/statechart-compiler/tests/simulate.test.ts)、[恢复探针](../experiments/xstate-v6/probes/README.md) |
 
 ## StateClause 扩展与验证边界

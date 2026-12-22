@@ -1,6 +1,6 @@
 # 2026-12-22 · 从 XState v5 能力补齐到 v6 模块编译与 Effect 绑定
 
-本次讨论以 `c2e88da` 的 [v5 能力表](../xstate-coverage.md)为起点，综合两份 Gemini 调研、发布包复核与维护者裁定。下文保留讨论过程和反例。[ADR 0005](../adr/0005-module-binding.md) 记录已采纳边界。文中 API 和语法均为设计示意，讨论时生成目标为 XState 5.19.2。现行 v6 语法见[机器输入、上下文赋值与终态输出](../dsl-syntax.md#机器输入上下文赋值与终态输出)和[纯路由与容器完成](../dsl-syntax.md#纯路由与容器完成)。
+本次讨论以 `c2e88da` 的 [v5 能力表](../xstate-coverage.md)为起点，综合两份 Gemini 调研、发布包复核与维护者裁定。下文保留讨论过程和反例。[ADR 0005](../adr/0005-module-binding.md) 记录已采纳边界。文中 API 和语法均为设计示意，讨论时生成目标为 XState 5.19.2。现行 v6 语法见[机器输入、上下文赋值与终态输出](../dsl-syntax.md#机器输入上下文赋值与终态输出)、[纯路由与容器完成](../dsl-syntax.md#纯路由与容器完成)和[同目录子机调用](../dsl-syntax.md#同目录子机调用)。
 
 ## 为什么调整原计划
 
@@ -31,6 +31,10 @@ const checkout = implementCheckout({
 ```
 
 Effect 入口使用同形的 implementCheckoutEffect。服务只在宿主映射中指定模块和导出，保持跨包身份一致。纯入口的 Promise 拒绝值按 unknown 处理。Effect 调用可能携带 EffectFailure 和原始 Cause，不能把缺陷或中断当成支付被拒。必须等待的落库操作用 invoke，后台日志不能决定业务完成。
+
+### TASK-31 确认的调用边界
+
+维护者确认显式写别名和具名入参，如 `invoke primary: PaymentFlow(orderId: ctx.id)`。别名决定宿主绑定，机器名决定输入输出契约。两个单机文件分别生成的 `newtype` 品牌无法互换。为共享类型身份，[组合示例](../emit-pkg.md#按别名绑定子机)使用同一个生成包，单文件和目录 `generate` 在选中任何调用子机的机器时都须在写入前拒绝整批生成。Effect 服务映射仍属于实验。
 
 ## 最小实验与尚未裁定的选择
 

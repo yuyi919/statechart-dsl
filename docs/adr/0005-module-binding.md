@@ -1,6 +1,6 @@
 # ADR 0005 · 模块编译与机器绑定边界
 
-状态：采纳。默认目标已切换至 XState 6.0.0-beta.14。已交付同目录模块、语义 IR、按机器绑定和显式独立包。子机组合、Service 与 Effect 入口属于后续阶段，见[路线图](../ROADMAP.md)与 [ADR 0006](0006-checkout-generation.md) 的 Phase 0 实验。
+状态：采纳。默认目标已切换至 XState 6.0.0-beta.14。已交付同目录模块、语义 IR、按机器绑定及独立包中的[子机组合](../emit-pkg.md#按别名绑定子机)。Service 与 Effect 入口属于后续阶段，见[路线图](../ROADMAP.md)与 [ADR 0006](0006-checkout-generation.md) 的 Phase 0 实验。
 
 ## 背景与约束
 
@@ -13,6 +13,7 @@
 ## 决策与非目标
 
 - **Module** 对应同目录 .sc 文件集合。顶层 data、newtype、type 与 Machine 共用命名空间，无隐式遮蔽，默认公开。跨机 invoke 构成有向无环图。首版不跨目录。显式 emit-pkg 才输出独立包，遵循 [ADR 0002](0002-packed-shared-packages.md)。
+- **子机组合** 使用 `invoke primary: PaymentFlow(orderId: ctx.id)`。父机内同一别名只能绑定一种子机，允许多处复用。不同别名可以独立绑定同一子机。单机输出会分别声明 `unique symbol`，导致同名 `newtype` 无法互传。因此只在独立包中生成组合，父子机共用顶层名义类型。验证见[跨文件消费者测试](../../packages/statechart-compiler/tests/child-actor.test.ts)。
 - **Machine** 描述未绑定行为。公开定义只能提供不可执行的描述或构建器，禁止导出带占位实现的可运行机器。根入口 implement<Name> 和 ./effect 的 implement<Name>Effect 返回已绑定逻辑，运行实例由宿主或 invoke 创建。
 - **Implementation** 只要求本机必填槽位和 children 中按调用别名提供的已绑定子机逻辑。保留具体泛型，首版父子使用同一目标。Guard 和 Delay 同步纯计算。Action 返回 void 或后台 Effect<void, never, R>。需要等待或处理业务失败的工作使用 Actor，其 OperationContract 记录 input、success、failure、requirements。纯目标 Promise 拒绝值为 unknown，Effect 目标保留 Cause 并区分失败、缺陷和中断。
 - **Service** 在模型中使用逻辑名，绑定表显式映射宿主模块、导出及值身份。生成 Effect 目标缺失映射时报错，禁止伪造 Service。仅 ./effect 可依赖 Effect 生态和宿主服务，根入口与 ./rules 的 JS 和 DTS 都遵守隔离。仅 Effect 目标拒绝超过实测安全推导深度的依赖链。

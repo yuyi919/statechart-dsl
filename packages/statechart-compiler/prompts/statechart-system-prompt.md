@@ -26,7 +26,7 @@ data Decision {
 }
 ```
 
-- Use only built-ins or visible `data`, `newtype`, and `type` declarations. File declarations are shared within that file. Machine declarations stay in that machine. Forward references work. User types take no type arguments.
+- Use only built-ins or visible `data`, `newtype`, and `type` declarations. Top-level declarations are shared across .sc files in the same directory. Include all declarations in standalone MCP input. Machine declarations stay in that machine. Forward references work. User types take no type arguments.
 - No arguments are needed for `string`, `number`, `boolean`, `null`, `undefined`, `void`, `unknown`, `never`, `any`, `object`, `bigint`, `symbol`, `Date`, `Error`, `RegExp`.
 - Supply one argument for `Promise`, `PromiseLike`, `Array`, `ReadonlyArray`, `Set`, `ReadonlySet`, `Partial`, `Required`, `Readonly`, `NonNullable`, `Awaited`.
 - Supply two arguments for `Record`, `Map`, `ReadonlyMap`, `Pick`, `Omit`, `Exclude`, `Extract`. Nested types like `Promise<Record<string, Money[]>>` are checked at every level. Previously accepted unknown names like `string2` and external names like `SDK.User` now fail validation.
@@ -207,7 +207,7 @@ machine PaymentStatus {
 - Use `choice Route { match decide { ... } }` or `match ctx.amount` for immediate routing on entry. A choice may be initial. Evaluate one ruleset or context path once per visit. A `first` selector ruleset must have its own `_` fallback. Initial and completion events may lack application fields.
 - Every arm needs a target. Cover every possible result or end with `_ => Target`. Open numbers and optional paths need a fallback. Avoid cycles with no exit.
 - Use pattern bindings in target arguments and optional `assign`. Both read the same pre-route snapshot. The atomic shallow patch must satisfy all active `where` constraints. Never append `/ actions` to a choice arm. Event-driven `on EVENT -> match decide` permits actions.
-- Put `onDone` on a compound state reaching a direct final child or a parallel state waiting for all regions to finish. Never put it on an atomic state. Guarded completions come before an unguarded fallback. They allow target arguments, assignment and actions. Only successful invocations supply `event.output`.
+- Put `onDone` on a compound state reaching a direct final child or a parallel state waiting for all regions to finish. Never put it on an atomic state. Guarded completions come before an unguarded fallback. They allow target arguments, assignment and actions. Only completed invocations with output supply `event.output`.
 
 ```sc
 machine PaymentRouting {
@@ -264,7 +264,62 @@ machine PaymentRouting {
 }
 ```
 
-## 11. Common Mistakes to Avoid
+## 11. Child machines (v6, emit-pkg only)
+
+- Use positional arguments for local actors. To invoke a machine, write an explicit alias, a colon, and a machine name in the same directory. Supply each input field by name exactly once, in any order. Keep the call graph acyclic. Declare shared `data` and `newtype` at module scope.
+- A parent may reuse an alias only for the same machine. Pass bound logic from `implementPaymentFlow(...)` to each alias in `children`. Each invocation starts a fresh actor. Parent and child actions bind independently.
+- Every top-level child final, including `failed`, triggers `onDone`. Read `event.output` only if the child declares output. Use `onError` for invocation errors. Leaving the calling state or stopping the parent stops its active child.
+- Use `emit-pkg` for composition. File and directory `generate` reject the entire selection before writing if any selected machine invokes a child. A separate leaf machine file can still use `generate`.
+
+```sc
+// Generate this module with emit-pkg. Bind each alias to its own PaymentFlow logic.
+machine Checkout {
+  input { orderId: string }
+  context {
+    id: string = input.orderId
+    receipt: string | null = null
+  }
+  output: string | null
+  events { SWITCH }
+
+  initial charging
+  state charging {
+    invoke primary: PaymentFlow(orderId: ctx.id) {
+      onDone -> finished assign { receipt = event.output }
+    }
+    on SWITCH -> retry
+  }
+  state retry {
+    invoke backup: PaymentFlow(orderId: ctx.id) {
+      onDone -> finished assign { receipt = event.output }
+    }
+  }
+  final finished output ctx.receipt
+}
+
+machine PaymentFlow {
+  input { orderId: string }
+  context {
+    id: string = input.orderId
+    receipt: string | null = null
+  }
+  output: string | null
+  actors { charge(orderId: string): Promise<string> }
+
+  initial charging
+  state charging {
+    invoke charge(ctx.id) {
+      onDone -> paid assign { receipt = event.output }
+      onError -> failed
+    }
+  }
+  final paid output ctx.receipt
+  // Both final states complete the child and trigger the parent's onDone.
+  final failed output null
+}
+```
+
+## 12. Common Mistakes to Avoid
 
 1. **No floats**: write `intensity: number = 75`, never `0.75`.
 2. **No arithmetic expressions** (`ctx.x + 1` is not in the grammar): use `ruleset strategy sum` for additive scoring.

@@ -99,7 +99,7 @@ machine Greeting {
 
 命名类型可以前向引用。CLI 与语言服务器把同一目录中的 `.sc` 文件视为一个模块。顶层 `data`、`newtype`、`type` 和 `machine` 共用名称，重名时在两处声明上报错。类型可以单独放在同目录的 `types.sc` 中，机内声明只在该机内可见。不同机器可以声明同名私有类型。单台机器的私有类型不能重名，也不能与同一生成文件中的顶层类型重名，包括经其他类型间接引入的声明。子目录和相邻目录各自独立。浏览器和 MCP 接收独立源码时只使用该文本中的声明。
 
-例如，`types.sc` 声明 `newtype OrderId = string`，同目录的 `orders.sc` 可直接写 `machine Orders { events { LOAD(id: OrderId) } }`。CLI 检查单个文件时会验证它引用的共享类型。检查目录时会报告所有文件的错误。当前 `invoke` 仍引用本机声明的 actor。
+例如，`types.sc` 声明 `newtype OrderId = string`，同目录的 `orders.sc` 可直接写 `machine Orders { events { LOAD(id: OrderId) } }`。CLI 检查单个文件时会验证它引用的共享类型。检查目录时会报告所有文件的错误。`invoke` 可引用本机的 Actor 或[同目录子机](#同目录子机调用)。
 
 自定义类型不接收类型参数。内置类型按参数个数分组如下。
 
@@ -383,6 +383,65 @@ machine PaymentRouting {
 - **完成转移**。可写 `onDone [guard] -> Target(arg) assign { key = value } / action`。按声明顺序尝试，无守卫分支须放最后。原子态不可声明 `onDone`。容器完成没有 `invoke` 成功时的 `event.output`，嵌套终态也不能声明输出。
 
 Mermaid 用 `<<choice>>` 标记路由节点，出边列出选择值和模式，容器完成边标出 `onDone`。这两种语法仅支持 v6。
+
+### 同目录子机调用
+
+[结账示例](../packages/statechart-compiler/examples/child/child-checkout.sc)从主通道开始扣款。收到 `SWITCH` 时，父机离开 `charging`，取消主通道的调用，再通过备用通道发起一次独立调用。
+
+```sc
+// Generate this module with emit-pkg. Bind each alias to its own PaymentFlow logic.
+machine Checkout {
+  input { orderId: string }
+  context {
+    id: string = input.orderId
+    receipt: string | null = null
+  }
+  output: string | null
+  events { SWITCH }
+
+  initial charging
+  state charging {
+    invoke primary: PaymentFlow(orderId: ctx.id) {
+      onDone -> finished assign { receipt = event.output }
+    }
+    on SWITCH -> retry
+  }
+  state retry {
+    invoke backup: PaymentFlow(orderId: ctx.id) {
+      onDone -> finished assign { receipt = event.output }
+    }
+  }
+  final finished output ctx.receipt
+}
+
+machine PaymentFlow {
+  input { orderId: string }
+  context {
+    id: string = input.orderId
+    receipt: string | null = null
+  }
+  output: string | null
+  actors { charge(orderId: string): Promise<string> }
+
+  initial charging
+  state charging {
+    invoke charge(ctx.id) {
+      onDone -> paid assign { receipt = event.output }
+      onError -> failed
+    }
+  }
+  final paid output ctx.receipt
+  // Both final states complete the child and trigger the parent's onDone.
+  final failed output null
+}
+```
+
+- **选择调用形式**。本机 `actors` 用位置参数，如 `invoke charge(ctx.id)`。子机调用必须在冒号前写别名，之后写同目录的机器名。可拆成同目录的 `Checkout.sc` 和 `PaymentFlow.sc`，不支持跨目录、自调用或间接循环。向 MCP 提交独立文本时应包含两台机器。
+- **传参**。`orderId` 是子机 `input` 的字段名，`ctx.id` 是父机提供的值。多个实参用逗号分隔，顺序不限，每个字段恰好提供一次且类型相容。子机没有输入时可写 `invoke job: Empty { onDone -> finished }`。
+- **绑定**。同一父机可以在多处复用别名，不能将同一别名指向不同子机。宿主按 `children.primary`、`children.backup` 分别传入 `implementPaymentFlow(...)` 返回的逻辑。每次调用创建新实例。父子同名动作各自绑定。跨机共享的 `data` 和 `newtype` 在模块顶层声明一次。
+- **完成**。子机到达任一顶层终态都会触发父机调用的 `onDone`。示例中扣款拒绝由子机处理，`final failed output null` 使父机收到 `event.output` 为 `null`。只有子机声明了 `output` 才能读取完成值。调用本身报错时在 `onError` 中处理类型为 `unknown` 的 `event.error`。退出调用状态或停止父机都会停止仍在运行的子机。
+
+仅 [`emit-pkg` 生成 v6 组合](emit-pkg.md#按别名绑定子机)。单文件或目录 `generate` 选中任何含子机调用的机器都会在写入前整体报错并提示 `emit-pkg`。拆分后可单独 `generate PaymentFlow.sc`。
 
 ## 8. 模式匹配写法速查
 

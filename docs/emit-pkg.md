@@ -97,18 +97,79 @@ if (snapshot.matches("Settled")) {
 actor.stop()
 ```
 
+## 按别名绑定子机
+
+以下 Bash 命令从仓库根目录运行，需先完成上面的工作区构建。它将[结账模块](../packages/statechart-compiler/examples/child/child-checkout.sc)打包，随后在另一个临时目录安装并运行宿主。只需 XState，Effect 入口仍限于实验。
+
+```bash
+(
+  set -e
+  stage=$(mktemp -d)
+  node packages/statechart-compiler/dist/cli/main.mjs emit-pkg \
+    packages/statechart-compiler/examples/child -d "$stage/pkg" --name @example/checkout
+  cd "$stage/pkg"
+  pnpm install --prefer-offline
+  pnpm run build
+  pnpm pack --out "$stage/checkout.tgz"
+
+  mkdir "$stage/host"
+  cd "$stage/host"
+  echo '{"private":true}' > package.json
+  pnpm add --prefer-offline ../checkout.tgz xstate@6.0.0-beta.14
+  node --input-type=module <<'JS'
+import { createActor } from "xstate"
+import { implementCheckout, implementPaymentFlow } from "@example/checkout"
+
+const primary = implementPaymentFlow({
+  actors: {
+    async charge(id, signal) {
+      if (id === "declined") throw new Error("declined")
+      if (id === "slow") {
+        await new Promise(resolve => signal.addEventListener("abort", resolve, { once: true }))
+        console.log("cancelled", id)
+      }
+      return "primary-" + id
+    },
+  },
+})
+const backup = implementPaymentFlow({
+  actors: { async charge(id) { return "backup-" + id } },
+})
+const checkout = implementCheckout({ children: { primary, backup } })
+for (const orderId of ["A1", "declined", "slow"]) {
+  const actor = createActor(checkout, { input: { orderId } })
+  actor.subscribe(snapshot => {
+    if (snapshot.status === "done") console.log(orderId, snapshot.output)
+  })
+  actor.start()
+  if (orderId === "slow") actor.send({ type: "SWITCH" })
+}
+JS
+)
+```
+
+检查三笔订单的输出，异步日志顺序可能不同。
+
+- `A1 primary-A1` 表示主通道完成。
+- `declined null` 表示主通道的扣款被拒。子机捕获拒绝并进入 `failed` 终态，父机走 `onDone`，不会自动切换通道。
+- `cancelled slow` 和 `slow backup-slow` 表示 `SWITCH` 使父机退出主通道，取消信号传到扣款实现。备用实例完成后，父机只返回备用凭据。
+
+`children` 的每个别名都必须提供同一生成包中对应工厂返回的已绑定逻辑。传入运行实例、普通对象或其他机器的逻辑会报错。父机和子机各自绑定本机动作，即使同名也互不覆盖。每次调用都启动独立实例，停止父机也会取消活动的子机。需要共享 `data` 或 `newtype` 时，在模块顶层声明一次，父子机使用同一类型身份。
+
+仅 `emit-pkg` 支持[同目录子机调用](dsl-syntax.md#同目录子机调用)。无论传文件还是目录，`generate` 选中任何含子机调用的机器都会在写入前整体报错并提示 `emit-pkg`。若把示例拆成两个文件，仍可单独生成没有子机调用的 `PaymentFlow.sc`。
+
 ## 支持范围与验收
 
 支持顶层 `type` 别名、普通状态、终态、嵌套状态、并行区域、entry、exit、事件和定时转移。相同触发器按源码顺序尝试，守卫通过后才将动作入队。全部拒绝时事件可继续冒泡。参数支持字面量、事件与上下文字段。每个 Actor 独立初始化上下文，支持机器输入、字面量和构造器作为初值。省略默认值时，直接声明的 `string`、`number`、`boolean` 分别初始化为空字符串、0、false。允许 `undefined` 的类型及其别名（如 `type Maybe = string | undefined`）初始化为 `undefined`。其他类型须显式给出默认值，例如 `newtype OrderId = string` 对应 `context { id: OrderId = OrderId("pending") }`。缺失时生成失败，不会自动切换目标。
 
 支持共享与机内声明的 `type`、`data`、`newtype`，以及 `first`、`collect`、`sum`、`max` 四种规则策略。[支付路由](dsl-syntax.md#纯路由与容器完成)的 `choice` 可用模式绑定传参和赋值，不能执行动作。事件 `match` 对每次决策求值一次，按声明顺序匹配并将绑定值传给动作。以 `RiskOrderFlow` 为例，`rulesRiskOrderFlow.evalRule_evaluateOrderWithTrace({ context, event })` 返回结果、派生事实与命中分支，`evalRule_evaluateOrder` 只返回结果。上下文可从 Actor 的 `getSnapshot().context` 取得。
 
-`invoke` 通过工厂参数中的 `actors` 绑定。实现接收声明的位置参数，最后一个参数是 `AbortSignal`，返回 Promise。退出调用状态时应监听取消信号，释放外部资源。完成值可通过 `event.output` 传递，拒绝值 `event.error` 为 `unknown`，宿主需先检查类型。普通自转移不会重新进入状态。例如 `OrderFlow` 选中 `canRetry` 分支时只执行转移动作，仍停留在 `charging`，不会再次发起扣款。
+本机异步 Actor 通过工厂参数中的 `actors` 绑定。实现接收声明的位置参数，最后一个参数是 `AbortSignal`，返回 Promise。退出调用状态时应监听取消信号，释放外部资源。完成值可通过 `event.output` 传递，拒绝值 `event.error` 为 `unknown`，宿主需先检查类型。普通自转移不会重新进入状态。例如 `OrderFlow` 选中 `canRetry` 分支时只执行转移动作，仍停留在 `charging`，不会再次发起扣款。
 
 根目录 `pnpm run verify` 默认执行生成源码消费与调用测试，无需单独安装实验依赖。构建后可定向执行：
 
 ```bash
-pnpm exec vp test run packages/statechart-compiler/tests/{emit-pkg,invoke,assignment-actor,machine-values,state-input-actor,state-input-validation,guides}.test.ts
+pnpm exec vp test run packages/statechart-compiler/tests/{emit-pkg,invoke,assignment-actor,machine-values,state-input-actor,state-input-validation,child-actor,child-validation,guides}.test.ts
 node scripts/smoke-emit-pkg.mjs
 ```
 

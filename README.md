@@ -60,8 +60,8 @@ node packages/statechart-compiler/dist/cli/main.mjs eval apps/web/statecharts/em
 node packages/statechart-compiler/dist/cli/main.mjs coverage apps/web/statecharts packages/statechart-compiler/examples --json
 ```
 
-- 按 [ADR 0005](docs/adr/0005-module-binding.md)，同目录 `.sc` 共享顶层类型，宿主逐台机器绑定实现。只有 [`emit-pkg <dir> -d <outDir>`](docs/emit-pkg.md) 输出独立包。跨机调用与 [ADR 0006](docs/adr/0006-checkout-generation.md) 实验中的 Effect 入口尚未交付。
-- `check <file>` 解析并静态校验，不生成文件。`generate <file> -d <outDir> --mermaid --impl` 输出 XState TypeScript、Mermaid 图和实现骨架，已有的 `.impl.ts` 会保留。
+- 按 [ADR 0005](docs/adr/0005-module-binding.md)，同目录 `.sc` 共享顶层类型，宿主逐台机器绑定实现。用 [`emit-pkg <dir> -d <outDir>`](docs/emit-pkg.md#按别名绑定子机) 生成独立包，按 `children.primary` 和 `children.backup` 为[同一子机](packages/statechart-compiler/examples/child/child-checkout.sc)绑定不同实现。Effect 入口仍限于 [ADR 0006](docs/adr/0006-checkout-generation.md) 的实验。
+- `check <file>` 解析并静态校验，不生成文件。`generate <file> -d <outDir> --mermaid --impl` 输出 XState TypeScript、Mermaid 图和实现骨架，已有的 `.impl.ts` 会保留。单文件或目录 `generate` 只要选中了调用子机的父机，就会在写入前整体报错并提示改用 `emit-pkg`。仍可单独生成没有子机调用的文件。
 - 支付示例的 Mermaid 转移标签列出 `assign` 写入的字段，终态连到结束节点的边标注 `output`。同一转移的动作读取旧上下文，目标态的 `entry` 和终态输出读取更新后的值。见[赋值时序](docs/dsl-syntax.md#机器输入上下文赋值与终态输出)。
 - `validate` 返回诊断，`outline` 列出顶层状态及类型。普通叶状态为 `atomic`，含子状态的普通状态为 `compound`，路由、并行态和终态分别为 `choice`、`parallel` 和 `final`。
 - `eval -i` 接受 JSON 或 `@input.json`。顶层仅允许 `context`、`event` 两个可选对象。脚本里的 `ctx.trust` 对应输入的 `context.trust`。省略 `-r` 会求值全部规则集。

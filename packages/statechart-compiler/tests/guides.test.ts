@@ -19,6 +19,16 @@ async function checkPaymentExample(source: string, file: string, factory: string
   expect(await compileFixture(source)).toHaveProperty(factory, expect.any(Function))
 }
 
+async function checkChildExample(source: string) {
+  const example = readFileSync(
+    resolve(import.meta.dirname, "../examples/child/child-checkout.sc"),
+    "utf8",
+  )
+  expect(source.trim()).toBe(example.trim())
+  expect((await validateStatechartSource(source)).diagnostics).toEqual([])
+  await expect(compileFixture(source)).rejects.toThrow(/Checkout.*PaymentFlow.*emit-pkg/)
+}
+
 async function valid(source: string) {
   const result = await validateStatechartSource(source)
   expect(result.errorCount, source + JSON.stringify(result.diagnostics)).toBe(0)
@@ -26,8 +36,9 @@ async function valid(source: string) {
 
 test("MCP system prompt sections compose into a working machine", async () => {
   const parts = await guide("system-prompt", "prompts/statechart-system-prompt.md")
-  expect(parts).toHaveLength(9)
-  const [types, sections, facts, sum, state, nested, payment, status, routing] = parts
+  expect(parts).toHaveLength(10)
+  const [types, sections, facts, sum, state, nested, payment, status, routing, child] = parts
+  await checkChildExample(child!)
   await checkPaymentExample(payment!, "payment-receipt.sc", "implementPaymentReceipt")
   await checkPaymentExample(routing!, "payment-routing.sc", "implementPaymentRouting")
   await checkPaymentExample(status!, "payment-status.sc", "implementPaymentStatus")
@@ -39,8 +50,9 @@ test("MCP system prompt sections compose into a working machine", async () => {
 
 test("MCP manual complete program and contextual fragments validate", async () => {
   const parts = await guide("full-manual", "../../docs/dsl-syntax.md")
-  expect(parts).toHaveLength(9)
-  const [full, payment, status, facts, counts, arm, match, parallel, routing] = parts
+  expect(parts).toHaveLength(10)
+  const [full, payment, status, facts, counts, arm, match, parallel, routing, child] = parts
+  await checkChildExample(child!)
   await checkPaymentExample(payment!, "payment-receipt.sc", "implementPaymentReceipt")
   await checkPaymentExample(routing!, "payment-routing.sc", "implementPaymentRouting")
   await checkPaymentExample(status!, "payment-status.sc", "implementPaymentStatus")
