@@ -288,3 +288,80 @@ ruleTest("%s event fields shared across different payloads", async (target) => {
     }
   }
 })
+
+const payloadRules = `type Maybe = number | undefined
+type OptionalCount = Maybe
+newtype Count = number
+newtype MaybeCount = OptionalCount
+data Report { Full(n: number) Empty(n: OptionalCount) Wrapped(n: Count) }
+machine PayloadRules {
+  events { A(n: number, info: { inner?: { size: number } }) B }
+  facts { copied = event.n large = event.info.inner.size >= 10 }
+  ruleset raw -> number { _ => event.n }
+  ruleset indirect -> number { _ => facts.copied }
+  ruleset nested -> number { _ => event.info.inner.size }
+  ruleset optional -> number | undefined { _ => event.n }
+  ruleset alias -> OptionalCount { _ => facts.copied }
+  ruleset full -> Report { _ => Report.Full(event.n) }
+  ruleset empty -> Report { _ => Report.Empty(event.n) }
+  ruleset wrapped -> Report { _ => Report.Wrapped(Count(event.n)) }
+  ruleset maybeWrapped -> MaybeCount { _ => MaybeCount(event.n) }
+  ruleset total strategy sum -> number { | event.type == "B" => event.n }
+  ruleset peak strategy max -> number { | facts.large => 1 _ => event.n }
+  ruleset list strategy collect -> number[] { _ => event.n }
+  ruleset optionalList strategy collect -> OptionalCount[] { _ => event.n }
+  ruleset safe -> number { | facts.large => event.info.inner.size _ => 0 }
+  initial idle
+  state idle { on A -> idle on B -> idle }
+}`
+
+test.each(["v5", "v6", "browser"] as const)(
+  "%s checks required values only on a selected arm",
+  async (target) => {
+    const live = await loadLiveRules(payloadRules)
+    assert(live.ok)
+    const aot =
+      target === "browser" ? undefined : await compileFixture<RuleModule>(payloadRules, target)
+    const { bundle } = live
+    function run(name: string, event: Record<string, unknown>) {
+      const input = { context: {}, event }
+      return aot
+        ? aot[`evalRule_${name}WithTrace`]!(input)
+        : comparable(bundle.evaluateRuleset(name, input))
+    }
+    for (const event of [{ type: "B" }, { type: "A" }, { type: "A", n: undefined, info: {} }]) {
+      for (const rule of [
+        "raw",
+        "indirect",
+        "full",
+        "wrapped",
+        "peak",
+        "list",
+        ...(event.type === "B" ? ["total"] : []),
+      ]) {
+        const id = rule === "peak" ? 1 : 0
+        const path = rule === "indirect" ? "facts.copied" : "event.n"
+        expect(() => run(rule, event)).toThrow(
+          new TypeError(`Missing required value: ${rule}#${id} ${path}`),
+        )
+      }
+      expect(() => run("nested", event)).toThrow(
+        new TypeError("Missing required value: nested#0 event.info.inner.size"),
+      )
+      for (const [rule, value] of [
+        ["safe", 0],
+        ["optional", undefined],
+        ["alias", undefined],
+        ["optionalList", [undefined]],
+        ["empty", { _adt: "Report", _tag: "Empty", n: undefined }],
+        ["maybeWrapped", { _tag: "MaybeCount", value: undefined }],
+      ] as const)
+        expect(run(rule, event)).toMatchObject({ value })
+    }
+    const a = { type: "A", n: 0, info: { inner: { size: 11 } } }
+    expect(run("safe", a)).toMatchObject({ value: 11 })
+    expect(run("raw", a)).toMatchObject({ value: 0 })
+    expect(run("total", a)).toMatchObject({ value: 0, matchedArms: [] })
+    expect(run("peak", a)).toMatchObject({ value: 1 })
+  },
+)
