@@ -9,7 +9,7 @@ languages:
     description: >-
       StateClause (.sc) is a typed statechart language with nominal ADTs (data), newtypes, structural TS type aliases,
       acyclic derived facts, multi-hit rulesets (first / collect / sum / max), pattern matching with where guards,
-      hierarchical/parallel states, timers (after and timeout), state tags, shallow and deep history,
+      hierarchical/parallel states, fixed and named timers (after and timeout), logical service requirements, actor failure types, state tags, shallow and deep history,
       targetless transitions, explicit reentry, internal events (raise), typed notifications (emit), async actor invocations, child machines with named inputs, typed machine input and output,
       transient choices, container completion, state inputs, context refinements and explicit context assignments. It compiles to XState v6 TypeScript.
     caseInsensitive: false
@@ -78,6 +78,10 @@ examples:
     description: A public PAY triggers internal confirmation and a typed Paid notification for subscribers.
     file: ./examples/receipt-notice.sc
     tags: [intermediate, events, internalEvents, emitted, raise, emit]
+  - name: Payment Check
+    description: Look up a receipt with a deadline, retry after a named delay, and record success using an authorized service.
+    file: ./examples/payment-check.sc
+    tags: [advanced, services, requires, failure, delays, invoke]
 
 documentation:
   - src: ../../docs/dsl-syntax.md

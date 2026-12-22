@@ -34,6 +34,7 @@ machine FullSyntaxTour {
     onEnterActive
     onExitActive
     logAlert(tag: string)
+    requires // Legacy action name at the end of a section.
   }
 
   guards {

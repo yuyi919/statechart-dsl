@@ -12,9 +12,11 @@ test("invalid programs cannot add domain coverage", async () => {
 
 test("descriptor corpus covers grammar rules independently of domain features", async () => {
   const report = await analyzeCorpus(exampleCorpus())
-  expect(report.scope).toMatchObject({ valid: 12, total: 12, invalid: [] })
+  expect(report.scope).toMatchObject({ valid: 13, total: 13, invalid: [] })
   expect(report.grammar.missing).toEqual([])
   for (const fragment of [
+    "Requirements",
+    "ActionParams",
     "EdgeTarget",
     "InitialState",
     "Tags",
@@ -24,10 +26,22 @@ test("descriptor corpus covers grammar rules independently of domain features", 
     expect(report.scope.excluded).toContain(fragment)
     expect(report.grammar.usage).not.toHaveProperty(fragment)
   }
-  expect(report.grammar.total).toBe(95)
+  expect(report.grammar.total).toBe(101)
   expect(report.grammar.diversity.entropy).toBeGreaterThan(0)
-  expect(report.domain.totalConstructs).toBe(69)
+  expect(report.domain.totalConstructs).toBe(76)
   expect(report.domain.missing).toEqual([])
+  const check = report.domain.perFile.find((f) => f.name.endsWith("payment-check.sc"))
+  expect(check?.covered).toEqual(
+    expect.arrayContaining([
+      "ServiceDecl",
+      "ActorFailure",
+      "ActorRequirements",
+      "ActionRequirements",
+      "DelaysSection",
+      "NamedAfter",
+      "NamedTimeout",
+    ]),
+  )
   const notice = report.domain.perFile.find((f) => f.name.endsWith("receipt-notice.sc"))
   expect(notice?.covered).toEqual(
     expect.arrayContaining(["InternalEventsSection", "EmittedSection", "RaiseEvent", "EmitEvent"]),
@@ -116,4 +130,27 @@ test("ordinary action names do not count as event operations", async () => {
     },
   ])
   expect(report.covered).toEqual(["ActionsSection", "CompoundState", "EntryHook"])
+})
+
+test("legacy slot names and fixed timers do not count as operation clauses or named timers", async () => {
+  const report = await analyzeStatechartGrammarCoverage([
+    {
+      name: "legacy",
+      source: `machine services {
+      actions { log requires }
+      actors { failure: string }
+      initial delays
+      state delays { after 1s -> done timeout 2s -> done }
+      final done
+    }`,
+    },
+  ])
+  expect(report.covered).toEqual([
+    "ActionsSection",
+    "ActorsSection",
+    "CompoundState",
+    "FinalState",
+    "AfterTransition",
+    "TimeoutTransition",
+  ])
 })

@@ -167,6 +167,7 @@ describe("Agent deterministic tools (validate / outline / eval / mermaid / cover
         "payment-routing.sc",
         "document-editor.sc",
         "receipt-notice.sc",
+        "payment-check.sc",
         "child/child-checkout.sc",
       ].map((file) => ({
         name: "examples/" + file,
@@ -444,4 +445,16 @@ test("Mermaid identifies internal triggers and preserves interleaved effect orde
   expect(report.mermaid).toContain("Ready --> Checking : PAY / action audit, raise CONFIRM")
   expect(report.mermaid).toContain("Checking : Checking (entry emit CheckingPayment)")
   expect(report.mermaid).toContain("Checking --> Done : internal CONFIRM / emit Paid, action audit")
+})
+
+test("outline separates module services from machine delays and diagrams preserve timer names", async () => {
+  const source = fs.readFileSync(path.resolve(PKG_ROOT, "examples/payment-check.sc"), "utf8")
+  expect(await outlineStatechartSource(source)).toMatchObject({
+    ok: true,
+    services: ["Billing", "Audit"],
+    machines: [{ name: "PaymentCheck", delays: ["retry", "deadline"] }],
+  })
+  const { mermaid } = await compileStatechartSourceToMermaid(source)
+  expect(mermaid).toContain("after retry")
+  expect(mermaid).toContain("timeout deadline")
 })

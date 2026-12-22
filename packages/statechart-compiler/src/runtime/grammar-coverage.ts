@@ -2,6 +2,10 @@ import { normalizeDiagnostics } from "./diagnostics.js"
 import { AstUtils, EmptyFileSystem, URI, type LangiumDocument } from "langium"
 import {
   isActionCall,
+  isActionDecl,
+  isActorDecl,
+  isDelaysSection,
+  isServiceDecl,
   isActionsSection,
   isInternalEventsSection,
   isEmittedSection,
@@ -50,6 +54,7 @@ import {
   isWildcardPattern,
   type Model,
 } from "../language/generated/ast.js"
+import { isNamedDelay } from "../language/duration.js"
 import { createStatechartServices, type StatechartServices } from "../language/statechart-module.js"
 
 export const TRACKED_GRAMMAR_CONSTRUCTS = [
@@ -74,6 +79,13 @@ export const TRACKED_GRAMMAR_CONSTRUCTS = [
   "ActionsSection",
   "GuardsSection",
   "ActorsSection",
+  "ServiceDecl",
+  "ActorFailure",
+  "ActorRequirements",
+  "ActionRequirements",
+  "DelaysSection",
+  "NamedAfter",
+  "NamedTimeout",
   "FactsSection",
   "RulesetStrategyFirst",
   "RulesetStrategyCollect",
@@ -183,6 +195,13 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
     if (isActionsSection(node)) hits.add("ActionsSection")
     if (isGuardsSection(node)) hits.add("GuardsSection")
     if (isActorsSection(node)) hits.add("ActorsSection")
+    if (isServiceDecl(node)) hits.add("ServiceDecl")
+    if (isActorDecl(node)) {
+      if (node.failure) hits.add("ActorFailure")
+      if (node.requirements.length) hits.add("ActorRequirements")
+    }
+    if (isActionDecl(node) && node.requirements.length) hits.add("ActionRequirements")
+    if (isDelaysSection(node)) hits.add("DelaysSection")
     if (isFactsSection(node)) hits.add("FactsSection")
 
     if (isRulesetDecl(node)) {
@@ -257,6 +276,8 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
       if (node.reenter) hits.add("Reenter")
       if (!node.target) hits.add("TargetlessTransition")
     }
+    if (isAfterTransition(node) && isNamedDelay(node.delay))
+      hits.add(node.timeout ? "NamedTimeout" : "NamedAfter")
     if (isAfterTransition(node) && node.timeout) hits.add("TimeoutTransition")
     else if (isAfterTransition(node)) {
       hits.add("AfterTransition")

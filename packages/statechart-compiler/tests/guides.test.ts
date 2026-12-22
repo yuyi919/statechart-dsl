@@ -36,7 +36,7 @@ async function valid(source: string) {
 
 test("MCP system prompt sections compose into a working machine", async () => {
   const parts = await guide("system-prompt", "prompts/statechart-system-prompt.md")
-  expect(parts).toHaveLength(12)
+  expect(parts).toHaveLength(13)
   const [
     types,
     sections,
@@ -50,7 +50,9 @@ test("MCP system prompt sections compose into a working machine", async () => {
     child,
     editor,
     notice,
+    check,
   ] = parts
+  await checkExample(check!, "payment-check.sc", "implementPaymentCheck")
   await checkChildExample(child!)
   await checkExample(notice!, "receipt-notice.sc", "implementReceiptNotice")
   await checkExample(editor!, "document-editor.sc", "implementDocumentEditor")
@@ -65,7 +67,7 @@ test("MCP system prompt sections compose into a working machine", async () => {
 
 test("MCP manual complete program and contextual fragments validate", async () => {
   const parts = await guide("full-manual", "../../docs/dsl-syntax.md")
-  expect(parts).toHaveLength(12)
+  expect(parts).toHaveLength(13)
   const [
     full,
     payment,
@@ -79,7 +81,9 @@ test("MCP manual complete program and contextual fragments validate", async () =
     child,
     editor,
     notice,
+    check,
   ] = parts
+  await checkExample(check!, "payment-check.sc", "implementPaymentCheck")
   await checkChildExample(child!)
   await checkExample(notice!, "receipt-notice.sc", "implementReceiptNotice")
   await checkExample(editor!, "document-editor.sc", "implementDocumentEditor")

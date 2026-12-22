@@ -97,7 +97,7 @@ machine Greeting {
 | `type Payload = { score: number, note?: string }`     | 对象结构类型（`?` 表示可选）。**禁止在 `{ ... }` 内使用 `_tag` 或 `_adt`**（与上面两种类型的内部标签冲突） |
 | `type Mixed = Decision \| UserId \| "bypass" \| null` | 自由混用多种类型、字符串/数字字面量与 `null`                                                               |
 
-命名类型可以前向引用。CLI 与语言服务器把同一目录中的 `.sc` 文件视为一个模块。顶层 `data`、`newtype`、`type` 和 `machine` 共用名称，重名时在两处声明上报错。类型可以单独放在同目录的 `types.sc` 中，机内声明只在该机内可见。不同机器可以声明同名私有类型。单台机器的私有类型不能重名，也不能与同一生成文件中的顶层类型重名，包括经其他类型间接引入的声明。子目录和相邻目录各自独立。浏览器和 MCP 接收独立源码时只使用该文本中的声明。
+命名类型可以前向引用。CLI 与语言服务器把同一目录中的 `.sc` 文件视为一个模块。顶层 `data`、`newtype`、`type`、`services` 中的服务和 `machine` 共用名称，重名时在两处声明上报错。类型可以单独放在同目录的 `types.sc` 中，机内声明只在该机内可见。不同机器可以声明同名私有类型。单台机器的私有类型不能重名，也不能与同一生成文件中的顶层类型重名，包括经其他类型间接引入的声明。子目录和相邻目录各自独立。浏览器和 MCP 接收独立源码时只使用该文本中的声明。
 
 例如，`types.sc` 声明 `newtype OrderId = string`，同目录的 `orders.sc` 可直接写 `machine Orders { events { LOAD(id: OrderId) } }`。CLI 检查单个文件时会验证它引用的共享类型。检查目录时会报告所有文件的错误。`invoke` 可引用本机的 Actor 或[同目录子机](#同目录子机调用)。
 
@@ -111,7 +111,7 @@ machine Greeting {
 
 ## 4. `machine` 内部声明块
 
-所有声明区块（`input`、`output`、`context`、`events`、`internalEvents`、`emitted`、`actions`、`guards`、`actors`、`facts`、`ruleset` 和机内类型声明）必须放在 `initial` 和所有状态（`state`、`choice`、`parallel`、`final`）之前。脚本中的 `ctx.*` 对应 CLI `eval -i` 输入的 `context` 对象，顶层键不能写成 `ctx`。
+所有声明区块（`input`、`output`、`context`、`events`、`internalEvents`、`emitted`、`actions`、`guards`、`actors`、`delays`、`facts`、`ruleset` 和机内类型声明）必须放在 `initial` 和所有状态（`state`、`choice`、`parallel`、`final`）之前。脚本中的 `ctx.*` 对应 CLI `eval -i` 输入的 `context` 对象，顶层键不能写成 `ctx`。
 
 - `context { name: type = defaultValue }`：每个 Actor 独立初始化。v6 对直接声明的 `string`、`number`、`boolean` 分别补 `""`、`0`、`false`。允许 `undefined` 的类型（包括多层 `type` 别名）可省略并初始化为 `undefined`。其他类型须显式给出初值，可以用机器输入、字面量或构造器，例如 `tone: Tone = Tone.Harsh(1)`。缺少默认值可能通过语法校验，但会导致 v6 生成失败。
 - `events { EVENT_NAME(param: type, ...) }`：外部输入事件及载荷字段。
@@ -120,6 +120,7 @@ machine Greeting {
 - `actions { actionName(param: type, ...) }`：转移或进入/退出时触发的动作（只能传声明过的参数个数）。
 - `guards { guardName(param: type, ...) }`：用于直连转移 `[guard(arg)]` 的守卫函数（真实实现在宿主 TypeScript 中提供）。
 - `actors { actorName(param: type): returnType }`：用于 `invoke` 异步调用的声明。
+- `delays { retry deadline }`：为本机的 `after` 或 `timeout` 声明[命名延迟](#操作契约与命名延迟)。
 
 ### 机器输入、上下文赋值与终态输出
 
@@ -537,6 +538,56 @@ actor.send({ type: "PAY", id: "42" })
 - **调用位置**。可在 `entry`、`exit` 和允许动作的转移中混写宿主动作、`raise` 和 `emit`，用逗号分隔。纯 `choice` 分支禁止动作。无载荷时直接写 `raise NEXT` 或 `emit Saved`。单独写 `emit(id)` 表示调用名为 `emit` 的宿主动作。
 - **载荷**。同一机器的三类事件不能重名。字段名不可重复，`type` 留给事件名。按声明顺序传入数量、类型匹配的实参。在 `on` 中可直接读取当前事件的字段。钩子里的业务字段可能为 `undefined`，定时和容器完成转移不能读取业务事件载荷。转移动作读取赋值前的上下文。
 - **边界**。生成的 TypeScript 类型拒绝从外部发送 `CONFIRM` 或 `Paid`。宿主仍需校验来自网络等外部来源的数据。Mermaid 用 `internal` 标出内部触发器，并区分 `raise`、`emit` 和宿主动作。显式 `--target v5` 不支持内部事件与对外通知。
+
+### 操作契约与命名延迟
+
+[支付查询](../packages/statechart-compiler/examples/payment-check.sc)在查询成功时记录凭据。查询失败后，守卫决定是否等待重试。单次查询超过期限时直接进入 `Failed`，退出 `Checking` 会取消调用。
+
+```sc
+services { Billing Audit }
+data LookupError { Unavailable }
+
+machine PaymentCheck {
+  context { waitMs: number = 500 }
+  actors { lookup: Promise<string> failure LookupError requires Billing, Audit }
+  actions { record(receipt: string) requires Audit }
+  guards { canRetry }
+  delays { retry deadline }
+
+  initial Checking
+  state Checking {
+    invoke lookup {
+      onDone -> Found / record(event.output)
+      onError [canRetry] -> Waiting
+      onError -> Failed
+    }
+    timeout deadline -> Failed
+  }
+  state Waiting {
+    after retry -> Checking
+  }
+  final Found
+  final Failed
+}
+```
+
+- **服务**。在第一台机器之前写 `services { Billing Audit }`，名称用空白分隔，同目录可共享。单独向浏览器或 MCP 提交文本时，包含用到的服务和类型声明。
+- **Actor**。`lookup` 的成功值为 `string`。`failure LookupError` 指定 Effect 实现可返回的业务失败类型，省略时为 `unknown`。普通宿主仍返回 Promise，最后一个参数为 `AbortSignal`。Promise 可以因任意值被拒绝，`onError` 中的 `event.error` 保持 `unknown`。
+- **Action**。`record` 在普通宿主中同步返回 `void`。Effect 动作须自行处理业务失败。需要让状态机决定如何恢复时，用 Actor 和 `onError`。
+- **权限**。Actor 在可选的 `failure` 之后、Action 在名称或参数列表之后写 `requires`。多个服务用逗号分隔，不可重复。它限制每个 Effect 实现可用的业务服务，省略时不允许额外服务。若 `lookup` 只使用 Billing，它就只需 Billing。机器还需合并其他实现（如 `record`）和各子机别名实际使用的服务。
+- **Guard 和 Delay**。两者都是同步纯函数，不声明 `requires` 或 `failure`。守卫返回布尔值。命名延迟接收 `{ context, event }`，返回毫秒数，例如 `delays: { retry: ({ context }) => context.waitMs, deadline: () => 5000 }`。进入状态时计算计时长度。写 `after retry` 或 `timeout deadline`，不带括号。固定时长仍可直接写 `after 500ms`。v5 不支持命名延迟。
+- **旧名称**。换行不能分隔声明。`actions { log requires Audit }` 只声明一个动作。若原有无参动作名为 `requires`，把它放在区块首尾。无参的 `failure` 夹在两个动作、守卫或延迟声明之间时会被当作误写的子句，守卫和延迟中的 `requires` 也有相同限制。遇到歧义可把该名称单独放入同类区块。
+
+仅 `emit-pkg --effect` 需要为 `requires` 提及的服务提供宿主映射。在模块目录的 `stateclause.module.json` 中指定宿主包、导出的服务值和版本。下例使用示意包名。多个服务引用同一包时版本必须一致。生成的绑定复用该包导出的值，避免重新创建服务身份。普通 `generate` 和 `emit-pkg` 不需要此文件。
+
+```json
+{
+  "services": {
+    "Billing": { "module": "@shop/services", "export": "PaymentGateway", "version": "^1.0.0" },
+    "Audit": { "module": "@shop/services", "export": "Audit", "version": "^1.0.0" }
+  }
+}
+```
 
 ## 8. 模式匹配写法速查
 

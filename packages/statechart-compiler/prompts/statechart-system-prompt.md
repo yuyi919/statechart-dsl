@@ -37,7 +37,7 @@ data Decision {
 
 Inside `machine Name { ... }`, sections MUST come **before** `initial` and states:
 
-1. Declarations in any order: `data`/`newtype`/`type`, `input`, `output`, `context`, `events`, `internalEvents`, `emitted`, `actions`, `guards`, `actors`, `facts`, `ruleset`.
+1. Declarations in any order: `data`/`newtype`/`type`, `input`, `output`, `context`, `events`, `internalEvents`, `emitted`, `actions`, `guards`, `actors`, `delays`, `facts`, `ruleset`.
 2. Optional `initial <stateName>` (required whenever the machine has states; must reference a direct child state).
 3. States: `state Name { ... }`, `choice Name { match ctx.amount { _ => Next } }`, `parallel Name { region R { ... } }`, `final Name`.
 
@@ -65,7 +65,7 @@ actors {
 
 - For v6 generation, give context fields explicit initializers using machine input, literals or constructors unless they are directly typed as `string`, `number`, `boolean` or allow `undefined` (including through aliases).
 - Reference context fields via `ctx.<field>`, event fields via `event.<param>`, and derived facts via `facts.<factName>`.
-- No commas between lines in `context`, `events`, `internalEvents`, `emitted`, `actions`, `guards`, `actors`, `facts`, or `ruleset` arms.
+- No commas between lines in `context`, `events`, `internalEvents`, `emitted`, `actions`, `guards`, `actors`, `delays`, `facts`, or `ruleset` arms.
 
 ## 5. `facts` (Single-Pass Acyclic Derived Booleans)
 
@@ -384,7 +384,42 @@ machine ReceiptNotice {
 - Use distinct names across all three event sections. Reserve the payload field `type`. Match argument count, order and types. Hook payload fields may be absent. Timers and container completions lack business event fields.
 - Mix `raise NEXT`, `emit Saved(event.id)` and host actions in comma-separated action lists on transitions or entry and exit hooks. Keep choice arms pure. Explicit v5 generation rejects internal events and notifications.
 
-## 14. Common Mistakes to Avoid
+## 14. Operation contracts and named delays (v6)
+
+```sc
+services { Billing Audit }
+data LookupError { Unavailable }
+
+machine PaymentCheck {
+  context { waitMs: number = 500 }
+  actors { lookup: Promise<string> failure LookupError requires Billing, Audit }
+  actions { record(receipt: string) requires Audit }
+  guards { canRetry }
+  delays { retry deadline }
+
+  initial Checking
+  state Checking {
+    invoke lookup {
+      onDone -> Found / record(event.output)
+      onError [canRetry] -> Waiting
+      onError -> Failed
+    }
+    timeout deadline -> Failed
+  }
+  state Waiting {
+    after retry -> Checking
+  }
+  final Found
+  final Failed
+}
+```
+
+- Put whitespace-separated logical service names in top-level `services` before any machine. Share them across the same directory. Include declarations in standalone text. Keep host imports in the module configuration.
+- An actor may declare `failure Type` (default `unknown`) before optional `requires`. This constrains business failures in Effect. A Promise rejection and `event.error` remain `unknown`. Handle action failures internally or use an invoked actor.
+- List authorized services after `requires` on actors or actions, separated by commas. Omission permits no business services. Only actual dependencies propagate from each implementation and child alias. Newlines do not separate slots. Avoid bare names `failure` and `requires` in the middle of action, guard or delay lists.
+- Guards and delays are pure and synchronous. Neither accepts a failure or service clause. Declare local delay names in `delays`, then write `after retry` or `timeout deadline` without parentheses. Bind each delay to a function of `{ context, event }` returning milliseconds.
+
+## 15. Common Mistakes to Avoid
 
 1. **No floats**: write `intensity: number = 75`, never `0.75`.
 2. **No arithmetic expressions** (`ctx.x + 1` is not in the grammar): use `ruleset strategy sum` for additive scoring.

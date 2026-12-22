@@ -6,6 +6,7 @@ import {
   isActorsSection,
   isContextSection,
   isDataDecl,
+  isDelaysSection,
   isEventsSection,
   isEmittedSection,
   isInternalEventsSection,
@@ -69,6 +70,7 @@ export interface MachineOutline {
   readonly emitted?: readonly string[]
   readonly actions: readonly string[]
   readonly guards: readonly string[]
+  readonly delays?: readonly string[]
   readonly actors: readonly string[]
   readonly facts: readonly string[]
   readonly rulesets: readonly RulesetOutline[]
@@ -80,6 +82,7 @@ export interface MachineOutline {
 }
 
 export interface OutlineSourceReport {
+  readonly services?: readonly string[]
   readonly ok: boolean
   readonly types: readonly TypeDeclOutline[]
   readonly machines: readonly MachineOutline[]
@@ -197,6 +200,9 @@ function summarizeMachine(machine: Machine): MachineOutline {
   const guards = machine.sections
     .filter(isGuardsSection)
     .flatMap((s) => s.guards.map((g) => g.name))
+  const delays = machine.sections
+    .filter(isDelaysSection)
+    .flatMap((s) => s.delays.map((d) => d.name))
   const actors = machine.sections
     .filter(isActorsSection)
     .flatMap((s) => s.actors.map((a) => a.name))
@@ -226,6 +232,7 @@ function summarizeMachine(machine: Machine): MachineOutline {
     actions: Object.freeze(actions),
     guards: Object.freeze(guards),
     actors: Object.freeze(actors),
+    ...(delays.length ? { delays: Object.freeze(delays) } : {}),
     facts: Object.freeze(factNames),
     rulesets: Object.freeze(rulesets),
     states: Object.freeze(machine.states.map(summarizeState)),
@@ -264,6 +271,9 @@ export function outlineModel(
   const hasErrors = diagnostics.some((d) => d.severity === "error")
   return Object.freeze({
     ok: !hasErrors,
+    ...(model?.services.length
+      ? { services: Object.freeze(model.services.map((s) => s.name)) }
+      : {}),
     types: Object.freeze((model?.declarations ?? []).map(summarizeTypeDecl)),
     machines: Object.freeze((model?.machines ?? []).map(summarizeMachine)),
     diagnostics,

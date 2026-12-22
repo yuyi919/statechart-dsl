@@ -10,7 +10,7 @@ Complete human- and LLM-facing reference: see [docs/dsl-syntax.md](../../../docs
 ## Quick Invariants
 
 1. **Types**: `newtype`, `data` (discriminated union), `type` (records & mixed unions). Never declare `_tag` or `_adt` inside `{ ... }`.
-2. **Machine sections**: `input`, `output`, `context`, `events`, `actions`, `guards`, `actors`, `facts` (single-turn acyclic; reference via `facts.<name>`).
+2. **Machine sections**: `input`, `output`, `context`, `events`, `actions`, `guards`, `actors`, `delays`, `facts` (single-turn acyclic; reference via `facts.<name>`).
 3. **Rulesets**: `ruleset <name> [strategy first | collect | sum | max] -> <returnType> { | <cond> => <val>  _ => <fallback> }` (space after `strategy`, no parentheses).
    - `sum` / `max` must declare `-> number`.
    - Put extra conditions in `where` after `is <Pattern>` rather than top-level `and`/`or` when referencing pattern bindings.
@@ -31,6 +31,8 @@ Complete human- and LLM-facing reference: see [docs/dsl-syntax.md](../../../docs
 9. **Control flow (v6)**. Use one `timeout` per state alongside `after`. Omit the arrow for a targetless action or assignment. Put `reenter` after the destination and supply all required state inputs again. A history node needs a non-history sibling fallback. Shallow history restores a direct child, deep history restores the previous descendants. Restored nodes cannot require saved inputs. Use quoted `tags` on states and parallel states. See [DocumentEditor](../../../packages/statechart-compiler/examples/document-editor.sc).
 
 10. **Event direction (v6)**. Use `events` for external input, `internalEvents` for `raise`, and `emitted` for `emit`. Only the first two can trigger `on`. Event names must be unique across all three sections. Supply positional payloads, reserve `type` and avoid unbounded internal loops. See [ReceiptNotice](../../../packages/statechart-compiler/examples/receipt-notice.sc).
+
+11. **Operations (v6)**. Declare `services { Billing Audit }` at module scope. Actors may add `failure LookupError` before `requires Billing, Audit`. Promise errors stay `unknown`. Actions may declare `requires` and must handle failures internally. Each Effect implementation may use only listed services. Keep guards and delays synchronous and pure. Declare `delays { retry }` before using `after retry` or `timeout retry`. See [PaymentCheck](../../../packages/statechart-compiler/examples/payment-check.sc).
 
 ## Workspace Commands
 
