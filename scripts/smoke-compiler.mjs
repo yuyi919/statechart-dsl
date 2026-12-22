@@ -132,8 +132,16 @@ export async function checkCommands(stage, dest, runtime) {
   )
   assert.equal(report.results.score.value, 7)
   const prompt = join(dest, "prompts/statechart-system-prompt.md")
-  const guide = read(prompt)
-  const mcp = () => checkMcp(run, bin("mcp"), guide)
+  const guides = {
+    "system-prompt": read(
+      join(
+        import.meta.dirname,
+        "../packages/statechart-compiler/prompts/statechart-system-prompt.md",
+      ),
+    ),
+    "full-manual": read(join(import.meta.dirname, "../docs/dsl-syntax.md")),
+  }
+  const mcp = (missing) => checkMcp(run, bin("mcp"), guides, missing)
   mcp()
   await checkLsp(stage, bin("lsp"))
 
@@ -145,7 +153,8 @@ export async function checkCommands(stage, dest, runtime) {
     await without(resolve(name), () => run([runtime]), /ERR_MODULE_NOT_FOUND/)
   }
   await without(resolve(pkg.name + "/browser"), () => checkBrowser(stage), /browser/i)
-  await without(prompt, mcp, /Syntax guide file was not found/)
+  await without(prompt, () => mcp("system-prompt"))
+  await without(join(dest, "dist/dsl-syntax.md"), () => mcp("full-manual"))
 
   const browser = resolve(pkg.name + "/browser")
   const source = read(browser)
@@ -157,7 +166,8 @@ export async function checkCommands(stage, dest, runtime) {
 async function without(path, check, expected) {
   renameSync(path, path + ".missing")
   try {
-    await assert.rejects(async () => check(), expected)
+    if (expected) await assert.rejects(async () => check(), expected)
+    else await check()
   } finally {
     renameSync(path + ".missing", path)
   }

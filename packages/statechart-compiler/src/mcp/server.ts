@@ -1,6 +1,5 @@
 import * as fs from "node:fs"
 import * as path from "node:path"
-import { fileURLToPath } from "node:url"
 import {
   compileStatechartSourceToMermaid,
   evalStatechartSource,
@@ -140,35 +139,21 @@ export const STATECHART_MCP_TOOLS: readonly McpToolDefinition[] = Object.freeze(
   },
 ])
 
-function findPackageRoot(): string {
-  // Works from both src/mcp/server.ts and dist/mcp/main.mjs (both are 2 levels under package root)
-  const here = path.dirname(fileURLToPath(import.meta.url))
-  const candidate = path.resolve(here, "../..")
-  if (fs.existsSync(path.join(candidate, "package.json"))) {
-    return candidate
+function readSyntaxGuide(format: "system-prompt" | "full-manual"): McpToolCallResult {
+  const base = path.resolve(import.meta.dirname, "..")
+  // Source tests read the canonical manual. A built server must use its own packaged copy.
+  const file =
+    format === "system-prompt"
+      ? path.resolve(base, "../prompts/statechart-system-prompt.md")
+      : path.resolve(
+          base,
+          path.basename(base) === "src" ? "../../../docs/dsl-syntax.md" : "dsl-syntax.md",
+        )
+  try {
+    return textResult(fs.readFileSync(file, "utf8"))
+  } catch {
+    return textResult(`Unable to read syntax guide: ${format}.`, true)
   }
-  return process.cwd()
-}
-
-function readSyntaxGuide(format: "system-prompt" | "full-manual"): string {
-  const pkgRoot = findPackageRoot()
-  const candidates =
-    format === "full-manual"
-      ? [
-          path.resolve(pkgRoot, "../../docs/dsl-syntax.md"),
-          path.resolve(pkgRoot, "prompts/statechart-system-prompt.md"),
-        ]
-      : [
-          path.resolve(pkgRoot, "prompts/statechart-system-prompt.md"),
-          path.resolve(pkgRoot, "../../docs/dsl-syntax.md"),
-        ]
-
-  for (const filePath of candidates) {
-    if (fs.existsSync(filePath)) {
-      return fs.readFileSync(filePath, "utf-8")
-    }
-  }
-  return "# Statechart DSL (.sc)\nSyntax guide file was not found in the current package layout."
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -340,7 +325,7 @@ export class StatechartMcpServer {
             true,
           )
         }
-        return textResult(readSyntaxGuide(format))
+        return readSyntaxGuide(format)
       }
 
       default:

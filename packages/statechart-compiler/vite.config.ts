@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import { defineConfig } from "vite-plus"
 
 export default defineConfig({
@@ -25,6 +27,16 @@ export default defineConfig({
       "src/cli/main.ts",
       "src/language/main.ts",
       "src/mcp/main.ts",
+    ],
+    plugins: [
+      {
+        name: "statechart-syntax-manual",
+        buildStart() {
+          const file = resolve(import.meta.dirname, "../../docs/dsl-syntax.md")
+          this.addWatchFile(file)
+          this.emitFile({ type: "asset", fileName: "dsl-syntax.md", source: readFileSync(file) })
+        },
+      },
     ],
     platform: "node",
     target: "es2023",

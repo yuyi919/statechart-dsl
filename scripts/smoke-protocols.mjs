@@ -6,7 +6,7 @@ function message(method, params, id) {
   return JSON.stringify({ jsonrpc: "2.0", method, params, id })
 }
 
-export function checkMcp(run, bin, guide) {
+export function checkMcp(run, bin, guides, missing) {
   const input =
     [
       message(
@@ -19,9 +19,11 @@ export function checkMcp(run, bin, guide) {
         1,
       ),
       message("notifications/initialized", {}),
-      message("tools/call", { name: "get_sc_syntax_guide", arguments: {} }, 2),
+      ...Object.keys(guides).map((format, index) =>
+        message("tools/call", { name: "get_sc_syntax_guide", arguments: { format } }, index + 2),
+      ),
     ].join("\n") + "\n"
-  const [hello, response] = run([bin], input)
+  const [hello, ...responses] = run([bin], input)
     .trim()
     .split(/\r?\n/)
     .map((line) => JSON.parse(line))
@@ -29,11 +31,19 @@ export function checkMcp(run, bin, guide) {
   assert.equal(hello.result.protocolVersion, "2025-03-26")
   assert.equal(hello.result.serverInfo.name, "statechart-mcp")
   assert.ok(hello.result.capabilities.tools)
-  assert.equal(response.id, 2)
-  assert.ok(!response.result.isError)
-  const text = response.result.content[0].text
-  assert.match(text, /ruleset/)
-  assert.equal(text, guide)
+  for (const [index, [format, guide]] of Object.entries(guides).entries()) {
+    const response = responses[index]
+    assert.equal(response.id, index + 2)
+    const text = response.result.content[0].text
+    if (format === missing) {
+      assert.equal(response.result.isError, true)
+      assert.match(text, new RegExp(format))
+    } else {
+      assert.ok(!response.result.isError)
+      assert.match(text, /ruleset/)
+      assert.equal(text, guide, `MCP ${format} differs from source`)
+    }
+  }
 }
 
 // LSP uses byte lengths and can send notifications before the initialize response.
