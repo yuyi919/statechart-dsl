@@ -194,6 +194,13 @@ function rule(node: AST.RuleExpr): RuleExprIR {
   }
 }
 
+function initialState(node: AST.Machine | AST.CompoundState | AST.Region) {
+  return {
+    ...(node.initial && { initial: node.initial.$refText }),
+    ...(node.initialArgs.length > 0 && { initialArgs: node.initialArgs.map(value) }),
+  }
+}
+
 function machineIR(node: AST.Machine, types = node.typeDecls.map(declaration)): MachineIR {
   const facts = sortFactsTopologically(collectMachineFacts(node)).ordered
   const machine: MachineIR = {
@@ -213,7 +220,7 @@ function machineIR(node: AST.Machine, types = node.typeDecls.map(declaration)): 
         result: value(a.result),
       })),
     })),
-    ...(node.initial && { initial: node.initial.$refText }),
+    ...initialState(node),
     states: states(node),
   }
   for (const section of node.sections) {
@@ -265,6 +272,7 @@ function states(machine: AST.Machine): StateIR[] {
     return {
       source: source(node),
       target,
+      ...(node.targetArgs.length > 0 && { targetArgs: node.targetArgs.map(value) }),
       ...(node.assignments.length > 0 && {
         assignments: node.assignments.map((a) => ({ ...named(a), value: value(a.value) })),
       }),
@@ -297,7 +305,7 @@ function states(machine: AST.Machine): StateIR[] {
       exit: [],
       transitions: [],
       invokes: [],
-      ...("initial" in node && node.initial && { initial: node.initial.$refText }),
+      ...("initialArgs" in node && initialState(node)),
     }
     switch (node.$type) {
       case "FinalState":
@@ -310,6 +318,8 @@ function states(machine: AST.Machine): StateIR[] {
         const state: StateIR = {
           ...base,
           kind: "state",
+          ...(node.params.length > 0 && { params: node.params.map(param) }),
+          ...(node.refinements.length > 0 && { refinements: node.refinements.map(param) }),
           children: node.children.map(visit),
           transitions: node.transitions.map(transition),
           invokes: node.invokes.map((i) => ({

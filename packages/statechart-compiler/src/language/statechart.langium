@@ -61,7 +61,7 @@ Machine:
             | factsSections+=FactsSection
             | rulesets+=RulesetDecl
         )*
-        ('initial' initial=[StateNode:QualifiedName])?
+        InitialState?
         states+=StateNode*
     '}';
 
@@ -200,9 +200,16 @@ CallOrPathValue:
 StateNode:
     CompoundState | ParallelState | FinalState;
 
+fragment InitialState:
+    'initial' initial=[StateNode:QualifiedName]
+    ('(' initialArgs+=ValueExpr (',' initialArgs+=ValueExpr)* ')')?;
+
 CompoundState:
-    'state' name=Identifier ('{'
-        ('initial' initial=[StateNode:QualifiedName])?
+    'state' name=Identifier
+    ('(' params+=Param (',' params+=Param)* ')')?
+    ('where' '{' refinements+=Param+ '}')?
+    ('{'
+        InitialState?
         (
             entryExit+=LifecycleHook
             | transitions+=Transition
@@ -218,7 +225,7 @@ ParallelState:
 
 Region:
     'region' name=Identifier '{'
-        ('initial' initial=[StateNode:QualifiedName])?
+        InitialState?
         children+=StateNode*
     '}';
 
@@ -244,18 +251,15 @@ MatchTransitionBody:
 
 DirectTransitionBody:
     ('[' guard=GuardCall ']')?
-    '->' target=[StateNode:QualifiedName]
-    EdgeEffects;
+    '->' EdgeTarget;
 
 MatchArm:
-    '|'? pattern=Pattern '=>' target=[StateNode:QualifiedName]
-    EdgeEffects;
+    '|'? pattern=Pattern '=>' EdgeTarget;
 
 AfterTransition:
     'after' delay=Duration
     ('[' guard=GuardCall ']')?
-    '->' target=[StateNode:QualifiedName]
-    EdgeEffects;
+    '->' EdgeTarget;
 
 Invoke:
     'invoke' actor=[ActorDecl:Identifier] ('(' args+=ValueExpr (',' args+=ValueExpr)* ')')? '{'
@@ -265,10 +269,11 @@ Invoke:
 InvokeBranch:
     kind=('onDone' | 'onError')
     ('[' guard=GuardCall ']')?
-    '->' target=[StateNode:QualifiedName]
-    EdgeEffects;
+    '->' EdgeTarget;
 
-fragment EdgeEffects:
+fragment EdgeTarget:
+    target=[StateNode:QualifiedName]
+    ('(' targetArgs+=ValueExpr (',' targetArgs+=ValueExpr)* ')')?
     ('assign' '{' assignments+=Assignment (',' assignments+=Assignment)* '}')?
     ('/' actions+=ActionCall (',' actions+=ActionCall)*)?;
 

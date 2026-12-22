@@ -29,6 +29,7 @@ export interface MachineIR extends Named {
   facts: (Named & { expr: RuleExprIR })[]
   rulesets: RulesetIR[]
   initial?: string
+  initialArgs?: ValueIR[]
   states: StateIR[]
 }
 
@@ -87,6 +88,7 @@ export interface CallIR extends Named {
 export interface EdgeIR extends Located {
   // Canonical machine-relative path, including any enclosing regions.
   target: string
+  targetArgs?: ValueIR[]
   assignments?: (Named & { value: ValueIR })[]
   actions: CallIR[]
   guard?: CallIR
@@ -109,8 +111,11 @@ export interface InvokeIR extends Located {
 }
 
 export interface StateIR extends Named {
+  params?: ParamIR[]
+  refinements?: ParamIR[]
   kind: "state" | "parallel" | "region" | "final"
   initial?: string
+  initialArgs?: ValueIR[]
   output?: ValueIR
   children: StateIR[]
   entry: CallIR[]

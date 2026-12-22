@@ -182,6 +182,7 @@ export interface AfterTransition extends langium.AstNode {
   delay: string
   guard?: GuardCall
   target: langium.Reference<StateNode>
+  targetArgs: Array<ValueExpr>
 }
 
 export const AfterTransition = {
@@ -191,6 +192,7 @@ export const AfterTransition = {
   delay: "delay",
   guard: "guard",
   target: "target",
+  targetArgs: "targetArgs",
 } as const
 
 export function isAfterTransition(item: unknown): item is AfterTransition {
@@ -238,12 +240,19 @@ export function isBooleanLiteral(item: unknown): item is BooleanLiteral {
 export interface CallOrPathValue extends langium.AstNode {
   readonly $container:
     | ActionCall
+    | AfterTransition
     | Assignment
     | CallOrPathValue
+    | CompoundState
+    | DirectTransitionBody
     | FieldDecl
     | FinalState
     | GuardCall
     | Invoke
+    | InvokeBranch
+    | Machine
+    | MatchArm
+    | Region
     | RuleArm
     | RuleCompareOrMatch
   readonly $type: "CallOrPathValue"
@@ -269,8 +278,11 @@ export interface CompoundState extends langium.AstNode {
   children: Array<StateNode>
   entryExit: Array<LifecycleHook>
   initial?: langium.Reference<StateNode>
+  initialArgs: Array<ValueExpr>
   invokes: Array<Invoke>
   name: Identifier
+  params: Array<Param>
+  refinements: Array<Param>
   transitions: Array<Transition>
 }
 
@@ -279,8 +291,11 @@ export const CompoundState = {
   children: "children",
   entryExit: "entryExit",
   initial: "initial",
+  initialArgs: "initialArgs",
   invokes: "invokes",
   name: "name",
+  params: "params",
+  refinements: "refinements",
   transitions: "transitions",
 } as const
 
@@ -344,6 +359,7 @@ export interface DirectTransitionBody extends langium.AstNode {
   assignments: Array<Assignment>
   guard?: GuardCall
   target: langium.Reference<StateNode>
+  targetArgs: Array<ValueExpr>
 }
 
 export const DirectTransitionBody = {
@@ -352,6 +368,7 @@ export const DirectTransitionBody = {
   assignments: "assignments",
   guard: "guard",
   target: "target",
+  targetArgs: "targetArgs",
 } as const
 
 export function isDirectTransitionBody(item: unknown): item is DirectTransitionBody {
@@ -587,6 +604,7 @@ export interface InvokeBranch extends langium.AstNode {
   guard?: GuardCall
   kind: "onDone" | "onError"
   target: langium.Reference<StateNode>
+  targetArgs: Array<ValueExpr>
 }
 
 export const InvokeBranch = {
@@ -596,6 +614,7 @@ export const InvokeBranch = {
   guard: "guard",
   kind: "kind",
   target: "target",
+  targetArgs: "targetArgs",
 } as const
 
 export function isInvokeBranch(item: unknown): item is InvokeBranch {
@@ -666,12 +685,19 @@ export function isLiteralType(item: unknown): item is LiteralType {
 export interface LiteralValue extends langium.AstNode {
   readonly $container:
     | ActionCall
+    | AfterTransition
     | Assignment
     | CallOrPathValue
+    | CompoundState
+    | DirectTransitionBody
     | FieldDecl
     | FinalState
     | GuardCall
     | Invoke
+    | InvokeBranch
+    | Machine
+    | MatchArm
+    | Region
     | RuleArm
     | RuleCompareOrMatch
   readonly $type: "LiteralValue"
@@ -692,6 +718,7 @@ export interface Machine extends langium.AstNode {
   readonly $type: "Machine"
   factsSections: Array<FactsSection>
   initial?: langium.Reference<StateNode>
+  initialArgs: Array<ValueExpr>
   name: Identifier
   rulesets: Array<RulesetDecl>
   sections: Array<Section>
@@ -703,6 +730,7 @@ export const Machine = {
   $type: "Machine",
   factsSections: "factsSections",
   initial: "initial",
+  initialArgs: "initialArgs",
   name: "name",
   rulesets: "rulesets",
   sections: "sections",
@@ -721,6 +749,7 @@ export interface MatchArm extends langium.AstNode {
   assignments: Array<Assignment>
   pattern: Pattern
   target: langium.Reference<StateNode>
+  targetArgs: Array<ValueExpr>
 }
 
 export const MatchArm = {
@@ -729,6 +758,7 @@ export const MatchArm = {
   assignments: "assignments",
   pattern: "pattern",
   target: "target",
+  targetArgs: "targetArgs",
 } as const
 
 export function isMatchArm(item: unknown): item is MatchArm {
@@ -822,12 +852,19 @@ export function isNewtypeDecl(item: unknown): item is NewtypeDecl {
 export interface NullValue extends langium.AstNode {
   readonly $container:
     | ActionCall
+    | AfterTransition
     | Assignment
     | CallOrPathValue
+    | CompoundState
+    | DirectTransitionBody
     | FieldDecl
     | FinalState
     | GuardCall
     | Invoke
+    | InvokeBranch
+    | Machine
+    | MatchArm
+    | Region
     | RuleArm
     | RuleCompareOrMatch
   readonly $type: "NullValue"
@@ -893,7 +930,14 @@ export function isParallelState(item: unknown): item is ParallelState {
 }
 
 export interface Param extends langium.AstNode {
-  readonly $container: ActionDecl | ActorDecl | EventDecl | GuardDecl | InputSection | VariantDecl
+  readonly $container:
+    | ActionDecl
+    | ActorDecl
+    | CompoundState
+    | EventDecl
+    | GuardDecl
+    | InputSection
+    | VariantDecl
   readonly $type: "Param"
   name: Identifier
   type: TypeExpr
@@ -1087,6 +1131,7 @@ export interface Region extends langium.AstNode {
   readonly $type: "Region"
   children: Array<StateNode>
   initial?: langium.Reference<StateNode>
+  initialArgs: Array<ValueExpr>
   name: Identifier
 }
 
@@ -1094,6 +1139,7 @@ export const Region = {
   $type: "Region",
   children: "children",
   initial: "initial",
+  initialArgs: "initialArgs",
   name: "name",
 } as const
 
@@ -1544,6 +1590,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           name: AfterTransition.target,
           referenceType: StateNode.$type,
         },
+        targetArgs: {
+          name: AfterTransition.targetArgs,
+          defaultValue: [],
+          optional: true,
+        },
       },
       superTypes: [Transition.$type],
     },
@@ -1605,6 +1656,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           referenceType: StateNode.$type,
           optional: true,
         },
+        initialArgs: {
+          name: CompoundState.initialArgs,
+          defaultValue: [],
+          optional: true,
+        },
         invokes: {
           name: CompoundState.invokes,
           defaultValue: [],
@@ -1612,6 +1668,16 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         },
         name: {
           name: CompoundState.name,
+        },
+        params: {
+          name: CompoundState.params,
+          defaultValue: [],
+          optional: true,
+        },
+        refinements: {
+          name: CompoundState.refinements,
+          defaultValue: [],
+          optional: true,
         },
         transitions: {
           name: CompoundState.transitions,
@@ -1679,6 +1745,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         target: {
           name: DirectTransitionBody.target,
           referenceType: StateNode.$type,
+        },
+        targetArgs: {
+          name: DirectTransitionBody.targetArgs,
+          defaultValue: [],
+          optional: true,
         },
       },
       superTypes: [EventTransitionBody.$type],
@@ -1873,6 +1944,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           name: InvokeBranch.target,
           referenceType: StateNode.$type,
         },
+        targetArgs: {
+          name: InvokeBranch.targetArgs,
+          defaultValue: [],
+          optional: true,
+        },
       },
       superTypes: [],
     },
@@ -1946,6 +2022,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           referenceType: StateNode.$type,
           optional: true,
         },
+        initialArgs: {
+          name: Machine.initialArgs,
+          defaultValue: [],
+          optional: true,
+        },
         name: {
           name: Machine.name,
         },
@@ -1991,6 +2072,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         target: {
           name: MatchArm.target,
           referenceType: StateNode.$type,
+        },
+        targetArgs: {
+          name: MatchArm.targetArgs,
+          defaultValue: [],
+          optional: true,
         },
       },
       superTypes: [],
@@ -2240,6 +2326,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         initial: {
           name: Region.initial,
           referenceType: StateNode.$type,
+          optional: true,
+        },
+        initialArgs: {
+          name: Region.initialArgs,
+          defaultValue: [],
           optional: true,
         },
         name: {

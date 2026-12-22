@@ -166,3 +166,36 @@ test("a compound state defaults to its only child as in v5", async () => {
   expect(compileMachineToXState(model.machines[0]!, undefined, "v5")).toContain("initial: 'f'")
   expect(compileModuleIR(model).machines[0]!.states[0]!.initial).toBe("f")
 })
+
+test("state inputs and refinements survive lowering independently of assignments", async () => {
+  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+  const doc = await parse(
+    `machine A {
+    context { receipt: string | null = null }
+    events { FAIL(reason: string) }
+    initial Waiting("first")
+    state Waiting(id: string) {
+      on FAIL -> Failed(event.reason) assign { receipt = "saved" }
+    }
+    state Failed(reason: string) where { receipt: string } {
+      after 1s -> Waiting("retry")
+    }
+  }`,
+    { validation: true },
+  )
+  expect(doc.diagnostics?.filter((d) => d.severity === 1)).toEqual([])
+  const machine = compileModuleIR(doc.parseResult.value).machines[0]!
+  expect(machine.initialArgs).toEqual([{ kind: "literal", value: "first" }])
+  const [waiting, failed] = machine.states
+  expect(waiting).not.toHaveProperty("refinements")
+  expect(waiting!.transitions[0]).toMatchObject({
+    target: "Failed",
+    targetArgs: [{ kind: "path", path: "event.reason" }],
+    assignments: [{ name: "receipt", value: { kind: "literal", value: "saved" } }],
+  })
+  expect(failed).toMatchObject({
+    params: [{ name: "reason", type: { kind: "named", name: "string" } }],
+    refinements: [{ name: "receipt", type: { kind: "named", name: "string" } }],
+    transitions: [{ targetArgs: [{ kind: "literal", value: "retry" }] }],
+  })
+})
