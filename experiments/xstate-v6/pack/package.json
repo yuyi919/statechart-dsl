@@ -1,0 +1,32 @@
+{
+  "name": "@spike/checkout",
+  "version": "0.0.0",
+  "private": true,
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./effect": "./dist/effect.mjs",
+    "./rules": "./dist/rules.mjs",
+    "./package.json": "./package.json"
+  },
+  "peerDependencies": {
+    "@spike/services": "0.0.0",
+    "@xstate/effect": "1.0.0-beta.6",
+    "effect": "4.2.1",
+    "xstate": "6.0.0-beta.14"
+  },
+  "peerDependenciesMeta": {
+    "effect": {
+      "optional": true
+    },
+    "@xstate/effect": {
+      "optional": true
+    },
+    "@spike/services": {
+      "optional": true
+    }
+  }
+}
