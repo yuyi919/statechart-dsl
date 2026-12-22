@@ -1,3 +1,4 @@
+import { checkMachineValues } from "./machine-values.js"
 import {
   collectPatternBindings,
   referencedTypeName,
@@ -15,6 +16,9 @@ import {
 } from "./facts-utils.js"
 import {
   isBooleanLiteral,
+  isAssignment,
+  isFieldDecl,
+  isInputSection,
   isCallOrPathValue,
   isCompoundState,
   isConstructorPattern,
@@ -75,6 +79,7 @@ export function registerValidationChecks(services: StatechartServices): void {
     MatchArm: [validator.checkMatchArmActionBindings],
     Machine: [
       validator.checkPrivateTypes,
+      checkMachineValues,
       validator.checkMachineHasInitial,
       validator.checkEventFields,
       validator.checkRulesetNames,
@@ -256,6 +261,12 @@ export class StatechartValidator {
     }
     for (const node of AstUtils.streamAllContents(machine)) {
       if (!isCallOrPathValue(node) || !node.path?.startsWith("event.")) continue
+      if (
+        (machine.sections.some(isInputSection) && AstUtils.getContainerOfType(node, isFieldDecl)) ||
+        AstUtils.getContainerOfType(node, isAssignment) ||
+        AstUtils.getContainerOfType(node, isFinalState)
+      )
+        continue
       const field = node.path.split(".")[1]
       if (!field || fields.has(field)) continue
       const branch = AstUtils.getContainerOfType(node, isInvokeBranch)

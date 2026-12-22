@@ -1,0 +1,229 @@
+import { AstUtils, type ValidationAcceptor } from "langium"
+import {
+  isAssignment,
+  isCallOrPathValue,
+  isConstructorPattern,
+  isContextSection,
+  isDataDecl,
+  isEventTransition,
+  isFieldDecl,
+  isFinalState,
+  isInputSection,
+  isInvokeBranch,
+  isLiteralValue,
+  isMatchArm,
+  isNewtypeDecl,
+  isNullValue,
+  isOutputSection,
+  isPositionalPatternArg,
+  isRecordPattern,
+  isRuleCompareOrMatch,
+  type Assignment,
+  type CallOrPathValue,
+  type Machine,
+  type Pattern,
+  type TypeExpr,
+  type ValueExpr,
+} from "./generated/ast.js"
+import { collectMachineFacts } from "./facts-utils.js"
+import { machineTypes, referencedTypeName } from "./module-symbols.js"
+import { literalType, ValueTypes, type ValueType } from "./value-types.js"
+
+type Scope = Map<string, ValueType>
+
+function bind(pattern: Pattern, subject: ValueType, scope: Scope, types: ValueTypes) {
+  if (isRecordPattern(pattern)) {
+    for (const field of pattern.fields) {
+      const value = types.project(subject, [field.name]) ?? ["any"]
+      if (field.pattern) bind(field.pattern, value, scope, types)
+      else scope.set(field.name, value)
+    }
+  } else if (isConstructorPattern(pattern)) {
+    const [name, tag] = pattern.name.split(".")
+    const decl = types.declarations.get(name!)
+    const params = isDataDecl(decl) ? decl.variants.find((v) => v.name === tag)?.params : undefined
+    pattern.args.forEach((arg, i) => {
+      if (isPositionalPatternArg(arg)) {
+        const type = isNewtypeDecl(decl) ? decl.wrappedType : params?.[i]?.type
+        if (arg.binding) scope.set(arg.binding, type ? types.resolve(type) : ["any"])
+      } else {
+        const type = params?.find((p) => p.name === arg.fieldName)?.type
+        bind(arg.pattern, type ? types.resolve(type) : ["any"], scope, types)
+      }
+    })
+  }
+}
+
+export function checkMachineValues(machine: Machine, accept: ValidationAcceptor) {
+  // Incomplete editor buffers may contain recovery nodes without their value or pattern.
+  if (AstUtils.getDocument(machine).parseResult.parserErrors.length) return
+  const inputs = machine.sections.filter(isInputSection)
+  const outputs = machine.sections.filter(isOutputSection)
+  const input = inputs[0]
+  const output = outputs[0]
+  const context = machine.sections.filter(isContextSection).flatMap((section) => section.fields)
+  const types = new ValueTypes(new Map(machineTypes(machine).map((d) => [d.name, d])))
+  const ctx: ValueType = [{ fields: context }]
+  const runtime: Scope = new Map([
+    ["ctx", ctx],
+    ["context", ctx],
+  ])
+  const init: Scope = new Map()
+  if (input) init.set("input", [{ fields: input.fields }])
+
+  for (const node of inputs.slice(1)) accept("error", "Duplicate input section.", { node })
+  for (const node of outputs.slice(1)) accept("error", "Duplicate output declaration.", { node })
+  const keys = new Set<string>()
+  for (const node of input?.fields ?? []) {
+    if (keys.has(node.name))
+      accept("error", `Duplicate input field '${node.name}'.`, { node, property: "name" })
+    keys.add(node.name)
+  }
+  if (output && !machine.states.some(isFinalState)) {
+    accept("error", "Machine output requires a top-level final state.", { node: output })
+  }
+
+  function infer(node: CallOrPathValue, scope: Scope): ValueType | undefined {
+    if (!node.path) return
+    const [root, ...path] = node.path.split(".")
+    const source = scope.get(root!)
+    if (source && !node.isCall) {
+      const result = types.project(source, path)
+      if (!result) accept("error", `Unknown field '${node.path}'.`, { node, property: "path" })
+      return result
+    }
+    const decl = types.declarations.get(root!)
+    const variant =
+      isDataDecl(decl) && path.length === 1
+        ? decl.variants.find((v) => v.name === path[0])
+        : undefined
+    const params =
+      isNewtypeDecl(decl) && !path.length ? [decl.wrappedType] : variant?.params.map((p) => p.type)
+    if (!params) {
+      const message =
+        root === "input"
+          ? "Machine input is only available in context initializers."
+          : `Unknown or unavailable value '${node.path}'.`
+      accept("error", message, { node, property: "path" })
+      return
+    }
+    if (node.args.length !== params.length || !!node.isCall !== !!params.length) {
+      accept("error", `Constructor '${node.path}' expects ${params.length} argument(s).`, { node })
+    }
+    node.args.forEach((arg, i) => check(arg, params[i], scope))
+    return [decl!.name]
+  }
+
+  function check(node: ValueExpr, expected: TypeExpr | undefined, scope: Scope) {
+    if (!node) return
+    const actual = isLiteralValue(node)
+      ? [literalType(node.value)]
+      : isNullValue(node)
+        ? ["null"]
+        : infer(node, scope)
+    if (actual && expected && !types.accepts(types.resolve(expected), actual)) {
+      accept(
+        "error",
+        `Value '${node.$cstNode?.text}' is not assignable to type '${expected.$cstNode?.text}'.`,
+        { node },
+      )
+    }
+  }
+
+  function checkEdge(edge: Assignment["$container"]) {
+    const scope = new Map(runtime)
+    const event = AstUtils.getContainerOfType(edge, isEventTransition)?.event.ref
+    const fields: { name: string; type: TypeExpr | ValueType }[] = [
+      { name: "type", type: [event ? JSON.stringify(event.name) : "string"] },
+      ...(event?.params ?? []),
+    ]
+    if (isInvokeBranch(edge)) {
+      const type = edge.$container.actor.ref?.returnType
+      if (edge.kind === "onDone" && type)
+        fields.push({ name: "output", type: types.resolve(type, true) })
+      if (edge.kind === "onError") fields.push({ name: "error", type: ["unknown"] })
+    }
+    scope.set("event", [{ fields }])
+    if (isMatchArm(edge)) {
+      const type = edge.$container.ruleset.ref?.returnType
+      const facts = collectMachineFacts(machine).map(({ name, expr }) => ({
+        name,
+        type: [isRuleCompareOrMatch(expr) && !expr.isMatch && !expr.compOp ? "any" : "boolean"],
+      }))
+      scope.set("facts", [{ fields: facts }])
+      bind(edge.pattern, type ? types.resolve(type) : ["any"], scope, types)
+    }
+    const written = new Set<string>()
+    for (const node of edge.assignments) {
+      const field = context.find((f) => f.name === node.name)
+      if (!field)
+        accept("error", `Unknown context field '${node.name}'.`, { node, property: "name" })
+      if (written.has(node.name))
+        accept("error", `Duplicate assignment to '${node.name}'.`, { node, property: "name" })
+      written.add(node.name)
+      check(node.value, field?.type, scope)
+    }
+    for (const action of edge.actions) {
+      for (const node of AstUtils.streamAllContents(action)) {
+        if (!isCallOrPathValue(node) || node.isCall || !node.path) continue
+        const [root, key] = node.path.split(".")
+        if (scope.get(root!) !== ctx || !key || !written.has(key)) continue
+        const hint =
+          isInvokeBranch(edge) && edge.kind === "onDone"
+            ? "Pass event.output directly or move"
+            : "Move"
+        accept(
+          "warning",
+          `'${node.path}' reads the old value before assign. ${hint} the action to the target state's entry to read the new value.`,
+          { node, property: "path" },
+        )
+      }
+    }
+  }
+
+  for (const node of AstUtils.streamAllContents(machine)) {
+    if (isAssignment(node) && node.$containerIndex === 0) checkEdge(node.$container)
+    if (isFinalState(node)) {
+      if (node.output) {
+        if (node.$container !== machine)
+          accept("error", "Only top-level final states can return output.", {
+            node,
+            property: "output",
+          })
+        else if (!output)
+          accept("error", "Final output requires a machine output declaration.", {
+            node,
+            property: "output",
+          })
+        else check(node.output, output.type, runtime)
+      } else if (output && node.$container === machine) {
+        accept("error", `Final state '${node.name}' must provide output.`, {
+          node,
+          property: "name",
+        })
+      }
+    }
+    if (isFieldDecl(node) && node.defaultValue && input) check(node.defaultValue, node.type, init)
+    if (
+      isCallOrPathValue(node) &&
+      !node.isCall &&
+      (node.path === "input" || node.path?.startsWith("input.")) &&
+      referencedTypeName(node) === "input" &&
+      !types.declarations.has("input")
+    ) {
+      if (AstUtils.getContainerOfType(node, isFieldDecl)) {
+        if (!input)
+          accept("error", "Declare machine input before reading it.", { node, property: "path" })
+      } else if (
+        !AstUtils.getContainerOfType(node, isAssignment) &&
+        !AstUtils.getContainerOfType(node, isFinalState) &&
+        !AstUtils.getContainerOfType(node, isMatchArm)
+      ) {
+        accept("error", "Machine input is only available in context initializers.", {
+          node,
+          property: "path",
+        })
+      }
+    }
+  }
+}
