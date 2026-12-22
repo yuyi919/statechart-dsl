@@ -1,12 +1,12 @@
 stateDiagram-v2
     [*] --> red
-    red --> green : NEXT
-    red --> green : after 4s
+    red --> green : NEXT / action logTransition
+    red --> green : after 4s / action logTransition
     red --> flashing : EMERGENCY
-    green --> yellow : NEXT
-    green --> yellow : after 4s
+    green --> yellow : NEXT / action logTransition
+    green --> yellow : after 4s / action logTransition
     green --> flashing : EMERGENCY
-    yellow --> red : NEXT
-    yellow --> red : after 2s
+    yellow --> red : NEXT / action logTransition
+    yellow --> red : after 2s / action logTransition
     yellow --> flashing : EMERGENCY
-    flashing --> red : RESUME
+    flashing --> red : RESUME / action logTransition

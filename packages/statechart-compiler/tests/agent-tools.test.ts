@@ -160,7 +160,12 @@ describe("Agent deterministic tools (validate / outline / eval / mermaid / cover
 
     const sources = [
       ...webFiles,
-      ...["full-syntax-tour.sc", "payment-receipt.sc", "payment-status.sc"].map((file) => ({
+      ...[
+        "full-syntax-tour.sc",
+        "payment-receipt.sc",
+        "payment-status.sc",
+        "payment-routing.sc",
+      ].map((file) => ({
         name: "examples/" + file,
         source: fs.readFileSync(path.resolve(PKG_ROOT, "examples", file), "utf-8"),
       })),
@@ -247,4 +252,89 @@ test("Mermaid preserves a composite state name and contracts in one description"
         Child : Child (where id)
     }
 `)
+})
+
+test("Mermaid shows initial choices, container completion, event actions and native patches", async () => {
+  const report = await compileStatechartSourceToMermaid(`machine M {
+    context { count: number = 0 }
+    guards { allowed }
+    events { GO }
+    actions { log }
+    ruleset pick -> boolean { _ => true }
+    initial Work
+    state Work {
+      initial Route
+      choice Route { match ctx.count {
+        | 0 => Waiting(ctx.count) assign { count = 1 }
+        | _ => Ready
+      } }
+      state Waiting(n: number) { on GO -> match pick { _ => Ready / log } }
+      final Ready
+      onDone [allowed] -> Join assign { count = 2 } / log
+      onDone -> End
+    }
+    parallel Join {
+      region A { initial Sent final Sent }
+      region B { initial Saved final Saved }
+      onDone -> End
+    }
+    final End
+  }`)
+  expect(report.mermaid).toBe(`stateDiagram-v2
+    [*] --> Work
+    state Work {
+        [*] --> Route
+        state Route <<choice>>
+        Route --> Waiting : choice Route [ctx.count => 0] / input(ctx.count) / assign count
+        Route --> Ready : choice Route [ctx.count => _]
+        Waiting : Waiting (input n)
+        Waiting --> Ready : GO [pick => _] / action log
+        Ready --> [*]
+    }
+    Work --> Join : onDone [allowed] / assign count / action log
+    Work --> End : onDone
+    state Join {
+        [*] --> Sent
+        Sent --> [*]
+        --
+        [*] --> Saved
+        Saved --> [*]
+    }
+    Join --> End : onDone
+    End --> [*]
+`)
+})
+
+test("Mermaid keeps repeated final names in separate regions and distinguishes invoke completion", async () => {
+  const report = await compileStatechartSourceToMermaid(`machine M {
+    actors { watch: Promise<string> }
+    initial Parent
+    state Parent {
+      initial Join
+      invoke watch { onDone -> Cancelled }
+      parallel Join {
+        region A { initial Ready final Ready }
+        region B { initial Ready final Ready }
+        onDone -> Done
+      }
+      final Done
+      onDone -> End
+    }
+    final Cancelled
+    final End
+  }`)
+  expect(report.mermaid).toContain("[*] --> Parent.Join.A.Ready")
+  expect(report.mermaid).toContain("Parent.Join.B.Ready --> [*]")
+  expect(report.mermaid).toContain("Parent --> Cancelled : invoke watch onDone")
+  expect(report.mermaid).toContain("Parent --> End : onDone")
+})
+
+test("outline reports a transient choice separately from atomic states", async () => {
+  const report = await outlineStatechartSource(`machine M {
+    context { amount: number = 0 }
+    initial Route
+    choice Route { match ctx.amount { | _ => Done } }
+    final Done
+  }`)
+  expect(report.machines[0]?.states).toContainEqual({ name: "Route", kind: "choice" })
 })

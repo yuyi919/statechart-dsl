@@ -5,6 +5,7 @@ import {
   isActorsSection,
   isAfterTransition,
   isAssignment,
+  isChoiceState,
   isCompoundState,
   isConstructorPattern,
   isContextSection,
@@ -87,6 +88,10 @@ export const TRACKED_GRAMMAR_CONSTRUCTS = [
   "StateRefinement",
   "InitialArguments",
   "TargetArguments",
+  "ChoiceRuleset",
+  "ChoiceContext",
+  "CompoundCompletion",
+  "ParallelCompletion",
   "CompoundState",
   "NestedCompoundState",
   "ParallelState",
@@ -193,13 +198,19 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
       hits.add("InitialArguments")
     if ("targetArgs" in node && Array.isArray(node.targetArgs) && node.targetArgs.length > 0)
       hits.add("TargetArguments")
+    if (isChoiceState(node))
+      hits.add(node.selector.includes(".") ? "ChoiceContext" : "ChoiceRuleset")
     if (isCompoundState(node)) {
+      if (node.completions.length) hits.add("CompoundCompletion")
       if (node.params.length > 0) hits.add("StateInput")
       if (node.refinements.length > 0) hits.add("StateRefinement")
       hits.add("CompoundState")
       if (node.children.length > 0) hits.add("NestedCompoundState")
     }
-    if (isParallelState(node)) hits.add("ParallelState")
+    if (isParallelState(node)) {
+      hits.add("ParallelState")
+      if (node.completions.length) hits.add("ParallelCompletion")
+    }
     if (isFinalState(node)) {
       hits.add("FinalState")
       if (node.output) hits.add("FinalOutput")

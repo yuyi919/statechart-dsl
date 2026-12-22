@@ -7,6 +7,7 @@ import {
   isContextSection,
   isDataDecl,
   isEventsSection,
+  isChoiceState,
   isFinalState,
   isGuardsSection,
   isNewtypeDecl,
@@ -51,7 +52,7 @@ export interface RulesetOutline {
 
 export interface StateOutline {
   readonly name: string
-  readonly kind: "atomic" | "compound" | "parallel" | "final"
+  readonly kind: "atomic" | "compound" | "parallel" | "final" | "choice"
 }
 
 export interface MachineOutline {
@@ -154,9 +155,11 @@ function summarizeState(node: StateNode): StateOutline {
     ? "final"
     : isParallelState(node)
       ? "parallel"
-      : node.children.length > 0
-        ? "compound"
-        : "atomic"
+      : isChoiceState(node)
+        ? "choice"
+        : node.children.length > 0
+          ? "compound"
+          : "atomic"
   return Object.freeze({ name: node.name ?? "", kind })
 }
 

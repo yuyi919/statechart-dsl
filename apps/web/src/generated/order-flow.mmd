@@ -4,11 +4,11 @@ stateDiagram-v2
     idle --> charging : SUBMIT
     awaitingApproval --> charging : APPROVE
     awaitingApproval --> cancelled : CANCEL
-    awaitingApproval --> cancelled : after 15s
+    awaitingApproval --> cancelled : after 15s / action notifyUser
     charging --> cancelled : CANCEL
     charging --> paid : onDone
-    charging --> charging : onError [canRetry]
-    charging --> failed : onError
+    charging --> charging : onError [canRetry] / action incRetry, recordError
+    charging --> failed : onError / action recordError
     paid --> [*]
     failed --> [*]
     cancelled --> [*]

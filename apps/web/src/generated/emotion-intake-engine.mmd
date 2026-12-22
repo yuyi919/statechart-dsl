@@ -1,26 +1,26 @@
 stateDiagram-v2
     [*] --> baseline
     baseline --> calm : STIMULUS [evaluateTrigger => EmotionTrigger.Calm]
-    baseline --> warm : STIMULUS [evaluateTrigger => EmotionTrigger.Warmth]
-    baseline --> tense : STIMULUS [evaluateTrigger => EmotionTrigger.Frustration]
-    baseline --> defensive : STIMULUS [evaluateTrigger => EmotionTrigger.Hostility]
+    baseline --> warm : STIMULUS [evaluateTrigger => EmotionTrigger.Warmth] / action recordTrigger
+    baseline --> tense : STIMULUS [evaluateTrigger => EmotionTrigger.Frustration] / action recordPeak
+    baseline --> defensive : STIMULUS [evaluateTrigger => EmotionTrigger.Hostility] / action recordTrigger
     calm --> calm : STIMULUS [evaluateTrigger => EmotionTrigger.Calm]
-    calm --> warm : STIMULUS [evaluateTrigger => EmotionTrigger.Warmth]
-    calm --> tense : STIMULUS [evaluateTrigger => EmotionTrigger.Frustration]
-    calm --> defensive : STIMULUS [evaluateTrigger => EmotionTrigger.Hostility]
+    calm --> warm : STIMULUS [evaluateTrigger => EmotionTrigger.Warmth] / action recordTrigger
+    calm --> tense : STIMULUS [evaluateTrigger => EmotionTrigger.Frustration] / action recordPeak
+    calm --> defensive : STIMULUS [evaluateTrigger => EmotionTrigger.Hostility] / action recordTrigger
     calm --> baseline : COOL_DOWN
     warm --> calm : STIMULUS [evaluateTrigger => EmotionTrigger.Calm]
-    warm --> warm : STIMULUS [evaluateTrigger => EmotionTrigger.Warmth]
-    warm --> tense : STIMULUS [evaluateTrigger => EmotionTrigger.Frustration]
-    warm --> defensive : STIMULUS [evaluateTrigger => EmotionTrigger.Hostility]
+    warm --> warm : STIMULUS [evaluateTrigger => EmotionTrigger.Warmth] / action recordTrigger
+    warm --> tense : STIMULUS [evaluateTrigger => EmotionTrigger.Frustration] / action recordPeak
+    warm --> defensive : STIMULUS [evaluateTrigger => EmotionTrigger.Hostility] / action recordTrigger
     warm --> baseline : COOL_DOWN
     tense --> baseline : COOL_DOWN
     tense --> calm : STIMULUS [evaluateTrigger => EmotionTrigger.Calm]
-    tense --> warm : STIMULUS [evaluateTrigger => EmotionTrigger.Warmth]
-    tense --> tense : STIMULUS [evaluateTrigger => EmotionTrigger.Frustration]
-    tense --> defensive : STIMULUS [evaluateTrigger => EmotionTrigger.Hostility]
+    tense --> warm : STIMULUS [evaluateTrigger => EmotionTrigger.Warmth] / action recordTrigger
+    tense --> tense : STIMULUS [evaluateTrigger => EmotionTrigger.Frustration] / action recordPeak
+    tense --> defensive : STIMULUS [evaluateTrigger => EmotionTrigger.Hostility] / action recordTrigger
     defensive --> baseline : COOL_DOWN
     defensive --> calm : STIMULUS [evaluateTrigger => EmotionTrigger.Calm]
-    defensive --> warm : STIMULUS [evaluateTrigger => EmotionTrigger.Warmth]
-    defensive --> tense : STIMULUS [evaluateTrigger => EmotionTrigger.Frustration]
-    defensive --> defensive : STIMULUS [evaluateTrigger => EmotionTrigger.Hostility]
+    defensive --> warm : STIMULUS [evaluateTrigger => EmotionTrigger.Warmth] / action recordTrigger
+    defensive --> tense : STIMULUS [evaluateTrigger => EmotionTrigger.Frustration] / action recordPeak
+    defensive --> defensive : STIMULUS [evaluateTrigger => EmotionTrigger.Hostility] / action recordTrigger
