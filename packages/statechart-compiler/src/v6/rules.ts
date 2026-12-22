@@ -332,8 +332,11 @@ export function emitPackageRules(ir: ModuleIR) {
     list.push(type.kind === "type" ? "type " + name : name)
     if (type.kind !== "type") internal.push(constructorName(type.name, machine))
   }
-  for (const type of ir.types) add(type)
+  const factories = new Set<string>()
+  const aliases: string[] = []
   for (const machine of ir.machines) {
+    factories.add("implement" + machine.name)
+    factories.add("implement" + machine.name + "Effect")
     internal.push("type $" + machine.name + "Context")
     for (const type of machine.types) add(type, machine)
     if (machine.rulesets.length || machine.facts.length) {
@@ -342,12 +345,25 @@ export function emitPackageRules(ir: ModuleIR) {
         internal.push("$rules" + machine.name)
     }
   }
+  // A rule value re-exports its merged type. A local factory, however,
+  // shadows a same-named type in export *, so declare that alias locally.
+  const rules = new Set(visible)
+  for (const type of ir.types) {
+    if (type.kind === "type" && rules.has(type.name)) continue
+    if (type.kind === "type" && factories.has(type.name)) {
+      aliases.push(type.name)
+    } else add(type)
+  }
   return {
     core: emitRules(ir, true) + "\nexport { " + internal.join(", ") + " }\n",
-    rules: "export { " + visible.join(", ") + ' } from "./core.js"\n',
+    rules:
+      "export { " +
+      [...visible, ...aliases.map((name) => "type " + name)].join(", ") +
+      ' } from "./core.js"\n',
     imports:
       "import { " +
       [...internal, ...visible].join(", ") +
-      ' } from "./core.js"\nexport * from "./rules.js"\n',
+      ' } from "./core.js"\nexport * from "./rules.js"\n' +
+      aliases.map((name) => `export type ${name} = import("./core.js").${name}\n`).join(""),
   }
 }

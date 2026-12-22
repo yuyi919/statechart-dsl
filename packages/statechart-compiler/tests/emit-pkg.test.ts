@@ -172,22 +172,7 @@ test("the entire Web module emits all five machines with rules and actors", asyn
   try {
     writeFileSync(join(stage, "trees.mts"), source)
     writeFileSync(join(stage, "example.mts"), example)
-    execFileSync(
-      process.execPath,
-      [
-        join(import.meta.dirname, "../../../node_modules/typescript/bin/tsc"),
-        "--ignoreConfig",
-        "--strict",
-        "--module",
-        "NodeNext",
-        "--target",
-        "ES2024",
-        "--noEmit",
-        join(stage, "trees.mts"),
-        join(stage, "example.mts"),
-      ],
-      { stdio: "inherit" },
-    )
+    typeCheck(join(stage, "trees.mts"), join(stage, "example.mts"))
   } finally {
     rmSync(stage, { recursive: true, force: true })
   }
@@ -278,11 +263,7 @@ test("a TypeError ADT cannot shadow required-slot errors", async ({ onTestFinish
   )
 })
 
-function runConsumer(onTestFinished: (fn: () => void) => void, code: string) {
-  const stage = mkdtempSync(join(import.meta.dirname, ".consumer-"))
-  onTestFinished(() => rmSync(stage, { recursive: true, force: true }))
-  const file = join(stage, "consumer.mts")
-  writeFileSync(file, code)
+function typeCheck(...files: string[]) {
   execFileSync(
     process.execPath,
     [
@@ -294,10 +275,40 @@ function runConsumer(onTestFinished: (fn: () => void) => void, code: string) {
       "--target",
       "ES2024",
       "--noEmit",
-      file,
+      ...files,
     ],
     { stdio: "inherit" },
   )
+}
+
+test("dual packages retain aliases sharing a factory or rule name", async ({ onTestFinished }) => {
+  const stage = mkdtempSync(join(import.meta.dirname, ".consumer-"))
+  onTestFinished(() => rmSync(stage, { recursive: true, force: true }))
+  const source = join(stage, "aliases.sc")
+  writeFileSync(
+    source,
+    `type implementPolicy = string
+type rulesPolicy = number
+machine Policy { ruleset pass -> boolean { _ => true } }`,
+  )
+  const [doc] = await loadDocuments([source])
+  writePackage(compileModuleIR(doc!.parseResult.value), join(stage, "dual"), "dual", stage)
+  const consumer = join(stage, "consumer.mts")
+  writeFileSync(
+    consumer,
+    `import { implementPolicy, rulesPolicy } from "./dual/src/index.js"
+const label: implementPolicy = implementPolicy({}).id
+const count: rulesPolicy = Object.keys(rulesPolicy).length`,
+  )
+  typeCheck(consumer)
+}, 15000)
+
+function runConsumer(onTestFinished: (fn: () => void) => void, code: string) {
+  const stage = mkdtempSync(join(import.meta.dirname, ".consumer-"))
+  onTestFinished(() => rmSync(stage, { recursive: true, force: true }))
+  const file = join(stage, "consumer.mts")
+  writeFileSync(file, code)
+  typeCheck(file)
   return execFileSync(process.execPath, [file], { encoding: "utf8" }).trim()
 }
 
