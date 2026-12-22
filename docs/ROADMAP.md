@@ -1,6 +1,6 @@
 # StateClause 路线图
 
-同目录模块、语义 IR 与显式独立包已交付。默认生成目标和 Web 已切换到 XState v6。[支付凭据](../packages/statechart-compiler/examples/payment-receipt.sc)演示机器输入、输出和显式上下文赋值。[支付状态](../packages/statechart-compiler/examples/payment-status.sc)演示状态参数与 Typestate 约束。下一步支持纯 `choice` 路由和容器完成行为（TASK-30）。显式重入留给 TASK-32。
+同目录模块、语义 IR 与显式独立包已交付。默认生成目标和 Web 已切换到 XState v6。[支付凭据](../packages/statechart-compiler/examples/payment-receipt.sc)演示机器输入、输出和显式上下文赋值。[支付状态](../packages/statechart-compiler/examples/payment-status.sc)演示状态参数与 Typestate 约束。[支付路由](../packages/statechart-compiler/examples/payment-routing.sc)演示纯 `choice` 路由与容器完成（TASK-30）。下一步支持同目录子机调用与按别名组合绑定（TASK-31）。显式重入留给 TASK-32。
 
 [ADR 0006](adr/0006-checkout-generation.md) 记录 Phase 0 的实测结果。Checkout 样例优先采用共享配置工厂，子机组合和 Effect 入口仍处于实验阶段。
 

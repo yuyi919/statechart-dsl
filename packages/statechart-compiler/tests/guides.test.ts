@@ -26,9 +26,10 @@ async function valid(source: string) {
 
 test("MCP system prompt sections compose into a working machine", async () => {
   const parts = await guide("system-prompt", "prompts/statechart-system-prompt.md")
-  expect(parts).toHaveLength(8)
-  const [types, sections, facts, sum, state, nested, payment, status] = parts
+  expect(parts).toHaveLength(9)
+  const [types, sections, facts, sum, state, nested, payment, status, routing] = parts
   await checkPaymentExample(payment!, "payment-receipt.sc", "implementPaymentReceipt")
+  await checkPaymentExample(routing!, "payment-routing.sc", "implementPaymentRouting")
   await checkPaymentExample(status!, "payment-status.sc", "implementPaymentStatus")
   await valid(`${types} machine Agent { ${sections} ${facts} ${sum}
  ruleset pickDecision -> Decision { | _ => Decision.Approve }
@@ -38,9 +39,10 @@ test("MCP system prompt sections compose into a working machine", async () => {
 
 test("MCP manual complete program and contextual fragments validate", async () => {
   const parts = await guide("full-manual", "../../docs/dsl-syntax.md")
-  expect(parts).toHaveLength(8)
-  const [full, payment, status, facts, counts, arm, match, parallel] = parts
+  expect(parts).toHaveLength(9)
+  const [full, payment, status, facts, counts, arm, match, parallel, routing] = parts
   await checkPaymentExample(payment!, "payment-receipt.sc", "implementPaymentReceipt")
+  await checkPaymentExample(routing!, "payment-routing.sc", "implementPaymentRouting")
   await checkPaymentExample(status!, "payment-status.sc", "implementPaymentStatus")
   await valid(full!)
   await valid(`machine Counts { events { A(n: number) B } ${counts} }`)

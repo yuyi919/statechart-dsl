@@ -6,6 +6,8 @@ StateClause 是一门用 `.sc` 编写状态图与决策规则的语言。用 `fa
 
 [支付状态](packages/statechart-compiler/examples/payment-status.sc)演示两种数据的区别。失败原因通过 `Failed(event.reason)` 传入，离开该状态后失效。凭据由 `assign` 写入共享上下文，`Settled where { receipt: string }` 要求进入时已有字符串凭据。参见[机器与状态数据术语](docs/GLOSSARY.md)和[状态输入与约束](docs/dsl-syntax.md#状态输入与-typestate-约束)。
 
+[支付路由](packages/statechart-compiler/examples/payment-routing.sc)用 `choice` 判断是否需要审核。免审或审核通过后，零元订单直接完成，其他订单等扣款和归档都结束才通知宿主。见[纯路由与容器完成](docs/dsl-syntax.md#纯路由与容器完成)。
+
 ## 工作区与导入路径
 
 根工作区 `@stateclause/workspace` 使用 pnpm 管理以下私有包。仓内依赖使用 `workspace:*`，从包的公开入口导入。
@@ -61,7 +63,7 @@ node packages/statechart-compiler/dist/cli/main.mjs coverage apps/web/statechart
 - 按 [ADR 0005](docs/adr/0005-module-binding.md)，同目录 `.sc` 共享顶层类型，宿主逐台机器绑定实现。只有 [`emit-pkg <dir> -d <outDir>`](docs/emit-pkg.md) 输出独立包。跨机调用与 [ADR 0006](docs/adr/0006-checkout-generation.md) 实验中的 Effect 入口尚未交付。
 - `check <file>` 解析并静态校验，不生成文件。`generate <file> -d <outDir> --mermaid --impl` 输出 XState TypeScript、Mermaid 图和实现骨架，已有的 `.impl.ts` 会保留。
 - 支付示例的 Mermaid 转移标签列出 `assign` 写入的字段，终态连到结束节点的边标注 `output`。同一转移的动作读取旧上下文，目标态的 `entry` 和终态输出读取更新后的值。见[赋值时序](docs/dsl-syntax.md#机器输入上下文赋值与终态输出)。
-- `validate` 返回诊断，`outline` 列出顶层状态及类型。普通叶状态为 `atomic`，含子状态的普通状态为 `compound`，并行和终态分别为 `parallel` 和 `final`。
+- `validate` 返回诊断，`outline` 列出顶层状态及类型。普通叶状态为 `atomic`，含子状态的普通状态为 `compound`，路由、并行态和终态分别为 `choice`、`parallel` 和 `final`。
 - `eval -i` 接受 JSON 或 `@input.json`。顶层仅允许 `context`、`event` 两个可选对象。脚本里的 `ctx.trust` 对应输入的 `context.trust`。省略 `-r` 会求值全部规则集。
 - `coverage` 分开统计两种一元非写法。`!` 命中 `RuleUnaryBang`，`not` 命中 `RuleUnaryNot`。
 
@@ -91,7 +93,7 @@ JS
 )
 ```
 
-机器输入、终态输出、转移赋值、状态参数和状态约束只支持 v6。显式选择 v5 会拒绝生成含这些语法的机器。原有的 `ctx.input` 和 `event.output` 等字段访问仍可使用。
+机器输入、终态输出、转移赋值、状态参数、状态约束、`choice` 和容器 `onDone` 只支持 v6。显式选择 v5 会拒绝生成含这些语法的机器。原有的 `ctx.input` 和 `event.output` 等字段访问仍可使用。
 
 需要继续使用旧绑定时，在同一终端用 `--target v5` 重新生成，并在外部消费项目安装 `xstate@5.19.2`。两个目标都导入 `xstate`，仓内的 `xstate-v5` 开发别名仅供测试。
 

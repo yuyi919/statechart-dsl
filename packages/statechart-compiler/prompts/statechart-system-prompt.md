@@ -39,7 +39,7 @@ Inside `machine Name { ... }`, sections MUST come **before** `initial` and state
 
 1. Declarations in any order: `data`/`newtype`/`type`, `input`, `output`, `context`, `events`, `actions`, `guards`, `actors`, `facts`, `ruleset`.
 2. Optional `initial <stateName>` (required whenever the machine has states; must reference a direct child state).
-3. States: `state Name { ... }`, `parallel Name { region R { ... } }`, `final Name`.
+3. States: `state Name { ... }`, `choice Name { match ctx.amount { _ => Next } }`, `parallel Name { region R { ... } }`, `final Name`.
 
 ## 4. Sections
 
@@ -157,7 +157,7 @@ machine PaymentReceipt {
 ```
 
 - Declare at most one `input` block with whitespace-separated fields. Read machine input only in context initializers. Keep values needed later in context.
-- Put one optional `assign` after the target and before any `/ actions` on direct events, timers, match arms or invoke branches. A match arm can use pattern bindings and facts. Use comma-separated assignments to distinct top-level context fields. Duplicate keys are errors.
+- Put one optional `assign` after the target and before any `/ actions` on direct events, timers, event match arms, container completions or invoke branches. An event match arm can use pattern bindings and facts. Use comma-separated assignments to distinct top-level context fields. Duplicate keys are errors.
 - All right-hand sides, transition action arguments and the host action's `scope.context` read the old snapshot. The shallow patch `assign { a = ctx.b, b = ctx.a }` swaps fields. Target `entry` and final output see updated context. Reading a written field in a transition action argument triggers a warning. Pass `event.output` directly on success or move the action to a regular target state's `entry` when that state is entered.
 - A machine declaring `output: T` needs at least one top-level final state. Each top-level final must then return a compatible value. Omit final output in nested states and machines without an output declaration.
 - The v5 generator rejects these features. Ordinary identifiers including `assign`, `ctx.input` and `event.output` remain valid. Browser rule evaluation does not run transitions.
@@ -202,7 +202,69 @@ machine PaymentStatus {
 - When targeting the current state or an already active parameterized ancestor, omit arguments. The target keeps its input and does not repeat exit, entry or invoke. Explicit re-entry is unavailable.
 - State `where` narrows existing context fields. Every entry must satisfy the declared types after updates. In the example, omitting `assign` leaves a nullable receipt and fails validation. A state constraint never writes a value.
 
-## 10. Common Mistakes to Avoid
+## 10. Transient routing and container completion (v6)
+
+- Use `choice Route { match decide { ... } }` or `match ctx.amount` for immediate routing on entry. A choice may be initial. Evaluate one ruleset or context path once per visit. A `first` selector ruleset must have its own `_` fallback. Initial and completion events may lack application fields.
+- Every arm needs a target. Cover every possible result or end with `_ => Target`. Open numbers and optional paths need a fallback. Avoid cycles with no exit.
+- Use pattern bindings in target arguments and optional `assign`. Both read the same pre-route snapshot. The atomic shallow patch must satisfy all active `where` constraints. Never append `/ actions` to a choice arm. Event-driven `on EVENT -> match decide` permits actions.
+- Put `onDone` on a compound state reaching a direct final child or a parallel state waiting for all regions to finish. Never put it on an atomic state. Guarded completions come before an unguarded fallback. They allow target arguments, assignment and actions. Only successful invocations supply `event.output`.
+
+```sc
+machine PaymentRouting {
+  input { amount: number ticket: string }
+  context {
+    amount: number = input.amount
+    ticket: string = input.ticket
+    receipt: string | null = null
+  }
+  events { APPROVE DECLINE CHARGED ARCHIVED }
+  actions { notify }
+  ruleset needsReview -> boolean {
+    | ctx.amount > 100 => true
+    | _ => false
+  }
+
+  initial Check
+  state Check {
+    initial Route
+    choice Route {
+      match needsReview {
+        | true => Review(ctx.amount)
+        | false => Accepted
+      }
+    }
+    state Review(amount: number) {
+      on APPROVE -> Accepted
+      on DECLINE -> Rejected
+    }
+    final Accepted
+    onDone -> Price
+  }
+  choice Price {
+    match ctx.amount {
+      | 0 => Complete assign { receipt = ctx.ticket }
+      | _ => Processing
+    }
+  }
+  parallel Processing {
+    region billing {
+      initial Charging
+      state Charging { on CHARGED -> Paid }
+      final Paid
+    }
+    region records {
+      initial Archiving
+      state Archiving { on ARCHIVED -> Filed }
+      final Filed
+    }
+    onDone -> Complete assign { receipt = ctx.ticket } / notify
+  }
+  final Complete
+  final Rejected
+}
+```
+
+## 11. Common Mistakes to Avoid
 
 1. **No floats**: write `intensity: number = 75`, never `0.75`.
 2. **No arithmetic expressions** (`ctx.x + 1` is not in the grammar): use `ruleset strategy sum` for additive scoring.

@@ -111,7 +111,7 @@ machine Greeting {
 
 ## 4. `machine` 内部声明块
 
-所有声明区块（`input`、`output`、`context`、`events`、`actions`、`guards`、`actors`、`facts`、`ruleset` 和机内类型声明）必须放在 `initial` 和所有状态（`state`、`parallel`、`final`）之前。脚本中的 `ctx.*` 对应 CLI `eval -i` 输入的 `context` 对象，顶层键不能写成 `ctx`。
+所有声明区块（`input`、`output`、`context`、`events`、`actions`、`guards`、`actors`、`facts`、`ruleset` 和机内类型声明）必须放在 `initial` 和所有状态（`state`、`choice`、`parallel`、`final`）之前。脚本中的 `ctx.*` 对应 CLI `eval -i` 输入的 `context` 对象，顶层键不能写成 `ctx`。
 
 - `context { name: type = defaultValue }`：每个 Actor 独立初始化。v6 对直接声明的 `string`、`number`、`boolean` 分别补 `""`、`0`、`false`。允许 `undefined` 的类型（包括多层 `type` 别名）可省略并初始化为 `undefined`。其他类型须显式给出初值，可以用机器输入、字面量或构造器，例如 `tone: Tone = Tone.Harsh(1)`。缺少默认值可能通过语法校验，但会导致 v6 生成失败。
 - `events { EVENT_NAME(param: type, ...) }`：外部输入事件及载荷字段。
@@ -148,14 +148,14 @@ machine PaymentReceipt {
 ```
 
 - **创建**。每台机器至多声明一个 `input` 块，字段间用空白分隔。宿主用 `createActor(logic, { input: { orderId: "A1" } })` 提供必填字段。只有 `context` 初始化表达式可读机器输入。要在后续转移读取订单号，先写 `id: string = input.orderId`，再读 `ctx.id`。
-- **转移**。在目标之后、可选的 `/ 动作` 之前写一个 `assign { 字段 = 值, 字段 = 值 }`。直连事件、`after`、`match` 的各分支和 `invoke` 的 `onDone`、`onError` 都支持这一写法。`match` 分支还可使用模式绑定和 `facts`。左侧只写已声明的顶层上下文字段名。
+- **转移**。在目标之后、可选的 `/ 动作` 之前写一个 `assign { 字段 = 值, 字段 = 值 }`。直连事件、`after`、容器 `onDone`、事件 `match` 的各分支和 `invoke` 的 `onDone`、`onError` 都支持这一写法。`match` 分支还可使用模式绑定和 `facts`。左侧只写已声明的顶层上下文字段名。
 - **完成**。机器声明 `output: 类型` 后，至少要有一个顶层 `final`，每个顶层 `final` 都要给出类型兼容的 `output` 值。可返回更新后的上下文字段、字面量或构造值。嵌套终态和未声明输出的机器不能写终态输出。宿主在快照的 `status` 为 `"done"` 时读取 `output`。
 
 **同一次转移读到哪个值？** 所有赋值右侧、转移动作的实参和宿主动作的 `scope.context` 都读取转移前的快照。XState v6 将赋值作为一个浅补丁应用，保留未写字段。例如 `assign { a = ctx.b, b = ctx.a }` 会交换两项。目标态的 `entry` 和终态输出读取更新后的快照。
 
 同一补丁重复写键会报错（Error）。如果将示例中的动作改为 `audit(ctx.receipt)`，校验器会在读取处发出旧值警告（Warning）。此时传入的是旧凭据，示例中为 `null`，也不符合 `audit` 的 `string` 参数类型。需要新凭据时直接传 `event.output`。若目标为普通状态，也可将动作移到它的 `entry`，并确保动作接受该字段的类型。`final` 没有 `entry`，普通自转移也不会重跑 `entry`。
 
-`input`、`output` 和 `assign` 仍可作为普通标识符。`ctx.input` 读取名为 `input` 的上下文字段，`onDone` 中的 `event.output` 是本次调用的完成值。显式 `--target v5` 会拒绝生成使用机器输入、输出或转移赋值的新语法。
+`input`、`output`、`assign` 和 `choice` 仍可作为普通标识符。`ctx.input` 读取名为 `input` 的上下文字段，`invoke` 的 `onDone` 中的 `event.output` 是本次调用的完成值。显式 `--target v5` 会拒绝生成使用机器输入、输出或转移赋值的新语法。
 
 ### 状态输入与 Typestate 约束
 
@@ -194,7 +194,7 @@ machine PaymentStatus {
 }
 ```
 
-- **传参**。普通 `state` 可声明参数，多个参数用逗号分隔。从外部进入时按声明顺序传入数量、类型匹配的实参。事件、定时、`match` 和 `invoke` 分支都在目标名后、`assign` 前传参，实参读来源状态的旧快照。示例中的 `on FAIL -> Failed` 缺参，`on FAIL -> Failed(42)` 类型不符。不能从外部直达子态而跳过参数化祖先的传参。
+- **传参**。普通 `state` 可声明参数，多个参数用逗号分隔。从外部进入时按声明顺序传入数量、类型匹配的实参。事件、定时、容器完成、`match` 和 `invoke` 分支都在目标名后、`assign` 前传参，实参读来源状态的旧快照。示例中的 `on FAIL -> Failed` 缺参，`on FAIL -> Failed(42)` 类型不符。不能从外部直达子态而跳过参数化祖先的传参。
 - **初态**。`initial Pending("USD")` 使用静态实参，不能读取 `ctx`、`event` 或 `input`。复合态即使只有一个子态，若该子态需要参数，也须写出 `initial` 并传参。
 - **作用域**。`input.reason` 只在直接声明它的 `Failed` 状态内有效，退出后失效。子态不能借此读取父态参数。机器输入只在上下文初始化时可读，`ctx.input` 始终指向上下文字段。若模式将变量绑定为 `input`，该分支优先读绑定值。
 - **保留输入**。普通自转移或子态指向已激活的参数化祖先时只写目标名，如 `-> Failed`。原输入保留，转移动作仍可执行，目标不重跑 `exit`、`entry` 或 `invoke`。重新传参会报错。暂不支持显式重入。
@@ -284,7 +284,7 @@ ruleset maybeCount -> number | undefined { _ => event.n }
 - 有状态的 `machine`、有子状态的 `region` 和含多个子状态的复合 `state` 必须声明 `initial <stateName>`。纯规则机器不需要 initial。只有一个无参子状态的复合 state 可以省略 initial，建议显式指定。initial 写在子状态和钩子之前，末尾不加分号。
 - 没有任何出边的终态应写成 `final <name>`（不要写成空的 `state <name>`）；`final` 上不能挂 `entry`/`exit`。
 - 普通 `state` 内部可用生命周期钩子：`entry action1, action2("note")` 和 `exit cleanup`。
-- `on` 每次只能写**一个事件名**（不支持 `on A | B`）；4 种转移写法：
+- `on` 每次只能写**一个事件名**（不支持 `on A | B`）。以下是普通状态中的四种常用写法：
   1. **直连转移**：`on EVENT [guard(arg)] -> target / action1, action2(arg)`（`[...]` 里只能写 `guards` 块声明的函数）
   2. **定时转移**：`after 24h -> target / action`（单位：`ms`、`s`、`m`、`h`）
   3. **异步调用**：`invoke actor(ctx.id) { onDone -> ok  onError [canRetry] -> retry / inc }`
@@ -316,6 +316,73 @@ parallel Session {
   }
 }
 ```
+
+### 纯路由与容器完成
+
+`choice` 可作初态或转移目标。进入后立即按顺序匹配，选中第一条命中分支，无需等待事件或启动定时器。[支付路由](../packages/statechart-compiler/examples/payment-routing.sc)先决定是否需要审核，审核通过或免审后再按金额分流。
+
+```sc
+machine PaymentRouting {
+  input { amount: number ticket: string }
+  context {
+    amount: number = input.amount
+    ticket: string = input.ticket
+    receipt: string | null = null
+  }
+  events { APPROVE DECLINE CHARGED ARCHIVED }
+  actions { notify }
+  ruleset needsReview -> boolean {
+    | ctx.amount > 100 => true
+    | _ => false
+  }
+
+  initial Check
+  state Check {
+    initial Route
+    choice Route {
+      match needsReview {
+        | true => Review(ctx.amount)
+        | false => Accepted
+      }
+    }
+    state Review(amount: number) {
+      on APPROVE -> Accepted
+      on DECLINE -> Rejected
+    }
+    final Accepted
+    onDone -> Price
+  }
+  choice Price {
+    match ctx.amount {
+      | 0 => Complete assign { receipt = ctx.ticket }
+      | _ => Processing
+    }
+  }
+  parallel Processing {
+    region billing {
+      initial Charging
+      state Charging { on CHARGED -> Paid }
+      final Paid
+    }
+    region records {
+      initial Archiving
+      state Archiving { on ARCHIVED -> Filed }
+      final Filed
+    }
+    onDone -> Complete assign { receipt = ctx.ticket } / notify
+  }
+  final Complete
+  final Rejected
+}
+```
+
+- **选择值**。每次进入只求值一次，所有模式复用结果。写规则集名（`match needsReview`）或以 `ctx.` 开头的字段路径（`match ctx.amount`）。初始进入和容器完成时也可能执行规则，不能假设事件带有业务字段。
+- **确定目标**。用作选择值的 `first` 规则集本身必须有 `_` 兜底。路由还要覆盖所有可能结果。布尔值可列出 `true` 和 `false`，开放的数值或可选字段需在最后加 `_`。限定载荷的模式如 `Outcome.Fail("timeout")` 只覆盖该变体的一部分。校验器拒绝没有出口的路由环。
+- **传参与赋值**。可写 `| Outcome.Fail(reason) => Failed(reason) assign { lastError = reason }`。目标实参和补丁右值共享本次路由开始时的快照，原子应用浅补丁后须满足目标及其他激活状态的 `where`。纯路由禁止 `/ 动作`。需要动作时可用事件 `on MSG -> match pickMood` 或容器完成转移。
+- **完成条件**。复合态 `Check` 进入自己的直接终态 `Accepted` 时才走 `onDone`，拒绝则直接退出到 `Rejected`。金额为零时直接完成。其余订单需等待 `Processing` 的两个区域都到达终态，`CHARGED` 与 `ARCHIVED` 先后顺序不限，最后才执行 `notify`。
+- **完成转移**。可写 `onDone [guard] -> Target(arg) assign { key = value } / action`。按声明顺序尝试，无守卫分支须放最后。原子态不可声明 `onDone`。容器完成没有 `invoke` 成功时的 `event.output`，嵌套终态也不能声明输出。
+
+Mermaid 用 `<<choice>>` 标记路由节点，出边列出选择值和模式，容器完成边标出 `onDone`。这两种语法仅支持 v6。
 
 ## 8. 模式匹配写法速查
 

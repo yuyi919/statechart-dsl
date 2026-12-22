@@ -24,6 +24,8 @@ Complete human- and LLM-facing reference: see [docs/dsl-syntax.md](../../../docs
 
 6. **State data (v6)**. Supply positional arguments on external entry and static arguments for `initial`. Only the declaring state reads its parameters via `input.*`. Target an active parameterized ancestor or self without arguments to preserve its input and lifecycle. State `where` narrows context fields. Use explicit `assign` to meet the constraint when needed. See [PaymentStatus](../../../packages/statechart-compiler/examples/payment-status.sc).
 
+7. **Routing and completion (v6)**. Enter `choice Route { match decide { ... } }` or use `match ctx.amount` for an immediate decision. Evaluate the selector once per visit. A `first` ruleset needs its own wildcard. Cover all results or put `_` last. Each arm must select a target and may pass arguments and an atomic `assign` from the same snapshot. Keep `/ actions` on event match arms or completion transitions. Put `onDone` on a compound state reaching a direct final child or on a parallel state waiting for all regions to finish. Atomic states cannot complete this way. See [PaymentRouting](../../../packages/statechart-compiler/examples/payment-routing.sc).
+
 ## Workspace Commands
 
 - Compile all web statecharts: `vp run compile:statecharts`.
