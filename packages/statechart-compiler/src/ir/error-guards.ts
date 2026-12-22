@@ -14,8 +14,8 @@ export type Guard =
   | { kind: "literal"; value: string | number | boolean | null }
   | { kind: "union"; members: Guard[] }
   | { kind: "object"; fields: Field[]; noAdt?: boolean }
-  | { kind: "array" | "set" | "dictionary"; element: Guard }
-  | { kind: "map"; key: Guard; value: Guard }
+  | { kind: "array" | "set" | "dictionary"; element: Guard; readonly?: boolean }
+  | { kind: "map"; key: Guard; value: Guard; readonly?: boolean }
   | { kind: "nonNullable"; inner: Guard }
   | { kind: "promise"; name: string; inner: Guard }
 
@@ -49,6 +49,16 @@ export function errorGuards(
   // Utility types need just the outer shape. Leave nested references lazy.
   function members(guard: Guard): Guard[] {
     if (guard.kind === "union") return guard.members.flatMap(members)
+    if (guard.kind === "nonNullable") {
+      return members(guard.inner).flatMap<Guard>((g) => {
+        if (g.kind === "literal" && g.value === null) return []
+        if (g.kind === "scalar") {
+          if (g.name === "undefined" || g.name === "void") return []
+          if (g.name === "unknown" || g.name === "any") return [{ kind: "nonNullable", inner: g }]
+        }
+        return [g]
+      })
+    }
     if (guard.kind !== "ref" || expanding.has(guard.name)) return [guard]
     const decl = byName.get(guard.name)!
     const previous = scope
@@ -113,9 +123,13 @@ export function errorGuards(
             : !!target.optional
         })
       if ("element" in a && "element" in b && a.kind === b.kind)
-        return assignable(a.element, b.element, seen)
+        return (!a.readonly || !!b.readonly) && assignable(a.element, b.element, seen)
       if (a.kind === "map" && b.kind === "map")
-        return assignable(a.key, b.key, seen) && assignable(a.value, b.value, seen)
+        return (
+          (!a.readonly || !!b.readonly) &&
+          assignable(a.key, b.key, seen) &&
+          assignable(a.value, b.value, seen)
+        )
       if (a.kind === "promise" && b.kind === "promise")
         return (a.name === b.name || b.name === "PromiseLike") && assignable(a.inner, b.inner, seen)
       return false
@@ -193,18 +207,26 @@ export function errorGuards(
         }
       case "Array":
       case "ReadonlyArray":
-        return { kind: "array", element: inner }
+        return { kind: "array", element: inner, readonly: name === "ReadonlyArray" }
       case "Set":
       case "ReadonlySet":
-        return { kind: "set", element: inner }
+        return { kind: "set", element: inner, readonly: name === "ReadonlySet" }
       case "Map":
       case "ReadonlyMap":
-        return { kind: "map", key: inner, value: compile(args[1]!) }
+        return {
+          kind: "map",
+          key: inner,
+          value: compile(args[1]!),
+          readonly: name === "ReadonlyMap",
+        }
       case "Promise":
       case "PromiseLike":
         return { kind: "promise", name, inner }
       case "Readonly":
-        return inner
+        return {
+          kind: "union",
+          members: members(inner).map((g) => (g.kind === "array" ? { ...g, readonly: true } : g)),
+        }
       case "NonNullable":
         return { kind: "nonNullable", inner }
       case "Awaited":
@@ -222,14 +244,18 @@ export function errorGuards(
       case "Exclude":
       case "Extract": {
         const against = compile(args[1]!)
-        const parts = members(inner).flatMap<Guard>((g) =>
-          g.kind === "scalar" && g.name === "boolean"
-            ? [
-                { kind: "literal", value: true },
-                { kind: "literal", value: false },
-              ]
-            : [g],
-        )
+        // TypeScript folds literals into their primitive before distribution.
+        const source = members(inner)
+        const scalars = new Set(source.flatMap((g) => (g.kind === "scalar" ? [g.name] : [])))
+        const parts = source.flatMap<Guard>((g) => {
+          if (g.kind === "literal" && g.value !== null && scalars.has(typeof g.value)) return []
+          if (g.kind === "scalar" && g.name === "boolean")
+            return [
+              { kind: "literal", value: true },
+              { kind: "literal", value: false },
+            ]
+          return [g]
+        })
         return {
           kind: "union",
           members: parts.filter((g) => assignable(g, against) === (name === "Extract")),
