@@ -1,4 +1,4 @@
-// Advanced example: async actor invocation, retries, guards, and timeout
+// Advanced example: async actor invocation, non-reentering error transition, guards, and timeout
 machine OrderFlow {
   context {
     orderId: string = "ord_001"
