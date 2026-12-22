@@ -13,6 +13,8 @@ import {
   allowsUndefined,
   type Bindings,
   emitType,
+  enqueueType,
+  eventUnion,
   fields,
   typedValue,
   unsupported,
@@ -48,10 +50,18 @@ function actions(
   bindings?: Bindings,
   hookTypes?: ModuleIR["types"],
 ) {
-  return calls.map(
-    (call) =>
-      `enqueue(${["impl.actions." + call.name, ...args(machine, call, bindings, hookTypes)].join(", ")})`,
-  )
+  return calls.map((call) => {
+    if (!call.kind)
+      return `enqueue(${["impl.actions." + call.name, ...args(machine, call, bindings, hookTypes)].join(", ")})`
+    const protocol = call.kind === "raise" ? machine.internalEvents : machine.emitted
+    const event = protocol?.find((e) => e.name === call.name)
+    if (!event || event.params.length !== call.args.length)
+      unsupported(call, "invalid " + call.kind + " " + call.name)
+    const payload = event.params.map(
+      (param, i) => `["${param.name}"]: ${value(call.args[i]!, call, machine, bindings)}`,
+    )
+    return `enqueue.${call.kind}({ ${[`type: "${event.name}"`, ...payload].join(", ")} })`
+  })
 }
 
 function renderEdge(
@@ -98,11 +108,13 @@ function renderEdge(
 }
 
 function params(machine: MachineIR, scope: ReturnType<typeof stateScope>, key?: string) {
-  const event = machine.events.find((e) => e.name === key)
+  const event =
+    machine.events.find((e) => e.name === key) ??
+    machine.internalEvents?.find((e) => e.name === key)
   const type = event
     ? `{ type: "${event.name}" } & ${fields(event.params, machine)}`
     : "{ type: string }"
-  return scope.params(type, !event) + ", enqueue: $Enqueue"
+  return scope.params(type, !event) + ", enqueue: " + enqueueType(machine)
 }
 
 function block(parts: string[]): string {
@@ -258,7 +270,12 @@ function emitMachine(
   const children = childBindings(aliases, machine)
   const sources = [...actorSources(machine), ...children.sources]
   const { name } = machine
-  for (const key of [...machine.events, ...machine.slots]) {
+  for (const key of [
+    ...machine.events,
+    ...(machine.internalEvents ?? []),
+    ...(machine.emitted ?? []),
+    ...machine.slots,
+  ]) {
     if (Object.hasOwn(Object.prototype, key.name)) unsupported(key, key.name)
   }
   // The DSL excludes $ in identifiers. Keep helper and generic names distinct
@@ -289,10 +306,23 @@ function emitMachine(
     const group = slot.kind + "s"
     return `if (typeof impl?.${group}?.${slot.name} !== "function") throw new globalThis.TypeError("${name} requires ${group}.${slot.name}")`
   })
-  const events = machine.events.map(
-    (event) => `${event.name}: $types<${fields(event.params, machine)}>()`,
-  )
-  const schemas = [`context: $types<$${name}Context>()`, `events: { ${events.join(", ")} }`]
+  const schemas = [`context: $types<$${name}Context>()`]
+  const methods = []
+  for (const key of ["events", "internalEvents", "emitted"] as const) {
+    const protocol = machine[key]
+    if (!protocol) continue
+    const entries = protocol.map(
+      (event) => `${event.name}: $types<${fields(event.params, machine)}>()`,
+    )
+    schemas.push(`${key}: { ${entries.join(", ")} }`)
+    if (key !== "events")
+      methods.push(
+        `${key === "internalEvents" ? "raise" : "emit"}: (event: ${eventUnion(protocol, machine) || "never"}) => void`,
+      )
+  }
+  const queue = methods.length
+    ? `type ${enqueueType(machine)} = $Enqueue & { ${methods.join("; ")} }\n`
+    : ""
   if (machine.input) schemas.push(`input: $types<${fields(machine.input, machine)}>()`)
   if (machine.output)
     schemas.push(`output: $types<${emitType(machine.output, machine, machine)}>()`)
@@ -301,7 +331,7 @@ function emitMachine(
     ${contracts.setup ? contracts.setup + "\n    " : ""}schemas: { ${schemas.join(", ")} },
   }).createMachine($config${name}(impl))`
   return `
-type $${name}Implementations${generic} = {
+${queue}type $${name}Implementations${generic} = {
   ${groups.join("\n  ")}
 }
 

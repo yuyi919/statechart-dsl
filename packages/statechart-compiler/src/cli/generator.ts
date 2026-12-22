@@ -8,6 +8,7 @@ import { expandToNode, joinToNode, toString, type CompositeGeneratorNode } from 
 import * as fs from "node:fs"
 import * as path from "node:path"
 import {
+  isActionCall,
   isActionDecl,
   isActionsSection,
   isActorDecl,
@@ -117,6 +118,15 @@ export function assertGenerateCompatible(machines: Machine[], target: GenerateTa
 
 function assertV5Compatible(machine: Machine): void {
   for (const node of AstUtils.streamAst(machine)) {
+    if (
+      node.$type === "InternalEventsSection" ||
+      node.$type === "EmittedSection" ||
+      (isActionCall(node) && node.kind)
+    ) {
+      throw new Error(
+        `XState v5 does not support internalEvents, emitted, raise or emit in machine ${machine.name}. Use --target v6.`,
+      )
+    }
     if (
       ((isCompoundState(node) || isParallelState(node)) && node.tags.length > 0) ||
       node.$type === "HistoryState" ||

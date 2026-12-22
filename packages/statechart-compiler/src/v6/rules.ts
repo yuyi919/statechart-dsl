@@ -16,6 +16,7 @@ import {
   constructorName,
   declaration,
   emitType,
+  eventUnion,
   fields,
   unsupported,
   typedValue,
@@ -94,7 +95,7 @@ export function emitMatch(
     pattern(machine, types, "$decision", arm.pattern, (b) => renderEdge(arm, b)),
   )
   return `{
-const { value: $decision, facts } = rules${machine.name}.evalRule_${edge.ruleset}WithTrace({ context, event })
+const { value: $decision, facts } = ${machine.internalEvents ? "$" : ""}rules${machine.name}.evalRule_${edge.ruleset}WithTrace({ context, event })
 ${arms.join("\n")}
 }`
 }
@@ -142,22 +143,25 @@ function emitMachineRules(machine: MachineIR, types: TypeDeclIR[]) {
   const { name } = machine
   const context = `$${name}Context`
   const publicInput = `$${name}RuleInput`
-  // Initial and completion events can enter a choice. Only the internal rule
-  // implementation accepts these events. Public callers keep the DSL union.
-  const routed = machine.states.some(routesByRule)
+  // Keep raised events and choice lifecycle events private to the generated rules.
+  const choice = machine.states.some(routesByRule)
+  const routed = choice || !!machine.internalEvents
   const input = routed ? `$${name}RouterInput` : publicInput
   const declarations = machine.types.map((t) => declaration(t, machine))
   declarations.push(`type ${context} = ${fields(machine.context, machine)}`)
   if (!machine.rulesets.length && !machine.facts.length) return declarations.join("\n")
-  const events = machine.events.map((e) => `({ type: "${e.name}" } & ${fields(e.params, machine)})`)
+  const events = eventUnion(machine.events, machine)
   declarations.push(
-    `type ${publicInput} = { context: ${context}, event: ${events.join(" | ") || "{ type: string }"} }`,
+    `type ${publicInput} = { context: ${context}, event: ${events || (machine.internalEvents ? "never" : "{ type: string }")} }`,
   )
 
-  if (routed)
+  if (routed) {
+    const internal = eventUnion(machine.internalEvents ?? [], machine)
+    const extra = [internal, choice && "{ type: string }"].filter(Boolean).join(" | ")
     declarations.push(
-      `type ${input} = ${publicInput} | { context: ${context}, event: { type: string } }`,
+      `type ${input} = { context: ${context}, event: ${publicInput}["event"] | ${extra || "never"} }`,
     )
+  }
 
   const visibleTypes = [...machine.types, ...types]
   function read(expr: ValueIR, bindings: Bindings, expected?: TypeIR, arm?: string): string {

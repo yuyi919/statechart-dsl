@@ -1,6 +1,6 @@
 import type { stateScope } from "./state.js"
 import type { EdgeIR, InvokeIR, MachineIR, SlotIR, ModuleIR, StateIR } from "../ir/model.js"
-import { emitType, fields, unsupported, typedValue } from "./types.js"
+import { emitType, enqueueType, fields, unsupported, typedValue } from "./types.js"
 
 type Actor = Extract<SlotIR, { kind: "actor" }>
 
@@ -49,7 +49,7 @@ export function actorSources(machine: MachineIR): string[] {
 // or declared with different types on the events that carry it.
 export function eventPayload(machine: MachineIR): string {
   const fields = new Map<string, Set<string>>()
-  for (const event of machine.events) {
+  for (const event of [...machine.events, ...(machine.internalEvents ?? [])]) {
     for (const param of event.params) {
       if (param.name === "type") continue
       const variants = fields.get(param.name) ?? new Set<string>()
@@ -172,7 +172,9 @@ export function emitInvokes(
       if (!branches.length) continue
       const result = kind === "onDone" ? "output: " + call.output : "error: unknown"
       const body = branches.map((edge) => renderEdge(edge)).join("\n")
-      parts.push(`${kind}: (${scope(", " + result)}, enqueue: $Enqueue) => {\n${body}\n}`)
+      parts.push(
+        `${kind}: (${scope(", " + result)}, enqueue: ${enqueueType(machine)}) => {\n${body}\n}`,
+      )
     }
     return "{\n" + parts.join(",\n") + "\n}"
   })

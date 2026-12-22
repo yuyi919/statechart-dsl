@@ -182,3 +182,11 @@ export function typedValue(
     ),
   )
 }
+
+export function eventUnion(events: MachineIR["events"], machine: MachineIR) {
+  return events.map((e) => `({ type: "${e.name}" } & ${fields(e.params, machine)})`).join(" | ")
+}
+
+export function enqueueType(machine: MachineIR) {
+  return machine.internalEvents || machine.emitted ? `$${machine.name}Enqueue` : "$Enqueue"
+}
