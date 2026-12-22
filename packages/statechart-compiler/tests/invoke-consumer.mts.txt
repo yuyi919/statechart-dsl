@@ -1,0 +1,90 @@
+// Copied next to the generated machines in the isolated XState v6 workspace.
+import assert from "node:assert/strict"
+import { setImmediate } from "node:timers/promises"
+import { createActor } from "xstate"
+import { implementLookup, implementOrderFlow } from "./machines.mjs"
+
+const saved: string[] = []
+const lookup = {
+  actions: {
+    save(value: string) {
+      saved.push(value)
+    },
+  },
+  guards: { valid: (value: string) => value !== "" },
+}
+function rejectedImplementations() {
+  // @ts-expect-error missing actor
+  implementLookup(lookup)
+  // @ts-expect-error wrong input
+  implementLookup({ ...lookup, actors: { search: async (_word: number) => "" } })
+  // @ts-expect-error wrong output
+  implementLookup({ ...lookup, actors: { search: async () => 42 } })
+  // @ts-expect-error actor must return a promise
+  implementLookup({ ...lookup, actors: { search: () => "" } })
+}
+for (const result of ["abc", ""]) {
+  const actor = createActor(
+    implementLookup({
+      ...lookup,
+      actors: {
+        async search(word, limit, signal) {
+          assert.deepEqual([word, limit], ["a", 3])
+          assert(signal instanceof AbortSignal)
+          return result
+        },
+      },
+    }),
+  ).start()
+  await setImmediate()
+  assert.equal(actor.getSnapshot().value, result ? "found" : "empty")
+  actor.stop()
+}
+assert.deepEqual(saved, ["abc"])
+
+for (const outcome of ["success", "failure", "retry", "cancel"] as const) {
+  const pending = Promise.withResolvers<string>()
+  const trace: unknown[] = []
+  const reason = { code: 403 }
+  const actor = createActor(
+    implementOrderFlow({
+      guards: { isHighValue: () => false, canRetry: () => outcome === "retry" },
+      actions: {
+        logStart() {},
+        incRetry() {
+          trace.push("retry")
+        },
+        recordError(error) {
+          // @ts-expect-error pure rejections require narrowing
+          const _message: string = error
+          assert.equal(error, reason)
+          trace.push(error)
+        },
+        notifyUser() {},
+      },
+      actors: {
+        chargeCard(id, signal) {
+          trace.push(id)
+          signal.addEventListener("abort", () => trace.push("abort"))
+          return pending.promise
+        },
+      },
+    }),
+  ).start()
+  actor.send({ type: "SUBMIT", amount: 2 })
+  if (outcome === "cancel") actor.send({ type: "CANCEL" })
+  if (outcome === "success" || outcome === "cancel") pending.resolve("ok")
+  else pending.reject(reason)
+  await setImmediate()
+  const expected = {
+    success: ["paid"],
+    failure: ["failed", reason],
+    retry: ["charging", "retry", reason],
+    cancel: ["cancelled", "abort"],
+  }
+  // A normal self-target never re-enters charging. A second call would log another ID.
+  const [state, ...effects] = expected[outcome]
+  assert.equal(actor.getSnapshot().value, state)
+  assert.deepEqual(trace, ["ord_001", ...effects])
+  actor.stop()
+}
