@@ -133,7 +133,7 @@ machine Session {
   )
   // Freeze the seven comparable fixtures before adding v6-only syntax.
   cpSync(source, legacySource, { recursive: true })
-  for (const file of ["payment-receipt.sc", "payment-status.sc"]) {
+  for (const file of ["payment-receipt.sc", "payment-status.sc", "payment-routing.sc"]) {
     copyFileSync(join(root, "packages/statechart-compiler/examples", file), join(source, file))
   }
   emit()
@@ -202,7 +202,7 @@ function checkConsumer() {
     `
 import { createActor, type OutputFrom } from "xstate"
 import {
-  implementPaymentReceipt, implementPaymentStatus, implementTrafficLight, implementGate, implementSession, implementCheckoutFlow,
+  implementPaymentReceipt, implementPaymentRouting, implementPaymentStatus, implementTrafficLight, implementGate, implementSession, implementCheckoutFlow,
   implementOrderFlow, implementRiskOrderFlow, implementEmotionIntakeEngine,
   rulesEmotionIntakeEngine, type Money, type EmotionTrigger
 } from "@example/lights"
@@ -224,6 +224,14 @@ const receipt: string | null = result
 const guaranteedReceipt: string = result
 // @ts-expect-error only string and null are valid
 const invalid: Result = false
+const routing = implementPaymentRouting({ actions: { notify() {} } })
+const review = createActor(routing, { input: { amount: 101, ticket: "review" } })
+const amount: number | undefined = review.getSnapshot().getInputs()["PaymentRouting.Check.Review"]?.amount
+// @ts-expect-error the review amount is a number
+const badAmount: string = review.getSnapshot().getInputs()["PaymentRouting.Check.Review"]!.amount
+review.send({ type: "APPROVE" })
+// @ts-expect-error container completion is internal
+review.send({ type: "xstate.done.state" })
 const status = createActor(implementPaymentStatus({
   actions: {
     requestPayment(currency) { currency.toUpperCase() },
@@ -314,8 +322,8 @@ import * as api from "@example/lights"
 assert.deepEqual(Object.keys(api).sort(), [
   "Decision", "EmotionTrigger", "OrderId", "RiskLevel", "SpeakerId", "StimulusTone",
   "implementCheckoutFlow", "implementEmotionIntakeEngine", "implementGate", "implementOrderFlow",
-  "implementPaymentReceipt", "implementPaymentStatus", "implementRiskOrderFlow", "implementSession", "implementTrafficLight",
-  "rulesEmotionIntakeEngine", "rulesRiskOrderFlow"
+  "implementPaymentReceipt", "implementPaymentRouting", "implementPaymentStatus", "implementRiskOrderFlow", "implementSession", "implementTrafficLight",
+  "rulesEmotionIntakeEngine", "rulesPaymentRouting", "rulesRiskOrderFlow"
 ])
 assert.throws(() => api.implementTrafficLight({ actions: {} }), { name: "TypeError", message: /logTransition/ })
 const steps = []
@@ -355,7 +363,7 @@ function writePaymentProbe() {
 import assert from "node:assert/strict"
 import { setImmediate } from "node:timers/promises"
 import { createActor } from "xstate"
-const { implementPaymentReceipt, implementPaymentStatus } = await import(process.argv[2])
+const { implementPaymentReceipt, implementPaymentRouting, implementPaymentStatus } = await import(process.argv[2])
 const audit = []
 const payment = implementPaymentReceipt({
   actions: { audit(receipt) { audit.push(receipt) } },
@@ -410,6 +418,37 @@ try {
 } finally {
   status.stop()
 }
+
+for (const [amount, decision] of [[0], [100], [101, "APPROVE"], [101, "DECLINE"]]) {
+  let notifications = 0
+  const routing = implementPaymentRouting({ actions: { notify() { notifications++ } } })
+  const actor = createActor(routing, { input: { amount, ticket: "ticket" } }).start()
+  try {
+    if (decision) {
+      const snapshot = actor.getSnapshot()
+      assert.deepEqual(snapshot.value, { Check: "Review" })
+      assert.equal(snapshot.getInputs()["PaymentRouting.Check.Review"].amount, amount)
+      assert.equal(snapshot.context.receipt, null)
+      actor.send({ type: decision })
+    }
+    const processing = amount > 0 && decision !== "DECLINE"
+    if (processing) {
+      assert.deepEqual(actor.getSnapshot().value, { Processing: { billing: "Charging", records: "Archiving" } })
+      actor.send({ type: "CHARGED" })
+      assert.deepEqual(actor.getSnapshot().value, { Processing: { billing: "Paid", records: "Archiving" } })
+      assert.equal(actor.getSnapshot().context.receipt, null)
+      assert.equal(notifications, 0)
+      actor.send({ type: "ARCHIVED" })
+    }
+    const done = actor.getSnapshot()
+    assert.equal(done.status, "done")
+    assert.equal(done.value, decision === "DECLINE" ? "Rejected" : "Complete")
+    assert.equal(done.context.receipt, decision === "DECLINE" ? null : "ticket")
+    assert.equal(notifications, processing ? 1 : 0)
+  } finally {
+    actor.stop()
+  }
+}
 `,
   )
 }
@@ -435,7 +474,7 @@ function checkTrajectories() {
     stdio: "inherit",
   })
   const files = readdirSync(generated).filter((file) => file.endsWith(".machine.ts"))
-  assert.equal(files.length, 9)
+  assert.equal(files.length, 10)
   writeFileSync(
     join(generated, "index.mts"),
     files.map((file) => `export * from "./${file}"`).join("\n"),
