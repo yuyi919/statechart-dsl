@@ -1,3 +1,4 @@
+import { effectActions, effectGenerics, effectImports, type SourceOptions } from "./effect.js"
 import { type Contracts, stateContracts, stateScope } from "./state.js"
 import {
   actorCallbacks,
@@ -47,12 +48,17 @@ function args(
 function actions(
   machine: MachineIR,
   calls: CallIR[],
+  effect: boolean,
   bindings?: Bindings,
   hookTypes?: ModuleIR["types"],
 ) {
   return calls.map((call) => {
-    if (!call.kind)
-      return `enqueue(${["impl.actions." + call.name, ...args(machine, call, bindings, hookTypes)].join(", ")})`
+    if (!call.kind) {
+      const params = args(machine, call, bindings, hookTypes)
+      if (effect)
+        return `enqueue($actions.${call.name}, { self: $self, value: [${params.join(", ")}] })`
+      return `enqueue(${["impl.actions." + call.name, ...params].join(", ")})`
+    }
     const protocol = call.kind === "raise" ? machine.internalEvents : machine.emitted
     const event = protocol?.find((e) => e.name === call.name)
     if (!event || event.params.length !== call.args.length)
@@ -79,6 +85,7 @@ function renderEdge(
   path: string,
   edge: EdgeIR,
   bindings: Bindings,
+  effect: boolean,
 ) {
   // XState merges a single patch after the transition callback. Both the
   // enqueued arguments and every RHS capture the original context.
@@ -109,7 +116,7 @@ function renderEdge(
       `context: ${block(updates)}${contracts.setup ? " as const" : ""} satisfies globalThis.Partial<$${machine.name}Context>`,
     )
   const body = [
-    ...actions(machine, edge.actions, bindings),
+    ...actions(machine, edge.actions, effect, bindings),
     parts.length ? `return { ${parts.join(", ")} }` : "return {}",
   ].join("\n")
   if (!edge.guard) return body
@@ -123,7 +130,7 @@ function params(machine: MachineIR, scope: ReturnType<typeof stateScope>, key?: 
   const type = event
     ? `{ type: "${event.name}" } & ${fields(event.params, machine)}`
     : "{ type: string }"
-  return scope.params(type, !event) + ", enqueue: " + enqueueType(machine)
+  return scope.params(type, !event, true) + ", enqueue: " + enqueueType(machine)
 }
 
 function block(parts: string[]): string {
@@ -137,11 +144,17 @@ function stateConfig(
   types: ModuleIR["types"],
   contracts: Contracts,
   aliases: ReadonlyMap<string, MachineIR>,
+  effect: boolean,
   prefix = "",
   parentContext = `$${machine.name}Context`,
 ): string {
   const path = prefix + state.name
-  const scope = stateScope(machine, state, parentContext)
+  const scope = stateScope(
+    machine,
+    state,
+    parentContext,
+    effect && machine.slots.some((s) => s.kind === "action"),
+  )
   const render = (edge: EdgeIR, bindings?: Bindings) =>
     renderEdge(
       machine,
@@ -149,11 +162,12 @@ function stateConfig(
       path,
       edge,
       bindings ? new Map([...scope.bindings, ...bindings]) : scope.bindings,
+      effect,
     )
   if (Object.hasOwn(Object.prototype, state.name)) unsupported(state, state.name)
   const sections: string[] = []
   if (state.invokes.length)
-    sections.push(emitInvokes(machine, state.invokes, types, aliases, scope, render))
+    sections.push(emitInvokes(machine, state.invokes, types, aliases, scope, render, effect))
   if (state.kind === "final" || state.kind === "parallel") sections.push(`type: "${state.kind}"`)
   if (state.history) {
     const sibling = state.history.target.slice(prefix.length)
@@ -176,7 +190,16 @@ function stateConfig(
       "states: " +
         block(
           state.children.map((child) =>
-            stateConfig(machine, child, types, contracts, aliases, path + ".", scope.context),
+            stateConfig(
+              machine,
+              child,
+              types,
+              contracts,
+              aliases,
+              effect,
+              path + ".",
+              scope.context,
+            ),
           ),
         ),
     )
@@ -205,7 +228,7 @@ ${state.onDone.map((edge) => render(edge)).join("\n")}
   for (const hook of ["entry", "exit"] as const) {
     if (!state[hook].length) continue
     // Hooks can observe any incoming event, including timers without payloads.
-    const body = actions(machine, state[hook], scope.bindings, [...machine.types, ...types])
+    const body = actions(machine, state[hook], effect, scope.bindings, [...machine.types, ...types])
     sections.push(
       `${hook}: (${params(machine, scope)}) => {\n${normalizeEvent}\n${body.join("\n")}\n}`,
     )
@@ -277,14 +300,15 @@ function emitMachine(
   contracts: Contracts,
   aliases: ReadonlyMap<string, MachineIR>,
   isChild: boolean,
+  effect: boolean,
 ) {
   if (machine.states.length && !machine.initial) unsupported(machine, "missing initial")
   const actions = machine.slots.filter((slot) => slot.kind === "action")
   const guards = machine.slots.filter((slot) => slot.kind === "guard")
   const delays = machine.slots.filter((slot) => slot.kind === "delay")
-  const actors = actorCallbacks(machine)
-  const children = childBindings(aliases, machine)
-  const sources = [...actorSources(machine), ...children.sources]
+  const actors = actorCallbacks(machine, effect)
+  const children = childBindings(aliases, machine, effect)
+  const sources = [...actorSources(machine, effect), ...children.sources]
   const { name } = machine
   for (const key of [
     ...machine.events,
@@ -297,8 +321,12 @@ function emitMachine(
   // The DSL excludes $ in identifiers. Keep helper and generic names distinct
   // from user aliases even inside the configuration factory.
   const groups = []
-  const results = actions.map((_, i) => "$R" + i)
+  const constraints = effect ? effectGenerics(machine, aliases) : undefined
+  const results = constraints ? [...constraints.keys()] : actions.map((_, i) => "$R" + i)
   const generic = results.length ? "<" + results.join(", ") + ">" : ""
+  const declaration = constraints?.size
+    ? "<" + Array.from(constraints, ([key, bound]) => key + " extends " + bound).join(", ") + ">"
+    : generic
   for (const [kind, slots] of [
     ["actions", actions],
     ["guards", guards],
@@ -311,14 +339,20 @@ function emitMachine(
           `scope: { context: { readonly [K in keyof $${name}Context]: $${name}Context[K] }, event: { type: string } }`,
         )
       const result =
-        slot.kind === "guard" ? "boolean" : `$R${i} & ([$R${i}] extends [void] ? void : never)`
+        slot.kind === "guard"
+          ? "boolean"
+          : effect
+            ? `void | $Effect.Effect<void, never, $action$${slot.name}>`
+            : `$R${i} & ([$R${i}] extends [void] ? void : never)`
       return `${slot.name}: (${params.join(", ")}) => ${result}`
     })
     groups.push(`${kind}: { ${callbacks.join("; ")} }`)
   }
   if (delays.length) {
     const scope = `{ context: globalThis.Readonly<$${name}Context>, event: { type: string } }`
-    groups.push(`delays: { ${delays.map((delay) => delay.name + ": (scope: " + scope + ") => number").join("; ")} }`)
+    groups.push(
+      `delays: { ${delays.map((delay) => delay.name + ": (scope: " + scope + ") => number").join("; ")} }`,
+    )
   }
   if (actors.length) groups.push(`actors: { ${actors.join("; ")} }`)
   if (children.callbacks.length) groups.push(`children: { ${children.callbacks.join("; ")} }`)
@@ -346,40 +380,43 @@ function emitMachine(
   if (machine.input) schemas.push(`input: $types<${fields(machine.input, machine)}>()`)
   if (machine.output)
     schemas.push(`output: $types<${emitType(machine.output, machine, machine)}>()`)
-  const logic = `$setup({
+  const named = effect && actions.length ? effectActions(machine, actions) : undefined
+  if (named) schemas.push(named.schema)
+  const logic = `$setup({${named ? "\n    " + named.sources : ""}
     ${delays.length ? "delays: impl.delays," : ""}
     ${sources.length ? `actors: { ${sources.join(", ")} },` : ""}
     ${contracts.setup ? contracts.setup + "\n    " : ""}schemas: { ${schemas.join(", ")} },
   }).createMachine($config${name}(impl))`
   return `
-${queue}type $${name}Implementations${generic} = {
+${queue}${named?.type ?? ""}type $${name}Implementations${declaration} = {
   ${groups.join("\n  ")}
 }
 
-function $config${name}${generic}(impl: $${name}Implementations${generic}) {
+function $config${name}${declaration}(impl: $${name}Implementations${generic}) {
   return {
     id: "${name}",
     ${contextConfig(machine, types)}
     ${machine.initial ? contracts.initial(machine) + "," : ""}
     states: {
-      ${machine.states.map((state) => stateConfig(machine, state, types, contracts, aliases)).join(",\n      ")}
+      ${machine.states.map((state) => stateConfig(machine, state, types, contracts, aliases, effect)).join(",\n      ")}
     }
   } as const
 }
 
-export function implement${name}${generic}(impl: $${name}Implementations${generic}) {
+export function implement${name}${effect ? "Effect" : ""}${declaration}(impl: $${name}Implementations${generic}) {
   ${checks.join("\n  ")}
   return ${isChild ? `$register(${logic})` : logic}
 }
 `
 }
 
-export function emitSource(ir: ModuleIR) {
+export function emitSource(ir: ModuleIR, options?: SourceOptions) {
+  const effect = options?.services !== undefined
   if (!ir.machines.length) throw new Error("emit-pkg requires at least one machine")
   // Only exported constructors occupy the same value namespace as the factories and rules.
   const generatedNames = new Set<string>()
   for (const machine of ir.machines) {
-    generatedNames.add("implement" + machine.name)
+    generatedNames.add("implement" + machine.name + (effect ? "Effect" : ""))
     if (machine.rulesets.length || machine.facts.length) generatedNames.add("rules" + machine.name)
   }
   for (const type of ir.types) {
@@ -398,7 +435,10 @@ export function emitSource(ir: ModuleIR) {
   const asyncImport = ir.machines.some((m) => m.slots.some((slot) => slot.kind === "actor"))
     ? ", createAsyncLogic as $createAsyncLogic"
     : ""
-  return `import { setup as $setup, types as $types${asyncImport} } from "xstate"
+  const imports = options?.services
+    ? effectImports(options.services)
+    : `import { setup as $setup, types as $types${asyncImport} } from "xstate"`
+  return `${imports}
 
 // The DSL exposes the v5 timer name to guards, transitions and state hooks.
 function $event(event: { type: string }) {
@@ -409,7 +449,7 @@ function $event(event: { type: string }) {
 }
 
 type $Enqueue = <Args extends unknown[]>(action: (...args: Args) => void, ...args: Args) => void
-${emitRules(ir, hasChildren)}${
+${options?.core ?? emitRules(ir, hasChildren)}${
     hasChildren
       ? `
 // Keep the nominal type nameable in consumer declarations without exporting its key.
@@ -431,7 +471,7 @@ function $child<T extends $BoundChildLogic & { id: string }>(logic: T, name: str
 `
       : ""
   }
-${machines.map(({ machine, contracts, aliases }) => emitMachine(machine, ir.types, contracts, aliases, children.has(machine))).join("")}`.replace(
+${machines.map(({ machine, contracts, aliases }) => emitMachine(machine, ir.types, contracts, aliases, children.has(machine), effect)).join("")}`.replace(
     /\n[ \t]+(?=\n)/g,
     "\n",
   )

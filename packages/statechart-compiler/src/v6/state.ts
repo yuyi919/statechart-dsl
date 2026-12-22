@@ -51,7 +51,14 @@ export function stateContracts(machine: MachineIR) {
 
 export type Contracts = ReturnType<typeof stateContracts>
 
-export function stateScope(machine: MachineIR, state: StateIR, parentContext: string) {
+export function stateScope(
+  machine: MachineIR,
+  state: StateIR,
+  parentContext: string,
+  namedActions = false,
+) {
+  const extra = namedActions ? ", actions: $actions, self: $self" : ""
+  const types = namedActions ? `, actions: $${machine.name}Actions, self: $Self` : ""
   const context =
     parentContext + (state.refinements ? " & " + fields(state.refinements, machine) : "")
   const input = state.params ? ", input: " + fields(state.params, machine) : ""
@@ -60,8 +67,8 @@ export function stateScope(machine: MachineIR, state: StateIR, parentContext: st
   return {
     context,
     bindings,
-    params(eventType: string, raw = false) {
-      return `{ context, ${raw ? "event: $raw" : "event"}${input ? ", input" : ""} }: { context: ${context}, event: ${eventType}${input} }`
+    params(eventType: string, raw = false, enqueue = false) {
+      return `{ context, ${raw ? "event: $raw" : "event"}${input ? ", input" : ""}${enqueue ? extra : ""} }: { context: ${context}, event: ${eventType}${input}${enqueue ? types : ""} }`
     },
   }
 }

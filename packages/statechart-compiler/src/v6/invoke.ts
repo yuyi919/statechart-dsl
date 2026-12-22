@@ -1,3 +1,4 @@
+import { operationContract } from "../ir/model.js"
 import type { stateScope } from "./state.js"
 import type { EdgeIR, InvokeIR, MachineIR, SlotIR, ModuleIR, StateIR } from "../ir/model.js"
 import { emitType, enqueueType, fields, unsupported, typedValue } from "./types.js"
@@ -9,12 +10,7 @@ function actors(machine: MachineIR) {
 }
 
 function output(actor: Actor, machine: MachineIR) {
-  const type = actor.returnType
-  // As in v5, both T and Promise<T> describe an asynchronous result T.
-  const result =
-    type.kind === "named" && type.name === "Promise" && type.args.length === 1
-      ? type.args[0]!
-      : type
+  const result = operationContract(actor).success
   const name = emitType(result, actor, machine)
   // A type alias or union can also hide a promise. Keep simple outputs compact.
   return result.kind === "union" ||
@@ -28,15 +24,28 @@ function input(actor: Actor, machine: MachineIR) {
   return "[" + actor.params.map((p) => emitType(p.type, p, machine)).join(", ") + "]"
 }
 
-export function actorCallbacks(machine: MachineIR): string[] {
+export function actorCallbacks(machine: MachineIR, effect: boolean): string[] {
   return actors(machine).map((actor) => {
     const params = actor.params.map((p, i) => `arg${i}: ${emitType(p.type, p, machine)}`)
+    if (effect) {
+      const failure = emitType(operationContract(actor).failure, actor, machine)
+      return `${actor.name}: (${params.join(", ")}) => $Effect.Effect<${output(actor, machine)}, ${failure}, $actor$${actor.name}>`
+    }
     params.push("signal: globalThis.AbortSignal")
     return `${actor.name}: (${params.join(", ")}) => globalThis.Promise<${output(actor, machine)}>`
   })
 }
 
-export function actorSources(machine: MachineIR): string[] {
+export function actorSources(machine: MachineIR, effect: boolean): string[] {
+  if (effect)
+    return actors(machine).map(
+      (actor) =>
+        `${actor.name}: $createEffectLogic({
+      schemas: { input: $types<${input(actor, machine)}>() },
+      effect: ({ input }) => impl.actors.${actor.name}(...input)
+    })`,
+    )
+
   return actors(machine).map(
     (actor) =>
       `${actor.name}: $createAsyncLogic<${output(actor, machine)}, ${input(actor, machine)}>({
@@ -69,11 +78,19 @@ function childKey(alias: string) {
   return "$child$" + alias
 }
 
-export function childBindings(aliases: ReadonlyMap<string, MachineIR>, parent: MachineIR) {
+export function childBindings(
+  aliases: ReadonlyMap<string, MachineIR>,
+  parent: MachineIR,
+  effect: boolean,
+) {
   const callbacks = []
   const sources = []
   for (const [alias, child] of aliases) {
-    callbacks.push(`${alias}: globalThis.ReturnType<typeof implement${child.name}>`)
+    callbacks.push(
+      effect
+        ? `${alias}: $Child$${alias}`
+        : `${alias}: globalThis.ReturnType<typeof implement${child.name}>`,
+    )
     sources.push(
       `${childKey(alias)}: $child(impl?.children?.${alias}, "${child.name}", "${parent.name} requires children.${alias}")`,
     )
@@ -121,6 +138,7 @@ function childCall(
   return {
     src: childKey(invoke.alias),
     input: child.input ? `${fields(child.input, child)} => ({ ${entries.join(", ")} })` : undefined,
+    error: "unknown",
     output: child.output ? emitType(child.output, child, child) : "unknown",
   }
 }
@@ -148,6 +166,7 @@ function actorCall(
     src: actor.name,
     input: `${input(actor, machine)} => [${args.join(", ")}]`,
     output: output(actor, machine),
+    error: `$Failure<${emitType(operationContract(actor).failure, actor, machine)}>`,
   }
 }
 
@@ -158,22 +177,25 @@ export function emitInvokes(
   aliases: ReadonlyMap<string, MachineIR>,
   state: ReturnType<typeof stateScope>,
   renderEdge: (edge: EdgeIR) => string,
+  effect: boolean,
 ) {
   const calls = invokes.map((invoke) => {
     const call =
       "child" in invoke
         ? childCall(machine, aliases.get(invoke.alias)!, invoke, types, state)
         : actorCall(machine, invoke, types, state)
-    const scope = (payload = "") => state.params(`{ type: string${payload} }`)
+    const scope = (payload = "", enqueue = false) =>
+      state.params(`{ type: string${payload} }`, false, enqueue)
     const parts = [`src: "${call.src}"`]
     if (call.input) parts.push(`input: (${scope(eventPayload(machine))}): ${call.input}`)
     for (const kind of ["onDone", "onError"] as const) {
       const branches = invoke.branches.filter((edge) => edge.kind === kind)
       if (!branches.length) continue
-      const result = kind === "onDone" ? "output: " + call.output : "error: unknown"
+      const result =
+        kind === "onDone" ? "output: " + call.output : "error: " + (effect ? call.error : "unknown")
       const body = branches.map((edge) => renderEdge(edge)).join("\n")
       parts.push(
-        `${kind}: (${scope(", " + result)}, enqueue: ${enqueueType(machine)}) => {\n${body}\n}`,
+        `${kind}: (${scope(", " + result, true)}, enqueue: ${enqueueType(machine)}) => {\n${body}\n}`,
       )
     }
     return "{\n" + parts.join(",\n") + "\n}"
