@@ -62,7 +62,7 @@ h1 {
 
 .grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
   gap: 1.25rem;
 }
 
@@ -167,6 +167,7 @@ button.ghost {
   padding-left: 1.2rem;
   font-size: 0.84rem;
   max-height: 11rem;
+  overflow-wrap: anywhere;
   overflow-y: auto;
 }
 

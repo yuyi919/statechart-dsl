@@ -3,13 +3,14 @@ import { expect, test } from "vite-plus/test"
 import { createCheckout } from "../src/checkout"
 
 function start(amount: number, orderId = "A") {
-  const checkout = createCheckout({ amount, orderId }, () => {})
+  const logs: string[] = []
+  const checkout = createCheckout({ amount, orderId }, (message) => logs.push(message))
   const commits: unknown[] = []
   checkout.actor.subscribe(({ context, value }) => {
     commits.push([value, context.receipt, context.channel])
   })
   checkout.actor.start()
-  return { checkout, actor: checkout.actor, commits }
+  return { checkout, actor: checkout.actor, commits, logs }
 }
 
 test("Review exposes only its local input and decline finishes without a charge", () => {
@@ -68,6 +69,12 @@ test("stopping a checkout cancels its charge and stale controls cannot settle th
   old.actor.stop()
   expect(charge.signal.aborted).toBe(true)
   expect(old.checkout.pending).toBeUndefined()
+  expect(old.logs).toEqual([
+    "primary · charge(A) 等待扣款",
+    "primary · 已取消扣款",
+    "backup · charge(A) 等待扣款",
+    "backup · 已取消扣款",
+  ])
   const next = start(50, "B")
   charge.complete()
   await setImmediate()

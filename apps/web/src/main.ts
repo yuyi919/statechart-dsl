@@ -380,6 +380,14 @@ function mountCheckout() {
   const detail = document.createElement("output")
   detail.className = "checkout-detail"
   const actions = document.createElement("div")
+  // 每次状态切换都替换按钮，避免双击的第二次点击触发原位的新操作。
+  actions.addEventListener(
+    "click",
+    (event) => {
+      if (event.detail > 1) event.stopPropagation()
+    },
+    { capture: true },
+  )
   controlsEl.append(detail, actions)
 
   function startOrder() {
