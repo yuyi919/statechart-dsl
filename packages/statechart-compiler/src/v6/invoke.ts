@@ -1,5 +1,5 @@
 import type { EdgeIR, InvokeIR, MachineIR, SlotIR, TypeDeclIR } from "../ir/model.js"
-import { allowsUndefined, emitType, unsupported, value } from "./types.js"
+import { emitType, unsupported, typedValue } from "./types.js"
 
 type Actor = Extract<SlotIR, { kind: "actor" }>
 
@@ -60,19 +60,19 @@ export function emitInvokes(
   renderEdge: (edge: EdgeIR, bindings: ReadonlyMap<string, string>) => string,
 ) {
   const sources = actors(machine)
+  const visibleTypes = [...machine.types, ...types]
   const calls = invokes.map((invoke) => {
     const actor = sources.find((slot) => slot.name === invoke.actor)
     if (!actor) unsupported(invoke, "unresolved actor " + invoke.actor)
-    const args = invoke.args.map((arg, i) => {
-      const param = actor.params[i]!
-      return value(arg, invoke, machine, undefined, (path) => {
-        if (!path.startsWith("event.") || path === "event.type") return
-        const read = path.replaceAll(".", "?.")
-        if (arg.kind === "path" && allowsUndefined(param.type, [...machine.types, ...types]))
-          return read
-        return `$required(${read}, "${machine.name}.${actor.name} ${path}")`
-      })
-    })
+    const args = invoke.args.map((arg, i) =>
+      typedValue(
+        arg,
+        machine,
+        visibleTypes,
+        actor.params[i]!.type,
+        machine.name + "." + actor.name,
+      ),
+    )
     const scope = (payload = "") =>
       `{ context: $${machine.name}Context, event: { type: string${payload} } }`
     const parts = [

@@ -20,6 +20,7 @@ test("invoke emits typed guards, outputs and rejection paths", async ({ onTestFi
     lookup,
     `
 type Query = string | undefined
+data Filter { SearchBy(q: Query) }
 machine Search {
   events { GO(q: string) CANCEL EMPTY }
   actors { find(q: string): string }
@@ -34,10 +35,10 @@ machine Search {
 
 machine OptionalSearch {
   events { GO(q: string) EMPTY }
-  actors { find(q: Query): string }
+  actors { find(q: Query, filter: Filter): string }
   initial idle
   state idle { on GO -> searching on EMPTY -> searching }
-  state searching { invoke find(event.q) { onDone -> done } }
+  state searching { invoke find(event.q, Filter.SearchBy(event.q)) { onDone -> done } }
   final done
 }
 

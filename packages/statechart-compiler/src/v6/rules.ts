@@ -12,13 +12,12 @@ import type {
 } from "../ir/model.js"
 import {
   type Bindings,
-  allowsUndefined,
   constructorName,
   declaration,
   emitType,
   fields,
   unsupported,
-  value,
+  typedValue,
 } from "./types.js"
 
 // Both rule conditions and transition arms use this matcher. Bind only after
@@ -111,29 +110,15 @@ function emitMachineRules(machine: MachineIR, types: TypeDeclIR[]) {
   )
 
   const visibleTypes = [...machine.types, ...types]
-  // Only a selected result (or one of its constructor arguments) has a
-  // required output type. A missing path in a condition stays undefined.
   function read(expr: ValueIR, bindings: Bindings, expected?: TypeIR, arm?: string): string {
-    function pathValue(path: string) {
-      const [root, ...keys] = path.split(".")
-      if (!root) return
-      let base = bindings.get(root)
-      if (!base && (root === "context" || root === "ctx")) base = "context"
-      if (!base && root === "event") base = "event"
-      if (!base && root === "facts") base = buildingFacts ? "$fact$" + keys.shift() : "facts"
-      if (!base) return
-      const access = keys.reduce((ref, key) => `$field(${ref}, "${key}")`, base)
-      return expected && !allowsUndefined(expected, visibleTypes)
-        ? `$required(${access}, "${arm} ${path}")`
-        : access
-    }
-    if (expr.kind !== "call" || !expected) return value(expr, machine, machine, bindings, pathValue)
-    const [type, variant] = expr.path.split(".")
-    const decl = visibleTypes.find((t) => t.name === type)
-    const params =
-      decl?.kind === "data" ? decl.variants.find((v) => v.name === variant)?.params : undefined
-    return value(expr, machine, machine, bindings, pathValue, (arg, i) =>
-      read(arg, bindings, decl?.kind === "newtype" ? decl.type : params?.[i]?.type, arm),
+    return typedValue(
+      expr,
+      machine,
+      visibleTypes,
+      expected,
+      arm ?? machine.name,
+      bindings,
+      buildingFacts,
     )
   }
 
@@ -241,10 +226,13 @@ return { computeFacts, ${members.join(", ")} }
 }
 
 export function emitRules(ir: ModuleIR) {
-  const required = ir.machines.some(
-    (m) => m.rulesets.length || m.slots.some((s) => s.kind === "actor"),
-  )
+  const required = ir.machines.some((m) => m.rulesets.length || m.facts.length || m.slots.length)
     ? `
+function $field<T,K extends string>(obj:T,key:K): T extends unknown ? K extends keyof T ? T[K] : undefined : never
+function $field(obj:unknown,key:string):unknown {
+  return typeof obj==="object" && obj!==null && globalThis.Object.hasOwn(obj,key)
+    ? globalThis.Reflect.get(obj,key) : undefined
+}
 function $required<T>(value:T|undefined,label:string):T {
   if(value===undefined) throw new globalThis.TypeError("Missing required value: "+label)
   return value
@@ -255,11 +243,6 @@ function $required<T>(value:T|undefined,label:string):T {
     ? `
 type $Trace<T,A,F> = { ruleset: string, strategy: "first"|"sum"|"max"|"collect", facts: F, value: T, matchedArms: readonly $Arm<A>[] }
 type $Arm<T> = { armIndex: number, ruleId: string, wildcard: boolean, bindings: globalThis.Record<string, unknown>, result: T }
-function $field<T,K extends string>(obj:T,key:K): T extends unknown ? K extends keyof T ? T[K] : undefined : never
-function $field(obj:unknown,key:string):unknown {
-  return typeof obj==="object" && obj!==null && globalThis.Object.hasOwn(obj,key)
-    ? globalThis.Reflect.get(obj,key) : undefined
-}
 `
     : ""
   return [

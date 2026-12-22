@@ -141,8 +141,8 @@ const optionalQueries: (string | undefined)[] = []
 const optional = createActor(
   implementOptionalSearch({
     actors: {
-      async find(q) {
-        optionalQueries.push(q)
+      async find(q, filter) {
+        optionalQueries.push(q, filter.q)
         return ""
       },
     },
@@ -150,6 +150,6 @@ const optional = createActor(
 ).start()
 optional.send({ type: "EMPTY" })
 await setImmediate()
-assert.deepEqual(optionalQueries, [undefined])
+assert.deepEqual(optionalQueries, [undefined, undefined])
 assert.equal(optional.getSnapshot().value, "done")
 optional.stop()

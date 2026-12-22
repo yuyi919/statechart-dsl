@@ -131,3 +131,45 @@ export function value(
   if (path.length === 1) return constructorName(root, machine) + suffix
   return unsupported(owner, "expression " + expr.path)
 }
+
+// Each constructor argument has its own expected type. A condition has no
+// required output, so a missing field in a condition stays undefined.
+export function typedValue(
+  expr: ValueIR,
+  machine: MachineIR,
+  visibleTypes: readonly TypeDeclIR[],
+  expected: TypeIR | undefined,
+  label: string,
+  bindings?: Bindings,
+  buildingFacts = false,
+): string {
+  function pathValue(path: string) {
+    const [root, ...keys] = path.split(".")
+    if (!root) return
+    let base = bindings?.get(root)
+    if (!base && (root === "context" || root === "ctx")) base = "context"
+    if (!base && root === "event") base = "event"
+    if (!base && root === "facts") base = buildingFacts ? "$fact$" + keys.shift() : "facts"
+    if (!base) return
+    const access = keys.reduce((ref, key) => `$field(${ref}, "${key}")`, base)
+    return expected && !allowsUndefined(expected, visibleTypes)
+      ? `$required(${access}, "${label} ${path}")`
+      : access
+  }
+  if (expr.kind !== "call" || !expected) return value(expr, machine, machine, bindings, pathValue)
+  const [type, variant] = expr.path.split(".")
+  const decl = visibleTypes.find((t) => t.name === type)
+  const params =
+    decl?.kind === "data" ? decl.variants.find((v) => v.name === variant)?.params : undefined
+  return value(expr, machine, machine, bindings, pathValue, (arg, i) =>
+    typedValue(
+      arg,
+      machine,
+      visibleTypes,
+      decl?.kind === "newtype" ? decl.type : params?.[i]?.type,
+      label,
+      bindings,
+      buildingFacts,
+    ),
+  )
+}
