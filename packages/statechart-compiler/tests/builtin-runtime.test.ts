@@ -1,0 +1,213 @@
+import { execFileSync } from "node:child_process"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { assert, expect, test } from "vite-plus/test"
+import { loadLiveRules, type LiveEvalInput } from "../src/browser.js"
+import { loadDocuments } from "../src/cli/cli-util.js"
+import { compileModuleIR } from "../src/ir/lower.js"
+import { emitSource } from "../src/v6/emit.js"
+import { compileFixture } from "./compile-fixture.js"
+
+type Trace = {
+  value: unknown
+  matchedArms: readonly { result: unknown; bindings: unknown }[]
+}
+
+async function evaluators(source: string) {
+  const live = await loadLiveRules(source)
+  assert(live.ok, JSON.stringify(live.diagnostics))
+  const { bundle } = live
+  const aot = await compileFixture<Record<string, (input: LiveEvalInput) => Trace>>(source, "v6")
+  return [
+    (rule: string, input: LiveEvalInput) => bundle.evaluateRuleset(rule, input),
+    (rule: string, input: LiveEvalInput) => aot[`evalRule_${rule}WithTrace`]!(input),
+  ]
+}
+
+function check(trace: Trace, rule: string, armIndex: number, value: unknown, bindings?: object) {
+  expect(trace).toMatchObject({
+    ruleset: rule,
+    strategy: "first",
+    matchedArms: [{ armIndex, ruleId: `${rule}#${armIndex}`, wildcard: bindings === undefined }],
+  })
+  expect(trace.value).toStrictEqual(value)
+  expect(trace.matchedArms[0]?.result).toStrictEqual(value)
+  expect(trace.matchedArms[0]?.bindings).toEqual(bindings ?? {})
+}
+
+const none = { _adt: "Option", _tag: "None" }
+const some = (value: unknown) => ({ _adt: "Option", _tag: "Some", value })
+const ok = (value: unknown) => ({ _adt: "Result", _tag: "Ok", value })
+const err = (error: unknown) => ({ _adt: "Result", _tag: "Err", error })
+
+test("Option aliases preserve nested payloads, is bindings and missing value semantics", async () => {
+  const source = `
+type Count = Option<number>
+type Maybe = number | undefined
+type Loose = Option<Maybe>
+machine Probe {
+  events { A(n: number, count: Count) B }
+  ruleset wrap -> Count { _ => Option.Some(event.n) }
+  ruleset loose -> Loose { _ => Option.Some(event.n) }
+  ruleset inspect -> Option<Count> {
+    | event.count is Option.Some(n) where n >= 0 => Option.Some(Option.Some(n))
+    | event.count is Option.None => Option.Some(Option.None)
+    _ => Option.None
+  }
+  initial Idle
+  state Idle { on A -> Idle on B -> Idle }
+}`
+  for (const run of await evaluators(source)) {
+    const inspect = (count: unknown) =>
+      run("inspect", { context: {}, event: { type: "A", n: 0, count } })
+    check(inspect(some(0)), "inspect", 0, some(some(0)), { n: 0 })
+    check(inspect(none), "inspect", 1, some(none), {})
+    check(inspect(some(-1)), "inspect", 2, none)
+    check(inspect({ ...some(1), _adt: "Other" }), "inspect", 2, none)
+    const missing = { context: {}, event: { type: "B" } }
+    expect(() => run("wrap", missing)).toThrow(
+      new TypeError("Missing required value: wrap#0 event.n"),
+    )
+    check(run("loose", missing), "loose", 0, some(undefined))
+  }
+})
+
+test("Result checks each argument's instantiated type, including inside optional containers", async () => {
+  const source = `
+type Maybe = number | undefined
+type Success = Result<Maybe, number>
+type Failure = Result<number, Maybe>
+type Nested = Option<number> | undefined
+machine Probe {
+  events { A(n: number) B }
+  ruleset requiredOk -> Failure { _ => Result.Ok(event.n) }
+  ruleset requiredErr -> Success { _ => Result.Err(event.n) }
+  ruleset nested -> Result<Nested, string> { _ => Result.Ok(Option.Some(event.n)) }
+  ruleset looseOk -> Success { _ => Result.Ok(event.n) }
+  ruleset looseErr -> Failure { _ => Result.Err(event.n) }
+  initial Idle
+  state Idle { on A -> Idle on B -> Idle }
+}`
+  for (const run of await evaluators(source)) {
+    const missing = { context: {}, event: { type: "B" } }
+    for (const rule of ["requiredOk", "requiredErr", "nested"]) {
+      expect(() => run(rule, missing)).toThrow(
+        new TypeError(`Missing required value: ${rule}#0 event.n`),
+      )
+    }
+    check(run("looseOk", missing), "looseOk", 0, ok(undefined))
+    check(run("looseErr", missing), "looseErr", 0, err(undefined))
+    check(run("nested", { context: {}, event: { type: "A", n: 0 } }), "nested", 0, ok(some(0)))
+  }
+})
+
+const route = `
+newtype Ticket = string
+type Lookup = Option<Ticket>
+type Reply = Result<Lookup, string>
+machine Route {
+  context { selected: string = "T" }
+  events { START NEXT CHECK(reply: Reply) }
+  ruleset decide -> Reply {
+    | ctx.selected == "" => Result.Err("declined")
+    | ctx.selected == "missing" => Result.Ok(Option.None)
+    _ => Result.Ok(Option.Some(Ticket(ctx.selected)))
+  }
+  ruleset inspect -> string {
+    | event.reply is Result.Ok(Option.Some(Ticket(id))) => id
+    | event.reply is Result.Err(error: reason) => reason
+    _ => "miss"
+  }
+  initial Idle
+  state Idle {
+    on CHECK -> Idle
+    on START -> match decide {
+      | Result.Err(reason) => Failed(reason)
+      | Result.Ok(Option.None) => Idle
+      | Result.Ok(Option.Some(Ticket(id))) => Ready(id) assign { selected = "" }
+    }
+  }
+  state Ready(ticket: string) { on NEXT -> Choose }
+  choice Choose {
+    match decide {
+      | Result.Ok(Option.None) => Idle
+      | Result.Ok(Option.Some(Ticket(id))) => Ready(id)
+      | Result.Err(reason) => Failed(reason) assign { selected = reason }
+    }
+  }
+  state Failed(message: string) {}
+}`
+
+test("live and v6 agree on match and choice selector traces and nested Result bindings", async () => {
+  for (const run of await evaluators(route)) {
+    const decide = (selected: string) =>
+      run("decide", { context: { selected }, event: { type: "START" } })
+    const inspect = (reply: unknown) =>
+      run("inspect", { context: { selected: "T" }, event: { type: "CHECK", reply } })
+    const found = ok(some({ _tag: "Ticket", value: "T" }))
+    check(decide("T"), "decide", 2, found)
+    check(decide("missing"), "decide", 1, ok(none), {})
+    check(decide(""), "decide", 0, err("declined"), {})
+    check(inspect(found), "inspect", 0, "T", { id: "T" })
+    check(inspect(err("declined")), "inspect", 1, "declined", { reason: "declined" })
+    check(inspect(ok(none)), "inspect", 2, "miss")
+    check(inspect({ ...err("other"), _adt: "Other" }), "inspect", 2, "miss")
+  }
+})
+
+test("a v6 actor evaluates the selector once per match and choice and routes Err as data", async ({
+  onTestFinished,
+}) => {
+  const stage = mkdtempSync(join(import.meta.dirname, ".builtin-"))
+  onTestFinished(() => rmSync(stage, { recursive: true, force: true }))
+  const source = join(stage, "route.sc")
+  writeFileSync(source, route)
+  const [doc] = await loadDocuments([source])
+  expect(doc!.diagnostics?.filter((d) => d.severity === 1)).toEqual([])
+  writeFileSync(join(stage, "route.mts"), emitSource(compileModuleIR(doc!.parseResult.value)))
+  writeFileSync(
+    join(stage, "consumer.mts"),
+    `
+import assert from "node:assert/strict"
+import { createActor } from "xstate"
+import { implementRoute, rulesRoute } from "./route.mjs"
+
+let calls = 0
+const decide = rulesRoute.evalRule_decideWithTrace
+rulesRoute.evalRule_decideWithTrace = (input) => {
+  calls++
+  return decide(input)
+}
+const actor = createActor(implementRoute({})).start()
+assert.equal(calls, 0)
+actor.send({ type: "START" })
+assert.equal(calls, 1)
+assert.equal(actor.getSnapshot().value, "Ready")
+assert.equal(actor.getSnapshot().getInputs()["Route.Ready"]?.ticket, "T")
+assert.equal(actor.getSnapshot().context.selected, "")
+actor.send({ type: "NEXT" })
+assert.equal(calls, 2)
+assert.equal(actor.getSnapshot().value, "Failed")
+assert.equal(actor.getSnapshot().getInputs()["Route.Failed"]?.message, "declined")
+assert.equal(actor.getSnapshot().context.selected, "declined")
+actor.stop()
+`,
+  )
+  execFileSync(
+    process.execPath,
+    [
+      join(import.meta.dirname, "../../../node_modules/typescript/bin/tsc"),
+      "--ignoreConfig",
+      "--strict",
+      "--types",
+      "node",
+      "--module",
+      "NodeNext",
+      "--target",
+      "ES2024",
+      "consumer.mts",
+    ],
+    { cwd: stage, stdio: "inherit" },
+  )
+  execFileSync(process.execPath, ["consumer.mjs"], { cwd: stage, stdio: "inherit" })
+}, 20000)
