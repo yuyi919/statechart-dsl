@@ -8,6 +8,7 @@
 
 | 改动 | 先读 |
 | --- | --- |
+| 探索方案、检验假设或校准领域术语 | 按[工作流路由](.agents/skills/README.md)选择 brainstorming、grilling 或 domain-modeling |
 | 起步、端口、模板改名 | [README](README.md) |
 | 构建、测试、隔离产物验证 | [CONTRIBUTING](CONTRIBUTING.md) |
 | 跨包边界、增包、共享包导出 | [架构](docs/ARCHITECTURE.md) 和 [ADR 0002](docs/adr/0002-packed-shared-packages.md) |
@@ -18,6 +19,8 @@
 | 记录架构取舍 | [讨论记录](docs/discussions/README.md) 和相关 ADR |
 
 下方 Backlog.md 通用说明中的 `backlog` 使用仓库根的 `pnpm --silent dlx backlog.md@1.57.4`；不属于安装或构建步骤。
+
+通过 [REVIEW.md](docs/REVIEW.md) 处理外部反馈，关联或新建 GitHub Issue 前取得维护者确认。内部计划保存在 Backlog，交付后保留已完成记录，按需归档。
 
 ## 静态约定
 

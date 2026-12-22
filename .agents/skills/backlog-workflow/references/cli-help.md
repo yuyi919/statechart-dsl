@@ -1,6 +1,6 @@
 # Backlog.md 1.57.4 命令核验与示例
 
-项目使用 [官方 CLI 与内置 Agent 指令](https://github.com/MrLesk/Backlog.md/tree/3f6349bae5c26abdf5ac528c3a9fdde723a9ab6c)。本页只收录容易误用的命令。以下示例在仓库根目录执行，按需将 `backlog` 换为 `pnpm --silent dlx backlog.md@1.57.4`。示例中的 ID 必须换成目标记录的实际 ID。
+参考[官方 CLI 与内置 Agent 指令](https://github.com/MrLesk/Backlog.md/tree/3f6349bae5c26abdf5ac528c3a9fdde723a9ab6c)。本页只收录容易误用的命令。以下示例在仓库根目录执行，按需将 `backlog` 换为 `pnpm --silent dlx backlog.md@1.57.4`。示例中的 ID 必须换成目标记录的实际 ID。
 
 ## 只读查询
 
@@ -18,12 +18,28 @@
 
 ## 写入前确认影响
 
-- **草稿**　`backlog draft promote DRAFT-1` 会分配正式任务 ID。根据原题和描述用 `backlog task list --search "原题" --plain` 定位并回读。已释放的草稿编号可能复用，勿用它追踪正式任务。
+- **草稿**　`backlog draft promote DRAFT-N` 会分配正式任务 ID。根据原题和描述用 `backlog task list --search "原题" --plain` 定位并回读。已释放的草稿编号可能复用，勿用它追踪正式任务。
 - **阶段与依赖**　`backlog milestone add "阶段名"` 创建里程碑。用 `milestone list --plain` 核对。创建子任务时，`--parent TASK-N --dep TASK-M --milestone m-0` 分别表示归属、前置条件和阶段，三者可以独立使用。此处只演示语法，不代表这两个任务存在依赖。
 - **任务计划**　官方 `instructions task-creation` 建议未来任务只写目的与验收条件。本版 CLI 实测可在 To Do 写入 --plan，并不会自动开工。跨任务初稿按项目约定放共享文档，具体实施以任务计划为准。
-- **覆盖与追加**　`--plan`、`--notes`、`--final-summary` 替换对应字段。只增补时分别用 `--append-plan`、`--append-notes`、`--append-final-summary`。追加引用用 `--add-ref`、`--add-doc`。多条验收标准重复传 `--ac`。
-- **文档**　编辑命令为 `backlog doc update doc-N --content "完整正文"`。先回读并保留旧内容。避免直接把含 YAML 文件头的 view 输出当成新正文。
+- **文档**　用 `backlog doc update doc-N --content "完整正文"` 替换全部正文。先回读并保留旧内容。避免直接把含 YAML 文件头的 view 输出当成新正文。
 - **决策**　替代决策先创建并回读新记录。确认取代关系后，在旧记录运行 `backlog decision edit decision-1 --superseded-by decision-2 -s superseded`。只设链接不会改变状态。
+
+### 编辑任务时区分替换与追加
+
+`backlog task edit TASK-N` 的以下替换选项会覆盖现值。先查看记录，只增补时优先选择右栏。
+
+| 字段 | 替换 | 追加 |
+| --- | --- | --- |
+| 实施计划 | `--plan` | `--append-plan` |
+| 进展 | `--notes` | `--append-notes` |
+| 总结 | `--final-summary` | `--append-final-summary` |
+| 文档 | `--doc` | `--add-doc` |
+| 引用 | `--ref` | `--add-ref` |
+| 验收标准 | `--acceptance-criteria` | 重复使用 `--ac` |
+| 负责人 | `-a` | 先核对并保留原有名单，再传完整列表 |
+| 前置任务 | `--dep` | 先核对并保留已有依赖，再传完整列表 |
+
+验收标准和完成条件各自从 1 开始编号。`--remove-ac 3` 删除第 3 条验收标准。增删后重新回读再勾选，误勾用 `--uncheck-ac 1` 或 `--uncheck-dod 1` 撤销。
 
 ## PowerShell 多行文本
 
