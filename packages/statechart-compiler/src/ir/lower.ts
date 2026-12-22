@@ -1,7 +1,7 @@
-import { AstUtils, DocumentState, type AstNode } from "langium"
+import { AstUtils, type AstNode } from "langium"
 import type * as AST from "../language/generated/ast.js"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
-import { getModuleSymbols } from "../language/module-symbols.js"
+import { getModuleSymbols, hasModuleValidation } from "../language/module-symbols.js"
 import { collectQualifiedStates } from "../language/statechart-scope.js"
 import { parseDurationToMs } from "../language/duration.js"
 import type {
@@ -27,7 +27,7 @@ export function compileModuleIR(model: AST.Model): ModuleIR {
   for (const member of models) {
     const doc = AstUtils.getDocument(member)
     if (
-      doc.state !== DocumentState.Validated ||
+      !hasModuleValidation(doc) ||
       doc.parseResult.value !== member ||
       doc.diagnostics?.some((d) => d.severity === 1)
     ) {
@@ -98,10 +98,19 @@ function primary(node: AST.PrimaryType): TypeIR {
   }
 }
 
+function finite(node: AST.NumberLiteral | AST.AfterTransition, value: number): number {
+  if (!Number.isFinite(value)) {
+    const { uri, line } = source(node)
+    const kind = node.$type === "NumberLiteral" ? "number" : "duration"
+    throw new Error(`Non-finite ${kind} at ${uri}:${line}`)
+  }
+  return value
+}
+
 function literal(node?: AST.Literal): Extract<ValueIR, { kind: "literal" }> {
   switch (node?.$type) {
     case "NumberLiteral":
-      return { kind: "literal", value: node.negative ? -node.value : node.value }
+      return { kind: "literal", value: finite(node, node.negative ? -node.value : node.value) }
     case "StringLiteral":
       return { kind: "literal", value: node.value }
     case "BooleanLiteral":
@@ -248,7 +257,7 @@ function states(machine: AST.Machine): StateIR[] {
 
   function transition(node: AST.Transition): TransitionIR {
     if (node.$type === "AfterTransition")
-      return { ...edge(node), kind: "after", delayMs: parseDurationToMs(node.delay) }
+      return { ...edge(node), kind: "after", delayMs: finite(node, parseDurationToMs(node.delay)) }
     const event = node.event.$refText
     const body = node.body
     if (body.$type === "DirectTransitionBody")
@@ -292,6 +301,7 @@ function states(machine: AST.Machine): StateIR[] {
             branches: i.branches.map((b) => ({ ...edge(b), kind: b.kind })),
           })),
         }
+        if (!state.initial && state.children.length === 1) state.initial = state.children[0]!.name
         for (const hook of node.entryExit) state[hook.kind].push(...hook.actions.map(call))
         return state
       }

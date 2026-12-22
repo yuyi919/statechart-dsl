@@ -5,6 +5,7 @@ import { expect, test } from "vite-plus/test"
 import { loadDocuments } from "../src/cli/cli-util.js"
 import {
   compileModuleIR,
+  compileMachineToXState,
   createStatechartServices,
   type Model,
   type SourceSpan,
@@ -130,4 +131,37 @@ test("rejects unvalidated and erroneous inputs without modifying diagnostics", a
   const bad = await parse("type T = Missing", { validation: true })
   expect(() => compileModuleIR(bad.parseResult.value)).toThrow(/validated/)
   expect(bad.diagnostics?.map((d) => d.message)).toEqual(["Unknown type 'Missing'."])
+})
+
+test.each([
+  ["built-in", "machine A { facts { a = facts.b b = facts.a } }"],
+  ["fast", "machine A { initial x final f }"],
+] as const)("rejects a module validated only with %s checks", async (category, text) => {
+  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+  const doc = await parse(text, { validation: { categories: [category] } })
+  expect(doc.diagnostics).toEqual([])
+  expect(() => compileModuleIR(doc.parseResult.value)).toThrow(/validated/)
+})
+
+const huge = "9".repeat(310)
+test.each([
+  ["number", `type Huge = ${huge}`],
+  ["duration", `machine A { initial a state a { after ${huge}s -> f } final f }`],
+])("rejects non-finite %s values before JSON serialization", async (kind, text) => {
+  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+  const doc = await parse(text, { validation: true })
+  expect(doc.diagnostics).toEqual([])
+  expect(() => compileModuleIR(doc.parseResult.value)).toThrow(
+    `Non-finite ${kind} at ${doc.uri.toString()}:1`,
+  )
+})
+
+test("a compound state defaults to its only child as in v5", async () => {
+  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+  const doc = await parse("machine A { initial a state a { final f } }", {
+    validation: { categories: ["built-in", "fast"] },
+  })
+  const model = doc.parseResult.value
+  expect(compileMachineToXState(model.machines[0]!)).toContain("initial: 'f'")
+  expect(compileModuleIR(model).machines[0]!.states[0]!.initial).toBe("f")
 })

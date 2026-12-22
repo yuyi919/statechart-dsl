@@ -156,6 +156,14 @@ function moduleKey(uri: URI): string {
   return UriUtils.dirname(uri).toString()
 }
 
+// Langium marks even a partial validation as Validated. Only the builder
+// knows which checks have run, including those completed in earlier passes.
+const validated = new WeakSet<LangiumDocument>()
+
+export function hasModuleValidation(doc: LangiumDocument): boolean {
+  return doc.state === DocumentState.Validated && validated.has(doc)
+}
+
 export class ModuleDocumentBuilder extends DefaultDocumentBuilder {
   constructor(services: LangiumSharedCoreServices) {
     super(services)
@@ -181,6 +189,14 @@ export class ModuleDocumentBuilder extends DefaultDocumentBuilder {
         )
       }
     })
+  }
+
+  protected override async validate(doc: LangiumDocument, token: CancellationToken): Promise<void> {
+    validated.delete(doc)
+    await super.validate(doc, token)
+    if (!this.resultsAreIncomplete(doc, { validation: { categories: ["built-in", "fast"] } })) {
+      validated.add(doc)
+    }
   }
 
   override async build<T extends AstNode>(
