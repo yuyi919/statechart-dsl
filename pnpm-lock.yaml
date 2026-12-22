@@ -246,10 +246,10 @@ importers:
 
   apps/server:
     dependencies:
-      '@starter/contract':
+      '@stateclause/contract':
         specifier: workspace:*
         version: link:../../packages/contract
-      '@starter/shared':
+      '@stateclause/shared':
         specifier: workspace:*
         version: link:../../packages/shared
       sirv:
@@ -258,15 +258,15 @@ importers:
 
   apps/web:
     dependencies:
-      '@starter/contract':
-        specifier: workspace:*
-        version: link:../../packages/contract
-      '@starter/shared':
-        specifier: workspace:*
-        version: link:../../packages/shared
-      '@starter/statechart-compiler':
+      '@stateclause/compiler':
         specifier: workspace:*
         version: link:../../packages/statechart-compiler
+      '@stateclause/contract':
+        specifier: workspace:*
+        version: link:../../packages/contract
+      '@stateclause/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       mermaid:
         specifier: 'catalog:'
         version: 13.0.0

@@ -13,7 +13,7 @@
 
 ## 项目专用 Skill
 
-- **本仓 Statechart DSL 工程约定**（语法架构、ScopeProvider、Validator、XState 代码生成、LSP、Fuzzing/Lanzer）：先读 [langium-dsl-engineering](langium-dsl-engineering/SKILL.md)。
+- **本仓 StateClause 工程约定**（语法架构、ScopeProvider、Validator、XState 代码生成、LSP、Fuzzing/Lanzer）：先读 [langium-dsl-engineering](langium-dsl-engineering/SKILL.md)。
 - **编写或修改 `.sc` 状态图样例**（`apps/web/statecharts/*.sc`）或生成测试语料：参考 [write-statechart](write-statechart/SKILL.md) 与 [DSL 语法手册](../../docs/dsl-syntax.md)（本仓已有专用语言 Skill，故不重复引入上游 `lai-gen-language-skill`）。
 
 ## 上游 Langium AI Skill（`eclipse-langium/langium-ai`）

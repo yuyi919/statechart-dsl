@@ -1,4 +1,4 @@
-# Langium AI Language Descriptor for Statechart DSL (.sc)
+# Langium AI Language Descriptor for StateClause (.sc)
 # Follows eclipse-langium/langium-ai descriptor schema (v0.5.2)
 version: 0.5.2
 
@@ -7,7 +7,7 @@ langiumConfig: ./langium-config.json
 languages:
   - name: statechart
     description: >-
-      A strongly-typed Statechart DSL (.sc) with nominal ADTs (data), newtypes, structural TS type aliases,
+      StateClause (.sc) is a typed statechart language with nominal ADTs (data), newtypes, structural TS type aliases,
       acyclic derived facts, multi-hit rulesets (first / collect / sum / max), pattern matching with where guards,
       hierarchical/parallel states, timers (after), and async actor invocations that compiles to XState v5 TypeScript
       and executes deterministically via a zero-eval runtime.
@@ -56,7 +56,7 @@ examples:
 
 documentation:
   - src: ../../docs/dsl-syntax.md
-    description: Complete Statechart DSL (.sc) syntax manual verified via blind-tester review
+    description: Complete StateClause (.sc) syntax manual verified via blind-tester review
     priority: high
   - src: ./prompts/statechart-system-prompt.md
     description: Concise LLM system prompt aligned with statechart.langium and docs/dsl-syntax.md

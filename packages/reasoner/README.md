@@ -1,6 +1,8 @@
-# @starter/reasoner
+# @stateclause/reasoner
 
-零外部依赖、纯 TypeScript 的 V1 符号推理引擎独立实验包，按剪藏设计稿（`认知架构模拟.md`）末尾的样例规格实现。当前未接入 `simulation` 或 `runtime`。
+StateClause 的独立 TypeScript 符号推理库，无运行时依赖。它以谓词和规则为输入，返回查询绑定、证明树与证据来源。宿主负责把规则求值产生的事实种子转换为 Term 并写入事实库。详见[从输入到查询](../../docs/SEMANTICS.md)。
+
+默认查询按绑定去重，使用 `dedupe: "none"` 可逐条查看证明路径。比较完整结果集前先检查 `stopReason === "exhausted"`。撤回一条事实不会自动清除依赖它的物化结果。
 
 ## 能力范围
 
@@ -12,7 +14,7 @@
 ## 示例
 
 ```ts
-import { atom, createReasonerEngine, pred, v } from "@starter/reasoner"
+import { atom, createReasonerEngine, pred, v } from "@stateclause/reasoner"
 
 const engine = createReasonerEngine([
   {

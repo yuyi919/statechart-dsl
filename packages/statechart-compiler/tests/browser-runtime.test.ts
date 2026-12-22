@@ -67,7 +67,7 @@ const SAMPLE_EMOTION_SC = `
   }
 `
 
-describe("@starter/statechart-compiler/browser", () => {
+describe("@stateclause/compiler/browser", () => {
   test("evaluates facts, multi-hit strategies, ADT constructors, and trace without eval", async () => {
     const res = await loadLiveRules(SAMPLE_EMOTION_SC)
     expect(res.ok).toBe(true)

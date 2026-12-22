@@ -40,8 +40,8 @@ try {
     import assert from "node:assert/strict"
     import { parseGreetingResponse } from ${contract}
     import { normalizeLabel } from ${shared}
-    import {atom,createReasonerEngine,pred,v} from "@starter/reasoner"
-    import {compileStatechartSourceToMermaid} from "@starter/statechart-compiler"
+    import {atom,createReasonerEngine,pred,v} from "@stateclause/reasoner"
+    import {compileStatechartSourceToMermaid} from "@stateclause/compiler"
     const engine=createReasonerEngine([])
     engine.facts.assert(pred("active",atom("idle")))
     const {solutions}=engine.query(pred("active",v("state")))
@@ -58,9 +58,9 @@ try {
     `
     import { parseGreetingResponse, type GreetingResponse } from ${contract}
     import { normalizeLabel } from ${shared}
-    import {createReasonerEngine,pred,type QueryResult} from "@starter/reasoner"
-    import {compileMachineToXState,type Machine} from "@starter/statechart-compiler"
-    import {evalStatechartSource,type EvalSourceReport} from "@starter/statechart-compiler/browser"
+    import {createReasonerEngine,pred,type QueryResult} from "@stateclause/reasoner"
+    import {compileMachineToXState,type Machine} from "@stateclause/compiler"
+    import {evalStatechartSource,type EvalSourceReport} from "@stateclause/compiler/browser"
     const query:QueryResult=createReasonerEngine([]).query(pred("active"))
     declare const machine:Machine
     const code:string=compileMachineToXState(machine)

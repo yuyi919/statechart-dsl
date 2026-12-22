@@ -7,10 +7,10 @@ import {
   scoreStatechartCandidate,
 } from "../evals/scoring.js"
 
-describe("Statechart DSL descriptor, system prompt, and eval harness", () => {
-  test("loadSystemPrompt loads the aligned Statechart DSL system prompt", () => {
+describe("StateClause descriptor, system prompt, and eval harness", () => {
+  test("loadSystemPrompt loads the aligned StateClause system prompt", () => {
     const prompt = loadSystemPrompt()
-    expect(prompt).toContain("Statechart DSL")
+    expect(prompt).toContain("StateClause")
     expect(prompt).toContain("strategy sum")
     expect(prompt).toContain("unbound")
   })

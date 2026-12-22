@@ -115,7 +115,7 @@ test("policy rejects app imports, undeclared packages, private paths and Node in
   const web = packages.find((pkg) => pkg.root.replaceAll("\\", "/") === "apps/web")
   const server = packages.find((pkg) => pkg.root.replaceAll("\\", "/") === "apps/server")
   const shared = packages.find((pkg) => pkg.root.replaceAll("\\", "/") === "packages/shared")
-  if (!web || !server || !shared) throw new Error("Expected the three starter fixtures")
+  if (!web || !server || !shared) throw new Error("Expected the web, server and shared workspaces")
   const app = {
     ...web,
     manifest: {

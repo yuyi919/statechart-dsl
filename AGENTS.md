@@ -1,6 +1,6 @@
 # 工程协作约定
 
-这是 Node 26 / pnpm 12 的 TypeScript 全栈工作区。版本以 `.node-version` 和 `package.json` 为准。使用 `pnpm install --frozen-lockfile` 和项目本地 `pnpm exec vp`；下方 Vite+ 通用说明不覆盖本仓约定。
+StateClause 是使用 Node 26 和 pnpm 12 的 TypeScript 状态图语言工作区。版本以 `.node-version` 和 `package.json` 为准。使用 `pnpm install --frozen-lockfile` 和项目本地 `pnpm exec vp`；下方 Vite+ 通用说明不覆盖本仓约定。
 
 即使没有编号，规划、修复或交接前也先按[任务工作流](.agents/skills/backlog-workflow/SKILL.md)查重。有编号先查看，复用匹配任务，开工后先记录实施与验证计划。问答和只读评审不改任务。所有 Backlog 写入均用 CLI，禁止手改生成文件。交付前回读 `backlog task view TASK-N --plain`，核对生成文件的差异，报告实际编号、状态、验证结果与未完成项。CLI 失败时说明未同步项，未完成的任务保持开放。
 
@@ -9,7 +9,7 @@
 | 改动 | 先读 |
 | --- | --- |
 | 探索方案、检验假设或校准领域术语 | 按[工作流路由](.agents/skills/README.md)选择 brainstorming、grilling 或 domain-modeling |
-| 起步、端口、模板改名 | [README](README.md) |
+| 起步、端口、包名与命令 | [README](README.md) |
 | 构建、测试、隔离产物验证 | [CONTRIBUTING](CONTRIBUTING.md) |
 | 跨包边界、增包、共享包导出 | [架构](docs/ARCHITECTURE.md) 和 [ADR 0002](docs/adr/0002-packed-shared-packages.md) |
 | Langium 语法、编译、LSP、`.sc` 或 AI 工具链 | [Skill 路由](.agents/skills/README.md) 和 [DSL 语法手册](docs/dsl-syntax.md) |
@@ -25,7 +25,7 @@
 ## 静态约定
 
 - 每个工作区保留独立 `tsconfig.json`，按宿主区分 Node、DOM 与纯源码。跨包只用声明过的 `workspace:*` 和公开入口；不深导入、不跨包相对导入、不成环。HTTP 契约归 `packages/contract`，纯工具归 `packages/shared`，I/O 由应用持有。
-- Web 用 `vp build`，Node 应用用 `vp pack`；共享包统一用自身配置的 `pack`，默认 `unbundle: true`。用 `exports.enabled` 生成出口，只在 `pack.entry` 维护公开入口，不手改产物路径。
+- Web 用 `vp build`，Node 应用用 `vp pack`；共享包统一用自身配置的 `pack`，默认 `unbundle: true`。通用库用 `exports.enabled` 生成出口。编译器按平台显式维护公开子路径，见架构文档。
 - 从干净检出或变更构建、入口时，交接前运行 `pnpm run verify`。单独改包出口可先跑 `pnpm run build:packages`，核对并提交预期的生成清单差异。修复先写可复现的失败用例；构建变更用隔离的实际产物验收。
 - 多 Agent 使用独立 worktree，不碰别人未提交的修改；不在本文件记动态任务或进度。只使用合成数据，不写凭据；未经授权不推送主分支、不部署、不发布。
 - 交接说明改动、实际运行的验证及结果、未验证项。架构改动附候选、实证和回滚条件。

@@ -1,5 +1,5 @@
 {
-  "name": "@starter/statechart-compiler",
+  "name": "@stateclause/compiler",
   "version": "0.3.0",
   "private": true,
   "bin": {

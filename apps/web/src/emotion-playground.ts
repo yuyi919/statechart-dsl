@@ -5,7 +5,7 @@ import {
   type LiveEvalInput,
   type LiveRuleEvaluation,
   type RuleBundle,
-} from "@starter/statechart-compiler/browser"
+} from "@stateclause/compiler/browser"
 
 export interface EmotionPlaygroundHost {
   readonly controlsEl: HTMLDivElement
@@ -184,7 +184,7 @@ async function callOpenAiCompatible(
         {
           role: "system",
           content:
-            "你是 Statechart DSL (.sc) 规则专家。只返回修改后的完整 .sc 源码（可用 ```sc 代码块包裹），不要省略原有 data/machine/state/match 结构，确保 facts 无环且 match 穷尽。",
+            "你是 StateClause (.sc) 规则专家。只返回修改后的完整 .sc 源码（可用 ```sc 代码块包裹），不要省略原有 data/machine/state/match 结构，确保 facts 无环且 match 穷尽。",
         },
         {
           role: "user",
@@ -515,7 +515,7 @@ export function mountEmotionIntakePlayground(
       const details = document.createElement("details")
       details.className = "mermaid-source"
       const summary = document.createElement("summary")
-      summary.textContent = "查看对齐 @starter/reasoner FactBase 的标准化输出"
+      summary.textContent = "查看对齐 @stateclause/reasoner FactBase 的标准化输出"
       const pre = document.createElement("pre")
       pre.className = "code-view"
       try {

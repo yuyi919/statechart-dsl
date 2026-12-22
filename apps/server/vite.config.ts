@@ -21,7 +21,7 @@ export default defineConfig({
     dts: false,
     sourcemap: true,
     deps: {
-      alwaysBundle: [/^@starter\//, "sirv"],
+      alwaysBundle: [/^@stateclause\//, "sirv"],
       onlyBundle: ["sirv", "@polka/url", "mrmime", "totalist"],
     },
   },

@@ -1,6 +1,6 @@
 import "./style.css"
-import { greetingPath, parseGreetingResponse } from "@starter/contract"
-import { maxLabelLength, normalizeLabel } from "@starter/shared"
+import { greetingPath, parseGreetingResponse } from "@stateclause/contract"
+import { maxLabelLength, normalizeLabel } from "@stateclause/shared"
 import { createActor, fromPromise, type AnyActorRef } from "xstate"
 
 import { mountEmotionIntakePlayground } from "./emotion-playground"
@@ -234,7 +234,7 @@ function mountDemo(key: DemoKey) {
   if (key === "emotion") {
     titleEl.textContent = "5. EmotionIntake (LLM 动态规则 + 零 eval 热替换)"
     descEl.textContent =
-      "基于 @starter/statechart-compiler/browser，支持前端直接编辑或由 OpenAI/MiniMax 动态改写 .sc，Langium 校验失败自动回传修复，通过后热替换并展示规则 Trace。"
+      "基于 @stateclause/compiler/browser，支持前端直接编辑或由 OpenAI/MiniMax 动态改写 .sc，Langium 校验失败自动回传修复，通过后热替换并展示规则 Trace。"
     dslEl.textContent = emotionSc
     showMermaid(emotionMmd)
     cleanupDemo = mountEmotionIntakePlayground(emotionSc, {
@@ -366,7 +366,7 @@ for (const btn of tabButtons) {
 resetBtn.addEventListener("click", () => mountDemo(activeKey))
 mountDemo("traffic")
 
-// Starter live API greeting (preserves template health check)
+// Check the greeting endpoint from the Playground
 const form = document.querySelector<HTMLFormElement>("#greeting-form")
 const input = document.querySelector<HTMLInputElement>("#name")
 const result = document.querySelector<HTMLParagraphElement>("#greeting-status")

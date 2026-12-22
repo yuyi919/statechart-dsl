@@ -13,7 +13,7 @@ import {
 const services = createStatechartServices(EmptyFileSystem).Statechart
 const parse = parseHelper<Model>(services)
 
-describe("@starter/statechart-compiler", () => {
+describe("@stateclause/compiler", () => {
   test("parses and compiles nominal ADT + newtype + mixed union + ruleset + exhaustive match", async () => {
     const src = `
       newtype OrderId = string

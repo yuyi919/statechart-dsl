@@ -1,6 +1,6 @@
 # TypeScript 7 升级笔记：类型检查用 7，脚本用 6
 
-面向需要升级到 TypeScript 7 的工作区（尤其是模板项目）。结论先行，再给依据和落地清单。
+StateClause 采用两套 TypeScript 入口，分别用于类型检查和依赖编译器 API 的脚本。下文保留迁移时的实验记录。
 
 ## 结论
 
@@ -13,7 +13,7 @@
 
 ```json
 "devDependencies": {
-  "typescript": "^7.1.0",
+  "typescript": "catalog:",
   "ts-compiler": "npm:typescript@^6.0.3"
 }
 ```
@@ -38,62 +38,27 @@ const tsc = createRequire(import.meta.url).resolve("ts-compiler/bin/tsc")
 - 新的 AST API 拆到子路径：`typescript/ast`、`typescript/ast/is`、`typescript/ast/visitor`、`typescript/ast/factory`、`typescript/ast/utils`、`typescript/ast/clone`。
 - `typescript/sync` / `typescript/async` 是「远端 API」：`new API()` 要连原生 worker 的命名管道，报 `SyncRpcChannel: timed out connecting to named pipe`。脚本里不实用，别在这条路上耗时间。
 
-### 实际会炸的两个地方
+### 两处需要兼容旧 API 的调用
 
 1. 测试或脚本用编译器 API 扫源码（import/export 扫描、AST 遍历）——`import ts from "typescript"` 在 TS7 下会刷出成片的 `TS2339` / `TS2694`。
 2. 脚本里 resolve `tsc` 二进制做类型检查（`typescript/bin/tsc`）——`exports` 拦截，深路径 resolve 失败。
 
 类型检查本身（编辑器、`vp check` 的 typecheck、`vp pack` 用的 tsgo）走 TS7，不受影响。
 
-## 落地步骤
+## 当前调用位置
 
-1. `package.json` 加别名：
+- [工作区边界测试](../tests/workspace.test.ts) 从 `ts-compiler` 加载编译器 API，解析源码中的依赖。
+- [隔离制品测试](../scripts/smoke-packages.mjs) 通过 `ts-compiler/bin/tsc` 检查外部消费者能否使用生成的声明。该步骤运行 TypeScript 6，工作区类型检查使用 TypeScript 7。
 
-   ```json
-   "devDependencies": {
-     "typescript": "^7.1.0",
-     "ts-compiler": "npm:typescript@^6.0.3"
-   }
-   ```
+这两个调用都在仓库根目录执行，所以别名由根工作区声明。升级工具链时分别验证工作区源码和隔离消费者。
 
-2. 改依赖后必须更新 lockfile：`pnpm install --no-frozen-lockfile`（仓库默认 frozen，装新依赖必须加这个参数）。pnpm 会把 `node_modules/ts-compiler` 软链到 `typescript@6.x` 的实体，磁盘上存在两份 TS。
-
-3. 全仓搜索并替换「脚本侧」用法：
-
-   ```
-   grep -rn 'from "typescript"' --include=*.ts --include=*.mjs .
-   grep -rn 'typescript/bin/tsc' .
-   ```
-
-   只改**测试/脚本**里的；业务源码不要 import 编译器 API。
-
-4. 验证：
-
-   ```bash
-   pnpm exec vp check        # 期望 0 error 0 warning（typecheck 走 TS7）
-   pnpm run verify           # tests + smoke
-   node node_modules/ts-compiler/bin/tsc --version   # 期望 6.x
-   ```
-
-## 注意事项
-
-- **别名不能走 pnpm catalog**：catalog 存的是版本号，别名必须写完整 `npm:typescript@^x` spec。
-- **别名装在真正用到它的那个包上**：monorepo 里根级 `tests/`、`scripts/` 就装根包；子包要用就装子包。
-- **TS6 没有 `exports` 字段**，所以 `ts-compiler/bin/tsc` 这种深路径 resolve 可用；TS7 有 `exports` 且不含该子路径，不可用。
-- 两份 TS 共存的成本只有磁盘体积，类型检查口径仍以 TS7 为准，不会出现「检查用 7、运行时用 6」的语义漂移。
-- 如果不想维护两份，替代方案是把 `typescript` 钉回 6.x（行为接近 7、API 完整）；代价是失去 TS7 的类型检查能力与新版提示。
-
-## 本次实测记录
+## 迁移时的实测记录
 
 - `import ts from "typescript"`（TS7.1.2）：15 个 `TS2339` / `TS2694`，全部集中在 `ts.createSourceFile` / `ts.Node` / `ts.isImportDeclaration` 等。
 - `require.resolve("typescript/bin/tsc")`：`Error [ERR_PACKAGE_PATH_NOT_EXPORTED]: Package subpath './bin/tsc' is not defined by "exports"`。
 - 试过 `new API()`（`typescript/sync`）：超时失败，需要原生 worker 管道，脚本场景放弃。
 - 换别名后：`vp check` 0 error 0 warning，`pnpm run verify` 全绿。
 
-## 给模板项目的检查清单
+## 维护依赖
 
-- [ ] `package.json` 增加 `ts-compiler` 别名
-- [ ] `pnpm install --no-frozen-lockfile`，提交 lockfile
-- [ ] 搜出所有 `from "typescript"` 与 `typescript/bin/tsc`，只把脚本/测试里的换成 `ts-compiler`
-- [ ] 跑 `vp check` 与 `verify`
-- [ ] 在 CI 里确认安装步骤允许更新 lockfile（否则别名装不上）
+工作区通过 `pnpm-workspace.yaml` 的 catalog 固定 TypeScript 7，根清单单独声明 `ts-compiler`。修改版本后在本地运行 `pnpm install --lockfile-only` 并提交锁文件。CI 始终使用 `pnpm install --frozen-lockfile` 和 `pnpm run verify`，不会更新锁文件。

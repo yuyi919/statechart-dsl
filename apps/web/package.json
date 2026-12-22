@@ -1,11 +1,11 @@
 {
-  "name": "@starter/web",
+  "name": "@stateclause/web",
   "private": true,
   "type": "module",
   "dependencies": {
-    "@starter/contract": "workspace:*",
-    "@starter/shared": "workspace:*",
-    "@starter/statechart-compiler": "workspace:*",
+    "@stateclause/compiler": "workspace:*",
+    "@stateclause/contract": "workspace:*",
+    "@stateclause/shared": "workspace:*",
     "mermaid": "catalog:",
     "xstate": "catalog:"
   }

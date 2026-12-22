@@ -41,7 +41,7 @@ const program = new Command()
 
 program
   .name("statechart-cli")
-  .description("Compile Statechart DSL (.sc) files or directories to XState v5 TypeScript")
+  .description("Compile StateClause (.sc) files or directories to XState v5 TypeScript")
   .version("0.3.0")
 
 program

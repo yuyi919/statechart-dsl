@@ -1,7 +1,7 @@
 import { createServer, type ServerResponse } from "node:http"
 import sirv from "sirv"
-import { greetingPath, healthPath, type GreetingResponse } from "@starter/contract"
-import { maxLabelLength, normalizeLabel } from "@starter/shared"
+import { greetingPath, healthPath, type GreetingResponse } from "@stateclause/contract"
+import { maxLabelLength, normalizeLabel } from "@stateclause/shared"
 
 function json(response: ServerResponse, status: number, body: object): void {
   response.writeHead(status, {

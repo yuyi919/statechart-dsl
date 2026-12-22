@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url"
 
 // Copy only built outputs. Run with no workspace source or installed dependencies.
 const root = fileURLToPath(new URL("../", import.meta.url))
-const stage = mkdtempSync(join(tmpdir(), "fullstack starter-"))
+const stage = mkdtempSync(join(tmpdir(), "stateclause production-"))
 let child
 try {
   for (const app of ["server", "web"]) {

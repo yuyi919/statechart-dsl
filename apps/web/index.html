@@ -3,21 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Statechart DSL × XState v5 Playground</title>
+    <title>StateClause × XState v5 Playground</title>
   </head>
   <body>
     <main class="app">
       <header class="header">
-        <p class="eyebrow">Langium DSL → XState v5 · Vite+ Workspace</p>
-        <h1>Statechart Playground</h1>
+        <p class="eyebrow">StateClause · Langium → XState v5</p>
+        <h1>StateClause Playground</h1>
         <p class="subtitle">
-          以下 5 个状态机均由 <code>@starter/statechart-compiler</code> CLI 在构建阶段从
+          以下 5 个状态机均由 <code>@stateclause/compiler</code> CLI 在构建阶段从
           <code>.sc</code> 自动编译生成，第 5 个示例额外接入纯浏览器零 <code>eval</code> 运行时与
           LLM 动态调规闭环。
         </p>
       </header>
 
-      <nav class="tabs" id="demo-tabs" aria-label="Statechart examples">
+      <nav class="tabs" id="demo-tabs" aria-label="StateClause examples">
         <button type="button" data-demo="traffic" class="active">1. TrafficLight (简单)</button>
         <button type="button" data-demo="parallel">2. CheckoutFlow (并行)</button>
         <button type="button" data-demo="order">3. OrderFlow (异步/重试)</button>
@@ -64,8 +64,8 @@
         </div>
       </section>
 
-      <details class="starter-greeting">
-        <summary>Workspace Starter Live API Greeting (健康检查)</summary>
+      <details class="api-greeting">
+        <summary>API 连通性测试</summary>
         <form id="greeting-form">
           <label for="name">Your name</label>
           <div class="controls">

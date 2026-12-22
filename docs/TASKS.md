@@ -18,7 +18,7 @@ build:workspace → check:workspace、test:workspace、smoke:packages
 | 需要什么                 | 命令                                                                               |
 | ------------------------ | ---------------------------------------------------------------------------------- |
 | 完整生产验收             | `pnpm run verify`                                                                  |
-| 只构建 Web 和它需要的库  | `pnpm exec vp run '@starter/web#build:unit'`                                       |
+| 只构建 Web 和它需要的库  | `pnpm exec vp run '@stateclause/web#build:unit'`                                   |
 | 构建 shared 和它的使用方 | `pnpm exec vp run --filter '...{./packages/shared}' --fail-if-no-match build:unit` |
 | 查看完整验证计划         | `pnpm exec vp run --dry-run --json verify:workspace`                               |
 | 查看单次缓存细节         | `pnpm exec vp run --last-details`                                                  |
@@ -30,8 +30,8 @@ build:workspace → check:workspace、test:workspace、smoke:packages
 根配置默认缓存配置任务。Web 的 `compile:statecharts`、`build:unit` 和编译器的 `langium:generate` 只使用本地缓存。pack、watch 和验收步骤仍显式关闭缓存。可用以下命令对比缓存和无缓存结果。
 
 ```sh
-pnpm exec vp run -v --cache --remote-cache off '@starter/web#build:unit'
-pnpm exec vp run -v --no-cache '@starter/web#build:unit'
+pnpm exec vp run -v --cache --remote-cache off '@stateclause/web#build:unit'
+pnpm exec vp run -v --no-cache '@stateclause/web#build:unit'
 ```
 
 Web 的两个任务都显式列出输入，避免受限 Linux 上依赖自动文件追踪。生成任务读取 `.sc` 和刚打包的编译器，两个子命令共享输入，防止格式化步骤重放旧代码。构建任务还读取 Web 源码、静态文件、环境文件以及共享包制品。新增输入时同步修改 `apps/web/vite.config.ts`。

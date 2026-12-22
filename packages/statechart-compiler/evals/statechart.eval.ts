@@ -7,7 +7,7 @@ export const STATECHART_EVAL_CASES: readonly StatechartEvalCase[] = Object.freez
     category: "syntactic",
     title: "Minimal valid finite state machine with timer",
     prompt:
-      "Write a minimal valid Statechart DSL (.sc) machine named DoorLock with states locked and unlocked, events UNLOCK and LOCK, and an automatic 30s re-lock timer from unlocked to locked. Start locked, unlock on UNLOCK and lock on LOCK.",
+      "Write a minimal valid StateClause (.sc) machine named DoorLock with states locked and unlocked, events UNLOCK and LOCK, and an automatic 30s re-lock timer from unlocked to locked. Start locked, unlock on UNLOCK and lock on LOCK.",
     structure: doorLock,
     requiredAssertionIds: [],
     referenceCode: `
@@ -35,7 +35,7 @@ machine DoorLock {
     category: "semantic",
     title: "Exhaustive ADT match with bound action argument",
     prompt:
-      "Write a Statechart DSL (.sc) file with a data Verdict { Allow, Deny(reason: string) }, a ruleset decide -> Verdict, and a state idle that handles CHECK via `on CHECK -> match decide` covering every variant and passing `reason` to action `logDeny(reason)`. Start idle. Route Allow to granted and Deny to denied.",
+      "Write a StateClause (.sc) file with a data Verdict { Allow, Deny(reason: string) }, a ruleset decide -> Verdict, and a state idle that handles CHECK via `on CHECK -> match decide` covering every variant and passing `reason` to action `logDeny(reason)`. Start idle. Route Allow to granted and Deny to denied.",
     structure: accessGate,
     requiredAssertionIds: ["blocked", "admin"],
     referenceCode: `
@@ -98,7 +98,7 @@ machine AccessGate {
     category: "intent",
     title: "Out-of-order facts with sum, max, and collect rulesets",
     prompt:
-      "Write a Statechart DSL (.sc) machine named SignalRouter with context `fatigue: number = 40`, event `PING(intensity: number, kind: string)`, derived facts `highLoad` (referencing `isIntense` and `isTired`), a `sum` ruleset `scoreDelta`, a `max` ruleset `peak`, and a `collect` ruleset `tags`.",
+      "Write a StateClause (.sc) machine named SignalRouter with context `fatigue: number = 40`, event `PING(intensity: number, kind: string)`, derived facts `highLoad` (referencing `isIntense` and `isTired`), a `sum` ruleset `scoreDelta`, a `max` ruleset `peak`, and a `collect` ruleset `tags`.",
     structure: signalRouter,
     requiredAssertionIds: ["sum", "max", "collect"],
     referenceCode: `
@@ -173,7 +173,7 @@ machine SignalRouter {
     category: "edge-cases",
     title: "Null literal pattern, `not` negation, and nested state with exit hook",
     prompt:
-      "Write a Statechart DSL (.sc) machine named SessionGuard that uses a nullable context field `token: string | null = null`, checks `ctx.token is null` and `not ctx.revoked` in facts, and has a nested compound state with both `entry` and `exit` hooks.",
+      "Write a StateClause (.sc) machine named SessionGuard that uses a nullable context field `token: string | null = null`, checks `ctx.token is null` and `not ctx.revoked` in facts, and has a nested compound state with both `entry` and `exit` hooks.",
     structure: sessionGuard,
     requiredAssertionIds: ["missing-token", "valid-token"],
     referenceCode: `
@@ -243,7 +243,7 @@ machine SessionGuard {
     category: "behavioral",
     title: "Friday evening movie date decision (integer-scaled realistic scenario)",
     prompt:
-      "Model the Friday evening movie date scenario in Statechart DSL (.sc): a machine named FridayMoviePlan where a late message (`lateMinutes >= 20`) with no prior notice (`not event.notified`) lowers mood or cancels if already fatigued (`ctx.fatigue >= 70`), while an early apology with notice keeps the plan warm. Use integer scales only (no floats) and expose a `decidePlan` ruleset returning `PlanOutcome`. Start waiting and match CHECK_IN via decidePlan. Route GoTogether to headingOut, Reschedule to rescheduled and Cancel to cancelled.",
+      "Model the Friday evening movie date scenario in StateClause (.sc): a machine named FridayMoviePlan where a late message (`lateMinutes >= 20`) with no prior notice (`not event.notified`) lowers mood or cancels if already fatigued (`ctx.fatigue >= 70`), while an early apology with notice keeps the plan warm. Use integer scales only (no floats) and expose a `decidePlan` ruleset returning `PlanOutcome`. Start waiting and match CHECK_IN via decidePlan. Route GoTogether to headingOut, Reschedule to rescheduled and Cancel to cancelled.",
     structure: fridayPlan,
     requiredAssertionIds: ["cancel", "warm-delta", "reschedule", "go-together"],
     referenceCode: `

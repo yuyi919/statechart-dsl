@@ -42,13 +42,13 @@ export const STATECHART_MCP_TOOLS: readonly McpToolDefinition[] = Object.freeze(
   {
     name: "validate_sc",
     description:
-      "Parse and statically validate Statechart DSL (.sc) source code. Returns structured diagnostics with 1-based line/column positions.",
+      "Parse and statically validate StateClause (.sc) source code. Returns structured diagnostics with 1-based line/column positions.",
     inputSchema: {
       type: "object",
       properties: {
         source: {
           type: "string",
-          description: "Complete Statechart DSL (.sc) source code to validate.",
+          description: "Complete StateClause (.sc) source code to validate.",
         },
       },
       required: ["source"],
@@ -58,13 +58,13 @@ export const STATECHART_MCP_TOOLS: readonly McpToolDefinition[] = Object.freeze(
   {
     name: "outline_sc",
     description:
-      "Inspect the structure of a Statechart DSL (.sc) document: types, context fields, events, actions, guards, actors, topologically sorted facts, ruleset strategies, and states.",
+      "Inspect the structure of a StateClause (.sc) document: types, context fields, events, actions, guards, actors, topologically sorted facts, ruleset strategies, and states.",
     inputSchema: {
       type: "object",
       properties: {
         source: {
           type: "string",
-          description: "Statechart DSL (.sc) source code to outline.",
+          description: "StateClause (.sc) source code to outline.",
         },
       },
       required: ["source"],
@@ -74,13 +74,13 @@ export const STATECHART_MCP_TOOLS: readonly McpToolDefinition[] = Object.freeze(
   {
     name: "eval_sc_ruleset",
     description:
-      "Deterministically evaluate derived facts and one or all rulesets of a Statechart DSL (.sc) document using the zero-eval runtime, returning values and matched arm traces.",
+      "Deterministically evaluate derived facts and one or all rulesets of a StateClause (.sc) document using the zero-eval runtime, returning values and matched arm traces.",
     inputSchema: {
       type: "object",
       properties: {
         source: {
           type: "string",
-          description: "Statechart DSL (.sc) source code to evaluate.",
+          description: "StateClause (.sc) source code to evaluate.",
         },
         input: {
           type: "object",
@@ -107,13 +107,13 @@ export const STATECHART_MCP_TOOLS: readonly McpToolDefinition[] = Object.freeze(
   {
     name: "compile_mermaid",
     description:
-      "Validate a Statechart DSL (.sc) document and compile its machine(s) to Mermaid stateDiagram-v2 markup.",
+      "Validate a StateClause (.sc) document and compile its machine(s) to Mermaid stateDiagram-v2 markup.",
     inputSchema: {
       type: "object",
       properties: {
         source: {
           type: "string",
-          description: "Statechart DSL (.sc) source code to compile into Mermaid.",
+          description: "StateClause (.sc) source code to compile into Mermaid.",
         },
       },
       required: ["source"],
@@ -123,7 +123,7 @@ export const STATECHART_MCP_TOOLS: readonly McpToolDefinition[] = Object.freeze(
   {
     name: "get_sc_syntax_guide",
     description:
-      "Return the authoritative Statechart DSL (.sc) syntax guide or concise LLM system prompt so agents can write valid .sc code without guessing.",
+      "Return the authoritative StateClause (.sc) syntax guide or concise LLM system prompt so agents can write valid .sc code without guessing.",
     inputSchema: {
       type: "object",
       properties: {
