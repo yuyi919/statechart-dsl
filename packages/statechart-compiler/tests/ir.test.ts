@@ -199,3 +199,71 @@ test("state inputs and refinements survive lowering independently of assignments
     transitions: [{ targetArgs: [{ kind: "literal", value: "retry" }] }],
   })
 })
+
+test("choice arms and container completions have distinct edges and canonical targets", async () => {
+  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+  const doc = await parse(
+    `machine A {
+    context { choice: number = 1 }
+    guards { allowed }
+    actions { log }
+    initial Work
+    state Work {
+      initial Route
+      choice Route { match ctx.choice { | 0 => Retry(ctx.choice) assign { choice = 1 } | _ => Done } }
+      state Retry(n: number) { after 1s -> Done }
+      final Done
+      onDone [allowed] -> Join / log
+      onDone -> End
+    }
+    parallel Join {
+      region A { initial Ready final Ready }
+      region B { initial Ready final Ready }
+      onDone -> End assign { choice = 2 }
+    }
+    final End
+  }`,
+    { validation: true },
+  )
+  expect(doc.diagnostics?.filter((d) => d.severity === 1)).toEqual([])
+  const [work, join, end] = compileModuleIR(doc.parseResult.value).machines[0]!.states
+  expect(work!.children[0]).toMatchObject({
+    kind: "choice",
+    transitions: [],
+    choice: {
+      selector: "ctx.choice",
+      arms: [
+        {
+          pattern: { kind: "literal", value: 0 },
+          target: "Work.Retry",
+          targetArgs: [{ kind: "path", path: "ctx.choice" }],
+          assignments: [{ name: "choice", value: { kind: "literal", value: 1 } }],
+          actions: [],
+        },
+        { pattern: { kind: "wildcard" }, target: "Work.Done" },
+      ],
+    },
+  })
+  expect(work!.onDone).toMatchObject([
+    { target: "Join", guard: { name: "allowed" }, actions: [{ name: "log" }] },
+    { target: "End" },
+  ])
+  expect(join!.onDone).toMatchObject([
+    { target: "End", assignments: [{ name: "choice", value: { value: 2 } }] },
+  ])
+  expect(end).not.toHaveProperty("onDone")
+})
+
+test.each([
+  "choice Start { match pick { | _ => Done } }",
+  "state Start { final Child onDone -> Done }",
+])("v5 rejects %s", async (state) => {
+  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+  const doc = await parse(
+    `machine A { ruleset pick -> boolean { _ => true } initial Start ${state} final Done }`,
+  )
+  expect(doc.parseResult.parserErrors).toEqual([])
+  expect(() => compileMachineToXState(doc.parseResult.value.machines[0]!, undefined, "v5")).toThrow(
+    /--target v6/,
+  )
+})

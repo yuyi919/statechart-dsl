@@ -113,7 +113,9 @@ export interface InvokeIR extends Located {
 export interface StateIR extends Named {
   params?: ParamIR[]
   refinements?: ParamIR[]
-  kind: "state" | "parallel" | "region" | "final"
+  kind: "state" | "parallel" | "region" | "final" | "choice"
+  choice?: { selector: string; arms: (EdgeIR & { pattern: PatternIR })[] }
+  onDone?: EdgeIR[]
   initial?: string
   initialArgs?: ValueIR[]
   output?: ValueIR

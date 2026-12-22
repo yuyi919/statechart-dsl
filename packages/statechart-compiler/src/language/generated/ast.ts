@@ -45,6 +45,7 @@ export type StatechartKeywordNames =
   | "after"
   | "and"
   | "assign"
+  | "choice"
   | "collect"
   | "context"
   | "data"
@@ -89,6 +90,8 @@ export type StatechartTokenNames = StatechartTerminalNames | StatechartKeywordNa
 export interface ActionCall extends langium.AstNode {
   readonly $container:
     | AfterTransition
+    | ChoiceArm
+    | CompletionTransition
     | DirectTransitionBody
     | InvokeBranch
     | LifecycleHook
@@ -200,7 +203,13 @@ export function isAfterTransition(item: unknown): item is AfterTransition {
 }
 
 export interface Assignment extends langium.AstNode {
-  readonly $container: AfterTransition | DirectTransitionBody | InvokeBranch | MatchArm
+  readonly $container:
+    | AfterTransition
+    | ChoiceArm
+    | CompletionTransition
+    | DirectTransitionBody
+    | InvokeBranch
+    | MatchArm
   readonly $type: "Assignment"
   name: Identifier
   value: ValueExpr
@@ -243,6 +252,8 @@ export interface CallOrPathValue extends langium.AstNode {
     | AfterTransition
     | Assignment
     | CallOrPathValue
+    | ChoiceArm
+    | CompletionTransition
     | CompoundState
     | DirectTransitionBody
     | FieldDecl
@@ -272,10 +283,76 @@ export function isCallOrPathValue(item: unknown): item is CallOrPathValue {
   return reflection.isInstance(item, CallOrPathValue.$type)
 }
 
+export interface ChoiceArm extends langium.AstNode {
+  readonly $container: ChoiceState
+  readonly $type: "ChoiceArm"
+  actions: Array<ActionCall>
+  assignments: Array<Assignment>
+  pattern: Pattern
+  target: langium.Reference<StateNode>
+  targetArgs: Array<ValueExpr>
+}
+
+export const ChoiceArm = {
+  $type: "ChoiceArm",
+  actions: "actions",
+  assignments: "assignments",
+  pattern: "pattern",
+  target: "target",
+  targetArgs: "targetArgs",
+} as const
+
+export function isChoiceArm(item: unknown): item is ChoiceArm {
+  return reflection.isInstance(item, ChoiceArm.$type)
+}
+
+export interface ChoiceState extends langium.AstNode {
+  readonly $container: CompoundState | Machine | Region
+  readonly $type: "ChoiceState"
+  arms: Array<ChoiceArm>
+  name: Identifier
+  selector: QualifiedName
+}
+
+export const ChoiceState = {
+  $type: "ChoiceState",
+  arms: "arms",
+  name: "name",
+  selector: "selector",
+} as const
+
+export function isChoiceState(item: unknown): item is ChoiceState {
+  return reflection.isInstance(item, ChoiceState.$type)
+}
+
+export interface CompletionTransition extends langium.AstNode {
+  readonly $container: CompoundState | ParallelState
+  readonly $type: "CompletionTransition"
+  actions: Array<ActionCall>
+  assignments: Array<Assignment>
+  guard?: GuardCall
+  target: langium.Reference<StateNode>
+  targetArgs: Array<ValueExpr>
+}
+
+export const CompletionTransition = {
+  $type: "CompletionTransition",
+  actions: "actions",
+  assignments: "assignments",
+  guard: "guard",
+  target: "target",
+  targetArgs: "targetArgs",
+} as const
+
+export function isCompletionTransition(item: unknown): item is CompletionTransition {
+  return reflection.isInstance(item, CompletionTransition.$type)
+}
+
 export interface CompoundState extends langium.AstNode {
   readonly $container: CompoundState | Machine | Region
   readonly $type: "CompoundState"
   children: Array<StateNode>
+  completions: Array<CompletionTransition>
   entryExit: Array<LifecycleHook>
   initial?: langium.Reference<StateNode>
   initialArgs: Array<ValueExpr>
@@ -289,6 +366,7 @@ export interface CompoundState extends langium.AstNode {
 export const CompoundState = {
   $type: "CompoundState",
   children: "children",
+  completions: "completions",
   entryExit: "entryExit",
   initial: "initial",
   initialArgs: "initialArgs",
@@ -304,7 +382,12 @@ export function isCompoundState(item: unknown): item is CompoundState {
 }
 
 export interface ConstructorPattern extends langium.AstNode {
-  readonly $container: MatchArm | NamedPatternArg | RecordPatternField | RuleCompareOrMatch
+  readonly $container:
+    | ChoiceArm
+    | MatchArm
+    | NamedPatternArg
+    | RecordPatternField
+    | RuleCompareOrMatch
   readonly $type: "ConstructorPattern"
   args: Array<PatternArg>
   name: QualifiedName
@@ -503,7 +586,7 @@ export function isFinalState(item: unknown): item is FinalState {
 }
 
 export interface GuardCall extends langium.AstNode {
-  readonly $container: AfterTransition | DirectTransitionBody | InvokeBranch
+  readonly $container: AfterTransition | CompletionTransition | DirectTransitionBody | InvokeBranch
   readonly $type: "GuardCall"
   args: Array<ValueExpr>
   guard: langium.Reference<GuardDecl>
@@ -551,13 +634,14 @@ export function isGuardsSection(item: unknown): item is GuardsSection {
   return reflection.isInstance(item, GuardsSection.$type)
 }
 
-export type Identifier = "assign" | "input" | "output" | string
+export type Identifier = "assign" | "choice" | "input" | "output" | string
 
 export function isIdentifier(item: unknown): item is Identifier {
   return (
     item === "input" ||
     item === "output" ||
     item === "assign" ||
+    item === "choice" ||
     (typeof item === "string" && /[_a-zA-Z][\w_]*/.test(item))
   )
 }
@@ -649,7 +733,12 @@ export function isLiteral(item: unknown): item is Literal {
 }
 
 export interface LiteralPattern extends langium.AstNode {
-  readonly $container: MatchArm | NamedPatternArg | RecordPatternField | RuleCompareOrMatch
+  readonly $container:
+    | ChoiceArm
+    | MatchArm
+    | NamedPatternArg
+    | RecordPatternField
+    | RuleCompareOrMatch
   readonly $type: "LiteralPattern"
   isNull: boolean
   value?: Literal
@@ -688,6 +777,8 @@ export interface LiteralValue extends langium.AstNode {
     | AfterTransition
     | Assignment
     | CallOrPathValue
+    | ChoiceArm
+    | CompletionTransition
     | CompoundState
     | DirectTransitionBody
     | FieldDecl
@@ -855,6 +946,8 @@ export interface NullValue extends langium.AstNode {
     | AfterTransition
     | Assignment
     | CallOrPathValue
+    | ChoiceArm
+    | CompletionTransition
     | CompoundState
     | DirectTransitionBody
     | FieldDecl
@@ -915,12 +1008,14 @@ export function isOutputSection(item: unknown): item is OutputSection {
 export interface ParallelState extends langium.AstNode {
   readonly $container: CompoundState | Machine | Region
   readonly $type: "ParallelState"
+  completions: Array<CompletionTransition>
   name: Identifier
   regions: Array<Region>
 }
 
 export const ParallelState = {
   $type: "ParallelState",
+  completions: "completions",
   name: "name",
   regions: "regions",
 } as const
@@ -1080,7 +1175,12 @@ export function isRecordField(item: unknown): item is RecordField {
 }
 
 export interface RecordPattern extends langium.AstNode {
-  readonly $container: MatchArm | NamedPatternArg | RecordPatternField | RuleCompareOrMatch
+  readonly $container:
+    | ChoiceArm
+    | MatchArm
+    | NamedPatternArg
+    | RecordPatternField
+    | RuleCompareOrMatch
   readonly $type: "RecordPattern"
   fields: Array<RecordPatternField>
 }
@@ -1281,7 +1381,7 @@ export function isSection(item: unknown): item is Section {
   return reflection.isInstance(item, Section.$type)
 }
 
-export type StateNode = CompoundState | FinalState | ParallelState
+export type StateNode = ChoiceState | CompoundState | FinalState | ParallelState
 
 export const StateNode = {
   $type: "StateNode",
@@ -1406,7 +1506,12 @@ export function isVariantDecl(item: unknown): item is VariantDecl {
 }
 
 export interface WildcardPattern extends langium.AstNode {
-  readonly $container: MatchArm | NamedPatternArg | RecordPatternField | RuleCompareOrMatch
+  readonly $container:
+    | ChoiceArm
+    | MatchArm
+    | NamedPatternArg
+    | RecordPatternField
+    | RuleCompareOrMatch
   readonly $type: "WildcardPattern"
   wildcard: "_"
 }
@@ -1430,6 +1535,9 @@ export type StatechartAstType = {
   Assignment: Assignment
   BooleanLiteral: BooleanLiteral
   CallOrPathValue: CallOrPathValue
+  ChoiceArm: ChoiceArm
+  ChoiceState: ChoiceState
+  CompletionTransition: CompletionTransition
   CompoundState: CompoundState
   ConstructorPattern: ConstructorPattern
   ContextSection: ContextSection
@@ -1638,11 +1746,89 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
       },
       superTypes: [ValueExpr.$type],
     },
+    ChoiceArm: {
+      name: ChoiceArm.$type,
+      properties: {
+        actions: {
+          name: ChoiceArm.actions,
+          defaultValue: [],
+          optional: true,
+        },
+        assignments: {
+          name: ChoiceArm.assignments,
+          defaultValue: [],
+          optional: true,
+        },
+        pattern: {
+          name: ChoiceArm.pattern,
+        },
+        target: {
+          name: ChoiceArm.target,
+          referenceType: StateNode.$type,
+        },
+        targetArgs: {
+          name: ChoiceArm.targetArgs,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [],
+    },
+    ChoiceState: {
+      name: ChoiceState.$type,
+      properties: {
+        arms: {
+          name: ChoiceState.arms,
+          defaultValue: [],
+        },
+        name: {
+          name: ChoiceState.name,
+        },
+        selector: {
+          name: ChoiceState.selector,
+        },
+      },
+      superTypes: [StateNode.$type],
+    },
+    CompletionTransition: {
+      name: CompletionTransition.$type,
+      properties: {
+        actions: {
+          name: CompletionTransition.actions,
+          defaultValue: [],
+          optional: true,
+        },
+        assignments: {
+          name: CompletionTransition.assignments,
+          defaultValue: [],
+          optional: true,
+        },
+        guard: {
+          name: CompletionTransition.guard,
+          optional: true,
+        },
+        target: {
+          name: CompletionTransition.target,
+          referenceType: StateNode.$type,
+        },
+        targetArgs: {
+          name: CompletionTransition.targetArgs,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [],
+    },
     CompoundState: {
       name: CompoundState.$type,
       properties: {
         children: {
           name: CompoundState.children,
+          defaultValue: [],
+          optional: true,
+        },
+        completions: {
+          name: CompoundState.completions,
           defaultValue: [],
           optional: true,
         },
@@ -2184,6 +2370,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
     ParallelState: {
       name: ParallelState.$type,
       properties: {
+        completions: {
+          name: ParallelState.completions,
+          defaultValue: [],
+          optional: true,
+        },
         name: {
           name: ParallelState.name,
         },

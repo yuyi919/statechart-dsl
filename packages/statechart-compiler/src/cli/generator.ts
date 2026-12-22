@@ -15,6 +15,7 @@ import {
   isAfterTransition,
   isBooleanLiteral,
   isCallOrPathValue,
+  isChoiceState,
   isCompoundState,
   isConstructorPattern,
   isContextSection,
@@ -100,13 +101,15 @@ export function assertV5Compatible(machine: Machine): void {
       (isCompoundState(node) && (node.params.length > 0 || node.refinements.length > 0)) ||
       ("initialArgs" in node && Array.isArray(node.initialArgs) && node.initialArgs.length > 0) ||
       ("targetArgs" in node && Array.isArray(node.targetArgs) && node.targetArgs.length > 0) ||
+      isChoiceState(node) ||
+      node.$type === "CompletionTransition" ||
       node.$type === "InputSection" ||
       node.$type === "OutputSection" ||
       node.$type === "Assignment" ||
       (isFinalState(node) && node.output)
     ) {
       throw new Error(
-        `XState v5 does not support input, output, assign, state arguments or state where clauses in machine ${machine.name}. Use --target v6.`,
+        `XState v5 does not support input, output, assign, state arguments, state where clauses, choice or container onDone in machine ${machine.name}. Use --target v6.`,
       )
     }
   }
@@ -847,6 +850,7 @@ function renderStateNode(
   if (isParallelState(state)) {
     return renderParallelState(state, machine, qualifiedMap, registry)
   }
+  if (isChoiceState(state)) throw new Error("Choice requires --target v6.")
   return renderCompoundState(state, machine, qualifiedMap, registry)
 }
 

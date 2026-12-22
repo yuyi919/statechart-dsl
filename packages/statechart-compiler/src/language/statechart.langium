@@ -198,7 +198,15 @@ CallOrPathValue:
 
 // States & Transitions
 StateNode:
-    CompoundState | ParallelState | FinalState;
+    CompoundState | ParallelState | FinalState | ChoiceState;
+
+ChoiceState:
+    'choice' name=Identifier '{'
+        'match' selector=QualifiedName '{' arms+=ChoiceArm+ '}'
+    '}';
+
+ChoiceArm:
+    '|'? pattern=Pattern '=>' EdgeTarget;
 
 fragment InitialState:
     'initial' initial=[StateNode:QualifiedName]
@@ -213,6 +221,7 @@ CompoundState:
         (
             entryExit+=LifecycleHook
             | transitions+=Transition
+            | completions+=CompletionTransition
             | invokes+=Invoke
             | children+=StateNode
         )*
@@ -220,7 +229,9 @@ CompoundState:
 
 ParallelState:
     'parallel' name=Identifier '{'
-        regions+=Region+
+        completions+=CompletionTransition*
+        regions+=Region
+        (regions+=Region | completions+=CompletionTransition)*
     '}';
 
 Region:
@@ -255,6 +266,9 @@ DirectTransitionBody:
 
 MatchArm:
     '|'? pattern=Pattern '=>' EdgeTarget;
+
+CompletionTransition:
+    'onDone' ('[' guard=GuardCall ']')? '->' EdgeTarget;
 
 AfterTransition:
     'after' delay=Duration
@@ -302,7 +316,7 @@ BOOLEAN returns string:
     'true' | 'false';
 
 Identifier returns string:
-    ID | 'input' | 'output' | 'assign';
+    ID | 'input' | 'output' | 'assign' | 'choice';
 
 PathSegment returns string:
     Identifier | 'facts' | 'strategy' | 'first' | 'collect' | 'sum' | 'max';

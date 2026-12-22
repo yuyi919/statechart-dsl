@@ -265,7 +265,13 @@ function states(machine: AST.Machine): StateIR[] {
   const paths = new Map(collectQualifiedStates(machine).map(([path, state]) => [state, path]))
 
   function edge(
-    node: AST.DirectTransitionBody | AST.AfterTransition | AST.MatchArm | AST.InvokeBranch,
+    node:
+      | AST.DirectTransitionBody
+      | AST.AfterTransition
+      | AST.MatchArm
+      | AST.InvokeBranch
+      | AST.ChoiceArm
+      | AST.CompletionTransition,
   ): EdgeIR {
     const target = node.target.ref && paths.get(node.target.ref)
     if (!target) throw new Error(`Unresolved target ${node.target.$refText}`)
@@ -306,8 +312,19 @@ function states(machine: AST.Machine): StateIR[] {
       transitions: [],
       invokes: [],
       ...("initialArgs" in node && initialState(node)),
+      ...("completions" in node &&
+        node.completions.length > 0 && { onDone: node.completions.map(edge) }),
     }
     switch (node.$type) {
+      case "ChoiceState":
+        return {
+          ...base,
+          kind: "choice",
+          choice: {
+            selector: node.selector,
+            arms: node.arms.map((a) => ({ ...edge(a), pattern: pattern(a.pattern) })),
+          },
+        }
       case "FinalState":
         return { ...base, kind: "final", ...(node.output && { output: value(node.output) }) }
       case "ParallelState":
