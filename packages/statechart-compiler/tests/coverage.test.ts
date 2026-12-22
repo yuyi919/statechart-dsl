@@ -26,15 +26,16 @@ test("descriptor corpus covers grammar rules independently of domain features", 
     expect(report.scope.excluded).toContain(fragment)
     expect(report.grammar.usage).not.toHaveProperty(fragment)
   }
-  expect(report.grammar.total).toBe(101)
+  expect(report.grammar.total).toBe(102)
   expect(report.grammar.diversity.entropy).toBeGreaterThan(0)
-  expect(report.domain.totalConstructs).toBe(76)
+  expect(report.domain.totalConstructs).toBe(77)
   expect(report.domain.missing).toEqual([])
   const check = report.domain.perFile.find((f) => f.name.endsWith("payment-check.sc"))
   expect(check?.covered).toEqual(
     expect.arrayContaining([
       "ServiceDecl",
       "ActorFailure",
+      "ErrorDecl",
       "ActorRequirements",
       "ActionRequirements",
       "DelaysSection",

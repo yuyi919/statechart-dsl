@@ -545,7 +545,7 @@ actor.send({ type: "PAY", id: "42" })
 
 ```sc
 services { Billing Audit }
-data LookupError { Unavailable }
+error LookupError
 
 machine PaymentCheck {
   context { waitMs: number = 500 }

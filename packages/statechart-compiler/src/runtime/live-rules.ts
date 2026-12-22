@@ -1,3 +1,4 @@
+import { liveErrorGuards } from "./error-guards.js"
 import { bindingName } from "../language/constructors.js"
 import { buildTypeRegistry, type TypeRegistry } from "../language/rule-types.js"
 import { machineTypes } from "../language/module-symbols.js"
@@ -380,6 +381,7 @@ export function toReasonerFacts(
 }
 
 interface LiveTypes extends TypeRegistry {
+  readonly errors: ReturnType<typeof liveErrorGuards>
   readonly constants: ReadonlyMap<string, object>
 }
 
@@ -391,7 +393,8 @@ function createImmutableRuleBundle(
   version: number,
   defaultMaxSteps: number,
 ): RuleBundle {
-  const registry = buildTypeRegistry(machine, machineTypes(machine, model))
+  const declarations = machineTypes(machine, model)
+  const registry = buildTypeRegistry(machine, declarations)
   // Like generated constants, nullary variants have one identity per bundle.
   const constants = new Map<string, object>()
   for (const [path, ctor] of registry.constructors) {
@@ -399,7 +402,11 @@ function createImmutableRuleBundle(
     if (tag && !ctor.params.length)
       constants.set(path, Object.freeze({ _adt: ctor.owner, _tag: tag }))
   }
-  const types: LiveTypes = { ...registry, constants }
+  const types: LiveTypes = {
+    ...registry,
+    constants,
+    errors: liveErrorGuards(machine, declarations),
+  }
   const factSort = sortFactsTopologically(collectMachineFacts(machine))
   if (factSort.cycles.length > 0) {
     throw new Error(
@@ -762,6 +769,7 @@ function matchPattern(
     if (typeof value !== "object" || value === null) return false
     const rec = value as Record<string, unknown>
     if (rec._tag !== (tag ?? name) || (tag ? rec._adt !== name : "_adt" in rec)) return false
+    if (types.errors.get(pattern.name)?.(value) === false) return false
     const params = types.constructors.get(pattern.name)?.params
     return pattern.args.every((arg, i) => {
       const key = isNamedPatternArg(arg) ? arg.fieldName : params?.[i]?.name
@@ -803,7 +811,7 @@ function evaluateValueExpr(
           ? { _adt: ctor.owner, _tag: tag }
           : { _tag: ctor.owner }
         ctor.params.forEach((p, i) => {
-          obj[p.name] = argVals[i]
+          Object.defineProperty(obj, p.name, { value: argVals[i], enumerable: true })
         })
         return Object.freeze(obj)
       }

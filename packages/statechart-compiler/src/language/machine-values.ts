@@ -4,6 +4,8 @@ import { checkCoverage, selectorResult } from "./pattern-coverage.js"
 import { bindingName, resolveConstructor } from "./constructors.js"
 import {
   isRuleArm,
+  isErrorDecl,
+  isNamedTypeRef,
   isFactDecl,
   isMachine,
   isMatchTransitionBody,
@@ -65,6 +67,7 @@ import { StateEntry } from "./state-entry.js"
 import { collectMachineFacts, sortFactsTopologically } from "./facts-utils.js"
 import {
   getModuleSymbols,
+  typeDeclaration,
   machineTypes,
   referencedTypeName,
   usedBuiltins,
@@ -162,6 +165,12 @@ function bind(
             node: pattern,
           })
       } else checkPattern(pattern, subject, ctor?.owner ?? pattern.name)
+      if (ctor?.error && !pattern.called)
+        accept(
+          "error",
+          `Pattern '${pattern.name}' requires parentheses. Use ${pattern.name}(${params.map(() => "_").join(", ")}).`,
+          { node: pattern },
+        )
       const seen = new Set<string>()
       if (
         pattern.called &&
@@ -215,6 +224,31 @@ export function checksInitializers(machine: Machine): boolean {
 }
 
 export function checkSignatureSection(section: Section, accept: ValidationAcceptor) {
+  // Only public signatures require the host to know the nominal brand.
+  // Walk declaration identities once per use, including recursive payloads.
+  if (section.$type !== "ContextSection" && section.$type !== "InternalEventsSection") {
+    for (const node of AstUtils.streamAllContents(section)) {
+      if (!isNamedTypeRef(node)) continue
+      const decl = typeDeclaration(node)
+      if (!decl || decl.$container !== section.$container) continue
+      const pending = new Set([decl])
+      for (const type of pending) {
+        if (isErrorDecl(type)) {
+          accept(
+            "error",
+            `Public contract exposes private error '${type.name}'. Move its declaration to the module top level.`,
+            { node, property: "name" },
+          )
+          continue
+        }
+        for (const ref of AstUtils.streamAllContents(type)) {
+          if (!isNamedTypeRef(ref)) continue
+          const dependency = typeDeclaration(ref)
+          if (dependency?.$container === section.$container) pending.add(dependency)
+        }
+      }
+    }
+  }
   const sections = section.$container.sections
   if (isOutputSection(section) && sections.find(isOutputSection) !== section)
     accept("error", "Duplicate output declaration.", { node: section })
@@ -237,8 +271,9 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
   const children = resolveChildren(machine, accept)
   if (children.size) accept = childDiagnostics(children, accept)
   const declarations = machineTypes(machine)
-  const usesBuiltin = usedBuiltins(declarations, [machine]).length > 0
-  const checkInit = usesBuiltin || checksInitializers(machine)
+  const checkConstructors =
+    usedBuiltins(declarations, [machine]).length > 0 || declarations.some(isErrorDecl)
+  const checkInit = checkConstructors || checksInitializers(machine)
   for (const section of machine.sections) checkSignatureSection(section, accept)
   const input = machine.sections.find(isInputSection)
   const output = machine.sections.find(isOutputSection)
@@ -301,7 +336,14 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       accept("error", message, { node, property: "path" })
       return
     }
-    if (node.args.length !== params.length || !!node.isCall !== !!params.length) {
+    if (ctor.error && !node.isCall && !params.length)
+      accept("error", `Constructor '${node.path}' requires parentheses. Use ${node.path}().`, {
+        node,
+      })
+    else if (
+      node.args.length !== params.length ||
+      !!node.isCall !== (!!params.length || !!ctor.error)
+    ) {
       accept("error", `Constructor '${node.path}' expects ${params.length} argument(s).`, { node })
     }
     node.args.forEach((arg, i) => check(arg, params[i]?.type, scope))
@@ -457,7 +499,9 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     }
     if (isChoiceArm(edge)) bind(edge.pattern, subjects.get(edge.$container)!, scope, types, accept)
     const checkCalls =
-      usesBuiltin || isCompletionTransition(edge) || (isInvokeBranch(edge) && edge.$container.child)
+      checkConstructors ||
+      isCompletionTransition(edge) ||
+      (isInvokeBranch(edge) && edge.$container.child)
     if (checkCalls && "guard" in edge && edge.guard) {
       const params = edge.guard.guard.ref?.params
       edge.guard.args.forEach((arg, i) => check(arg, params?.[i]?.type, scope))
@@ -501,12 +545,16 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     if (isChoiceState(node))
       subjects.set(node, checkChoice(node, machine, contextOf(node), types, accept))
     if (isCompoundState(node)) entry.declaration(node)
-    if (isActionCall(node) && (usesBuiltin || node.kind) && isLifecycleHook(node.$container)) {
+    if (
+      isActionCall(node) &&
+      (checkConstructors || node.kind) &&
+      isLifecycleHook(node.$container)
+    ) {
       const scope = stateScope(node.$container.$container)
       scope.set("event", (hookPayload ??= hookEvent()))
       checkAction(node, scope)
     }
-    if (usesBuiltin && isInvoke(node) && node.actor?.ref) {
+    if (checkConstructors && isInvoke(node) && node.actor?.ref) {
       const scope = stateScope(node.$container)
       scope.set("event", (hookPayload ??= hookEvent()))
       const params = node.actor.ref.params
@@ -563,7 +611,8 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
         const arg = outerValue(node)
         const call = arg.$container
         if (isActionCall(call) && call.kind) continue
-        if (usesBuiltin && (isActionCall(call) || isGuardCall(call) || isInvoke(call))) continue
+        if (checkConstructors && (isActionCall(call) || isGuardCall(call) || isInvoke(call)))
+          continue
         if (isActionCall(call) || isGuardCall(call) || isInvoke(call)) {
           const owner = AstUtils.getContainerOfType(call, isCompoundState)
           const scope = new Map(runtime)

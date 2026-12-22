@@ -8,7 +8,10 @@ ServiceDecl:
     name=Identifier;
 
 TopLevelDecl:
-    DataDecl | NewtypeDecl | TypeAliasDecl;
+    DataDecl | ErrorDecl | NewtypeDecl | TypeAliasDecl;
+
+ErrorDecl:
+    'error' name=Identifier ('(' params+=Param (',' params+=Param)* ')')?;
 
 DataDecl:
     'data' name=Identifier '{'
@@ -377,7 +380,7 @@ Identifier returns string:
 
 ActionName returns string:
     ID | 'input' | 'output' | 'assign' | 'choice' | 'tags' | 'timeout' | 'history' | 'deep' | 'shallow' | 'reenter'
-    | 'internalEvents' | 'emitted' | 'raise' | 'emit' | 'services' | 'failure' | 'delays';
+    | 'internalEvents' | 'emitted' | 'raise' | 'emit' | 'services' | 'failure' | 'delays' | 'error';
 
 PathSegment returns string:
     Identifier | 'facts' | 'strategy' | 'first' | 'collect' | 'sum' | 'max';

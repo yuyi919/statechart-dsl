@@ -8,7 +8,7 @@
     },
     {
       "name": "keyword.control.statechart",
-      "match": "\\b(internalEvents|parallel|requires|services|strategy|actions|collect|context|emitted|failure|history|initial|machine|newtype|onError|reenter|ruleset|shallow|timeout|actors|assign|choice|delays|events|guards|invoke|onDone|output|region|after|entry|facts|false|final|first|input|match|raise|state|where|data|deep|emit|exit|null|tags|true|type|and|max|not|sum|is|on|or)\\b"
+      "match": "\\b(internalEvents|parallel|requires|services|strategy|actions|collect|context|emitted|failure|history|initial|machine|newtype|onError|reenter|ruleset|shallow|timeout|actors|assign|choice|delays|events|guards|invoke|onDone|output|region|after|entry|error|facts|false|final|first|input|match|raise|state|where|data|deep|emit|exit|null|tags|true|type|and|max|not|sum|is|on|or)\\b"
     },
     {
       "name": "string.quoted.double.statechart",

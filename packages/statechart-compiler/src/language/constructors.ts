@@ -1,5 +1,6 @@
 import {
   isDataDecl,
+  isErrorDecl,
   isNewtypeDecl,
   isNamedPatternArg,
   isPositionalPatternArg,
@@ -22,6 +23,7 @@ export function bindingName(pattern: ConstructorPattern) {
 }
 
 export interface Constructor {
+  error?: boolean
   owner: string
   name: string
   params: readonly { name: string; type: TypeExpr }[]
@@ -34,6 +36,8 @@ export function constructors(decl: TopLevelDecl | undefined): Constructor[] {
       name: decl.name + "." + v.name,
       params: v.params,
     }))
+  if (isErrorDecl(decl))
+    return [{ owner: decl.name, name: decl.name, params: decl.params, error: true }]
   if (isNewtypeDecl(decl))
     return [
       { owner: decl.name, name: decl.name, params: [{ name: "value", type: decl.wrappedType }] },

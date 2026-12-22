@@ -56,9 +56,9 @@ export function compileMachineIR(machine: AST.Machine, model?: AST.Model): Modul
   const { services } = getModuleSymbols(model ?? machine.$container)
   const declarations = machineTypes(machine, model)
   const builtins = usedBuiltins(declarations, [machine])
-  // Keep the local scope intact when flattening would capture a module
+  // Flattening must neither publish a private error nor capture a module
   // reference to a built-in, including references between local aliases.
-  const scoped = machine.typeDecls.some((d) => builtins.includes(d.name))
+  const scoped = machine.typeDecls.some((d) => d.$type === "ErrorDecl" || builtins.includes(d.name))
   return {
     ...(builtins.length && { builtins }),
     ...(services.length && { services: services.map(named) }),
@@ -96,8 +96,10 @@ function requirements(slot: AST.ActorDecl | AST.ActionDecl) {
   return slot.requirements.length ? { requirements: [...slot.requirements] } : {}
 }
 
-function declaration(node: AST.TopLevelDecl): TypeDeclIR {
+export function declaration(node: AST.TopLevelDecl): TypeDeclIR {
   switch (node.$type) {
+    case "ErrorDecl":
+      return { ...named(node), kind: "error", params: node.params.map(param) }
     case "DataDecl":
       return { ...named(node), kind: "data", variants: node.variants.map(signature) }
     case "NewtypeDecl":

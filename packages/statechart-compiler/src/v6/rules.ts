@@ -1,3 +1,4 @@
+import { emitErrorGuards } from "./error-guards.js"
 import { builtinVariant } from "../language/builtin-adt.js"
 import type {
   EdgeIR,
@@ -73,13 +74,19 @@ function pattern(
         const variant =
           decl?.kind === "data" ? decl.variants.find((v) => v.name === tag) : undefined
         const builtin = !decl && builtinVariant(p.name)
-        if (!builtin && !variant && decl?.kind !== "newtype")
+        if (!builtin && !variant && decl?.kind !== "newtype" && decl?.kind !== "error")
           unsupported(machine, "pattern " + p.name)
         checks.push(`${constructorName(name, machine)}.is${tag ?? ""}(${ref})`)
         p.args.forEach((arg, i) => {
           const key =
             arg.field ??
-            (builtin ? builtin.payload?.field : variant ? variant.params[i]?.name : "value")
+            (builtin
+              ? builtin.payload?.field
+              : variant
+                ? variant.params[i]?.name
+                : decl?.kind === "error"
+                  ? decl.params[i]?.name
+                  : "value")
           if (!key) unsupported(machine, "pattern argument " + p.name)
           checks.push(`globalThis.Object.hasOwn(${ref}, "${key}")`)
           visit(arg.pattern, ref + "." + key)
@@ -325,6 +332,7 @@ type $Arm<T> = { armIndex: number, ruleId: string, wildcard: boolean, bindings: 
     required,
     helpers,
     ...(ir.builtins ?? []).map(builtinDeclaration),
+    ...emitErrorGuards(ir),
     ...ir.types.map((t) => declaration(t)),
     ...ir.machines.map((m) => emitMachineRules(m, ir.types)),
   ].join("\n")

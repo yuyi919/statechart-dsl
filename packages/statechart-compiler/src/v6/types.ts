@@ -62,7 +62,14 @@ export function declaration(t: TypeDeclIR, machine?: MachineIR) {
   const brand = `$brand$${name}`
   const base = `readonly [${brand}]: true`
   let shape: string, factory: string
-  if (t.kind !== "data") {
+  if (t.kind === "error") {
+    shape = `{ ${base}; readonly _tag: "${t.name}"${t.params.map((p) => `; readonly ${p.name}: ${type(p.type)}`).join("")} }`
+    const args = t.params.map((p, i) => `$arg${i}: ${type(p.type)}`)
+    const values = t.params.map((p, i) => `[${JSON.stringify(p.name)}]: $arg${i}`)
+    factory = `globalThis.Object.assign((${args.join(", ")}): ${name} => ({ _tag: "${t.name}", ${values.join(", ")} } as ${name}), {
+   is: (v: unknown): v is ${name} => $is$${name}(v)
+ })`
+  } else if (t.kind !== "data") {
     const wrapped = type(t.type)
     shape = `{ ${base}; readonly _tag: "${t.name}"; readonly value: ${wrapped} }`
     factory = `globalThis.Object.assign((value: ${wrapped}): ${name} => ({ _tag: "${t.name}", value } as ${name}), {
@@ -217,7 +224,11 @@ export function typedValue(
   const decl = visibleTypes.find((t) => t.name === type)
   const builtin = !decl && builtinVariant(expr.path)
   const params =
-    decl?.kind === "data" ? decl.variants.find((v) => v.name === variant)?.params : undefined
+    decl?.kind === "error"
+      ? decl.params
+      : decl?.kind === "data"
+        ? decl.variants.find((v) => v.name === variant)?.params
+        : undefined
   return value(expr, machine, machine, bindings, pathValue, (arg, i) =>
     typedValue(
       arg,

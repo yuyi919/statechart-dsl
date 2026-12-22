@@ -22,6 +22,7 @@ import {
   isConstructorPattern,
   isContextSection,
   isDataDecl,
+  isErrorDecl,
   isDelaysSection,
   isDirectTransitionBody,
   isEventDecl,
@@ -118,7 +119,10 @@ export function assertGenerateCompatible(machines: Machine[], target: GenerateTa
 }
 
 function assertV5Compatible(machine: Machine): void {
-  const builtins = usedBuiltins(machineTypes(machine), [machine])
+  const declarations = machineTypes(machine)
+  const error = declarations.find(isErrorDecl)
+  if (error) throw new Error(`XState v5 does not support error '${error.name}'. Use --target v6.`)
+  const builtins = usedBuiltins(declarations, [machine])
   if (builtins.length)
     throw new Error(`XState v5 does not support built-in ${builtins.join(", ")}. Use --target v6.`)
   for (const node of AstUtils.streamAst(machine)) {
@@ -394,6 +398,7 @@ ${groups.join("\n")}
 // ---------- Type Declarations (Nominal ADT, Newtype, Structural Type) ----------
 
 function renderTopLevelDecl(decl: TopLevelDecl): CompositeGeneratorNode {
+  if (isErrorDecl(decl)) throw new Error("XState v5 does not support error. Use --target v6.")
   if (isDataDecl(decl)) {
     return renderDataDecl(decl)
   }

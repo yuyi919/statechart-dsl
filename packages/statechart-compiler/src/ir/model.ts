@@ -38,7 +38,11 @@ export interface MachineIR extends Named {
 }
 
 export type TypeDeclIR = Named &
-  ({ kind: "data"; variants: SignatureIR[] } | { kind: "newtype" | "type"; type: TypeIR })
+  (
+    | { kind: "error"; params: ParamIR[] }
+    | { kind: "data"; variants: SignatureIR[] }
+    | { kind: "newtype" | "type"; type: TypeIR }
+  )
 
 type LiteralIR = { kind: "literal"; value: string | number | boolean | null }
 

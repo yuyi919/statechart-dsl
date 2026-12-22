@@ -7,6 +7,7 @@ import {
   isActorsSection,
   isContextSection,
   isDataDecl,
+  isErrorDecl,
   isDelaysSection,
   isEventsSection,
   isEmittedSection,
@@ -44,7 +45,7 @@ export interface ValidateSourceReport {
 }
 
 export interface TypeDeclOutline {
-  readonly kind: "data" | "newtype" | "type"
+  readonly kind: "data" | "error" | "newtype" | "type"
   readonly name: string
   readonly variants?: readonly string[]
 }
@@ -149,6 +150,7 @@ async function parseAndValidateDocument(source: string): Promise<{
 }
 
 function summarizeTypeDecl(decl: TopLevelDecl): TypeDeclOutline {
+  if (isErrorDecl(decl)) return Object.freeze({ kind: "error", name: decl.name })
   if (isDataDecl(decl)) {
     return Object.freeze({
       kind: "data",

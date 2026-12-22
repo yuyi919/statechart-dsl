@@ -2,6 +2,7 @@ import { builtinArities, variants, type Variant } from "./builtin-adt.js"
 import { typeDeclaration } from "./module-symbols.js"
 import {
   isDataDecl,
+  isErrorDecl,
   isNewtypeDecl,
   isTypeAliasDecl,
   isLiteralType,
@@ -214,6 +215,11 @@ export class ValueTypes {
       if (atom === "Error" && (key === "name" || key === "message")) return ["string"]
       const decl = this.declarations.get(atom)
       if (isNewtypeDecl(decl) && key === "value") return this.resolve(decl.wrappedType)
+      if (isErrorDecl(decl)) {
+        if (key === "_tag") return [JSON.stringify(decl.name)]
+        const field = decl.params.find((p) => p.name === key)
+        return field && this.resolve(field.type)
+      }
       if (isDataDecl(decl)) {
         const fields = decl.variants.map((v) => v.params.find((p) => p.name === key))
         if (fields.every((f) => !!f)) return fields.flatMap((f) => this.resolve(f.type))

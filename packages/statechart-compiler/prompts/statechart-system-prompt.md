@@ -388,7 +388,7 @@ machine ReceiptNotice {
 
 ```sc
 services { Billing Audit }
-data LookupError { Unavailable }
+error LookupError
 
 machine PaymentCheck {
   context { waitMs: number = 500 }

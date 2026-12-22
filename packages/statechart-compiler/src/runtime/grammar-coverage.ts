@@ -18,6 +18,7 @@ import {
   isConstructorPattern,
   isContextSection,
   isDataDecl,
+  isErrorDecl,
   isDirectTransitionBody,
   isEventsSection,
   isEventTransition,
@@ -59,6 +60,7 @@ import { createStatechartServices, type StatechartServices } from "../language/s
 
 export const TRACKED_GRAMMAR_CONSTRUCTS = [
   "DataDecl",
+  "ErrorDecl",
   "NewtypeDecl",
   "TypeAliasDecl",
   "MachineScopedTypeDecl",
@@ -174,6 +176,7 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
   }
 
   for (const node of AstUtils.streamAllContents(model)) {
+    if (isErrorDecl(node)) hits.add("ErrorDecl")
     if (isDataDecl(node)) hits.add("DataDecl")
     if (isNewtypeDecl(node)) hits.add("NewtypeDecl")
     if (isTypeAliasDecl(node)) hits.add("TypeAliasDecl")

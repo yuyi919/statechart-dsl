@@ -31,6 +31,7 @@ import {
   isChoiceState,
   isCompletionTransition,
   isDataDecl,
+  isErrorDecl,
   isDirectTransitionBody,
   isEventTransition,
   isHistoryState,
@@ -54,6 +55,7 @@ import {
   type CompoundState,
   type ParallelState,
   type DataDecl,
+  type ErrorDecl,
   type FactDecl,
   type GuardCall,
   type Invoke,
@@ -79,6 +81,7 @@ export function registerValidationChecks(services: StatechartServices): void {
   const checks: ValidationChecks<StatechartAstType> = {
     Model: [validator.checkModuleNames, validator.checkImportedTypes],
     DataDecl: [validator.checkUniqueDataVariants],
+    ErrorDecl: [validator.checkErrorFields],
     NamedTypeRef: [validator.checkNamedTypeRef],
     CallOrPathValue: [validator.checkConstructorReference],
     ConstructorPattern: [validator.checkConstructorReference],
@@ -206,6 +209,7 @@ export class StatechartValidator {
           })
         }
       }
+      if (isErrorDecl(decl)) this.checkErrorFields(decl, report)
       if (isDataDecl(decl)) this.checkUniqueDataVariants(decl, report)
       for (const node of AstUtils.streamAllContents(decl)) {
         if (isNamedTypeRef(node)) this.checkNamedTypeRef(node, report)
@@ -323,6 +327,24 @@ export class StatechartValidator {
           property: "name",
         })
       }
+      seen.add(node.name)
+    }
+  }
+
+  checkErrorFields = (decl: ErrorDecl, accept: ValidationAcceptor): void => {
+    const seen = new Set<string>()
+    for (const node of decl.params) {
+      if (node.name === "_tag" || node.name === "_adt")
+        accept(
+          "error",
+          `Reserved nominal discriminator field '${node.name}' in error '${decl.name}'.`,
+          { node, property: "name" },
+        )
+      if (seen.has(node.name))
+        accept("error", `Duplicate payload field '${node.name}' in error '${decl.name}'.`, {
+          node,
+          property: "name",
+        })
       seen.add(node.name)
     }
   }
@@ -487,7 +509,7 @@ export class StatechartValidator {
     const model = AstUtils.getContainerOfType(arm, isModel)
     const machine = AstUtils.getContainerOfType(arm, isMachine)
     for (const decl of [...sharedTypes(model), ...(machine?.typeDecls ?? [])]) {
-      if (isDataDecl(decl) || isNewtypeDecl(decl)) {
+      if (isDataDecl(decl) || isErrorDecl(decl) || isNewtypeDecl(decl)) {
         allowedRoots.add(decl.name)
       }
     }

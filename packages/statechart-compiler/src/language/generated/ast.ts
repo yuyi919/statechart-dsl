@@ -54,6 +54,7 @@ export type StatechartKeywordNames =
   | "emit"
   | "emitted"
   | "entry"
+  | "error"
   | "events"
   | "exit"
   | "facts"
@@ -153,6 +154,7 @@ export type ActionName =
   | "delays"
   | "emit"
   | "emitted"
+  | "error"
   | "failure"
   | "history"
   | "input"
@@ -185,6 +187,7 @@ export function isActionName(item: unknown): item is ActionName {
     item === "services" ||
     item === "failure" ||
     item === "delays" ||
+    item === "error" ||
     (typeof item === "string" && /[_a-zA-Z][\w_]*/.test(item))
   )
 }
@@ -607,6 +610,23 @@ export const EmittedSection = {
 
 export function isEmittedSection(item: unknown): item is EmittedSection {
   return reflection.isInstance(item, EmittedSection.$type)
+}
+
+export interface ErrorDecl extends langium.AstNode {
+  readonly $container: Machine | Model
+  readonly $type: "ErrorDecl"
+  name: Identifier
+  params: Array<Param>
+}
+
+export const ErrorDecl = {
+  $type: "ErrorDecl",
+  name: "name",
+  params: "params",
+} as const
+
+export function isErrorDecl(item: unknown): item is ErrorDecl {
+  return reflection.isInstance(item, ErrorDecl.$type)
 }
 
 export interface EventDecl extends langium.AstNode {
@@ -1225,6 +1245,7 @@ export interface Param extends langium.AstNode {
     | ActionDecl
     | ActorDecl
     | CompoundState
+    | ErrorDecl
     | EventDecl
     | GuardDecl
     | InputSection
@@ -1627,7 +1648,7 @@ export function isStringLiteral(item: unknown): item is StringLiteral {
   return reflection.isInstance(item, StringLiteral.$type)
 }
 
-export type TopLevelDecl = DataDecl | NewtypeDecl | TypeAliasDecl
+export type TopLevelDecl = DataDecl | ErrorDecl | NewtypeDecl | TypeAliasDecl
 
 export const TopLevelDecl = {
   $type: "TopLevelDecl",
@@ -1770,6 +1791,7 @@ export type StatechartAstType = {
   DelaysSection: DelaysSection
   DirectTransitionBody: DirectTransitionBody
   EmittedSection: EmittedSection
+  ErrorDecl: ErrorDecl
   EventDecl: EventDecl
   EventTransition: EventTransition
   EventTransitionBody: EventTransitionBody
@@ -2269,6 +2291,20 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         },
       },
       superTypes: [Section.$type],
+    },
+    ErrorDecl: {
+      name: ErrorDecl.$type,
+      properties: {
+        name: {
+          name: ErrorDecl.name,
+        },
+        params: {
+          name: ErrorDecl.params,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [TopLevelDecl.$type],
     },
     EventDecl: {
       name: EventDecl.$type,
