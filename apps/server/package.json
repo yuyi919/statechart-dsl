@@ -1,13 +1,13 @@
 {
-  "name": "@starter/server",
+  "name": "@stateclause/server",
   "private": true,
   "type": "module",
   "scripts": {
     "watch:workspace": "vpx --watch ./src/server.ts"
   },
   "dependencies": {
-    "@starter/contract": "workspace:*",
-    "@starter/shared": "workspace:*",
+    "@stateclause/contract": "workspace:*",
+    "@stateclause/shared": "workspace:*",
     "sirv": "catalog:"
   }
 }

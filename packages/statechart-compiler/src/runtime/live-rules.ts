@@ -70,8 +70,8 @@ export interface LiveRuleEvaluation<T = unknown> {
 }
 
 /**
- * Pure data shape aligned with `@starter/reasoner` `FactBase.assert(predicate, source, meta)`
- * without introducing a direct workspace dependency on `@starter/reasoner`.
+ * Pure data shape aligned with `@stateclause/reasoner` `FactBase.assert(predicate, source, meta)`
+ * without introducing a direct workspace dependency on `@stateclause/reasoner`.
  */
 export interface ReasonerFactSeed {
   readonly predicateName: string

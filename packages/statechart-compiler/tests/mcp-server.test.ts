@@ -105,11 +105,11 @@ describe("StatechartMcpServer (JSON-RPC 2.0 MCP protocol)", () => {
 
     const guidePrompt = await server.callTool("get_sc_syntax_guide", {})
     expect(guidePrompt.isError).toBeUndefined()
-    expect(guidePrompt.content[0]!.text).toContain("Statechart DSL")
+    expect(guidePrompt.content[0]!.text).toContain("StateClause")
 
     const guideManual = await server.callTool("get_sc_syntax_guide", { format: "full-manual" })
     expect(guideManual.isError).toBeUndefined()
-    expect(guideManual.content[0]!.text).toContain("Statechart DSL")
+    expect(guideManual.content[0]!.text).toContain("StateClause")
 
     const missingArg = await server.callTool("validate_sc", {})
     expect(missingArg.isError).toBe(true)

@@ -83,7 +83,7 @@ export async function checkBrowser(stage) {
   writeFileSync(
     entry,
     `
-    import {evalStatechartSource} from "@starter/statechart-compiler/browser"
+    import {evalStatechartSource} from "@stateclause/compiler/browser"
     export const result = evalStatechartSource(${JSON.stringify(sample)},${JSON.stringify(input)})
   `,
   )
@@ -161,7 +161,7 @@ export async function checkCommands(stage, dest, runtime) {
   for (const name of ["cli", "lsp", "mcp"]) {
     await without(bin(name), () => bin(name), /Cannot find module/)
   }
-  for (const name of ["@starter/reasoner", pkg.name]) {
+  for (const name of ["@stateclause/reasoner", pkg.name]) {
     await without(resolve(name), () => run([runtime]), /ERR_MODULE_NOT_FOUND/)
   }
   await without(resolve(pkg.name + "/browser"), () => checkBrowser(stage), /browser/i)

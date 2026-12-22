@@ -1,9 +1,9 @@
 ---
 name: write-statechart
-description: Guide for writing valid Statechart DSL (.sc) files that compile to XState v5 TypeScript via @starter/statechart-compiler.
+description: Guide for writing valid StateClause (.sc) files that compile to XState v5 TypeScript via @stateclause/compiler.
 ---
 
-# Writing Statechart DSL (`.sc`)
+# Writing StateClause (`.sc`)
 
 Complete human- and LLM-facing reference: see [docs/dsl-syntax.md](../../../docs/dsl-syntax.md).
 

@@ -1,5 +1,5 @@
 {
-  "name": "@starter/reasoner",
+  "name": "@stateclause/reasoner",
   "private": true,
   "type": "module",
   "exports": {

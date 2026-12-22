@@ -52,7 +52,7 @@ async function main(): Promise<void> {
     console.log(JSON.stringify(summary, null, 2))
   } else {
     console.log(
-      `Statechart DSL Eval (${mode}): ${passedCount}/${outcomes.length} passed (${passRate}%, avg score ${avgScore})`,
+      `StateClause Eval (${mode}): ${passedCount}/${outcomes.length} passed (${passRate}%, avg score ${avgScore})`,
     )
     for (const o of outcomes) {
       const status = o.passed ? "PASS" : "FAIL"

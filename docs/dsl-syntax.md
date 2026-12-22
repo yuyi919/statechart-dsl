@@ -1,4 +1,4 @@
-# Statechart DSL (`.sc`) 语法与使用手册
+# StateClause (`.sc`) 语法与使用手册
 
 `.sc` 是本仓库的轻量状态图与规则脚本语言：用来描述**类型、单轮派生事实（`facts`）、多策略规则表（`ruleset`）和状态机流转**。既可编译为 XState v5 TypeScript 代码，也可在浏览器里零 `eval` 实时校验与热替换。
 

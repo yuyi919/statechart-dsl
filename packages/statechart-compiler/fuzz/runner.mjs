@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Multi-provider LLM Fuzzer & Campaign Runner for Statechart DSL.
+ * Multi-provider LLM Fuzzer & Campaign Runner for StateClause.
  * Supports OpenAI, MiniMax (Global & CN), and any OpenAI-compatible endpoint
  * with arbitrary model selection and automatic Langium validate -> fix loop.
  */
@@ -216,7 +216,7 @@ export async function runCampaigns({
         {
           role: "system",
           content: [
-            "You are a DSL test program generator. Output ONLY a single fenced ```sc code block containing the complete Statechart DSL program.",
+            "You are a DSL test program generator. Output ONLY a single fenced ```sc code block containing the complete StateClause program.",
             skillText ? `\n## DSL Skill Guide\n${skillText}` : "",
             `\n## Langium Grammar Reference\n\`\`\`langium\n${grammarText}\n\`\`\``,
           ].join("\n"),

@@ -1,6 +1,6 @@
 import { once } from "node:events"
 import { expect, test } from "vite-plus/test"
-import { greetingPath, parseGreetingResponse } from "@starter/contract"
+import { greetingPath, parseGreetingResponse } from "@stateclause/contract"
 import { createApp } from "../src/app.ts"
 
 test("HTTP app shares response contracts and keeps unrelated routes distinct", async () => {

@@ -1,5 +1,5 @@
 {
-  "name": "statechart-dsl-fuzz-suite",
+  "name": "stateclause-fuzz-suite",
   "campaigns": [
     {
       "id": "payment-risk-adt",

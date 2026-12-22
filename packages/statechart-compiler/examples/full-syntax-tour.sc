@@ -1,4 +1,4 @@
-/* Complete syntax coverage fixture: exercises every remaining Statechart DSL (.sc) construct
+/* Complete syntax coverage fixture: exercises every remaining StateClause (.sc) construct
  * including machine-scoped types, array/paren/optional record types, null values & patterns,
  * `not` unary negation, named pattern args, wildcard pattern in match, nested compound states,
  * `exit` hooks, and guarded `after` transitions. */
