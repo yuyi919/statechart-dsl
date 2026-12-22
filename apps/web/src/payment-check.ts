@@ -114,6 +114,7 @@ export function mountPaymentCheck({
     actor.subscribe((snapshot) => {
       renderSnapshot(snapshot)
       const { context, value } = snapshot
+      const state = typeof value === "string" ? value : value.Routing
       const busy = snapshot.can({ type: "CANCEL" })
       cancel.disabled = !busy
       scenario.disabled = submit.disabled = busy
@@ -122,7 +123,8 @@ export function mountPaymentCheck({
         Idle: "选择响应场景，开始查询",
         Checking: `正在查询 · 第 ${context.retries + 1} 次`,
         Retry: "正在判断是否重试",
-        Routing: "正在解析查询结果",
+        Classify: "正在解析查询结果",
+        Saved: "正在记录凭据",
         Waiting: `调用异常 · ${context.waitMs / 1000} 秒后重试`,
         Found: `查获凭据 · ${context.receipt}`,
         Missing: "查询成功，未找到凭据",
@@ -131,9 +133,9 @@ export function mountPaymentCheck({
         Cancelled: "已取消查询",
         TimedOut: "查询超时，已中止请求",
       }
-      status.textContent = labels[value]
+      status.textContent = labels[state]
       detail.textContent = context.result ? describeReply(context.result) : ""
-      pushLog(`PaymentCheck · ${value}`)
+      pushLog(`PaymentCheck · ${state}`)
     })
     actor.start()
     return actor

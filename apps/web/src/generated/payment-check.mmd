@@ -3,11 +3,15 @@ stateDiagram-v2
     Idle --> Checking : LOOKUP / assign orderId
     Checking --> TimedOut : timeout deadline
     Checking --> Cancelled : CANCEL
-    Checking --> Routing : onDone / assign result / raise RESOLVED
+    Checking --> Routing : onDone / assign result
     Checking --> Retry : onError
-    Routing --> Found : internal RESOLVED [response => Result.Ok(Option.Some(id))] / assign receipt / action record
-    Routing --> Missing : internal RESOLVED [response => Result.Ok(Option.None)]
-    Routing --> DeclinedPayment : internal RESOLVED [response => Result.Err(Declined(why))] / assign reason
+    state Routing {
+        [*] --> Classify
+        state Classify <<choice>>
+        Classify --> Saved : choice Classify [ctx.result => Result.Ok(Option.Some(id))] / assign receipt
+        Saved --> [*]
+    }
+    Routing --> Found : onDone / action record
     state Retry <<choice>>
     Retry --> Waiting : choice Retry [ctx.retries => 0]
     Retry --> Failed : choice Retry [ctx.retries => _]
@@ -19,3 +23,6 @@ stateDiagram-v2
     Failed --> [*]
     TimedOut --> [*]
     Cancelled --> [*]
+    Classify --> Failed : choice Classify [ctx.result => null]
+    Classify --> Missing : choice Classify [ctx.result => Result.Ok(Option.None)]
+    Classify --> DeclinedPayment : choice Classify [ctx.result => Result.Err(Declined(why))] / assign reason

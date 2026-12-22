@@ -27,21 +27,6 @@ function $required<T>(value: T | undefined, label: string): T {
   return value
 }
 
-type $Trace<T, A, F> = {
-  ruleset: string
-  strategy: "first" | "sum" | "max" | "collect"
-  facts: F
-  value: T
-  matchedArms: readonly $Arm<A>[]
-}
-type $Arm<T> = {
-  armIndex: number
-  ruleId: string
-  wildcard: boolean
-  bindings: globalThis.Record<string, unknown>
-  result: T
-}
-
 export type Result<T, E> =
   | { readonly _adt: "Result"; readonly _tag: "Ok"; readonly value: T }
   | { readonly _adt: "Result"; readonly _tag: "Err"; readonly error: E }
@@ -203,58 +188,7 @@ type $PaymentCheckContext = {
   retries: number
   waitMs: number
 }
-type $PaymentCheckRuleInput = {
-  context: $PaymentCheckContext
-  event: ({ type: "LOOKUP" } & { orderId: string }) | ({ type: "CANCEL" } & {})
-}
-type $PaymentCheckRouterInput = {
-  context: $PaymentCheckContext
-  event: $PaymentCheckRuleInput["event"] | ({ type: "RESOLVED" } & { reply: Reply })
-}
-const $rulesPaymentCheck = (() => {
-  function computeFacts({ context, event }: $PaymentCheckRouterInput) {
-    return {}
-  }
-  function evalRule_responseWithTrace({
-    context,
-    event,
-  }: $PaymentCheckRouterInput): $Trace<
-    Result<Option<string>, Declined>,
-    Result<Option<string>, Declined>,
-    globalThis.ReturnType<typeof computeFacts>
-  > {
-    const facts = computeFacts({ context, event })
-    const $base = { ruleset: "response", strategy: "first", facts } as const
 
-    {
-      const $result: Result<Option<string>, Declined> = $required(
-        $field(event, "reply"),
-        "response#0 event.reply",
-      )
-      return {
-        ...$base,
-        value: $result,
-        matchedArms: [
-          { armIndex: 0, ruleId: "response#0", wildcard: true, bindings: {}, result: $result },
-        ],
-      }
-    }
-    throw new globalThis.Error("Non-exhaustive ruleset: response")
-  }
-  function evalRule_response(input: $PaymentCheckRouterInput): Result<Option<string>, Declined> {
-    return evalRule_responseWithTrace(input).value
-  }
-  return { computeFacts, evalRule_response, evalRule_responseWithTrace }
-})()
-export const rulesPaymentCheck: {
-  [K in keyof typeof $rulesPaymentCheck]: (
-    input: $PaymentCheckRuleInput,
-  ) => globalThis.ReturnType<(typeof $rulesPaymentCheck)[K]>
-} = $rulesPaymentCheck
-
-type $PaymentCheckEnqueue = $Enqueue & {
-  raise: (event: { type: "RESOLVED" } & { reply: Reply }) => void
-}
 type $PaymentCheckImplementations<$R0> = {
   actions: {
     record: (
@@ -303,7 +237,7 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
               context,
               event,
             }: { context: $PaymentCheckContext; event: { type: "LOOKUP" } & { orderId: string } },
-            enqueue: $PaymentCheckEnqueue,
+            enqueue: $Enqueue,
           ) => {
             return {
               target: "#PaymentCheck.Checking",
@@ -323,7 +257,7 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
               event,
             }: {
               context: $PaymentCheckContext
-              event: { type: string; orderId?: string; reply?: Reply }
+              event: { type: string; orderId?: string }
             }): [string] => [
               $required($field(context, "orderId"), "PaymentCheck.lookup ctx.orderId"),
             ],
@@ -335,9 +269,8 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
                 context: $PaymentCheckContext
                 event: { type: string; output: globalThis.Awaited<Reply> }
               },
-              enqueue: $PaymentCheckEnqueue,
+              enqueue: $Enqueue,
             ) => {
-              enqueue.raise({ type: "RESOLVED", ["reply"]: event.output })
               return {
                 target: "#PaymentCheck.Routing",
                 context: {
@@ -350,7 +283,7 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
                 context,
                 event,
               }: { context: $PaymentCheckContext; event: { type: string; error: unknown } },
-              enqueue: $PaymentCheckEnqueue,
+              enqueue: $Enqueue,
             ) => {
               return { target: "#PaymentCheck.Retry" }
             },
@@ -359,34 +292,37 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
         timeout: impl.delays.deadline,
         onTimeout: (
           { context, event: $raw }: { context: $PaymentCheckContext; event: { type: string } },
-          enqueue: $PaymentCheckEnqueue,
+          enqueue: $Enqueue,
         ) => {
-          const event: { type: string; orderId?: string; reply?: Reply } = $event($raw)
+          const event: { type: string; orderId?: string } = $event($raw)
           return { target: "#PaymentCheck.TimedOut" }
         },
         on: {
           CANCEL: (
             { context, event }: { context: $PaymentCheckContext; event: { type: "CANCEL" } & {} },
-            enqueue: $PaymentCheckEnqueue,
+            enqueue: $Enqueue,
           ) => {
             return { target: "#PaymentCheck.Cancelled" }
           },
         },
       },
       Routing: {
-        on: {
-          RESOLVED: (
-            {
+        initial: "Classify",
+        states: {
+          Classify: {
+            type: "choice",
+            choice: ({
               context,
-              event,
-            }: { context: $PaymentCheckContext; event: { type: "RESOLVED" } & { reply: Reply } },
-            enqueue: $PaymentCheckEnqueue,
-          ) => {
-            {
-              const { value: $decision, facts } = $rulesPaymentCheck.evalRule_responseWithTrace({
-                context,
-                event,
-              })
+              event: $raw,
+            }: {
+              context: $PaymentCheckContext
+              event: { type: string }
+            }) => {
+              const event: { type: string; orderId?: string } = $event($raw)
+              const $decision = context.result
+              if ($decision === null) {
+                return { target: "#PaymentCheck.Failed" }
+              }
               {
                 const $read = $patternReads()
                 if (
@@ -403,9 +339,8 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
                     const $child1 = $read($child0, "value")
                     {
                       const $binding$id = $child1
-                      enqueue(impl.actions.record, $binding$id, { context, event })
                       return {
-                        target: "#PaymentCheck.Found",
+                        target: "#PaymentCheck.Routing.Saved",
                         context: {
                           receipt: $binding$id,
                         } satisfies globalThis.Partial<$PaymentCheckContext>,
@@ -452,8 +387,20 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
                   }
                 }
               }
-            }
+              throw new globalThis.Error("Non-exhaustive choice: Classify")
+            },
           },
+          Saved: {
+            type: "final",
+          },
+        },
+        onDone: (
+          { context, event: $raw }: { context: $PaymentCheckContext; event: { type: string } },
+          enqueue: $Enqueue,
+        ) => {
+          const event: { type: string; orderId?: string } = $event($raw)
+          enqueue(impl.actions.record, context.receipt, { context, event })
+          return { target: "#PaymentCheck.Found" }
         },
       },
       Retry: {
@@ -465,7 +412,7 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
           context: $PaymentCheckContext
           event: { type: string }
         }) => {
-          const event: { type: string; orderId?: string; reply?: Reply } = $event($raw)
+          const event: { type: string; orderId?: string } = $event($raw)
           const $decision = context.retries
           if ($decision === 0) {
             return { target: "#PaymentCheck.Waiting" }
@@ -479,7 +426,7 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
         on: {
           CANCEL: (
             { context, event }: { context: $PaymentCheckContext; event: { type: "CANCEL" } & {} },
-            enqueue: $PaymentCheckEnqueue,
+            enqueue: $Enqueue,
           ) => {
             return { target: "#PaymentCheck.Cancelled" }
           },
@@ -487,9 +434,9 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
         after: {
           retry: (
             { context, event: $raw }: { context: $PaymentCheckContext; event: { type: string } },
-            enqueue: $PaymentCheckEnqueue,
+            enqueue: $Enqueue,
           ) => {
-            const event: { type: string; orderId?: string; reply?: Reply } = $event($raw)
+            const event: { type: string; orderId?: string } = $event($raw)
             return {
               target: "#PaymentCheck.Checking",
               context: {
@@ -540,7 +487,6 @@ export function implementPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R
     schemas: {
       context: $types<$PaymentCheckContext>(),
       events: { LOOKUP: $types<{ orderId: string }>(), CANCEL: $types<{}>() },
-      internalEvents: { RESOLVED: $types<{ reply: Reply }>() },
     },
   }).createMachine($configPaymentCheck(impl))
 }
