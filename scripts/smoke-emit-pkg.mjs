@@ -62,11 +62,7 @@ function snapshot() {
 }
 
 function checkGeneration() {
-  mkdirSync(source)
-  copyFileSync(
-    join(root, "apps/web/statecharts/traffic-light.sc"),
-    join(source, "traffic-light.sc"),
-  )
+  cpSync(join(root, "apps/web/statecharts"), source, { recursive: true })
   writeFileSync(
     join(source, "gate.sc"),
     `
@@ -81,10 +77,6 @@ machine Gate {
   final unlocked
 }
 `,
-  )
-  copyFileSync(
-    join(root, "apps/web/statecharts/checkout-parallel.sc"),
-    join(source, "checkout-parallel.sc"),
   )
   writeFileSync(
     join(source, "session.sc"),
@@ -185,7 +177,38 @@ function checkConsumer() {
     join(consumer, "types.mts"),
     `
 import { createActor } from "xstate"
-import { implementTrafficLight, implementGate, implementSession, implementCheckoutFlow } from "@example/lights"
+import {
+  implementTrafficLight, implementGate, implementSession, implementCheckoutFlow,
+  implementOrderFlow, implementRiskOrderFlow, implementEmotionIntakeEngine,
+  rulesEmotionIntakeEngine, type Money, type EmotionTrigger
+} from "@example/lights"
+const order = {
+  actions: { logStart() {}, incRetry() {}, recordError(reason: unknown) {}, notifyUser(msg: string) {} },
+  guards: { canRetry: () => false, isHighValue: (amount: number) => amount >= 10000 }
+}
+createActor(implementOrderFlow({
+  ...order,
+  actors: { async chargeCard(orderId, signal) { signal.throwIfAborted(); return orderId.toUpperCase() } }
+})).send({ type: "SUBMIT", amount: 10 })
+// @ts-expect-error chargeCard must resolve a string
+implementOrderFlow({ ...order, actors: { chargeCard: async () => 42 } })
+// @ts-expect-error the host must handle arbitrary rejections
+implementOrderFlow({ ...order, actions: { ...order.actions, recordError(reason: string) {} }, actors: { chargeCard: async () => "ok" } })
+const risk = createActor(implementRiskOrderFlow({
+  actions: { notifyReviewer(reason: string) {}, recordReject(reason: string) {} }
+}))
+const money: Money = { amount: 10000, currency: "CNY" }
+risk.send({ type: "SUBMIT", money })
+// @ts-expect-error currency must belong to the declared union
+risk.send({ type: "SUBMIT", money: { amount: 10, currency: "EUR" } })
+const emotion = createActor(implementEmotionIntakeEngine({
+  actions: { recordTrigger(reason: string) {}, recordPeak(level: number) {} }
+}))
+const event = { type: "STIMULUS", kind: "praise", intensity: 10 } as const
+emotion.send(event)
+const trigger: EmotionTrigger = rulesEmotionIntakeEngine.evalRule_evaluateTrigger({
+  context: emotion.getSnapshot().context, event
+})
 createActor(implementCheckoutFlow({})).send({ type: "PAY_OK" })
 const session = createActor(implementSession({
   actions: { trace(note: string) { note.toUpperCase() } },
@@ -238,7 +261,12 @@ light.send({ type: "OPEN", note: "ok" })
 import assert from "node:assert/strict"
 import { createActor } from "xstate"
 import * as api from "@example/lights"
-assert.deepEqual(Object.keys(api).sort(), ["implementCheckoutFlow", "implementGate", "implementSession", "implementTrafficLight"])
+assert.deepEqual(Object.keys(api).sort(), [
+  "Decision", "EmotionTrigger", "OrderId", "RiskLevel", "SpeakerId", "StimulusTone",
+  "implementCheckoutFlow", "implementEmotionIntakeEngine", "implementGate", "implementOrderFlow",
+  "implementRiskOrderFlow", "implementSession", "implementTrafficLight",
+  "rulesEmotionIntakeEngine", "rulesRiskOrderFlow"
+])
 assert.throws(() => api.implementTrafficLight({ actions: {} }), { name: "TypeError", message: /logTransition/ })
 const steps = []
 const actions = { logTransition(note) { steps.push(note) } }

@@ -1,7 +1,21 @@
 // smoke-emit-pkg copies this runner into the isolated consumer after installing the tarball.
 import assert from "node:assert/strict"
 import * as v6 from "xstate"
-import { implementCheckoutFlow, implementTrafficLight, implementSession } from "@example/lights"
+import {
+  implementCheckoutFlow,
+  implementTrafficLight,
+  implementSession,
+  implementOrderFlow,
+  implementRiskOrderFlow,
+  implementEmotionIntakeEngine,
+  rulesEmotionIntakeEngine,
+  rulesRiskOrderFlow,
+  StimulusTone,
+  RiskLevel,
+} from "@example/lights"
+import * as emotionV5 from "../legacy/emotion-intake-engine.machine.ts"
+import * as riskV5 from "../legacy/risk-order-flow.machine.ts"
+import { orderFlowMachine } from "../legacy/order-flow.machine.ts"
 import * as v5 from "../legacy/runtime.mjs"
 import { checkoutFlowMachine } from "../legacy/checkout-flow.machine.ts"
 import { trafficLightMachine } from "../legacy/traffic-light.machine.ts"
@@ -106,4 +120,132 @@ assert.deepEqual(session[4].actions, [
 ])
 assert.deepEqual(session[10].value, { running: { lanes: { left: "waiting", right: "waiting" } } })
 assert.deepEqual(session[11].actions, ["exit left", "timeout", "moved left"])
-console.log("v5 and v6 actor trajectories matched")
+
+const stimuli = [
+  { type: "STIMULUS", kind: "praise", intensity: 10 },
+  { type: "STIMULUS", kind: "praise", intensity: 70 },
+  { type: "STIMULUS", kind: "insult", intensity: 90 },
+  { type: "STIMULUS", kind: "other", intensity: 0 },
+]
+const emotion = compare(
+  (log) =>
+    emotionV5.emotionIntakeEngineMachine.provide({
+      actions: {
+        recordTrigger: (_, { reason }) => log(reason),
+        recordPeak: (_, { level }) => log(level),
+      },
+    }),
+  (log) => implementEmotionIntakeEngine({ actions: { recordTrigger: log, recordPeak: log } }),
+  stimuli,
+)
+assert.deepEqual(
+  emotion.slice(1).map(({ value, actions }) => [value, actions]),
+  [
+    ["warm", ["positive_stimulus"]],
+    ["tense", [70]],
+    ["defensive", ["intense_hostility"]],
+    ["calm", []],
+  ],
+)
+for (const event of stimuli) {
+  for (const tone of [StimulusTone.Neutral, StimulusTone.Harsh(85)]) {
+    const input = { context: { ...emotion[0].context, tone }, event }
+    for (const rule of ["arousalDelta", "peakIntensity", "tags", "evaluateTrigger"]) {
+      const fn = "evalRule_" + rule + "WithTrace"
+      assert.deepEqual(rulesEmotionIntakeEngine[fn](input), emotionV5[fn](input))
+    }
+  }
+}
+
+const submit = { type: "SUBMIT", money: { amount: 10000, currency: "CNY" } }
+const risk = trajectory(
+  v5,
+  (log) =>
+    riskV5.riskOrderFlowMachine.provide({
+      actions: { notifyReviewer: (_, { reason }) => log(reason) },
+    }),
+  [submit],
+)
+// Instrument only the packed actor. The legacy emitter may recompute the decision.
+let reads = 0
+const measured = trajectory(
+  v6,
+  (notifyReviewer) =>
+    implementRiskOrderFlow({
+      actions: {
+        notifyReviewer,
+        recordReject() {
+          assert.fail("unexpected rejection")
+        },
+      },
+    }),
+  [
+    {
+      type: "SUBMIT",
+      money: {
+        get amount() {
+          reads++
+          return 10000
+        },
+        currency: "CNY",
+      },
+    },
+  ],
+)
+assert.equal(reads, 1)
+assert.deepEqual(measured, risk)
+assert.equal(measured[1].value, "awaitingApproval")
+assert.deepEqual(measured[1].actions, ["high_amount"])
+for (const level of [
+  RiskLevel.Low,
+  RiskLevel.Medium("review"),
+  RiskLevel.High(81),
+  { manualFlag: true },
+  "bypass",
+]) {
+  const input = { context: { ...risk[0].context, risk: level }, event: submit }
+  assert.deepEqual(
+    rulesRiskOrderFlow.evalRule_evaluateOrderWithTrace(input),
+    riskV5.evalRule_evaluateOrderWithTrace(input),
+  )
+}
+
+const bindOrder = (notifyUser, chargeCard) =>
+  implementOrderFlow({
+    actions: { logStart() {}, incRetry() {}, recordError: assert.fail, notifyUser },
+    guards: { canRetry: () => false, isHighValue: (amount) => amount >= 10000 },
+    actors: { chargeCard },
+  })
+const approval = compare(
+  (log) =>
+    orderFlowMachine.provide({
+      actions: { notifyUser: (_, { msg }) => log(msg) },
+      guards: { isHighValue: (_, { amount }) => amount >= 10000 },
+    }),
+  (log) => bindOrder(log, assert.fail),
+  [{ type: "SUBMIT", amount: 10000 }, 14999, 1],
+)
+assert.deepEqual(
+  approval.map((step) => step.value),
+  ["idle", "awaitingApproval", "awaitingApproval", "cancelled"],
+)
+
+const charges = []
+const order = v6.createActor(
+  bindOrder(assert.fail, async (id, signal) => {
+    charges.push([id, signal.aborted])
+    return "paid"
+  }),
+)
+try {
+  order.start()
+  order.send({ type: "SUBMIT", amount: 10 })
+  assert.equal(order.getSnapshot().value, "charging")
+  await new Promise((resolve) => setImmediate(resolve))
+  assert.deepEqual(charges, [["ord_001", false]])
+  assert.equal(order.getSnapshot().value, "paid")
+  assert.equal(order.getSnapshot().status, "done")
+} finally {
+  order.stop()
+}
+console.log("v5 and v6 actor trajectories and rule traces matched")
