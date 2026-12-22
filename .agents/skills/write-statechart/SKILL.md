@@ -18,9 +18,11 @@ Complete human- and LLM-facing reference: see [docs/dsl-syntax.md](../../../docs
 4. **Transitions & `match`**:
    - Every nonempty `region`, `machine` with states, and multi-child `state` must declare `initial`; leaf terminal states use `final`.
    - `match` on `strategy first` rulesets must be exhaustive or include `_`.
-   - Identifiers inside `MatchArm` actions (`/ action(arg)`) must be pattern-bound, `ctx`/`context`/`event`/`facts`, or a declared `data`/`newtype` name.
+   - Identifiers inside `MatchArm` actions (`/ action(arg)`) must be pattern-bound, local state parameters via `input.*`, `ctx`/`context`/`event`/`facts`, or a declared `data`/`newtype` name.
 
 5. **Machine data (v6)**. Read machine input only in context initializers. Put `assign { key = value }` between the target and optional actions. Use distinct context keys. Right-hand sides and transition actions read old context. Target entry and final output read updated context. If the machine declares output, provide a result on every top-level final and include at least one. See [PaymentReceipt](../../../packages/statechart-compiler/examples/payment-receipt.sc).
+
+6. **State data (v6)**. Supply positional arguments on external entry and static arguments for `initial`. Only the declaring state reads its parameters via `input.*`. Target an active parameterized ancestor or self without arguments to preserve its input and lifecycle. State `where` narrows context fields. Use explicit `assign` to meet the constraint when needed. See [PaymentStatus](../../../packages/statechart-compiler/examples/payment-status.sc).
 
 ## Workspace Commands
 

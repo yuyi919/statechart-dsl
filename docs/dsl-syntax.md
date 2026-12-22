@@ -157,6 +157,51 @@ machine PaymentReceipt {
 
 `input`、`output` 和 `assign` 仍可作为普通标识符。`ctx.input` 读取名为 `input` 的上下文字段，`onDone` 中的 `event.output` 是本次调用的完成值。显式 `--target v5` 会拒绝生成使用机器输入、输出或转移赋值的新语法。
 
+### 状态输入与 Typestate 约束
+
+[支付状态](../packages/statechart-compiler/examples/payment-status.sc)把失败原因留在失败态，把凭据写入共享上下文。
+
+```sc
+machine PaymentStatus {
+  context { receipt: string | null = null }
+  events {
+    FAIL(reason: string)
+    RETRY(currency: string)
+    SETTLE(receipt: string)
+    CLOSE
+  }
+  actions {
+    requestPayment(currency: string)
+    showFailure(reason: string)
+    showReceipt(receipt: string)
+  }
+
+  initial Pending("USD")
+  state Pending(currency: string) {
+    entry requestPayment(input.currency)
+    on FAIL -> Failed(event.reason)
+    on SETTLE -> Settled assign { receipt = event.receipt }
+  }
+  state Failed(reason: string) {
+    entry showFailure(input.reason)
+    on RETRY -> Pending(event.currency)
+  }
+  state Settled where { receipt: string } {
+    entry showReceipt(ctx.receipt)
+    on CLOSE -> Closed
+  }
+  final Closed
+}
+```
+
+- **传参**。普通 `state` 可声明参数，多个参数用逗号分隔。从外部进入时按声明顺序传入数量、类型匹配的实参。事件、定时、`match` 和 `invoke` 分支都在目标名后、`assign` 前传参，实参读来源状态的旧快照。示例中的 `on FAIL -> Failed` 缺参，`on FAIL -> Failed(42)` 类型不符。不能从外部直达子态而跳过参数化祖先的传参。
+- **初态**。`initial Pending("USD")` 使用静态实参，不能读取 `ctx`、`event` 或 `input`。复合态即使只有一个子态，若该子态需要参数，也须写出 `initial` 并传参。
+- **作用域**。`input.reason` 只在直接声明它的 `Failed` 状态内有效，退出后失效。子态不能借此读取父态参数。机器输入只在上下文初始化时可读，`ctx.input` 始终指向上下文字段。若模式将变量绑定为 `input`，该分支优先读绑定值。
+- **保留输入**。普通自转移或子态指向已激活的参数化祖先时只写目标名，如 `-> Failed`。原输入保留，转移动作仍可执行，目标不重跑 `exit`、`entry` 或 `invoke`。重新传参会报错。暂不支持显式重入。
+- **进入约束**。`where { receipt: string }` 将已声明的 `ctx.receipt` 从 `string | null` 窄化为 `string`。可在状态参数列表后写 `where`，多个字段用空白分隔。初始进入或转移更新后的上下文必须满足所有激活状态的约束。删掉示例中的 `assign` 或改写为 `receipt = null` 都会报错。`where` 不赋值，也不代替守卫。
+
+状态参数和状态约束仅支持 v6。Mermaid 在状态上标出 `input` 参数名与 `where` 字段名，在边上区分传参和 `assign` 写入。宿主访问方式见[独立包示例](emit-pkg.md#按状态读取快照)。
+
 ## 5. `facts`：单轮无环派生特征
 
 `facts` 用于把零散条件提炼成可复用的布尔/特征值，规则内通过 `facts.<name>` 引用：
@@ -236,7 +281,7 @@ ruleset maybeCount -> number | undefined { _ => event.n }
 
 ## 7. 状态、转移、`entry`/`exit` 与 `match` 绑定规则
 
-- 有状态的 `machine`、有子状态的 `region` 和含多个子状态的复合 `state` 必须声明 `initial <stateName>`。纯规则机器不需要 initial。只有一个子状态的复合 state 可以省略 initial，建议显式指定。initial 写在子状态和钩子之前，末尾不加分号。
+- 有状态的 `machine`、有子状态的 `region` 和含多个子状态的复合 `state` 必须声明 `initial <stateName>`。纯规则机器不需要 initial。只有一个无参子状态的复合 state 可以省略 initial，建议显式指定。initial 写在子状态和钩子之前，末尾不加分号。
 - 没有任何出边的终态应写成 `final <name>`（不要写成空的 `state <name>`）；`final` 上不能挂 `entry`/`exit`。
 - 普通 `state` 内部可用生命周期钩子：`entry action1, action2("note")` 和 `exit cleanup`。
 - `on` 每次只能写**一个事件名**（不支持 `on A | B`）；4 种转移写法：
@@ -253,7 +298,7 @@ ruleset maybeCount -> number | undefined { _ => event.n }
      ```
      - **跳回自身**：直接写当前状态名（如 `=> idle`）。普通自转移执行转移动作，不重入当前状态，也不重新启动该状态的调用。每次进入 `match` 决策，规则集只求值一次。
      - **穷尽性**：对 `strategy first` 的规则集，`match` 必须覆盖返回类型（如 `Mood`）的全部变体，或者用 `| _ => ...` 兜底；重复分支会报错。
-     - **动作参数绑定**：`/ action(arg)` 里的每个参数可以是字面量（如 `"made_it"`、`10`），若是标识符则必须来自当前分支 `pattern` 绑定的变量（如 `reason`）、`ctx`/`context`/`event`/`facts`，或已声明的 `data`/`newtype` 类型名；**未绑定标识符会被 Validator 直接拦截报错**。
+     - **动作参数绑定**：`/ action(arg)` 里的每个参数可以是字面量（如 `"made_it"`、`10`），若是标识符则必须来自当前分支 `pattern` 绑定的变量（如 `reason`）、`ctx`/`context`/`event`/`facts`、当前状态的 `input.*`，或已声明的 `data`/`newtype` 类型名；**未绑定标识符会被 Validator 直接拦截报错**。
 
 嵌套复合状态 / 并行区域（可选进阶）：
 

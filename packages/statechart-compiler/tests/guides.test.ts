@@ -3,6 +3,7 @@ import { resolve } from "node:path"
 import { expect, test } from "vite-plus/test"
 import { StatechartMcpServer } from "../src/mcp/server.js"
 import { validateStatechartSource } from "../src/browser.js"
+import { compileFixture } from "./compile-fixture.js"
 
 async function guide(format: "system-prompt" | "full-manual", file: string) {
   const result = await new StatechartMcpServer().callTool("get_sc_syntax_guide", { format })
@@ -10,14 +11,12 @@ async function guide(format: "system-prompt" | "full-manual", file: string) {
   expect(text).toBe(readFileSync(resolve(import.meta.dirname, "..", file), "utf8"))
   return Array.from(text.matchAll(/^\s*`{3}sc\n([\s\S]*?)^\s*`{3}/gm), (match) => match[1])
 }
-async function checkPaymentExample(source: string) {
-  const example = readFileSync(
-    resolve(import.meta.dirname, "../examples/payment-receipt.sc"),
-    "utf8",
-  )
+async function checkPaymentExample(source: string, file: string, factory: string) {
+  const example = readFileSync(resolve(import.meta.dirname, "../examples", file), "utf8")
   expect(source.trim()).toBe(example.trim())
   const result = await validateStatechartSource(source)
   expect(result.diagnostics).toEqual([])
+  expect(await compileFixture(source)).toHaveProperty(factory, expect.any(Function))
 }
 
 async function valid(source: string) {
@@ -27,9 +26,10 @@ async function valid(source: string) {
 
 test("MCP system prompt sections compose into a working machine", async () => {
   const parts = await guide("system-prompt", "prompts/statechart-system-prompt.md")
-  expect(parts).toHaveLength(7)
-  const [types, sections, facts, sum, state, nested, payment] = parts
-  await checkPaymentExample(payment!)
+  expect(parts).toHaveLength(8)
+  const [types, sections, facts, sum, state, nested, payment, status] = parts
+  await checkPaymentExample(payment!, "payment-receipt.sc", "implementPaymentReceipt")
+  await checkPaymentExample(status!, "payment-status.sc", "implementPaymentStatus")
   await valid(`${types} machine Agent { ${sections} ${facts} ${sum}
  ruleset pickDecision -> Decision { | _ => Decision.Approve }
  initial idle ${state} final done final review final rejected }`)
@@ -38,9 +38,10 @@ test("MCP system prompt sections compose into a working machine", async () => {
 
 test("MCP manual complete program and contextual fragments validate", async () => {
   const parts = await guide("full-manual", "../../docs/dsl-syntax.md")
-  expect(parts).toHaveLength(7)
-  const [full, payment, facts, counts, arm, match, parallel] = parts
-  await checkPaymentExample(payment!)
+  expect(parts).toHaveLength(8)
+  const [full, payment, status, facts, counts, arm, match, parallel] = parts
+  await checkPaymentExample(payment!, "payment-receipt.sc", "implementPaymentReceipt")
+  await checkPaymentExample(status!, "payment-status.sc", "implementPaymentStatus")
   await valid(full!)
   await valid(`machine Counts { events { A(n: number) B } ${counts} }`)
   await valid(`data Tone { Harsh(level:number) }

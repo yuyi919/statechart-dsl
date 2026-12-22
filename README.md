@@ -2,7 +2,9 @@
 
 StateClause 是一门用 `.sc` 编写状态图与决策规则的语言。用 `facts` 计算派生事实，用 `ruleset` 给出判断，再通过 `on … -> match` 选择状态转移。同一份脚本可以编译为 XState v6 的 TypeScript 代码和 Mermaid 图，也可以在浏览器中直接校验和求值。
 
-第一次使用可以从[交通灯](apps/web/statecharts/traffic-light.sc)了解状态转移，再看[订单风控](apps/web/statecharts/risk-order.sc)的模式匹配，以及[情绪输入](apps/web/statecharts/emotion-intake.sc)的多规则聚合。[支付凭据](packages/statechart-compiler/examples/payment-receipt.sc)演示如何从机器输入初始化订单号，用 `assign` 保存调用结果并从终态返回凭据。完整写法见[语法手册](docs/dsl-syntax.md)。
+第一次使用可以从[交通灯](apps/web/statecharts/traffic-light.sc)了解状态转移，再看[订单风控](apps/web/statecharts/risk-order.sc)的模式匹配，以及[情绪输入](apps/web/statecharts/emotion-intake.sc)的多规则聚合。[支付凭据](packages/statechart-compiler/examples/payment-receipt.sc)演示如何从机器输入初始化订单号，用 `assign` 保存调用结果并从终态返回凭据。
+
+[支付状态](packages/statechart-compiler/examples/payment-status.sc)演示两种数据的区别。失败原因通过 `Failed(event.reason)` 传入，离开该状态后失效。凭据由 `assign` 写入共享上下文，`Settled where { receipt: string }` 要求进入时已有字符串凭据。参见[机器与状态数据术语](docs/GLOSSARY.md)和[状态输入与约束](docs/dsl-syntax.md#状态输入与-typestate-约束)。
 
 ## 工作区与导入路径
 
@@ -89,7 +91,7 @@ JS
 )
 ```
 
-机器输入、终态输出和转移赋值只支持 v6。显式选择 v5 会拒绝生成含这些语法的机器。原有的 `ctx.input` 和 `event.output` 等字段访问仍可使用。
+机器输入、终态输出、转移赋值、状态参数和状态约束只支持 v6。显式选择 v5 会拒绝生成含这些语法的机器。原有的 `ctx.input` 和 `event.output` 等字段访问仍可使用。
 
 需要继续使用旧绑定时，在同一终端用 `--target v5` 重新生成，并在外部消费项目安装 `xstate@5.19.2`。两个目标都导入 `xstate`，仓内的 `xstate-v5` 开发别名仅供测试。
 

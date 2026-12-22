@@ -119,9 +119,9 @@ state idle {
 ```
 
 - Every `data` ADT variant returned by a `ruleset` MUST be covered in `on EVENT -> match <ruleset>` (unless a wildcard `| _ => ...` arm is present).
-- **Action argument binding rule**: In a `match` arm, use literals, pattern bindings, `ctx` / `context`, `event`, `facts` or declared `data` / `newtype` names. The validator rejects unbound roots.
+- **Action argument binding rule**: In a `match` arm, use literals, pattern bindings, local state parameters via `input.*`, `ctx` / `context`, `event`, `facts` or declared `data` / `newtype` names. The validator rejects unbound roots.
 - `final <name>` has NO `{ ... }` body.
-- Do not use semicolons. Set an initial state for nonempty regions and compound states with multiple children. A rules-only machine needs no initial state. A compound state with one child can omit it. Prefer writing it explicitly before hooks, transitions, invokes and children.
+- Do not use semicolons. Set an initial state for nonempty regions and compound states with multiple children. A rules-only machine needs no initial state. A compound state with one parameterless child can omit it. Prefer writing it explicitly before hooks, transitions, invokes and children.
 
 ```sc
 state parent {
@@ -162,7 +162,47 @@ machine PaymentReceipt {
 - A machine declaring `output: T` needs at least one top-level final state. Each top-level final must then return a compatible value. Omit final output in nested states and machines without an output declaration.
 - The v5 generator rejects these features. Ordinary identifiers including `assign`, `ctx.input` and `event.output` remain valid. Browser rule evaluation does not run transitions.
 
-## 9. Common Mistakes to Avoid
+## 9. State input and typestate (v6)
+
+```sc
+machine PaymentStatus {
+  context { receipt: string | null = null }
+  events {
+    FAIL(reason: string)
+    RETRY(currency: string)
+    SETTLE(receipt: string)
+    CLOSE
+  }
+  actions {
+    requestPayment(currency: string)
+    showFailure(reason: string)
+    showReceipt(receipt: string)
+  }
+
+  initial Pending("USD")
+  state Pending(currency: string) {
+    entry requestPayment(input.currency)
+    on FAIL -> Failed(event.reason)
+    on SETTLE -> Settled assign { receipt = event.receipt }
+  }
+  state Failed(reason: string) {
+    entry showFailure(input.reason)
+    on RETRY -> Pending(event.currency)
+  }
+  state Settled where { receipt: string } {
+    entry showReceipt(ctx.receipt)
+    on CLOSE -> Closed
+  }
+  final Closed
+}
+```
+
+- Declare comma-separated parameters on a regular `state`. Supply positional arguments on every external entry, before any `assign`. In this example, `on FAIL -> Failed` lacks a reason and `on FAIL -> Failed(42)` has the wrong type. Use static arguments for `initial`, even for a sole parameterized child.
+- Read `input.reason` only in the state declaring it. Children do not inherit it and it expires on exit. A pattern binding named `input` takes precedence within its arm. Keep shared values in context. Refer to a context field named `input` as `ctx.input`.
+- When targeting the current state or an already active parameterized ancestor, omit arguments. The target keeps its input and does not repeat exit, entry or invoke. Explicit re-entry is unavailable.
+- State `where` narrows existing context fields. Every entry must satisfy the declared types after updates. In the example, omitting `assign` leaves a nullable receipt and fails validation. A state constraint never writes a value.
+
+## 10. Common Mistakes to Avoid
 
 1. **No floats**: write `intensity: number = 75`, never `0.75`.
 2. **No arithmetic expressions** (`ctx.x + 1` is not in the grammar): use `ruleset strategy sum` for additive scoring.
