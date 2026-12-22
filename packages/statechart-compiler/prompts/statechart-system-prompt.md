@@ -81,7 +81,6 @@ facts {
 ruleset scoreDelta strategy sum -> number {
   | facts.isHostile => 25
   | facts.isStrong  => 15
-  _ => 0
 }
 ```
 
@@ -95,7 +94,9 @@ ruleset scoreDelta strategy sum -> number {
 - Pattern matching in rules: `<expr> is <Pattern> [where <RuleExpr>]`.
   - Patterns: `_`, literals / `null`, `{ field: pattern, shorthand }`, `Type.Variant(pos1, _)` or `Type.Variant(field: pattern)`.
   - `where` clauses can reference bindings introduced by the pattern on the same arm.
-- Always include a fallback wildcard arm (`| _ => ...` or `_ => ...`) at the end of a ruleset.
+- Always end `first` with `_ => ...`. Omission triggers a warning and a no-match evaluation throws.
+- For `sum`, omit redundant `_ => 0`. The no-match defaults for `sum`, `max` and `collect` are `0`, `0` and `[]`. Only write a final fallback for a custom no-match value. A fallback never competes with negative matches in `max`. It appears in the trace but contributes no rule_contribution fact.
+- Avoid reserved ruleset names `rule_contribution` and names starting with `fact_`. Use `event.type` or declared parameters. Invoke branches also expose `event.output` in `onDone` and `event.error` in `onError`.
 
 ## 7. States, Transitions, `entry`/`exit`, `invoke`, and `match`
 
@@ -115,7 +116,7 @@ state idle {
 - Every `data` ADT variant returned by a `ruleset` MUST be covered in `on EVENT -> match <ruleset>` (unless a wildcard `| _ => ...` arm is present).
 - **Action argument binding rule**: Inside a `match` arm `/ action(arg)`, `arg` may ONLY reference `ctx.*`, `event.*`, or variables explicitly bound in that arm's pattern. Never reference unbound variables or `facts.*` in action calls.
 - `final <name>` has NO `{ ... }` body.
-- Inside a nested `state parent { initial child; state child { ... } }`, `initial` MUST precede hooks/transitions/invokes/children.
+- Do not use semicolons. Set an initial state for nonempty regions and compound states with multiple children. Inside a nested `state parent { initial child final child }`, `initial` MUST precede hooks/transitions/invokes/children.
 
 ## 8. Common Mistakes to Avoid
 

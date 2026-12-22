@@ -256,6 +256,7 @@ describe("ReasonerEngine", () => {
     expect(emptyKb.query(pred("p", v("x")), { maxSteps: 0 })).toEqual({
       solutions: [],
       totalSteps: 0,
+      stopReason: "exhausted",
       truncated: false,
     })
 
@@ -270,6 +271,7 @@ describe("ReasonerEngine", () => {
     expect(multi.query(pred("item", v("x")), { maxSolutions: 0 })).toEqual({
       solutions: [],
       totalSteps: 0,
+      stopReason: "maxSolutions",
       truncated: false,
     })
 

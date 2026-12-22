@@ -111,6 +111,12 @@ export class StatechartValidator {
   checkRulesetNames = (machine: Machine, accept: ValidationAcceptor): void => {
     const seen = new Set<string>()
     for (const node of machine.rulesets) {
+      if (node.name === "rule_contribution" || node.name?.startsWith("fact_")) {
+        accept("error", `Ruleset name '${node.name}' is reserved for exported facts.`, {
+          node,
+          property: "name",
+        })
+      }
       if (seen.has(node.name)) {
         accept("error", `Duplicate ruleset '${node.name}' in machine '${machine.name}'.`, {
           node,

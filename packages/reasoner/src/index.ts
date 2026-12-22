@@ -37,3 +37,4 @@ export {
   type ReasonerEngine,
   type Rule,
 } from "./engine.ts"
+export { collectProofFactIds, collectBaseEvidenceIds } from "./evidence.ts"

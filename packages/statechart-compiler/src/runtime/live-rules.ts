@@ -318,36 +318,56 @@ export function toReasonerFacts(
     }
   }
 
-  // Matched rule arms with stable ruleId
-  for (const arm of evaluation.matchedArms) {
-    const res = arm.result
-    if (typeof res === "string" || typeof res === "number" || typeof res === "boolean") {
-      seeds.push({
-        predicateName: evaluation.ruleset,
-        args: [subject, res],
-        source: { kind: "base", origin: `statechart:${evaluation.machine}.${arm.ruleId}` },
-        meta: {
-          tags: [evaluation.strategy, arm.ruleId],
-          timestamp,
-        },
-      })
-    } else if (res && typeof res === "object" && "_tag" in res) {
-      const tag = String((res as { _tag: unknown })._tag)
-      const args: Array<string | number | boolean> = [subject, tag]
-      for (const [k, v] of Object.entries(res as Record<string, unknown>)) {
-        if (k === "_tag" || k === "_adt") continue
-        if (typeof v === "string" || typeof v === "number" || typeof v === "boolean") {
-          args.push(v)
-        }
+  const { machine, ruleset, strategy, matchedArms, value } = evaluation
+  function scalar(item: unknown): string | boolean | number {
+    if (
+      typeof item === "string" ||
+      typeof item === "boolean" ||
+      (typeof item === "number" && Number.isFinite(item))
+    )
+      return item
+    throw new TypeError(
+      `Cannot export ${machine}.${ruleset}: expected a finite number, string, boolean or flat tagged value.`,
+    )
+  }
+  function emitResult(result: unknown, arm?: LiveRuleArmTrace) {
+    const args: (string | number | boolean)[] = [subject]
+    const tags = arm ? [strategy, arm.ruleId] : [strategy, ...matchedArms.map((a) => a.ruleId)]
+    if (
+      result &&
+      typeof result === "object" &&
+      "_tag" in result &&
+      typeof result._tag === "string"
+    ) {
+      args.push(result._tag)
+      tags.push(result._tag)
+      for (const [key, item] of Object.entries(result)) {
+        if (key !== "_tag" && key !== "_adt") args.push(scalar(item))
       }
+    } else args.push(scalar(result))
+    seeds.push({
+      predicateName: ruleset,
+      args,
+      source: { kind: "base", origin: `statechart:${machine}.${arm?.ruleId ?? ruleset}` },
+      meta: { timestamp, tags },
+    })
+  }
+
+  if (strategy === "collect") {
+    if (!Array.isArray(value) || value.length !== matchedArms.length)
+      throw new TypeError(`Invalid collect trace for ${ruleset}`)
+    for (const [i, arm] of matchedArms.entries()) emitResult(value[i], arm)
+  } else if (strategy === "first") {
+    emitResult(value, matchedArms[0])
+  } else {
+    emitResult(value)
+    for (const arm of matchedArms) {
+      if (arm.wildcard) continue
       seeds.push({
-        predicateName: evaluation.ruleset,
-        args,
-        source: { kind: "base", origin: `statechart:${evaluation.machine}.${arm.ruleId}` },
-        meta: {
-          tags: [evaluation.strategy, arm.ruleId, tag],
-          timestamp,
-        },
+        predicateName: "rule_contribution",
+        args: [subject, ruleset, arm.ruleId, scalar(arm.result)],
+        source: { kind: "base", origin: `statechart:${machine}.${arm.ruleId}` },
+        meta: { timestamp, tags: [strategy, arm.ruleId] },
       })
     }
   }

@@ -518,7 +518,11 @@ export function mountEmotionIntakePlayground(
       summary.textContent = "查看对齐 @starter/reasoner FactBase 的标准化输出"
       const pre = document.createElement("pre")
       pre.className = "code-view"
-      pre.textContent = JSON.stringify(toReasonerFacts(trigger, { subject: "user_01" }), null, 2)
+      try {
+        pre.textContent = JSON.stringify(toReasonerFacts(trigger, { subject: "user_01" }), null, 2)
+      } catch (error) {
+        pre.textContent = `事实导出失败，求值轨迹仍可查看。${error instanceof Error ? error.message : String(error)}`
+      }
       details.append(summary, pre)
       traceBox.append(details)
     }

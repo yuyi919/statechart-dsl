@@ -60,6 +60,7 @@ export interface QuerySolution {
 }
 
 export interface QueryResult {
+  readonly stopReason: "exhausted" | "maxSolutions" | "maxSteps" | "maxDepth"
   readonly solutions: readonly QuerySolution[]
   readonly totalSteps: number
   /** 是否因达到 maxSteps / maxDepth 预算而提前中止（防死循环保护）。 */
@@ -67,6 +68,8 @@ export interface QueryResult {
 }
 
 export interface QueryOptions {
+  /** 默认按完全代换的目标归并，保留首次发现的证明。none 枚举原始路径。 */
+  readonly dedupe?: "conclusion" | "none"
   readonly maxSolutions?: number
   readonly maxDepth?: number
   readonly maxSteps?: number
@@ -80,7 +83,7 @@ export interface ReasonerEngine {
   removeRule(ruleId: string): boolean
   getRules(): readonly Rule[]
 
-  /** 后向目标驱动查询（返回所有解与 Proof Tree）。 */
+  /** 后向目标驱动查询（默认返回唯一结论和首次证明）。 */
   query(goal: Predicate, options?: QueryOptions): QueryResult
 
   /** 单步前向物化（可选）：把当前可推导的新事实写入 FactBase，返回新增条数。 */
@@ -241,7 +244,12 @@ export function createReasonerEngine(initialRules?: readonly Rule[]): ReasonerEn
 
     const rootGoal = freezePredicate(goal)
     if (maxSolutions <= 0) {
-      return Object.freeze({ solutions: Object.freeze([]), totalSteps: 0, truncated: false })
+      return Object.freeze({
+        solutions: Object.freeze([]),
+        totalSteps: 0,
+        truncated: false,
+        stopReason: "maxSolutions" as const,
+      })
     }
 
     const goalVarSet = new Set<string>()
@@ -258,12 +266,14 @@ export function createReasonerEngine(initialRules?: readonly Rule[]): ReasonerEn
     const nextRenameId = () => renameCounter++
 
     let steps = 0
-    let truncated = false
+    let hitDepth = false
+    let hitSteps = false
+    const seen = options?.dedupe === "none" ? undefined : new Set<string>()
     const solutions: QuerySolution[] = []
 
     const consumeStep = (): boolean => {
       if (steps >= maxSteps) {
-        truncated = true
+        hitSteps = true
         return false
       }
       steps += 1
@@ -271,10 +281,16 @@ export function createReasonerEngine(initialRules?: readonly Rule[]): ReasonerEn
     }
 
     const recordSolution = (finalSubst: Substitution, rawProof: RawProofNode): void => {
+      const resolvedGoal = applySubstToPredicate(rootGoal, finalSubst)
+      if (seen) {
+        const key = predicateKey(resolvedGoal)
+        if (seen.has(key)) return
+        seen.add(key)
+      }
       solutions.push(
         Object.freeze({
           bindings: buildQueryBindings(goalVars, finalSubst),
-          resolvedGoal: applySubstToPredicate(rootGoal, finalSubst),
+          resolvedGoal,
           proof: finalizeProof(rawProof, finalSubst),
           steps,
         }),
@@ -317,7 +333,7 @@ export function createReasonerEngine(initialRules?: readonly Rule[]): ReasonerEn
         const headSubst = unifyPredicates(currentGoal, renamedHead, subst, unifyOptions)
         if (headSubst === null) continue
         if (depth >= maxDepth) {
-          truncated = true
+          hitDepth = true
           continue
         }
         const renamedBody = rule.body.map((premise) =>
@@ -372,7 +388,15 @@ export function createReasonerEngine(initialRules?: readonly Rule[]): ReasonerEn
     return Object.freeze({
       solutions: Object.freeze(solutions),
       totalSteps: steps,
-      truncated,
+      truncated: hitDepth || hitSteps,
+      stopReason:
+        solutions.length >= maxSolutions
+          ? "maxSolutions"
+          : hitSteps
+            ? "maxSteps"
+            : hitDepth
+              ? "maxDepth"
+              : "exhausted",
     })
   }
 

@@ -1,17 +1,19 @@
 # 工作区任务编排
 
-根工作区通过 Vite Task 编排，不引入第二个任务运行器。四个包各自在自己的 `vite.config.ts` 声明 `build:unit`。应用的对象式 `dependsOn` 从声明的 workspace dependencies 找同名构建任务。只构建 Web 时也会先 pack 两个库，但不会构建 Server；这不是仅靠根命令的运行先后约定。
+四个库和两个应用各有 build:unit。以下是 `pnpm exec vp run --dry-run --json verify:workspace` 展开的直接依赖，箭头从前置任务指向消费者。
 
 ```text
-contract build:unit ─┬─> web build:unit    (vp build)
-shared   build:unit ─┴─> server build:unit (vp pack)
+statechart-compiler langium:generate → statechart-compiler build:unit
+contract + shared → server build:unit
+contract + shared + statechart-compiler → web compile:statecharts
+contract + shared + statechart-compiler + web compile:statecharts → web build:unit
+reasoner build:unit 独立执行
 
-build:workspace  ──> check:workspace ──┐
-                 ├─> test:workspace ───┼─> verify:workspace (启动、请求、关闭)
-                 └─> smoke:packages ────┘
+build:workspace → check:workspace、test:workspace、smoke:packages
+以上三个前置任务 → verify:workspace（生产冒烟）
 ```
 
-第一个图中两个应用都等待两个库。第二个图中构建只跑一次；之后三个先决任务可并行。CI 用套件入口 `pnpm run verify`，另外检查 pack 自动生成的清单无漂移。开发则先完成有限的库准备，再并行运行四个监听；`--parallel` 不是构建的代替。
+库名均代表其 build:unit。全量构建展开八个任务，单独 Web 展开六个，跳过 Server 和 reasoner。任务数与实际执行命令数不同。有些任务包含多个命令。CI 另外检查 packages 的已跟踪文件漂移，扩展检查见 TASK-8.3。
 
 | 需要什么                 | 命令                                                                               |
 | ------------------------ | ---------------------------------------------------------------------------------- |
@@ -21,7 +23,7 @@ build:workspace  ──> check:workspace ──┐
 | 查看完整验证计划         | `pnpm exec vp run --dry-run --json verify:workspace`                               |
 | 查看单次缓存细节         | `pnpm exec vp run --last-details`                                                  |
 
-`vp run --json` 列静态任务，`--dry-run --json` 列具体计划和依赖边。仓库的测试会断言直接目标只包含相应的三个任务，以及全量验收的等待关系。固定版本 Vite+ 1.10.0 没有 Turbo 的 `--affected` / `[ref]` Git 选择；CI 不因本地可以指定包而减少覆盖。
+`vp run --json` 列静态任务，`--dry-run --json` 列具体计划和依赖边。仓库的测试会断言直接目标只包含相应的六个任务，以及全量验收的等待关系。固定版本 Vite+ 1.10.0 没有 Turbo 的 `--affected` / `[ref]` Git 选择；CI 不因本地可以指定包而减少覆盖。
 
 ## Web 本地任务缓存
 
