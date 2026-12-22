@@ -1,0 +1,184 @@
+import assert from "node:assert/strict"
+import { Cause, Effect } from "effect"
+import { createEffectActor, EffectFailure, join, send, type RequirementsFrom } from "@xstate/effect"
+import { Gateway, Standby, Audit } from "@example/services"
+import { implementCheckout, implementPaymentFlow } from "@example/checkout"
+import {
+  PaymentGateway,
+  Audit as BoundAudit,
+  Standby as BoundStandby,
+  implementCheckoutEffect,
+  implementPaymentFlowEffect,
+  implementLocalEffect,
+} from "@example/checkout/effect"
+
+assert.equal(PaymentGateway, Gateway)
+assert.equal(BoundAudit, Audit)
+assert.equal(BoundStandby, Standby)
+
+const errors: unknown[] = []
+const actions = {
+  record(error: unknown) {
+    errors.push(error)
+  },
+}
+let finalized = 0
+const actors = {
+  charge: (id: string) => Effect.gen(function* () {
+    yield* Effect.addFinalizer(() => Effect.sync(() => { finalized++ }))
+    const charge = yield* PaymentGateway
+    return yield* charge(id)
+  }),
+}
+const primary = implementPaymentFlowEffect({ actions, actors })
+const backup = implementPaymentFlowEffect({
+  actions,
+  actors: { charge: (id) => Standby.use((charge) => charge(id)) },
+})
+const children = { primary, backup }
+const audit = { log: () => Audit.use((write) => write()) }
+const checkout = implementCheckoutEffect({ actions: audit, children })
+const silent = implementCheckoutEffect({ actions: { log() {} }, children })
+const local = {
+  guards: { allowed: () => true },
+  delays: { retry: () => 500, deadline: () => 5000 },
+  actors: { lookup: () => Effect.fail(42) },
+}
+const lookup = implementLocalEffect(local)
+
+type Equal<T, U> = 0 extends 1 & T ? false : [T, U] extends [U, T] ? true : false
+type Check<T extends true> = T
+export type Proof = [
+  Check<Equal<RequirementsFrom<typeof primary>, Gateway>>,
+  Check<Equal<RequirementsFrom<typeof backup>, Standby>>,
+  Check<Equal<RequirementsFrom<typeof silent>, Gateway | Standby>>,
+  Check<Equal<RequirementsFrom<typeof checkout>, Gateway | Standby | Audit>>,
+  Check<Equal<RequirementsFrom<typeof lookup>, never>>,
+]
+
+// Compile negative calls without starting actors in the runtime test.
+export function invalidBindings() {
+  const scoped = Effect.scoped(createEffectActor(checkout))
+  const missingBackup = scoped.pipe(
+    Effect.provideService(Gateway, (id) => Effect.succeed(id)),
+    Effect.provideService(Audit, () => Effect.void),
+  )
+  // @ts-expect-error the host omitted the backup gateway
+  void Effect.runPromise(missingBackup)
+  // @ts-expect-error neither child alias supplies the other one
+  implementCheckoutEffect({ actions: audit, children: { primary } })
+  // @ts-expect-error wrong typed failure
+  implementPaymentFlowEffect({ actions, actors: { charge: () => Effect.fail(42) } })
+  // @ts-expect-error wrong successful result
+  implementPaymentFlowEffect({ actions, actors: { charge: () => Effect.succeed(42) } })
+  implementPaymentFlowEffect({
+    actions,
+    // @ts-expect-error charge has no access to Audit
+    actors: { charge: () => Audit.use(() => Effect.succeed("ok")) },
+  })
+  // @ts-expect-error record declares no services, even those available to charge
+  implementPaymentFlowEffect({ actions: { record: () => Gateway.use(() => Effect.void) }, actors })
+  // @ts-expect-error log cannot use a child's service
+  implementCheckoutEffect({ actions: { log: () => Gateway.use(() => Effect.void) }, children })
+  // @ts-expect-error background actions cannot fail
+  implementCheckoutEffect({ actions: { log: () => Effect.fail("no") }, children })
+  // @ts-expect-error background actions cannot return a Promise
+  implementCheckoutEffect({ actions: { log: async () => {} }, children })
+  // @ts-expect-error actors omitting requires cannot use extra services
+  implementLocalEffect({ ...local, actors: { lookup: () => Gateway.use((charge) => charge("x")) } })
+  // @ts-expect-error guards must be synchronous
+  implementLocalEffect({ ...local, guards: { allowed: () => Effect.succeed(true) } })
+  // @ts-expect-error delays must be synchronous
+  implementLocalEffect({ ...local, delays: { ...local.delays, retry: async () => 1 } })
+  const pure = implementPaymentFlow({ actions, actors: { charge: async (id) => id } })
+  // @ts-expect-error pure child under an Effect parent
+  implementCheckoutEffect({ actions: audit, children: { primary: pure, backup } })
+  // @ts-expect-error Effect child under a pure parent
+  implementCheckout({ actions: { log() {} }, children: { primary, backup: pure } })
+}
+
+for (const expire of [false, true]) {
+  const logic = implementLocalEffect({
+    guards: local.guards,
+    delays: { retry: () => expire ? 30000 : 0, deadline: () => expire ? 0 : 30000 },
+    actors: { lookup: () => Effect.never },
+  })
+  const output = await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const actor = yield* createEffectActor(logic)
+    return yield* join(actor)
+  })))
+  assert.equal(output, expire ? "timeout" : "raised")
+}
+
+for (const scenario of ["paid", "declined", "defect", "interrupt", "cancel", "switch", "close"]) {
+  const declined = { reason: "rejected" }
+  const started = Promise.withResolvers<void>()
+  const pending = Promise.withResolvers<string>()
+  let releases = 0
+  let logs = 0
+  errors.length = 0
+  finalized = 0
+  const program = Effect.gen(function* () {
+    const actor = yield* createEffectActor(checkout)
+    yield* send(actor, { type: "PAY" })
+    if (scenario === "cancel" || scenario === "switch" || scenario === "close") {
+      yield* Effect.promise(() => started.promise)
+      if (scenario === "close") return "closed"
+      yield* send(actor, { type: scenario === "cancel" ? "CANCEL" : "SWITCH" })
+      pending.resolve("late")
+    }
+    return yield* join(actor)
+  })
+  const output = await Effect.runPromise(
+    program.pipe(
+      Effect.scoped,
+      Effect.provideService(Audit, () =>
+        Effect.sync(() => {
+          logs++
+        }),
+      ),
+      Effect.provideService(Standby, (id) => Effect.succeed("backup-" + id)),
+      Effect.provideService(Gateway, (id) => {
+        if (scenario === "paid") return Effect.succeed("receipt-" + id)
+        if (scenario === "declined") return Effect.fail(declined)
+        if (scenario === "defect") return Effect.die(declined)
+        if (scenario === "interrupt") return Effect.interrupt
+        return Effect.promise(() => {
+          started.resolve()
+          return pending.promise
+        }).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              releases++
+            }),
+          ),
+        )
+      }),
+    ),
+  )
+  assert.equal(logs, 1)
+  assert.equal(finalized, 1)
+  if (scenario === "declined" || scenario === "defect" || scenario === "interrupt") {
+    assert.equal(output, "failed")
+    assert.equal(errors.length, 1)
+    assert.ok(EffectFailure.is(errors[0]))
+    const cause = errors[0].cause
+    assert.ok(Cause.isCause(cause))
+    assert.equal(cause.reasons.length, 1)
+    const [reason] = cause.reasons
+    if (scenario === "declined") {
+      assert.ok(Cause.isFailReason(reason))
+      assert.equal(reason.error, declined)
+    } else if (scenario === "defect") {
+      assert.ok(Cause.isDieReason(reason))
+      assert.equal(reason.defect, declined)
+    } else assert.ok(Cause.isInterruptReason(reason))
+  } else {
+    assert.deepEqual(errors, [])
+    assert.equal(releases, scenario === "paid" ? 0 : 1)
+    assert.equal(
+      output,
+      { paid: "receipt-one", switch: "backup-two", cancel: "cancelled", close: "closed" }[scenario],
+    )
+  }
+}

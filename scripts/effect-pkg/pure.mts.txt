@@ -1,0 +1,36 @@
+import assert from "node:assert/strict"
+import { createActor, toPromise } from "xstate"
+import { implementCheckout, implementPaymentFlow } from "@example/checkout"
+import { rulesCheckout } from "@example/checkout/rules"
+
+for (const name of ["effect", "@xstate/effect", "@example/services"]) {
+  assert.throws(() => import.meta.resolve(name), { code: "ERR_MODULE_NOT_FOUND" })
+}
+assert.equal(
+  rulesCheckout.evalRule_pending({ context: { result: "pending" }, event: { type: "PAY" } }),
+  true,
+)
+const rejection = { offline: true }
+const errors: unknown[] = []
+const actors = {
+  charge: async (_id: string, signal: AbortSignal): Promise<string> => {
+    signal.throwIfAborted()
+    throw rejection
+  },
+}
+const primary = implementPaymentFlow({
+  actors,
+  actions: {
+    record(error) {
+      errors.push(error)
+    },
+  },
+})
+const logic = implementCheckout({ actions: { log() {} }, children: { primary, backup: primary } })
+const actor = createActor(logic).start()
+const output = toPromise(actor)
+actor.send({ type: "PAY" })
+assert.equal(await output, "failed")
+assert.equal(errors[0], rejection)
+// @ts-expect-error even a typed failure contract permits arbitrary Promise rejections
+implementPaymentFlow({ actors, actions: { record(_error: { reason: string }) {} } })
