@@ -1,10 +1,10 @@
 ---
 id: TASK-8
 title: 验证 Web 构建缓存并补齐核心包制品验收
-status: To Do
+status: In Progress
 assignee: []
 created_date: '2026-12-22T02:56:52Z'
-updated_date: '2026-12-22T03:07:00Z'
+updated_date: '2026-12-22T04:12:07Z'
 labels:
   - ci
   - build
@@ -28,12 +28,20 @@ priority: high
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 受限 Linux 下 Web 冷构建、热构建及输入变更均得到正确产物，Langium 缓存可复用
+- [x] #1 受限 Linux 下 Web 冷构建、热构建及输入变更均得到正确产物，Langium 缓存可复用
 - [ ] #2 隔离消费者能发现两个核心包入口缺失与浏览器依赖越界，CI 能发现生成文件漂移
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+复核 8.1 证据，按 8.2、8.3 补齐隔离制品与 CI 漂移验证，汇总双平台结果。
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
 由 DRAFT-6 转入。TASK-5、TASK-7 已验证基线，本项专查缓存和制品漏检，TASK-6 已知失败单独报告。
+
+复核 8.1 冷热缓存和输入变更记录，原始 seccomp 报错未重现。Linux pnpm run verify 与生成漂移检查通过，待 8.3 Windows 验证后验收第二项。
 <!-- SECTION:NOTES:END -->

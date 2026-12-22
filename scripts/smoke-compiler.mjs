@@ -1,0 +1,164 @@
+import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { cpSync, existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs"
+import { createRequire, isBuiltin } from "node:module"
+import { join, relative } from "node:path"
+import { runInNewContext } from "node:vm"
+import { build } from "vite-plus"
+import { checkLsp, checkMcp } from "./smoke-protocols.mjs"
+
+const read = (path) => readFileSync(path, "utf8")
+const manifest = (dir) => JSON.parse(read(join(dir, "package.json")))
+
+// Copy the installed production closure without linking back to the checkout.
+// Refuse to flatten conflicting versions into this consumer.
+function copyDependencies(source, modules, installed = new Map()) {
+  const resolver = createRequire(join(source, "package.json"))
+  for (const name of Object.keys(manifest(source).dependencies ?? {})) {
+    const paths = resolver.resolve.paths(name)
+    const dir = realpathSync(paths.map((path) => join(path, name)).find(existsSync))
+    if (installed.has(name)) {
+      assert.equal(dir, installed.get(name))
+      continue
+    }
+    installed.set(name, dir)
+    cpSync(dir, join(modules, name), { recursive: true })
+    copyDependencies(dir, modules, installed)
+  }
+}
+
+export function stageCompiler(stage) {
+  const source = join(import.meta.dirname, "../packages/statechart-compiler")
+  const pkg = manifest(source)
+  const modules = join(stage, "node_modules")
+  const dest = join(modules, pkg.name)
+  for (const file of ["package.json", ...pkg.files]) {
+    cpSync(join(source, file), join(dest, file), { recursive: true })
+  }
+  copyDependencies(source, modules)
+  return dest
+}
+
+export const sample = `machine Sample {
+  events { GO(amount: number) }
+  ruleset score -> number { | event.amount > 2 => 7 | _ => 0 }
+  initial idle
+  state idle { on GO -> idle }
+}`
+const input = { context: {}, event: { type: "GO", amount: 3 } }
+
+// Preserve the real browser resolver and inspect imports before Vite can stub Node modules.
+function rejectNode(stage) {
+  const violations = []
+  return {
+    name: "reject-node",
+    enforce: "pre",
+    resolveId(id, importer) {
+      if (importer && isBuiltin(id)) violations.push({ id, importer })
+    },
+    buildEnd() {
+      for (const { id, importer } of violations) {
+        const queue = [[importer]]
+        const seen = new Set()
+        for (const chain of queue) {
+          const current = chain[0]
+          if (seen.has(current)) continue
+          seen.add(current)
+          const info = this.getModuleInfo(current)
+          if (info?.isEntry) {
+            this.error([...chain.map((path) => relative(stage, path)), id].join(" -> "))
+          }
+          for (const parent of [...(info?.importers ?? []), ...(info?.dynamicImporters ?? [])]) {
+            queue.push([parent, ...chain])
+          }
+        }
+        this.error(importer + " -> " + id)
+      }
+    },
+  }
+}
+
+export async function checkBrowser(stage) {
+  const entry = join(stage, "browser.mjs")
+  writeFileSync(
+    entry,
+    `
+    import {evalStatechartSource} from "@starter/statechart-compiler/browser"
+    export const result = evalStatechartSource(${JSON.stringify(sample)},${JSON.stringify(input)})
+  `,
+  )
+  const bundle = await build({
+    root: stage,
+    configFile: false,
+    logLevel: "silent",
+    plugins: [rejectNode(stage)],
+    build: { write: false, minify: false, lib: { entry, formats: ["iife"], name: "Smoke" } },
+  })
+  const [{ output }] = bundle
+  const { result } = runInNewContext(output[0].code + "\nSmoke", {
+    TextEncoder,
+    TextDecoder,
+    URL,
+    setTimeout,
+    clearTimeout,
+    queueMicrotask,
+    console,
+  })
+  assert.equal((await result).results.score.value, 7)
+}
+
+export async function checkCommands(stage, dest, runtime) {
+  const resolve = createRequire(runtime).resolve
+  const pkg = manifest(dest)
+  function bin(name) {
+    const path = pkg.bin[`statechart-${name}`]
+    assert.equal(path, pkg.exports[`./${name}`])
+    return resolve(pkg.name + "/" + name)
+  }
+  function run(args, input) {
+    return execFileSync(process.execPath, args, {
+      cwd: stage,
+      input,
+      stdio: "pipe",
+      encoding: "utf8",
+      timeout: 30000,
+    })
+  }
+  writeFileSync(join(stage, "sample.sc"), sample)
+  run([bin("cli"), "generate", "sample.sc"])
+  assert.match(read(join(stage, "generated/sample.machine.ts")), /createMachine\(/)
+  const report = JSON.parse(
+    run([bin("cli"), "eval", "sample.sc", "--input", JSON.stringify(input), "--json"]),
+  )
+  assert.equal(report.results.score.value, 7)
+  const prompt = join(dest, "prompts/statechart-system-prompt.md")
+  const guide = read(prompt)
+  const mcp = () => checkMcp(run, bin("mcp"), guide)
+  mcp()
+  await checkLsp(stage, bin("lsp"))
+
+  // Mutate only staged copies. The CLI, MCP and LSP share the bin resolver above.
+  for (const name of ["cli", "lsp", "mcp"]) {
+    await without(bin(name), () => bin(name), /Cannot find module/)
+  }
+  for (const name of ["@starter/reasoner", pkg.name]) {
+    await without(resolve(name), () => run([runtime]), /ERR_MODULE_NOT_FOUND/)
+  }
+  await without(resolve(pkg.name + "/browser"), () => checkBrowser(stage), /browser/i)
+  await without(prompt, mcp, /Syntax guide file was not found/)
+
+  const browser = resolve(pkg.name + "/browser")
+  const source = read(browser)
+  writeFileSync(join(dest, "dist/indirect.mjs"), 'import "node:fs"')
+  writeFileSync(browser, source + '\nimport "./indirect.mjs"')
+  await assert.rejects(checkBrowser(stage), /dist[\\/]browser.mjs -> .*indirect.mjs -> node:fs/)
+}
+
+async function without(path, check, expected) {
+  renameSync(path, path + ".missing")
+  try {
+    await assert.rejects(async () => check(), expected)
+  } finally {
+    renameSync(path + ".missing", path)
+  }
+}

@@ -6,6 +6,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 
+import { stageCompiler, sample, checkBrowser, checkCommands } from "./smoke-compiler.mjs"
+
 const root = fileURLToPath(new URL("../", import.meta.url))
 const stage = mkdtempSync(join(tmpdir(), "workspace library consumer-"))
 // The isolated consumer gets only the generated manifest and dist, no workspace symlinks or src.
@@ -28,6 +30,8 @@ function stageLibrary(folder, internalModule) {
 try {
   const contract = stageLibrary("contract", "greeting")
   const shared = stageLibrary("shared", "label")
+  stageLibrary("reasoner", "term")
+  const compiler = stageCompiler(stage)
   const runtime = join(stage, "consumer.mjs")
   const types = join(stage, "consumer.mts")
   writeFileSync(
@@ -36,6 +40,15 @@ try {
     import assert from "node:assert/strict"
     import { parseGreetingResponse } from ${contract}
     import { normalizeLabel } from ${shared}
+    import {atom,createReasonerEngine,pred,v} from "@starter/reasoner"
+    import {compileStatechartSourceToMermaid} from "@starter/statechart-compiler"
+    const engine=createReasonerEngine([])
+    engine.facts.assert(pred("active",atom("idle")))
+    const {solutions}=engine.query(pred("active",v("state")))
+    assert.deepEqual(solutions[0].bindings.get("state"),atom("idle"))
+    const diagram=await compileStatechartSourceToMermaid(${JSON.stringify(sample)})
+    assert.equal(diagram.machineName,"Sample")
+    assert.match(diagram.mermaid,/idle/)
     assert.equal(normalizeLabel("  Ada  "), "Ada")
     assert.equal(parseGreetingResponse({ kind: "greeting", message: "Hello" }).message, "Hello")
   `,
@@ -45,6 +58,13 @@ try {
     `
     import { parseGreetingResponse, type GreetingResponse } from ${contract}
     import { normalizeLabel } from ${shared}
+    import {createReasonerEngine,pred,type QueryResult} from "@starter/reasoner"
+    import {compileMachineToXState,type Machine} from "@starter/statechart-compiler"
+    import {evalStatechartSource,type EvalSourceReport} from "@starter/statechart-compiler/browser"
+    const query:QueryResult=createReasonerEngine([]).query(pred("active"))
+    declare const machine:Machine
+    const code:string=compileMachineToXState(machine)
+    const report:EvalSourceReport=await evalStatechartSource("",{context:{},event:{type:"GO"}})
     const response: GreetingResponse = parseGreetingResponse({ kind: "greeting", message: "Hello" })
     const normalized: string = normalizeLabel(response.message)
     // @ts-expect-error the declaration must describe a string result
@@ -58,7 +78,9 @@ try {
     [tsc, "--noEmit", "--strict", "--module", "NodeNext", "--target", "ES2023", types],
     { cwd: stage, stdio: "inherit" },
   )
-  console.log("Generated public exports, split ESM modules and declarations work without src")
+  await checkBrowser(stage)
+  await checkCommands(stage, compiler, runtime)
+  console.log("Isolated runtime, types, browser, CLI, MCP, LSP and missing artifact checks passed")
 } finally {
   rmSync(stage, { recursive: true, force: true })
 }

@@ -13,7 +13,7 @@ build:workspace → check:workspace、test:workspace、smoke:packages
 以上三个前置任务 → verify:workspace（生产冒烟）
 ```
 
-库名均代表其 build:unit。全量构建展开八个任务，单独 Web 展开六个，跳过 Server 和 reasoner。任务数与实际执行命令数不同。有些任务包含多个命令。CI 另外检查 packages 的已跟踪文件漂移，扩展检查见 TASK-8.3。
+库名均代表其 build:unit。全量构建展开八个任务，单独 Web 展开六个，跳过 Server 和 reasoner。任务数与实际执行命令数不同。有些任务包含多个命令。Linux 和 Windows CI 在验收后运行 `node scripts/check-generated.mjs`，检查 `packages` 和 `apps/web/src/generated` 下的修改、删除与未忽略的新增文件。
 
 | 需要什么                 | 命令                                                                               |
 | ------------------------ | ---------------------------------------------------------------------------------- |
