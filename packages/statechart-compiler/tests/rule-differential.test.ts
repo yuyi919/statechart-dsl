@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { join } from "node:path"
 import { EmptyFileSystem } from "langium"
@@ -11,6 +11,7 @@ const source = `machine Probe {
   context { threshold: number = 70 }
   events { CHECK(score: number) }
   facts { active = event.score >= ctx.threshold }
+  ruleset partial strategy first -> string { | facts.active => "yes" }
   ruleset choice strategy first -> string {
     | facts.active => "first"
     | event.score >= 70 => "second"
@@ -112,4 +113,173 @@ test("generated traces and live rules agree on ADR 0004 results and fallback arm
   check(69, "explicitZero", "sum", 0, [0], 1)
   check(70, "peak", "max", -3, [-8, -3])
   check(69, "peak", "max", 0, [])
+  const input = { context: { threshold: 70 }, event: { type: "CHECK", score: 69 } }
+  const failure = { failure: "non-exhaustive", type: "Error" }
+  expect(outcome(() => aot.evalRule_partialWithTrace!(input))).toStrictEqual(failure)
+  expect(outcome(() => live.bundle.evaluateRuleset("partial", input))).toStrictEqual(failure)
+})
+
+// Compare the shared runtime failure, without equating unrelated exceptions
+// or interpreter-only limits to a missing first-strategy fallback.
+function outcome(run: () => unknown) {
+  try {
+    return run()
+  } catch (error) {
+    if (error instanceof Error && error.message === "Non-exhaustive ruleset: partial") {
+      return { failure: "non-exhaustive", type: error.name }
+    }
+    throw error
+  }
+}
+
+const trials = process.env.SC_EXTENDED === "1" ? 1024 : 16
+
+function generator(seed: number) {
+  let state = seed
+  return <T>(...choices: T[]) => {
+    state = (Math.imul(state, 1664525) + 1013904223) >>> 0
+    return choices[Math.floor((state / 2 ** 32) * choices.length)]!
+  }
+}
+
+async function sample(name: "emotion-intake" | "risk-order") {
+  const text = readFileSync(
+    join(import.meta.dirname, "../../../apps/web/statecharts", name + ".sc"),
+    "utf8",
+  )
+  const aot = await compile(text)
+  const live = await loadLiveRules(text)
+  assert(live.ok)
+  return (input: LiveEvalInput, ruleset: string, seed: number, expected?: unknown) => {
+    const replay = JSON.stringify({ name, seed, ruleset, input })
+    try {
+      const generated = aot[`evalRule_${ruleset}WithTrace`]!(structuredClone(input))
+      const interpreted = comparable(live.bundle.evaluateRuleset(ruleset, input))
+      expect(generated, replay).toStrictEqual(interpreted)
+      if (expected !== undefined) {
+        expect(generated, replay).toStrictEqual(expected)
+        expect(interpreted, replay).toStrictEqual(expected)
+      }
+    } catch (cause) {
+      throw new Error(replay, { cause })
+    }
+  }
+}
+
+function arm(ruleset: string, armIndex: number, result: unknown, bindings = {}, wildcard = false) {
+  return { armIndex, ruleId: `${ruleset}#${armIndex}`, wildcard, bindings, result }
+}
+
+test("emotion-intake.sc: forward facts, ordered matches and tone override", async () => {
+  const compare = await sample("emotion-intake")
+  const stimulus = (
+    kind: string,
+    intensity: number,
+    trust: number,
+    fatigue: number,
+    severity: number,
+  ) => ({
+    context: { trust, fatigue, tone: { _adt: "StimulusTone", _tag: "Harsh", severity } },
+    event: { type: "STIMULUS", kind, intensity },
+  })
+  const intense = stimulus("insult", 70, 29, 65, 85)
+  const facts = {
+    escalated: true,
+    isHostile: true,
+    isIntense: true,
+    isLowTrust: true,
+    isFatigued: true,
+    isPositive: false,
+  }
+  const tags = ["hostile", "intense", "escalated", "low_trust", "fatigued"]
+  const seed = 1101
+  compare(intense, "tags", seed, {
+    ruleset: "tags",
+    strategy: "collect",
+    facts,
+    value: tags,
+    matchedArms: tags.map((tag, i) => arm("tags", i, tag)),
+  })
+  compare(intense, "arousalDelta", seed, {
+    ruleset: "arousalDelta",
+    strategy: "sum",
+    facts,
+    value: 70,
+    matchedArms: [
+      ...[25, 15, 10, 8].map((n, i) => arm("arousalDelta", i, n)),
+      arm("arousalDelta", 4, 12, { sev: 85 }),
+    ],
+  })
+  compare(intense, "peakIntensity", seed, {
+    ruleset: "peakIntensity",
+    strategy: "max",
+    facts,
+    value: 85,
+    matchedArms: [arm("peakIntensity", 0, 85), arm("peakIntensity", 1, 70)],
+  })
+  const value = { _adt: "EmotionTrigger", _tag: "Hostility", reason: "harsh_tone_override" }
+  compare(intense, "evaluateTrigger", seed, {
+    ruleset: "evaluateTrigger",
+    strategy: "first",
+    facts,
+    value,
+    matchedArms: [arm("evaluateTrigger", 0, value, { sev: 85 })],
+  })
+  const pick = generator(seed)
+  for (let i = 0; i < trials; i++) {
+    const input = stimulus(
+      pick("insult", "threat", "praise", "apology", "other"),
+      pick(69, 70, 71, 90),
+      pick(29, 30, 31),
+      pick(64, 65, 66),
+      pick(69, 70, 84, 85, 86),
+    )
+    for (const rule of ["tags", "arousalDelta", "peakIntensity", "evaluateTrigger"])
+      compare(input, rule, seed)
+  }
+})
+
+test("risk-order.sc: ADT payload, strict score threshold and fallback", async () => {
+  const compare = await sample("risk-order")
+  const order = (risk: unknown, amount: number, isVip = false, blacklisted = false) => ({
+    context: { risk, isVip, blacklisted },
+    event: { type: "SUBMIT", money: { amount, currency: "CNY" } },
+  })
+  const high = (score: number) => ({ _adt: "RiskLevel", _tag: "High", score })
+  const medium = { _adt: "RiskLevel", _tag: "Medium", reason: "audit" }
+  const seed = 1102
+  const ruleset = "evaluateOrder"
+  for (const [input, index, value, bindings] of [
+    [order(high(80), 9999), 6, { _adt: "Decision", _tag: "Approve" }, {}],
+    [order(high(80), 10000), 5, { _adt: "Decision", _tag: "Review", reason: "high_amount" }, {}],
+    [
+      order(high(81), 10000),
+      3,
+      { _adt: "Decision", _tag: "Reject", reason: "high_risk" },
+      { score: 81 },
+    ],
+    [
+      order(medium, 10000),
+      4,
+      { _adt: "Decision", _tag: "Review", reason: "audit" },
+      { reason: "audit" },
+    ],
+  ] as const) {
+    compare(input, ruleset, seed, {
+      ruleset,
+      strategy: "first",
+      facts: {},
+      value,
+      matchedArms: [arm(ruleset, index, value, bindings, index === 6)],
+    })
+  }
+  const pick = generator(seed)
+  for (let i = 0; i < trials; i++) {
+    const risk = pick<unknown>(high(pick(79, 80, 81)), medium, "bypass", null, { manualFlag: true })
+    compare(
+      order(risk, pick(9999, 10000, 10001), pick(true, false), pick(true, false)),
+      ruleset,
+      seed,
+    )
+  }
 })
