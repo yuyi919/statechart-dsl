@@ -162,6 +162,7 @@ async function callOpenAiCompatible(
   currentSource: string,
   instruction: string,
   diagnostics: readonly LiveDiagnostic[],
+  signal: AbortSignal,
 ): Promise<string> {
   const cleanBase = baseUrl.replace(/\/+$/, "")
   const diagText =
@@ -172,6 +173,7 @@ async function callOpenAiCompatible(
       : ""
 
   const response = await fetch(`${cleanBase}/chat/completions`, {
+    signal,
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -214,7 +216,8 @@ export function mountEmotionIntakePlayground(
   host: EmotionPlaygroundHost,
 ): () => void {
   const store = createLiveRuleStore({ maxSteps: 10_000 })
-  let disposed = false
+  const controller = new AbortController()
+  const { signal } = controller
 
   // --- Stimulus controls ---
   const stimBox = document.createElement("div")
@@ -533,7 +536,7 @@ export function mountEmotionIntakePlayground(
     const reqId = ++applySeq
     const startedAt = performance.now()
     const res = await store.apply(source)
-    if (disposed || reqId !== applySeq) return false
+    if (signal.aborted || reqId !== applySeq) return false
     const elapsedMs = Math.round(performance.now() - startedAt)
     const timeStr = new Date().toLocaleTimeString("zh-CN", { hour12: false })
     updateVersionUi()
@@ -649,20 +652,20 @@ export function mountEmotionIntakePlayground(
                   workingSource,
                   instruction,
                   lastErrors,
+                  signal,
                 )
 
-          if (disposed) return
+          if (signal.aborted) return
           editorArea.value = candidate
           const ok = await applyAndRender(candidate, `LLM 第 ${attempt} 轮`)
-          if (ok) {
-            return
-          }
+          if (signal.aborted || ok) return
           workingSource = candidate
           lastErrors = store.snapshot().lastDiagnostics.filter((d) => d.severity === "error")
           host.pushLog(`已将 ${lastErrors.length} 条 Langium 诊断回传 LLM 请求自动修复...`)
         }
         host.pushLog("已达最大重试次数，当前运行规则仍保持上一有效版本。")
       } catch (err) {
+        if (signal.aborted) return
         host.pushLog(`LLM 请求失败：${err instanceof Error ? err.message : String(err)}`)
       } finally {
         setEditingLocked(false)
@@ -674,7 +677,7 @@ export function mountEmotionIntakePlayground(
   void applyAndRender(initialSource, "初始规则加载")
 
   return () => {
-    disposed = true
+    controller.abort()
   }
 }
 
