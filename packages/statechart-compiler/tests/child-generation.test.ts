@@ -130,7 +130,39 @@ test("generate preflights only selected files before writing machines, stubs or 
       expect(writeErr).toHaveBeenCalledWith(expect.stringMatching(/Store\.sc:.*Checkout.*emit-pkg/))
       expect(existsSync(out)).toBe(false)
     }
-    await cli.parseAsync(["generate", paymentFile, "-d", out], { from: "user" })
+    writeFileSync(parentFile, parent.replace("PaymentFlow", "MissingFlow"))
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {})
+    const exit = vi.spyOn(process, "exit").mockImplementation(() => {
+      throw new Error("unexpected process.exit")
+    })
+    try {
+      for (const [input, target] of [
+        [parentFile, "v6"],
+        [dir, "v5"],
+      ] as const) {
+        errors.mockClear()
+        writeErr.mockClear()
+        await expect(
+          cli.parseAsync(
+            ["generate", input, "-d", out, "--target", target, "--impl", "--mermaid"],
+            {
+              from: "user",
+            },
+          ),
+        ).rejects.toMatchObject({ exitCode: 1 })
+        expect(errors).toHaveBeenCalledWith(
+          expect.stringContaining("Unknown child machine 'MissingFlow'"),
+        )
+        expect(writeErr).toHaveBeenCalledWith(
+          expect.stringMatching(/Store\.sc:.*Checkout.*MissingFlow.*emit-pkg/),
+        )
+        expect(existsSync(out)).toBe(false)
+      }
+    } finally {
+      exit.mockRestore()
+      errors.mockRestore()
+    }
+    await cli.parseAsync(["generate", paymentFile, "-d", out, "--target", "v6"], { from: "user" })
     expect(readFileSync(join(out, "payment-flow.machine.ts"), "utf8")).toContain(
       "implementPaymentFlow",
     )

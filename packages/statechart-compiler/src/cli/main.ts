@@ -79,10 +79,11 @@ program
           console.warn(chalk.yellow(`No .sc files found in ${target}`))
           return
         }
-        const documents = await checkedDocuments(inputs)
-        assertGenerateCompatible(
-          documents.flatMap((doc) => doc.parseResult.value.machines),
-          opts.target,
+        const documents = await checkedDocuments(inputs, (selected) =>
+          assertGenerateCompatible(
+            selected.flatMap((doc) => doc.parseResult.value.machines),
+            opts.target,
+          ),
         )
         for (const doc of documents) {
           const model = doc.parseResult.value

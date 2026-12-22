@@ -222,14 +222,17 @@ function contextConfig(machine: MachineIR, types: ModuleIR["types"]) {
   return `context: (${params}): $${machine.name}Context => (${block(entries)}),`
 }
 
-function emitMachine(machine: MachineIR, ir: ModuleIR) {
-  const { types } = ir
+function emitMachine(
+  machine: MachineIR,
+  types: ModuleIR["types"],
+  contracts: Contracts,
+  aliases: ReadonlyMap<string, MachineIR>,
+  isChild: boolean,
+) {
   if (machine.states.length && !machine.initial) unsupported(machine, "missing initial")
   const actions = machine.slots.filter((slot) => slot.kind === "action")
   const guards = machine.slots.filter((slot) => slot.kind === "guard")
   const actors = actorCallbacks(machine)
-  const contracts = stateContracts(machine)
-  const aliases = childAliases(contracts.nodes.values(), ir)
   const children = childBindings(aliases, machine)
   const sources = [...actorSources(machine), ...children.sources]
   const { name } = machine
@@ -271,7 +274,11 @@ function emitMachine(machine: MachineIR, ir: ModuleIR) {
   if (machine.input) schemas.push(`input: $types<${fields(machine.input, machine)}>()`)
   if (machine.output)
     schemas.push(`output: $types<${emitType(machine.output, machine, machine)}>()`)
-  const source = `
+  const logic = `$setup({
+    ${sources.length ? `actors: { ${sources.join(", ")} },` : ""}
+    ${contracts.setup ? contracts.setup + "\n    " : ""}schemas: { ${schemas.join(", ")} },
+  }).createMachine($config${name}(impl))`
+  return `
 type $${name}Implementations${generic} = {
   ${groups.join("\n  ")}
 }
@@ -289,13 +296,9 @@ function $config${name}${generic}(impl: $${name}Implementations${generic}) {
 
 export function implement${name}${generic}(impl: $${name}Implementations${generic}) {
   ${checks.join("\n  ")}
-  return $setup({
-    ${sources.length ? `actors: { ${sources.join(", ")} },` : ""}
-    ${contracts.setup ? contracts.setup + "\n    " : ""}schemas: { ${schemas.join(", ")} },
-  }).createMachine($config${name}(impl))
+  return ${isChild ? `$register(${logic})` : logic}
 }
 `
-  return { source, hasChildren: aliases.size > 0 }
 }
 
 export function emitSource(ir: ModuleIR) {
@@ -310,8 +313,15 @@ export function emitSource(ir: ModuleIR) {
     if (type.kind !== "type" && generatedNames.has(type.name))
       unsupported(type, "constructor conflicting with generated export " + type.name)
   }
-  const machines = ir.machines.map((machine) => emitMachine(machine, ir))
-  const hasChildren = machines.some((m) => m.hasChildren)
+  // Only factories referenced by a parent need registration, regardless of declaration order.
+  const children = new Set<MachineIR>()
+  const machines = ir.machines.map((machine) => {
+    const contracts = stateContracts(machine)
+    const aliases = childAliases(contracts.nodes.values(), ir)
+    for (const child of aliases.values()) children.add(child)
+    return { machine, contracts, aliases }
+  })
+  const hasChildren = children.size > 0
   const asyncImport = ir.machines.some((m) => m.slots.some((slot) => slot.kind === "actor"))
     ? ", createAsyncLogic as $createAsyncLogic"
     : ""
@@ -329,8 +339,18 @@ type $Enqueue = <Args extends unknown[]>(action: (...args: Args) => void, ...arg
 ${emitRules(ir, hasChildren)}${
     hasChildren
       ? `
-function $child<T extends { id: string, transition: unknown, getInitialSnapshot: unknown }>(logic: T, name: string, slot: string): T {
-  if (logic?.id !== name || typeof logic.transition !== "function" || typeof logic.getInitialSnapshot !== "function") {
+// Keep the nominal type nameable in consumer declarations without exporting its key.
+declare const $module: unique symbol
+export interface $BoundChildLogic { readonly [$module]: true }
+const $bindings = new globalThis.WeakSet<object>()
+
+function $register<T extends object>(logic: T): T & $BoundChildLogic {
+  $bindings.add(logic)
+  return logic as T & $BoundChildLogic
+}
+
+function $child<T extends $BoundChildLogic & { id: string }>(logic: T, name: string, slot: string): T {
+  if (!$bindings.has(logic) || logic.id !== name) {
     throw new globalThis.TypeError(slot + " bound by implement" + name)
   }
   return logic
@@ -338,5 +358,5 @@ function $child<T extends { id: string, transition: unknown, getInitialSnapshot:
 `
       : ""
   }
-${machines.map((machine) => machine.source).join("")}`
+${machines.map(({ machine, contracts, aliases }) => emitMachine(machine, ir.types, contracts, aliases, children.has(machine))).join("")}`
 }

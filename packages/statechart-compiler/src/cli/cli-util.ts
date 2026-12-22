@@ -30,6 +30,7 @@ export async function loadDocuments(files: readonly string[]): Promise<LangiumDo
 
 export async function checkedDocuments(
   files: readonly string[],
+  preflight?: (documents: LangiumDocument<Model>[]) => void,
 ): Promise<LangiumDocument<Model>[]> {
   for (const file of files) {
     if (path.extname(file) !== ".sc") {
@@ -64,6 +65,8 @@ export async function checkedDocuments(
       failed = true
     }
   }
+  // Report validation errors first, then include command-specific migration guidance.
+  preflight?.(docs)
   if (failed) process.exit(1)
   return docs
 }

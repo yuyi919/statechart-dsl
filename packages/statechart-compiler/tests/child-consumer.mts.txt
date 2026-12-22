@@ -2,13 +2,15 @@ import assert from "node:assert/strict"
 import { setImmediate } from "node:timers/promises"
 import { createActor, type OutputFrom } from "xstate"
 import {
-  implementCheckout, implementPaymentFlow, implementOuter, implementEmpty, implementOther,
+  implementRace, implementCheckout, implementPaymentFlow, implementOuter, implementEmpty, implementOther,
   OrderId, Receipt,
 } from "./machines.mjs"
+import { implementEmpty as foreignEmpty } from "./other.mjs"
 
 const calls: string[] = []
 const active: { id: OrderId, signal: AbortSignal, finish: () => void }[] = []
-const primary = implementPaymentFlow({
+export const emptyLogic = implementEmpty({})
+export const primary: ReturnType<typeof implementPaymentFlow> = implementPaymentFlow({
   actions: { audit(result) { calls.push("child:" + result._tag) } },
   actors: {
     charge(id, signal) {
@@ -43,7 +45,7 @@ const running = createActor(implementEmpty({})).start()
 assert.throws(() => implementOuter({ children: { job: running } }), /Outer.*children.job.*Empty/)
 // @ts-expect-error different machine with the same shape
 assert.throws(() => implementOuter({ children: { job: implementOther({}) } }), /Outer.*children.job.*Empty/)
-assert.equal(createActor(implementOuter({ children: { job: implementEmpty({}) } })).start().getSnapshot().status, "done")
+assert.equal(createActor(implementOuter({ children: { job: emptyLogic } })).start().getSnapshot().status, "done")
 
 const start = (id: string) => createActor(machine, { input: { id: OrderId(id) } }).start()
 const first = start("one")
@@ -75,3 +77,18 @@ assert.deepEqual(calls, ["child:Paid", "parent:Paid", "child:Paid", "backup:Paid
 const fifth = start("five")
 fifth.stop()
 assert.equal(active[5].signal.aborted, true)
+
+const race = implementRace({ children: { left: primary, right: primary } })
+const racing = createActor(race, { input: { id: OrderId("race") } }).start()
+assert.equal(active.length, 8)
+assert.notEqual(active[6].signal, active[7].signal)
+active[7].finish()
+await setImmediate()
+assert.equal(racing.getSnapshot().value, "rightWon")
+assert.equal(active[6].signal.aborted, true)
+
+const imitation = { id: "Empty", transition() {}, getInitialSnapshot() {} }
+// @ts-expect-error only a factory result is bound
+assert.throws(() => implementOuter({ children: { job: imitation } }), /Outer.*children.job.*Empty/)
+// @ts-expect-error same name and shape, different module
+assert.throws(() => implementOuter({ children: { job: foreignEmpty({}) } }), /Outer.*children.job.*Empty/)

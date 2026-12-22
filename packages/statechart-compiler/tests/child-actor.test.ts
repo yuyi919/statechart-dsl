@@ -41,6 +41,17 @@ machine Checkout {
   final paid output ctx.receipt
   final cancelled output ctx.receipt
 }
+machine Race {
+  input { id: OrderId }
+  context { id: OrderId = input.id }
+  initial waiting
+  state waiting {
+    invoke left: PaymentFlow(orderId: ctx.id) { onDone -> leftWon }
+    invoke right: PaymentFlow(orderId: ctx.id) { onDone -> rightWon }
+  }
+  final leftWon
+  final rightWon
+}
 machine Outer {
   initial active
   state active {
@@ -82,6 +93,7 @@ machine Other { initial done final done }
     join(stage, "machines.mts"),
     emitSource(compileModuleIR(docs[0]!.parseResult.value)),
   )
+  copyFileSync(join(stage, "machines.mts"), join(stage, "other.mts"))
   copyFileSync(join(import.meta.dirname, "child-consumer.mts.txt"), join(stage, "consumer.mts"))
   execFileSync(
     process.execPath,
