@@ -185,6 +185,9 @@ importers:
 
   .:
     dependencies:
+      '@spike/services':
+        specifier: link:host
+        version: link:host
       '@xstate/effect':
         specifier: 1.0.0-beta.6
         version: 1.0.0-beta.6(effect@4.2.1)(xstate@6.0.0-beta.14)

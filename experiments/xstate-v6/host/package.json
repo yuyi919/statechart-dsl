@@ -1,0 +1,13 @@
+{
+  "name": "@spike/services",
+  "version": "0.0.0",
+  "private": true,
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": "./dist/index.js",
+  "peerDependencies": {
+    "effect": "4.2.1"
+  }
+}

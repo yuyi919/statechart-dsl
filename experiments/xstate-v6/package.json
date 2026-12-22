@@ -2,12 +2,13 @@
   "name": "@stateclause/xstate-v6-experiment",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@12.29.0",
   "scripts": {
     "check": "pnpm run check:ir",
-    "check:ir": "tsc --noEmit && node --test ir.test.ts"
+    "check:ir": "tsc --noEmit && node --test ir.test.ts",
+    "generate": "tsc -p host && node generate.ts"
   },
   "dependencies": {
+    "@spike/services": "link:host",
     "@xstate/effect": "1.0.0-beta.6",
     "effect": "4.2.1",
     "xstate": "6.0.0-beta.14"
@@ -15,5 +16,6 @@
   "devDependencies": {
     "@types/node": "26.6.12",
     "typescript": "7.1.2"
-  }
+  },
+  "packageManager": "pnpm@12.29.0"
 }
