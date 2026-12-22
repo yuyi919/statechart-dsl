@@ -2,6 +2,9 @@ import { AstUtils, type AstNode, type ValidationAcceptor } from "langium"
 import {
   isCompoundState,
   isMachine,
+  isChoiceState,
+  isHistoryState,
+  type HistoryState,
   isRegion,
   isParallelState,
   type Assignment,
@@ -23,7 +26,10 @@ type Check = (arg: ValueExpr, type?: TypeExpr) => void
 
 export function initial(container: Container) {
   if (container.initial) return container.initial.ref
-  if (isCompoundState(container) && container.children.length === 1) return container.children[0]
+  if (isCompoundState(container)) {
+    const children = container.children.filter((child) => !isHistoryState(child))
+    if (children.length === 1) return children[0]
+  }
 }
 
 function lineage(node: StateNode) {
@@ -37,12 +43,49 @@ function lineage(node: StateNode) {
   return path
 }
 
-function* defaults(state: StateNode | undefined): Generator<CompoundState> {
+// Only follow valid sibling defaults. Invalid links can point back to ancestors
+// or other history nodes and must not cause recursion while reporting errors.
+export function historyDefault(node: HistoryState) {
+  const target = node.target?.ref
+  if (target?.$container === node.$container && !isHistoryState(target)) return target
+}
+
+export function checkHistory(node: HistoryState, accept: ValidationAcceptor) {
+  if (node.target?.ref && !historyDefault(node))
+    accept("error", "History default must be a direct sibling other than a history state.", {
+      node,
+      property: "target",
+    })
+
+  // beta.14 records active nodes but drops exited inputs. A shallow restore
+  // initializes grandchildren normally, so their initial arguments are safe.
+  const restored =
+    node.mode === "deep"
+      ? AstUtils.streamAllContents(node.$container).filter(isCompoundState)
+      : node.$container.children.filter(isCompoundState)
+  for (const state of restored)
+    if (state.params.length)
+      accept("error", `History '${node.name}' cannot restore required input for '${state.name}'.`, {
+        node,
+        property: "name",
+      })
+}
+
+function* defaults(state: StateNode | undefined, startup = false): Generator<CompoundState> {
   if (isCompoundState(state)) {
     yield state
-    yield* defaults(initial(state))
+    yield* defaults(initial(state), startup)
   } else if (isParallelState(state)) {
-    for (const region of state.regions) yield* defaults(initial(region))
+    for (const region of state.regions) yield* defaults(initial(region), startup)
+  } else if (isHistoryState(state)) {
+    // The first machine entry has no history. Later entries can restore any
+    // remembered configuration, including non-initial parallel descendants.
+    if (startup) yield* defaults(historyDefault(state), true)
+    else if (state.mode === "deep")
+      yield* AstUtils.streamAllContents(state.$container).filter(isCompoundState)
+    else
+      for (const child of state.$container.children)
+        if (!isHistoryState(child)) yield* defaults(child)
   }
 }
 
@@ -101,7 +144,7 @@ export class StateEntry {
   }
 
   private args(node: Edge | Container, target: StateNode, check: Check, active = false) {
-    const args = "target" in node ? node.targetArgs : node.initialArgs
+    const args = "targetArgs" in node ? node.targetArgs : node.initialArgs
     const params = isCompoundState(target) ? target.params : []
     if (active && args.length && params.length) {
       this.accept(
@@ -113,7 +156,7 @@ export class StateEntry {
     }
     if (args.length !== (active ? 0 : params.length)) {
       const message = `State '${target.name}' expects ${params.length} argument(s), got ${args.length}.`
-      if ("target" in node) this.accept("error", message, { node, property: "target" })
+      if ("targetArgs" in node) this.accept("error", message, { node, property: "target" })
       else if (node.initial) this.accept("error", message, { node, property: "initial" })
       else this.accept("error", message, { node: target, property: "name" })
     }
@@ -145,17 +188,26 @@ export class StateEntry {
   }
 
   start(node: Machine, values: Values) {
-    for (const state of defaults(initial(node))) this.requires(state, values, node)
+    for (const state of defaults(initial(node), true)) this.requires(state, values, node)
   }
 
   edge(node: Edge, source: StateNode, writes: Values, check: Check) {
-    const target = node.target.ref
-    if (!target) return
+    const target = node.target?.ref
+    if (node.target && !target) return
+    const reenter = "reenter" in node && node.reenter
+    if (reenter && (isHistoryState(target) || isChoiceState(target)))
+      this.accept(
+        "error",
+        `Cannot reenter a ${isHistoryState(target) ? "history" : "choice"} state.`,
+        { node, property: "target" },
+      )
     const active = lineage(source)
     const retained =
-      target === source ||
-      (isCompoundState(target) && target.params.length > 0 && active.includes(target))
-    this.args(node, target, check, retained)
+      !target ||
+      (!reenter &&
+        (target === source ||
+          (isCompoundState(target) && target.params.length > 0 && active.includes(target))))
+    if (target) this.args(node, target, check, retained)
     const values: Values = new Map()
     for (const field of this.contextAt(source).values())
       values.set(field.name, this.types.resolve(field.type))
@@ -171,11 +223,11 @@ export class StateEntry {
     if (retained) preserve(source)
     else for (const state of defaults(target)) this.requires(state, values, node)
 
-    const path = retained ? active : lineage(target)
+    const path = retained || !target ? active : lineage(target)
     for (const current of path) {
       if (isCompoundState(current)) {
         if (current === target && !retained) continue
-        if (current.params.length && !active.includes(current))
+        if (current.params.length && (!active.includes(current) || (reenter && source === current)))
           this.accept(
             "error",
             `Cannot skip required input for ancestor '${current.name}'. Target that state with arguments.`,

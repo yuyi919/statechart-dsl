@@ -34,6 +34,7 @@ import {
   isDataDecl,
   isDirectTransitionBody,
   isEventTransition,
+  isHistoryState,
   isEventsSection,
   isInvokeBranch,
   isSection,
@@ -74,6 +75,7 @@ import {
   isTopLevelDecl,
   type ValueExpr,
 } from "./generated/ast.js"
+import { checkHistory } from "./state-entry.js"
 import type { StatechartServices } from "./statechart-module.js"
 
 export function registerValidationChecks(services: StatechartServices): void {
@@ -107,6 +109,7 @@ export function registerValidationChecks(services: StatechartServices): void {
       validator.checkDeadEndLeafState,
     ],
     ParallelState: [validator.checkCompletion],
+    HistoryState: [checkHistory],
     Region: [validator.checkUniqueStateNames, validator.checkRegionHasInitial],
     ActionCall: [validator.checkActionArgCount],
     GuardCall: [validator.checkGuardArgCount],
@@ -561,7 +564,7 @@ export class StatechartValidator {
   }
 
   checkCompoundStateInitial = (state: CompoundState, accept: ValidationAcceptor): void => {
-    if (state.children.length > 1 && !state.initial) {
+    if (!state.initial && state.children.filter((child) => !isHistoryState(child)).length > 1) {
       accept(
         "error",
         `Compound state '${state.name}' has multiple child states and must declare an 'initial' state.`,
@@ -581,6 +584,7 @@ export class StatechartValidator {
 
   checkDuplicateUnguardedTransitions = (state: CompoundState, accept: ValidationAcceptor): void => {
     const unguardedEvents = new Set<string>()
+    let timeout = false
     for (const transition of state.transitions) {
       if (isEventTransition(transition)) {
         const eventName = transition.event?.ref?.name
@@ -600,6 +604,14 @@ export class StatechartValidator {
           }
           unguardedEvents.add(eventName)
         }
+      } else if (transition.timeout) {
+        if (timeout)
+          accept(
+            "error",
+            `Duplicate timeout in state '${state.name}'. Only one timeout is allowed.`,
+            { node: transition, property: "timeout" },
+          )
+        timeout = true
       }
     }
   }
@@ -783,6 +795,7 @@ function literalKey(lit: Literal): string {
 function collectOutgoingTargets(state: StateNode): StateNode[] {
   const targets: StateNode[] = []
 
+  if (isHistoryState(state)) return state.target?.ref ? [state.target.ref] : []
   const edges = isChoiceState(state) ? state.arms : isFinalState(state) ? [] : state.completions
   for (const edge of edges) if (edge.target?.ref) targets.push(edge.target.ref)
 

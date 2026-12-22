@@ -1,6 +1,7 @@
 import { AstUtils, type ValidationAcceptor } from "langium"
 import {
   isChoiceState,
+  isHistoryState,
   isCompoundState,
   isConstructorPattern,
   isDataDecl,
@@ -14,7 +15,7 @@ import {
   type Machine,
   type Pattern,
 } from "./generated/ast.js"
-import { initial } from "./state-entry.js"
+import { historyDefault, initial } from "./state-entry.js"
 import { literalType, type ValueType, type ValueTypes } from "./value-types.js"
 
 function selectorType(
@@ -130,6 +131,7 @@ export function checkChoice(
 // not stop the other regions from routing through their initial choices.
 function* entryChoices(target?: StateNode): Generator<ChoiceState> {
   if (isChoiceState(target)) yield target
+  else if (isHistoryState(target)) yield* entryChoices(historyDefault(target))
   else if (isCompoundState(target)) yield* entryChoices(initial(target))
   else if (isParallelState(target))
     for (const region of target.regions) yield* entryChoices(initial(region))
