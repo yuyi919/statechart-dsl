@@ -402,14 +402,9 @@ machine PaymentCheck {
     waitMs: number = 1500
   }
   events { LOOKUP(orderId: string) CANCEL }
-  internalEvents { RESOLVED(reply: Reply) }
   actors { lookup(orderId: string): Promise<Reply> failure LookupError requires Billing, Audit }
   actions { record(receipt: string) requires Audit }
   delays { retry deadline }
-
-  ruleset response -> Option<string> failure Declined {
-    | _ => event.reply
-  }
 
   initial Idle
   state Idle {
@@ -417,18 +412,24 @@ machine PaymentCheck {
   }
   state Checking {
     invoke lookup(ctx.orderId) {
-      onDone -> Routing assign { result = event.output } / raise RESOLVED(event.output)
+      onDone -> Routing assign { result = event.output }
       onError -> Retry
     }
     timeout deadline -> TimedOut
     on CANCEL -> Cancelled
   }
   state Routing {
-    on RESOLVED -> match response {
-      | Result.Ok(Option.Some(id)) => Found assign { receipt = id } / record(id)
-      | Result.Ok(Option.None) => Missing
-      | Result.Err(Declined(why)) => DeclinedPayment assign { reason = why }
+    initial Classify
+    choice Classify {
+      match ctx.result {
+        | null => Failed
+        | Result.Ok(Option.Some(id)) => Saved assign { receipt = id }
+        | Result.Ok(Option.None) => Missing
+        | Result.Err(Declined(why)) => DeclinedPayment assign { reason = why }
+      }
     }
+    final Saved
+    onDone -> Found / record(ctx.receipt)
   }
   choice Retry {
     match ctx.retries {
@@ -450,7 +451,7 @@ machine PaymentCheck {
 ```
 
 - Put whitespace-separated logical service names in top-level `services` before any machine. Share them across the same directory. Include declarations in standalone text. Keep host imports in the module configuration.
-- Save the full resolved value in `onDone` and raise an internal event to match it with actions. Here `response` returns the complete reply unchanged. Only `Ok(Some(...))` records a receipt. A resolved `Err` carries a business refusal. A rejected Promise takes `onError` and retries once. Cancelling during the call or the wait prevents further attempts.
+- Save the resolved value in `onDone` and match `ctx.result` in the initial choice of `Routing`. Cover `null` because the context starts without a reply. Only `Ok(Some(...))` assigns a receipt and reaches `Saved`. Run `record` on container completion so it reads the updated receipt. A resolved `Err` carries a business refusal. A rejected Promise takes `onError` and retries once. Cancelling during the call or the wait prevents further attempts.
 - An actor may declare `failure Type` (default `unknown`) before optional `requires`. This constrains business failures in Effect. A Promise rejection and `event.error` remain `unknown`. Handle action failures internally or use an invoked actor.
 - List authorized services after `requires` on actors or actions, separated by commas. Omission permits no business services. Only actual dependencies propagate from each implementation and child alias. Newlines do not separate slots. Avoid bare names `failure` and `requires` in the middle of action, guard or delay lists.
 - Guards and delays are pure and synchronous. Neither accepts a failure or service clause. Declare local delay names in `delays`, then write `after retry` or `timeout deadline` without parentheses. Bind each delay to a function of `{ context, event }` returning milliseconds.

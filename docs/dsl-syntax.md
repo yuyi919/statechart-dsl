@@ -555,7 +555,7 @@ actor.send({ type: "PAY", id: "42" })
 
 [支付查询](../packages/statechart-compiler/examples/payment-check.sc)从 `Idle` 接收 `LOOKUP(orderId)`。宿主提供查询、记录和计时实现。可用[模拟时钟测试](../packages/statechart-compiler/tests/control-consumer.mts.txt)中的本地 Promise 复现以下路径。
 
-- **查获与查无**。调用完成时，`onDone` 保留原始结果，通过 `raise` 发送内部事件 `RESOLVED`。规则 `response` 原样返回事件携带的结果。`Result.Ok(Option.Some("R-42"))` 进入 `Found` 并记录凭据，`Result.Ok(Option.None)` 进入 `Missing`。尚未收到回复时 `ctx.result` 为 `null`。
+- **查获与查无**。调用完成转移不支持 `onDone -> match`。这里的 `onDone` 将 `event.output` 写入 `ctx.result` 并进入 `Routing`。初始路由 `Classify` 立即匹配该值。`Result.Ok(Option.Some("R-42"))` 把凭据写入 `ctx.receipt` 并进入子终态 `Saved`，随后容器的 `onDone` 读取更新后的凭据，调用 `record` 并进入 `Found`。`Result.Ok(Option.None)` 直接进入 `Missing`。因 `ctx.result` 初值为 `null`，穷尽匹配还须覆盖这一分支，正常的 `Reply` 不会命中它。
 - **业务拒绝**。成功交付 `Result.Err(Declined("blocked"))` 同样走 `onDone`。嵌套模式把原因写入 `ctx.reason`，进入 `DeclinedPayment`，无需重试。
 - **调用异常**。Promise 首次被拒绝后，`onError` 转入 `Retry`，等待 1500 毫秒后用原订单号再查一次。第二次被拒绝则进入 `Failed`。
 - **超时与取消**。单次调用超过 `deadline` 进入 `TimedOut`。在 `Checking` 或 `Waiting` 发送 `CANCEL` 进入 `Cancelled`。退出状态会中止挂起的调用或取消重试计时器，迟到的回复不会触发记录。
@@ -576,14 +576,9 @@ machine PaymentCheck {
     waitMs: number = 1500
   }
   events { LOOKUP(orderId: string) CANCEL }
-  internalEvents { RESOLVED(reply: Reply) }
   actors { lookup(orderId: string): Promise<Reply> failure LookupError requires Billing, Audit }
   actions { record(receipt: string) requires Audit }
   delays { retry deadline }
-
-  ruleset response -> Option<string> failure Declined {
-    | _ => event.reply
-  }
 
   initial Idle
   state Idle {
@@ -591,18 +586,24 @@ machine PaymentCheck {
   }
   state Checking {
     invoke lookup(ctx.orderId) {
-      onDone -> Routing assign { result = event.output } / raise RESOLVED(event.output)
+      onDone -> Routing assign { result = event.output }
       onError -> Retry
     }
     timeout deadline -> TimedOut
     on CANCEL -> Cancelled
   }
   state Routing {
-    on RESOLVED -> match response {
-      | Result.Ok(Option.Some(id)) => Found assign { receipt = id } / record(id)
-      | Result.Ok(Option.None) => Missing
-      | Result.Err(Declined(why)) => DeclinedPayment assign { reason = why }
+    initial Classify
+    choice Classify {
+      match ctx.result {
+        | null => Failed
+        | Result.Ok(Option.Some(id)) => Saved assign { receipt = id }
+        | Result.Ok(Option.None) => Missing
+        | Result.Err(Declined(why)) => DeclinedPayment assign { reason = why }
+      }
     }
+    final Saved
+    onDone -> Found / record(ctx.receipt)
   }
   choice Retry {
     match ctx.retries {

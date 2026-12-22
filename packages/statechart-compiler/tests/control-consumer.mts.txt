@@ -210,6 +210,7 @@ for (const outcome of ["recover", "reject", "cancel"]) {
   requests[0].reject({ code: 503 })
   await setImmediate()
   assert.equal(actor.getSnapshot().value, "Waiting")
+  assert.equal(actor.getSnapshot().context.result, null)
   clock.increment(1499)
   assert.equal(requests.length, 1)
   if (outcome === "cancel") {
@@ -228,6 +229,7 @@ for (const outcome of ["recover", "reject", "cancel"]) {
   clock.increment(5000)
   assert.equal(requests.length, 2)
   assert.equal(actor.getSnapshot().value, outcome === "recover" ? "Found" : "Failed")
+  assert.deepEqual(actor.getSnapshot().context.result, outcome === "recover" ? found : null)
   assert.deepEqual(receipts, outcome === "recover" ? ["R-42"] : [])
 }
 

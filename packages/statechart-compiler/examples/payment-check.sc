@@ -13,14 +13,9 @@ machine PaymentCheck {
     waitMs: number = 1500
   }
   events { LOOKUP(orderId: string) CANCEL }
-  internalEvents { RESOLVED(reply: Reply) }
   actors { lookup(orderId: string): Promise<Reply> failure LookupError requires Billing, Audit }
   actions { record(receipt: string) requires Audit }
   delays { retry deadline }
-
-  ruleset response -> Option<string> failure Declined {
-    | _ => event.reply
-  }
 
   initial Idle
   state Idle {
@@ -28,18 +23,24 @@ machine PaymentCheck {
   }
   state Checking {
     invoke lookup(ctx.orderId) {
-      onDone -> Routing assign { result = event.output } / raise RESOLVED(event.output)
+      onDone -> Routing assign { result = event.output }
       onError -> Retry
     }
     timeout deadline -> TimedOut
     on CANCEL -> Cancelled
   }
   state Routing {
-    on RESOLVED -> match response {
-      | Result.Ok(Option.Some(id)) => Found assign { receipt = id } / record(id)
-      | Result.Ok(Option.None) => Missing
-      | Result.Err(Declined(why)) => DeclinedPayment assign { reason = why }
+    initial Classify
+    choice Classify {
+      match ctx.result {
+        | null => Failed
+        | Result.Ok(Option.Some(id)) => Saved assign { receipt = id }
+        | Result.Ok(Option.None) => Missing
+        | Result.Err(Declined(why)) => DeclinedPayment assign { reason = why }
+      }
     }
+    final Saved
+    onDone -> Found / record(ctx.receipt)
   }
   choice Retry {
     match ctx.retries {

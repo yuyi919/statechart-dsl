@@ -84,9 +84,10 @@ examples:
     file: ./examples/receipt-notice.sc
     tags: [intermediate, events, internalEvents, emitted, raise, emit]
   - name: Payment Check
-    description: Match a resolved payment lookup against a receipt, a miss or a refusal. Retry a rejected call once and support timeout and cancellation.
+    description: Route a resolved lookup by context and record a receipt on compound state completion. Retry a rejected call once and support timeout and cancellation.
     file: ./examples/payment-check.sc
-    tags: [advanced, services, requires, failure, delays, invoke, Option, Result, error]
+    tags:
+      [advanced, services, requires, failure, delays, invoke, Option, Result, error, choice, onDone]
   - name: Order Check
     description: Look up a member discount and match a first rule's Result against a union of nominal errors.
     file: ./examples/order-check.sc

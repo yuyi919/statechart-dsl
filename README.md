@@ -69,7 +69,7 @@ Web 用生成的机器创建 XState Actor。机器处理事件时用 `assign` �
 
 打开[支付查询](http://127.0.0.1:5173/#payment)，选择模拟响应并查询订单。对比查获、查无和业务拒绝，三者都完成调用，只有查获会登记凭据。再选「首次调用异常，随后恢复」，在 `Waiting` 时取消，或等 1.5 秒观察自动重试。持续异常会在第二次失败后结束，无响应则超时。
 
-[Web 宿主](apps/web/src/payment-check.ts)模拟查询、登记凭据并提供延迟值。[支付模型](packages/statechart-compiler/examples/payment-check.sc)的 `invoke` 完成分支不能直接写 `onDone -> match`，因此用 `raise RESOLVED(event.output)` 发送内部事件，再由 `on RESOLVED -> match response` 分流。宿主从 `snapshot.context.result` 读取查询结果。用公开事件 `LOOKUP` 或 `CANCEL` 直接调用 `evalRule_response` 会因缺少 `event.reply` 抛出 `Missing required value`。详见[调用与重试](docs/dsl-syntax.md#操作契约与命名延迟)。
+[Web 宿主](apps/web/src/payment-check.ts)模拟查询、登记凭据并提供延迟值。[支付模型](packages/statechart-compiler/examples/payment-check.sc)在调用完成时把回复写入 `ctx.result`，由 `Routing` 的初始路由 `Classify` 按结果分流。只有查获时才会到达子终态 `Saved`，触发容器的 `onDone` 登记凭据。详见[调用与重试](docs/dsl-syntax.md#操作契约与命名延迟)。
 
 ## 试用主备支付
 
