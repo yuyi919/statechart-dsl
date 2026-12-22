@@ -20,9 +20,9 @@ test("single-machine v6 exposes its constructors and transitively referenced sib
   await parse("data Result { Ok(id: Key) Failed }", { documentUri: "file:///a/types.sc" })
   const doc = await parse(
     `machine Main {
-   newtype Local = Result
-   ruleset decide -> Local { _ => Local(Result.Ok("x")) }
- }`,
+      newtype Local = Result
+      ruleset decide -> Local { _ => Local(Result.Ok("x")) }
+    }`,
     { documentUri: "file:///a/main.sc", validation: true },
   )
   expect(doc.diagnostics).toEqual([])

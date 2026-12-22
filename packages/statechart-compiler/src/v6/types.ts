@@ -1,7 +1,9 @@
 import type { MachineIR, TypeDeclIR, ParamIR, SourceSpan, TypeIR, ValueIR } from "../ir/model.js"
 
 export function unsupported(node: { source: SourceSpan }, feature: string): never {
-  throw new Error(`${node.source.uri}:${node.source.line}: emit-pkg does not support ${feature}`)
+  throw new Error(
+    `${node.source.uri}:${node.source.line}: XState v6 generation does not support ${feature}`,
+  )
 }
 
 export function emitType(type: TypeIR, owner: { source: SourceSpan }, machine?: MachineIR): string {
