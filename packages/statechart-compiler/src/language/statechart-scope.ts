@@ -25,6 +25,7 @@ import {
   isMatchTransitionBody,
   isParallelState,
   isRegion,
+  isStateNode,
   type Machine,
   type StateNode,
 } from "./generated/ast.js"
@@ -98,7 +99,7 @@ export class StatechartScopeProvider extends DefaultScopeProvider {
       }
     }
 
-    const ownerState = AstUtils.getContainerOfType(contextNode, isCompoundState)
+    const ownerState = AstUtils.getContainerOfType(contextNode, isStateNode)
 
     if (ownerState?.$container) {
       for (const sibling of getDirectChildStates(ownerState.$container)) {
@@ -106,7 +107,7 @@ export class StatechartScopeProvider extends DefaultScopeProvider {
       }
     }
 
-    if (ownerState) {
+    if (isCompoundState(ownerState)) {
       for (const child of ownerState.children) {
         addDesc(child.name, child)
       }

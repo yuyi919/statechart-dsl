@@ -13,6 +13,7 @@ import {
 import {
   isCallOrPathValue,
   isMatchArm,
+  isChoiceArm,
   isNamedPatternArg,
   isPositionalPatternArg,
   isRecordPattern,
@@ -98,7 +99,7 @@ function isBoundValue(node: AstNode, name: string): boolean {
   const bindings = new Set<string>()
   for (let child = node; child.$container; child = child.$container) {
     const parent = child.$container
-    if (isMatchArm(parent)) collectPatternBindings(parent.pattern, bindings)
+    if (isMatchArm(parent) || isChoiceArm(parent)) collectPatternBindings(parent.pattern, bindings)
     if (isRuleCompareOrMatch(parent) && parent.whereClause === child)
       collectPatternBindings(parent.pattern, bindings)
     if (isRuleArm(parent) && parent.result === child && isRuleCompareOrMatch(parent.condition))

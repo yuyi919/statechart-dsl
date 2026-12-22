@@ -21,7 +21,7 @@ type Container = Machine | CompoundState | Region
 type Values = Map<string, ValueType>
 type Check = (arg: ValueExpr, type?: TypeExpr) => void
 
-function initial(container: Container) {
+export function initial(container: Container) {
   if (container.initial) return container.initial.ref
   if (isCompoundState(container) && container.children.length === 1) return container.children[0]
 }
@@ -54,7 +54,7 @@ export class StateEntry {
   ) {}
 
   // The innermost declaration wins. Each refinement must also satisfy the enclosing state.
-  contextAt(source?: CompoundState) {
+  contextAt(source?: StateNode) {
     const fields = new Map<string, FieldDecl | Param>(this.context.map((f) => [f.name, f]))
     if (source)
       for (const state of lineage(source).reverse()) {
@@ -148,7 +148,7 @@ export class StateEntry {
     for (const state of defaults(initial(node))) this.requires(state, values, node)
   }
 
-  edge(node: Edge, source: CompoundState, writes: Values, check: Check) {
+  edge(node: Edge, source: StateNode, writes: Values, check: Check) {
     const target = node.target.ref
     if (!target) return
     const active = lineage(source)

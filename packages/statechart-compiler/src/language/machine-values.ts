@@ -5,6 +5,12 @@ import {
   isGuardCall,
   isInvoke,
   isCompoundState,
+  isChoiceArm,
+  isChoiceState,
+  isCompletionTransition,
+  isStateNode,
+  type ChoiceState,
+  type StateNode,
   isRegion,
   isAfterTransition,
   isDirectTransitionBody,
@@ -32,6 +38,7 @@ import {
   type TypeExpr,
   type ValueExpr,
 } from "./generated/ast.js"
+import { checkChoice, checkChoiceCycles } from "./choice.js"
 import { StateEntry } from "./state-entry.js"
 import { collectMachineFacts } from "./facts-utils.js"
 import { machineTypes, referencedTypeName } from "./module-symbols.js"
@@ -49,27 +56,55 @@ export function isStateArgument(node: CallOrPathValue) {
   return property === "initialArgs" || property === "targetArgs"
 }
 
-function bind(pattern: Pattern, subject: ValueType, scope: Scope, types: ValueTypes) {
-  if (isRecordPattern(pattern)) {
-    for (const field of pattern.fields) {
-      const value = types.project(subject, [field.name]) ?? ["any"]
-      if (field.pattern) bind(field.pattern, value, scope, types)
-      else scope.set(field.name, value)
-    }
-  } else if (isConstructorPattern(pattern)) {
-    const [name, tag] = pattern.name.split(".")
-    const decl = types.declarations.get(name!)
-    const params = isDataDecl(decl) ? decl.variants.find((v) => v.name === tag)?.params : undefined
-    pattern.args.forEach((arg, i) => {
-      if (isPositionalPatternArg(arg)) {
-        const type = isNewtypeDecl(decl) ? decl.wrappedType : params?.[i]?.type
-        if (arg.binding) scope.set(arg.binding, type ? types.resolve(type) : ["any"])
-      } else {
-        const type = params?.find((p) => p.name === arg.fieldName)?.type
-        bind(arg.pattern, type ? types.resolve(type) : ["any"], scope, types)
-      }
-    })
+function bind(
+  pattern: Pattern,
+  subject: ValueType,
+  scope: Scope,
+  types: ValueTypes,
+  accept?: ValidationAcceptor,
+) {
+  const bindings = new Set<string>()
+  function add(name: string, value: ValueType) {
+    if (bindings.has(name))
+      accept?.("error", `Duplicate pattern binding '${name}'.`, { node: pattern })
+    bindings.add(name)
+    scope.set(name, value)
   }
+  function visit(pattern: Pattern, subject: ValueType) {
+    if (isRecordPattern(pattern)) {
+      for (const field of pattern.fields) {
+        const value = types.project(subject, [field.name]) ?? ["any"]
+        if (field.pattern) visit(field.pattern, value)
+        else add(field.name, value)
+      }
+    } else if (isConstructorPattern(pattern)) {
+      const [name, tag] = pattern.name.split(".")
+      const decl = types.declarations.get(name!)
+      const params = isDataDecl(decl)
+        ? decl.variants.find((v) => v.name === tag)?.params
+        : undefined
+      const primitive = ["number", "string", "boolean"].includes(pattern.name)
+      const wrapped = isNewtypeDecl(decl) && pattern.name === name
+      if (!primitive && !wrapped && (!params || pattern.name !== `${name}.${tag}`))
+        accept?.("error", `Unknown choice pattern '${pattern.name}'.`, { node: pattern })
+      pattern.args.forEach((arg, i) => {
+        if (isPositionalPatternArg(arg)) {
+          const type = wrapped && i === 0 ? decl.wrappedType : params?.[i]?.type
+          if (!type)
+            accept?.("error", `Unexpected argument in pattern '${pattern.name}'.`, { node: arg })
+          if (arg.binding) add(arg.binding, type ? types.resolve(type) : ["any"])
+        } else {
+          const type =
+            wrapped && arg.fieldName === "value"
+              ? decl.wrappedType
+              : params?.find((p) => p.name === arg.fieldName)?.type
+          if (!type) accept?.("error", `Unknown pattern field '${arg.fieldName}'.`, { node: arg })
+          visit(arg.pattern, type ? types.resolve(type) : ["any"])
+        }
+      })
+    }
+  }
+  visit(pattern, subject)
 }
 
 // Preserve legacy machines' validation boundary. A machine using any new value
@@ -80,6 +115,8 @@ export function checksInitializers(machine: Machine): boolean {
     AstUtils.streamAllContents(machine).some(
       (n) =>
         isAssignment(n) ||
+        isChoiceState(n) ||
+        isCompletionTransition(n) ||
         (isCompoundState(n) && (n.params.length > 0 || n.refinements.length > 0)),
     )
   )
@@ -174,14 +211,19 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     check(arg, type, staticScope)
   }
 
+  const subjects = new Map<ChoiceState, ValueType>()
+  const contextOf = (owner: StateNode): ValueType => [
+    { fields: [...entry.contextAt(owner).values()] },
+  ]
   function checkEdge(edge: Assignment["$container"]) {
-    const owner = AstUtils.getContainerOfType(edge, isCompoundState)!
-    const localCtx: ValueType = [{ fields: [...entry.contextAt(owner).values()] }]
+    const owner = AstUtils.getContainerOfType(edge, isStateNode)!
+    const localCtx = contextOf(owner)
     const scope: Scope = new Map([
       ["ctx", localCtx],
       ["context", localCtx],
     ])
-    if (owner.params.length) scope.set("input", [{ fields: owner.params }])
+    if (isCompoundState(owner) && owner.params.length)
+      scope.set("input", [{ fields: owner.params }])
     const event = AstUtils.getContainerOfType(edge, isEventTransition)?.event.ref
     const fields: { name: string; type: TypeExpr | ValueType }[] = [
       { name: "type", type: [event ? JSON.stringify(event.name) : "string"] },
@@ -194,14 +236,25 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       if (edge.kind === "onError") fields.push({ name: "error", type: ["unknown"] })
     }
     scope.set("event", [{ fields }])
-    if (isMatchArm(edge)) {
-      const type = edge.$container.ruleset.ref?.returnType
+    if (isMatchArm(edge) || (isChoiceArm(edge) && !edge.$container.selector.includes("."))) {
       const facts = collectMachineFacts(machine).map(({ name, expr }) => ({
         name,
         type: [isRuleCompareOrMatch(expr) && !expr.isMatch && !expr.compOp ? "any" : "boolean"],
       }))
       scope.set("facts", [{ fields: facts }])
+    }
+    if (isMatchArm(edge)) {
+      const type = edge.$container.ruleset.ref?.returnType
       bind(edge.pattern, type ? types.resolve(type) : ["any"], scope, types)
+    }
+    if (isChoiceArm(edge)) bind(edge.pattern, subjects.get(edge.$container)!, scope, types, accept)
+    if (isCompletionTransition(edge)) {
+      if (edge.guard) {
+        const params = edge.guard.guard.ref?.params
+        edge.guard.args.forEach((arg, i) => check(arg, params?.[i]?.type, scope))
+      }
+      for (const action of edge.actions)
+        action.args.forEach((arg, i) => check(arg, action.action.ref?.params[i]?.type, scope))
     }
     const written = new Map<string, ValueType>()
     for (const node of edge.assignments) {
@@ -233,11 +286,15 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
 
   entry.initialArgs(machine, checkInitial)
   for (const node of AstUtils.streamAllContents(machine)) {
+    if (isChoiceState(node))
+      subjects.set(node, checkChoice(node, machine, contextOf(node), types, accept))
     if (isCompoundState(node)) entry.declaration(node)
     if (isCompoundState(node) || isRegion(node)) entry.initialArgs(node, checkInitial)
     if (
       isDirectTransitionBody(node) ||
       isMatchArm(node) ||
+      isChoiceArm(node) ||
+      isCompletionTransition(node) ||
       isAfterTransition(node) ||
       isInvokeBranch(node)
     )
@@ -268,7 +325,8 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       isCallOrPathValue(node) &&
       !node.isCall &&
       (node.path === "input" || node.path?.startsWith("input.")) &&
-      referencedTypeName(node) === "input"
+      referencedTypeName(node) === "input" &&
+      !AstUtils.getContainerOfType(node, isCompletionTransition)
     ) {
       if (AstUtils.getContainerOfType(node, isFieldDecl)) {
         if (!checkInit)
@@ -294,5 +352,6 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       }
     }
   }
+  checkChoiceCycles([...subjects.keys()], accept)
   entry.start(machine, initialValues)
 }

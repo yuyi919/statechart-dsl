@@ -21,6 +21,8 @@ import {
   isFieldDecl,
   isCallOrPathValue,
   isCompoundState,
+  isChoiceState,
+  isCompletionTransition,
   isConstructorPattern,
   isDataDecl,
   isDirectTransitionBody,
@@ -44,6 +46,7 @@ import {
   type CallOrPathValue,
   type ConstructorPattern,
   type CompoundState,
+  type ParallelState,
   type DataDecl,
   type FactDecl,
   type GuardCall,
@@ -83,16 +86,19 @@ export function registerValidationChecks(services: StatechartServices): void {
       validator.checkMachineHasInitial,
       validator.checkEventFields,
       validator.checkRulesetNames,
-      validator.checkUniqueTopLevelStateNames,
+      validator.checkUniqueStateNames,
       validator.checkUnreachableTopStates,
       validator.checkFactsUniqueAndAcyclic,
     ],
     CompoundState: [
+      validator.checkUniqueStateNames,
+      validator.checkCompletion,
       validator.checkCompoundStateInitial,
       validator.checkDuplicateUnguardedTransitions,
       validator.checkDeadEndLeafState,
     ],
-    Region: [validator.checkRegionHasInitial],
+    ParallelState: [validator.checkCompletion],
+    Region: [validator.checkUniqueStateNames, validator.checkRegionHasInitial],
     ActionCall: [validator.checkActionArgCount],
     GuardCall: [validator.checkGuardArgCount],
     Invoke: [validator.checkInvokeArgCount],
@@ -228,6 +234,7 @@ export class StatechartValidator {
       if (!isCallOrPathValue(node) || !node.path?.startsWith("event.")) continue
       if (
         isStateArgument(node) ||
+        AstUtils.getContainerOfType(node, isCompletionTransition) ||
         (checkInit && AstUtils.getContainerOfType(node, isFieldDecl)) ||
         AstUtils.getContainerOfType(node, isAssignment) ||
         AstUtils.getContainerOfType(node, isFinalState)
@@ -496,16 +503,33 @@ export class StatechartValidator {
     }
   }
 
-  checkUniqueTopLevelStateNames = (machine: Machine, accept: ValidationAcceptor): void => {
+  checkUniqueStateNames = (
+    owner: Machine | CompoundState | Region,
+    accept: ValidationAcceptor,
+  ): void => {
     const seen = new Set<string>()
-    for (const state of machine.states) {
+    const kind = isMachine(owner) ? "machine" : isCompoundState(owner) ? "state" : "region"
+    for (const state of isMachine(owner) ? owner.states : owner.children) {
       if (seen.has(state.name)) {
-        accept("error", `Duplicate state name '${state.name}' in machine '${machine.name}'.`, {
+        accept("error", `Duplicate state name '${state.name}' in ${kind} '${owner.name}'.`, {
           node: state,
           property: "name",
         })
       }
       seen.add(state.name)
+    }
+  }
+
+  checkCompletion = (state: CompoundState | ParallelState, accept: ValidationAcceptor): void => {
+    let fallback = false
+    for (const node of state.completions) {
+      if (isCompoundState(state) && !state.children.length)
+        accept("error", `onDone is invalid on atomic state '${state.name}'.`, { node })
+      else if (fallback)
+        accept("error", `Unreachable onDone after an unguarded completion in '${state.name}'.`, {
+          node,
+        })
+      if (!node.guard) fallback = true
     }
   }
 
@@ -731,6 +755,9 @@ function literalKey(lit: Literal): string {
 
 function collectOutgoingTargets(state: StateNode): StateNode[] {
   const targets: StateNode[] = []
+
+  const edges = isChoiceState(state) ? state.arms : isFinalState(state) ? [] : state.completions
+  for (const edge of edges) if (edge.target?.ref) targets.push(edge.target.ref)
 
   if (isCompoundState(state)) {
     for (const tr of state.transitions) {
