@@ -3,7 +3,7 @@ import { type Bindings, fields, unsupported, value } from "./types.js"
 
 // A setup with state contracts checks the complete target tree, including
 // absolute #Machine.path references to nodes with no schema of their own.
-export function stateContracts(machine: MachineIR) {
+export function stateContracts(machine: MachineIR, effect = false) {
   const nodes = new Map<string, StateIR>()
   const contracted = new Set<StateIR>()
   function visit(states: StateIR[], parent = ""): string {
@@ -22,6 +22,9 @@ export function stateContracts(machine: MachineIR) {
           contracted.add(state)
           entries.push(`schemas: { ${schemas.join(", ")} }`)
         }
+        // beta.6 EffectSetupStateSchema needs a schemas or states property
+        // even on leaves whose only metadata is an absolute target id.
+        if (effect && !schemas.length && !state.children.length) entries.push("schemas: {}")
         if (state.children.length) entries.push(`states: { ${visit(state.children, path + ".")} }`)
         if (state.children.some((child) => contracted.has(child))) contracted.add(state)
         return `${state.name}: { ${entries.join(", ")} }`

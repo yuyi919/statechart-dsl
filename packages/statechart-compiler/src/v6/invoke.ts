@@ -81,16 +81,13 @@ function childKey(alias: string) {
 export function childBindings(
   aliases: ReadonlyMap<string, MachineIR>,
   parent: MachineIR,
-  effect: boolean,
+  children?: ReadonlyMap<string, string>,
 ) {
   const callbacks = []
   const sources = []
   for (const [alias, child] of aliases) {
-    callbacks.push(
-      effect
-        ? `${alias}: $Child$${alias}`
-        : `${alias}: globalThis.ReturnType<typeof implement${child.name}>`,
-    )
+    const type = children?.get(alias) ?? `globalThis.ReturnType<typeof implement${child.name}>`
+    callbacks.push(`${alias}: ${type}`)
     sources.push(
       `${childKey(alias)}: $child(impl?.children?.${alias}, "${child.name}", "${parent.name} requires children.${alias}")`,
     )

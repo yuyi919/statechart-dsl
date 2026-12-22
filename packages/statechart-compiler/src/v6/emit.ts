@@ -1,4 +1,10 @@
-import { effectActions, effectGenerics, effectImports, type SourceOptions } from "./effect.js"
+import {
+  effectActions,
+  effectBindings,
+  type EffectBinding,
+  effectImports,
+  type SourceOptions,
+} from "./effect.js"
 import { type Contracts, stateContracts, stateScope } from "./state.js"
 import {
   actorCallbacks,
@@ -300,14 +306,15 @@ function emitMachine(
   contracts: Contracts,
   aliases: ReadonlyMap<string, MachineIR>,
   isChild: boolean,
-  effect: boolean,
+  binding?: EffectBinding,
 ) {
+  const effect = binding !== undefined
   if (machine.states.length && !machine.initial) unsupported(machine, "missing initial")
   const actions = machine.slots.filter((slot) => slot.kind === "action")
   const guards = machine.slots.filter((slot) => slot.kind === "guard")
   const delays = machine.slots.filter((slot) => slot.kind === "delay")
   const actors = actorCallbacks(machine, effect)
-  const children = childBindings(aliases, machine, effect)
+  const children = childBindings(aliases, machine, binding?.children)
   const sources = [...actorSources(machine, effect), ...children.sources]
   const { name } = machine
   for (const key of [
@@ -321,7 +328,7 @@ function emitMachine(
   // The DSL excludes $ in identifiers. Keep helper and generic names distinct
   // from user aliases even inside the configuration factory.
   const groups = []
-  const constraints = effect ? effectGenerics(machine, aliases) : undefined
+  const constraints = binding?.constraints
   const results = constraints ? [...constraints.keys()] : actions.map((_, i) => "$R" + i)
   const generic = results.length ? "<" + results.join(", ") + ">" : ""
   const declaration = constraints?.size
@@ -387,6 +394,11 @@ function emitMachine(
     ${sources.length ? `actors: { ${sources.join(", ")} },` : ""}
     ${contracts.setup ? contracts.setup + "\n    " : ""}schemas: { ${schemas.join(", ")} },
   }).createMachine($config${name}(impl))`
+  const result =
+    isChild && effect
+      ? `const logic = ${logic}
+  return $register<typeof logic, [${results.join(", ")}]>(logic)`
+      : `return ${isChild ? `$register(${logic})` : logic}`
   return `
 ${queue}${named?.type ?? ""}type $${name}Implementations${declaration} = {
   ${groups.join("\n  ")}
@@ -405,7 +417,7 @@ function $config${name}${declaration}(impl: $${name}Implementations${generic}) {
 
 export function implement${name}${effect ? "Effect" : ""}${declaration}(impl: $${name}Implementations${generic}) {
   ${checks.join("\n  ")}
-  return ${isChild ? `$register(${logic})` : logic}
+  ${result}
 }
 `
 }
@@ -430,15 +442,21 @@ export function emitSource(ir: ModuleIR, options?: SourceOptions) {
   // Only factories referenced by a parent need registration, regardless of declaration order.
   const children = new Set<MachineIR>()
   const machines = ir.machines.map((machine) => {
-    const contracts = stateContracts(machine)
+    const contracts = stateContracts(machine, effect)
     const aliases = childAliases(contracts.nodes.values(), ir)
     for (const child of aliases.values()) children.add(child)
     return { machine, contracts, aliases }
   })
+  const bindings = effect
+    ? effectBindings(new Map(machines.map(({ machine, aliases }) => [machine, aliases])))
+    : undefined
   const hasChildren = children.size > 0
   const asyncImport = ir.machines.some((m) => m.slots.some((slot) => slot.kind === "actor"))
     ? ", createAsyncLogic as $createAsyncLogic"
     : ""
+  // Preserve never when inferring through the adapter's optional action
+  // requirement marker. A tuple also keeps sibling slots independent.
+  const brand = effect ? "$BoundChildLogic<R>" : "$BoundChildLogic"
   const imports = options?.services
     ? effectImports(options.services)
     : `import { setup as $setup, types as $types${asyncImport} } from "xstate"`
@@ -458,12 +476,12 @@ ${options?.core ?? emitRules(ir, hasChildren)}${
       ? `
 // Keep the nominal type nameable in consumer declarations without exporting its key.
 declare const $module: unique symbol
-export interface $BoundChildLogic { readonly [$module]: true }
+export interface $BoundChildLogic${effect ? "<R = unknown>" : ""} { readonly [$module]: ${effect ? "R" : "true"} }
 const $bindings = new globalThis.WeakSet<object>()
 
-function $register<T extends object>(logic: T): T & $BoundChildLogic {
+function $register<T extends object${effect ? ", R" : ""}>(logic: T): T & ${brand} {
   $bindings.add(logic)
-  return logic as T & $BoundChildLogic
+  return logic as T & ${brand}
 }
 
 function $child<T extends $BoundChildLogic & { id: string }>(logic: T, name: string, slot: string): T {
@@ -475,7 +493,7 @@ function $child<T extends $BoundChildLogic & { id: string }>(logic: T, name: str
 `
       : ""
   }
-${machines.map(({ machine, contracts, aliases }) => emitMachine(machine, ir.types, contracts, aliases, children.has(machine), effect)).join("")}`.replace(
+${machines.map(({ machine, contracts, aliases }) => emitMachine(machine, ir.types, contracts, aliases, children.has(machine), bindings?.get(machine))).join("")}`.replace(
     /\n[ \t]+(?=\n)/g,
     "\n",
   )

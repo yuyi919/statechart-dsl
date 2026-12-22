@@ -25,27 +25,50 @@ function $background<R>(effect: void | $Effect.Effect<void, never, R>) {
 
 type Action = Extract<SlotIR, { kind: "action" }>
 
-// Scope and ActorScope are supplied by the adapter. A synchronous action has
-// no inference candidate for R, so default to never rather than its upper bound.
-export function effectGenerics(machine: MachineIR, aliases: ReadonlyMap<string, MachineIR>) {
-  const constraints = new Map<string, string>()
-  for (const [alias, child] of aliases)
-    constraints.set(
-      `$Child$${alias}`,
-      `globalThis.ReturnType<typeof implement${child.name}Effect> = never`,
-    )
-  for (const slot of machine.slots) {
-    if (slot.kind !== "actor" && slot.kind !== "action") continue
-    const services =
-      slot.kind === "actor" ? operationContract(slot).requirements : (slot.requirements ?? [])
-    const available = [
-      "$Scope.Scope",
-      "$ActorScope",
-      ...services.map((name) => "typeof $service$" + name + '["Identifier"]'),
-    ]
-    constraints.set(`$${slot.kind}$${slot.name}`, available.join(" | ") + " = never")
+export interface EffectBinding {
+  constraints: ReadonlyMap<string, string>
+  children: ReadonlyMap<string, string>
+}
+
+// XState checks invoke.input against the exact child logic type. A generic
+// subtype of that logic could narrow the input. Instantiate the child factory
+// with fresh service parameters per alias, keeping its I/O concrete.
+export function effectBindings(graph: ReadonlyMap<MachineIR, ReadonlyMap<string, MachineIR>>) {
+  const bindings = new Map<MachineIR, EffectBinding>()
+  function bind(machine: MachineIR): EffectBinding {
+    const cached = bindings.get(machine)
+    if (cached) return cached
+    const constraints = new Map<string, string>()
+    const children = new Map<string, string>()
+    for (const [alias, child] of graph.get(machine)!) {
+      const args = []
+      for (const [key, bound] of bind(child).constraints) {
+        const name = `$Child$${alias}${key}`
+        constraints.set(name, bound)
+        args.push(name)
+      }
+      const generic = args.length ? "<" + args.join(", ") + ">" : ""
+      children.set(alias, `globalThis.ReturnType<typeof implement${child.name}Effect${generic}>`)
+    }
+    // Scope and ActorScope are supplied by the adapter. A synchronous action has
+    // no inference candidate for R, so default to never rather than its upper bound.
+    for (const slot of machine.slots) {
+      if (slot.kind !== "actor" && slot.kind !== "action") continue
+      const services =
+        slot.kind === "actor" ? operationContract(slot).requirements : (slot.requirements ?? [])
+      const available = [
+        "$Scope.Scope",
+        "$ActorScope",
+        ...services.map((name) => "typeof $service$" + name + '["Identifier"]'),
+      ]
+      constraints.set(`$${slot.kind}$${slot.name}`, available.join(" | ") + " = never")
+    }
+    const binding = { constraints, children }
+    bindings.set(machine, binding)
+    return binding
   }
-  return constraints
+  for (const machine of graph.keys()) bind(machine)
+  return bindings
 }
 
 // beta.6 needs self at runtime. Passing the original argument tuple also
