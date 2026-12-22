@@ -11,6 +11,10 @@
 - **任务、共享计划、决策记录与归档**：使用 [backlog-workflow](backlog-workflow/SKILL.md)。
 - **Vite+、工作区构建、迁移、CLI 或 CI**：先读 [vite-plus-workflow](vite-plus-workflow/SKILL.md)，按需读它的 [集成参考](vite-plus-workflow/references/integrations.md)。仓库固定工具版本与运行命令见 [CONTRIBUTING](../../CONTRIBUTING.md)；通用 Skill 里的升级或创建命令不替代本仓库的锁文件和本地配置。
 
+## Effect
+
+- **编写、重构或排查 Effect v4 实现**时使用 [effect-ts](effect-ts/SKILL.md)。先核对目标包的实际依赖版本。来源为 [workflow-skills 的 dcb1893](https://github.com/yuyi919/workflow-skills/tree/dcb1893668202b9cbf129e949e386ffd04e87d8a/skills/effect-ts)，保留原始 [MIT 许可](effect-ts/LICENSE)。
+
 ## 项目专用 Skill
 
 - **本仓 StateClause 工程约定**（语法架构、ScopeProvider、Validator、XState 代码生成、LSP、Fuzzing/Lanzer）：先读 [langium-dsl-engineering](langium-dsl-engineering/SKILL.md)。
