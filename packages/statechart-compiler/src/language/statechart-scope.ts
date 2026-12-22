@@ -15,7 +15,8 @@ import {
   isActorDecl,
   isActorsSection,
   isCompoundState,
-  isEventDecl,
+  isInternalEventsSection,
+  isEmittedSection,
   isEventsSection,
   isGuardCall,
   isGuardDecl,
@@ -42,13 +43,18 @@ export class StatechartScopeProvider extends DefaultScopeProvider {
 
     if (property === "event") {
       const events = machine.sections
-        .filter(isEventsSection)
+        .filter((s) => isEventsSection(s) || isInternalEventsSection(s))
         .flatMap((section) => section.events)
-        .filter(isEventDecl)
       return this.createScopeForNodes(events)
     }
 
     if (isActionCall(container) && property === "action") {
+      if (container.kind) {
+        const section = container.kind === "raise" ? isInternalEventsSection : isEmittedSection
+        return this.createScopeForNodes(
+          machine.sections.flatMap((s) => (section(s) ? s.events : [])),
+        )
+      }
       const actions = machine.sections
         .filter(isActionsSection)
         .flatMap((section) => section.actions)

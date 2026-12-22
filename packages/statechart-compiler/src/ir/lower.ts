@@ -242,6 +242,12 @@ function machineIR(node: AST.Machine, types = node.typeDecls.map(declaration)): 
       case "EventsSection":
         machine.events.push(...section.events.map(signature))
         break
+      case "InternalEventsSection":
+        ;(machine.internalEvents ??= []).push(...section.events.map(signature))
+        break
+      case "EmittedSection":
+        ;(machine.emitted ??= []).push(...section.events.map(signature))
+        break
       case "ActionsSection":
         for (const a of section.actions) machine.slots.push({ ...signature(a), kind: "action" })
         break
@@ -259,7 +265,12 @@ function machineIR(node: AST.Machine, types = node.typeDecls.map(declaration)): 
 
 function call(node: AST.ActionCall | AST.GuardCall): CallIR {
   const ref = node.$type === "ActionCall" ? node.action : node.guard
-  return { name: ref.$refText, args: node.args.map(value), source: source(node) }
+  return {
+    name: ref.$refText,
+    ...(node.$type === "ActionCall" && node.kind && { kind: node.kind }),
+    args: node.args.map(value),
+    source: source(node),
+  }
 }
 
 function states(machine: AST.Machine): StateIR[] {

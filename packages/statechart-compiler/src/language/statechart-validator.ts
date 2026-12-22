@@ -36,6 +36,7 @@ import {
   isEventTransition,
   isHistoryState,
   isEventsSection,
+  isInternalEventsSection,
   isInvokeBranch,
   isSection,
   isFinalState,
@@ -254,7 +255,7 @@ export class StatechartValidator {
     const checkInit = checksInitializers(machine)
     const fields = new Set(["type"])
     for (const section of machine.sections) {
-      if (!isEventsSection(section)) continue
+      if (!isEventsSection(section) && !isInternalEventsSection(section)) continue
       for (const event of section.events) {
         for (const param of event.params) fields.add(param.name)
       }

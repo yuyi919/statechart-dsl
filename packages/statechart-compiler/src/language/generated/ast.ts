@@ -50,6 +50,8 @@ export type StatechartKeywordNames =
   | "context"
   | "data"
   | "deep"
+  | "emit"
+  | "emitted"
   | "entry"
   | "events"
   | "exit"
@@ -61,6 +63,7 @@ export type StatechartKeywordNames =
   | "history"
   | "initial"
   | "input"
+  | "internalEvents"
   | "invoke"
   | "is"
   | "machine"
@@ -75,6 +78,7 @@ export type StatechartKeywordNames =
   | "or"
   | "output"
   | "parallel"
+  | "raise"
   | "reenter"
   | "region"
   | "ruleset"
@@ -103,14 +107,16 @@ export interface ActionCall extends langium.AstNode {
     | LifecycleHook
     | MatchArm
   readonly $type: "ActionCall"
-  action: langium.Reference<ActionDecl>
+  action: langium.Reference<ActionTarget>
   args: Array<ValueExpr>
+  kind?: "emit" | "raise"
 }
 
 export const ActionCall = {
   $type: "ActionCall",
   action: "action",
   args: "args",
+  kind: "kind",
 } as const
 
 export function isActionCall(item: unknown): item is ActionCall {
@@ -147,6 +153,16 @@ export const ActionsSection = {
 
 export function isActionsSection(item: unknown): item is ActionsSection {
   return reflection.isInstance(item, ActionsSection.$type)
+}
+
+export type ActionTarget = ActionDecl | EventDecl
+
+export const ActionTarget = {
+  $type: "ActionTarget",
+} as const
+
+export function isActionTarget(item: unknown): item is ActionTarget {
+  return reflection.isInstance(item, ActionTarget.$type)
 }
 
 export interface ActorDecl extends langium.AstNode {
@@ -492,8 +508,23 @@ export function isDirectTransitionBody(item: unknown): item is DirectTransitionB
   return reflection.isInstance(item, DirectTransitionBody.$type)
 }
 
+export interface EmittedSection extends langium.AstNode {
+  readonly $container: Machine
+  readonly $type: "EmittedSection"
+  events: Array<EventDecl>
+}
+
+export const EmittedSection = {
+  $type: "EmittedSection",
+  events: "events",
+} as const
+
+export function isEmittedSection(item: unknown): item is EmittedSection {
+  return reflection.isInstance(item, EmittedSection.$type)
+}
+
 export interface EventDecl extends langium.AstNode {
-  readonly $container: EventsSection
+  readonly $container: EmittedSection | EventsSection | InternalEventsSection
   readonly $type: "EventDecl"
   name: Identifier
   params: Array<Param>
@@ -691,9 +722,13 @@ export type Identifier =
   | "assign"
   | "choice"
   | "deep"
+  | "emit"
+  | "emitted"
   | "history"
   | "input"
+  | "internalEvents"
   | "output"
+  | "raise"
   | "reenter"
   | "shallow"
   | "tags"
@@ -712,6 +747,10 @@ export function isIdentifier(item: unknown): item is Identifier {
     item === "deep" ||
     item === "shallow" ||
     item === "reenter" ||
+    item === "internalEvents" ||
+    item === "emitted" ||
+    item === "raise" ||
+    item === "emit" ||
     (typeof item === "string" && /[_a-zA-Z][\w_]*/.test(item))
   )
 }
@@ -729,6 +768,21 @@ export const InputSection = {
 
 export function isInputSection(item: unknown): item is InputSection {
   return reflection.isInstance(item, InputSection.$type)
+}
+
+export interface InternalEventsSection extends langium.AstNode {
+  readonly $container: Machine
+  readonly $type: "InternalEventsSection"
+  events: Array<EventDecl>
+}
+
+export const InternalEventsSection = {
+  $type: "InternalEventsSection",
+  events: "events",
+} as const
+
+export function isInternalEventsSection(item: unknown): item is InternalEventsSection {
+  return reflection.isInstance(item, InternalEventsSection.$type)
 }
 
 export interface Invoke extends langium.AstNode {
@@ -1462,9 +1516,11 @@ export type Section =
   | ActionsSection
   | ActorsSection
   | ContextSection
+  | EmittedSection
   | EventsSection
   | GuardsSection
   | InputSection
+  | InternalEventsSection
   | OutputSection
 
 export const Section = {
@@ -1622,6 +1678,7 @@ export function isWildcardPattern(item: unknown): item is WildcardPattern {
 export type StatechartAstType = {
   ActionCall: ActionCall
   ActionDecl: ActionDecl
+  ActionTarget: ActionTarget
   ActionsSection: ActionsSection
   ActorDecl: ActorDecl
   ActorsSection: ActorsSection
@@ -1638,6 +1695,7 @@ export type StatechartAstType = {
   ContextSection: ContextSection
   DataDecl: DataDecl
   DirectTransitionBody: DirectTransitionBody
+  EmittedSection: EmittedSection
   EventDecl: EventDecl
   EventTransition: EventTransition
   EventTransitionBody: EventTransitionBody
@@ -1651,6 +1709,7 @@ export type StatechartAstType = {
   GuardsSection: GuardsSection
   HistoryState: HistoryState
   InputSection: InputSection
+  InternalEventsSection: InternalEventsSection
   Invoke: Invoke
   InvokeBranch: InvokeBranch
   LifecycleHook: LifecycleHook
@@ -1708,11 +1767,15 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
       properties: {
         action: {
           name: ActionCall.action,
-          referenceType: ActionDecl.$type,
+          referenceType: ActionTarget.$type,
         },
         args: {
           name: ActionCall.args,
           defaultValue: [],
+          optional: true,
+        },
+        kind: {
+          name: ActionCall.kind,
           optional: true,
         },
       },
@@ -1730,6 +1793,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           optional: true,
         },
       },
+      superTypes: [ActionTarget.$type],
+    },
+    ActionTarget: {
+      name: ActionTarget.$type,
+      properties: {},
       superTypes: [],
     },
     ActionsSection: {
@@ -2077,6 +2145,17 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
       },
       superTypes: [EventTransitionBody.$type],
     },
+    EmittedSection: {
+      name: EmittedSection.$type,
+      properties: {
+        events: {
+          name: EmittedSection.events,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [Section.$type],
+    },
     EventDecl: {
       name: EventDecl.$type,
       properties: {
@@ -2089,7 +2168,7 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           optional: true,
         },
       },
-      superTypes: [],
+      superTypes: [ActionTarget.$type],
     },
     EventTransition: {
       name: EventTransition.$type,
@@ -2233,6 +2312,17 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
       properties: {
         fields: {
           name: InputSection.fields,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [Section.$type],
+    },
+    InternalEventsSection: {
+      name: InternalEventsSection.$type,
+      properties: {
+        events: {
+          name: InternalEventsSection.events,
           defaultValue: [],
           optional: true,
         },

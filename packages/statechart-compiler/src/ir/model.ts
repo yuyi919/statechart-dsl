@@ -25,6 +25,8 @@ export interface MachineIR extends Named {
   output?: TypeIR
   context: (ParamIR & { defaultValue?: ValueIR })[]
   events: SignatureIR[]
+  internalEvents?: SignatureIR[]
+  emitted?: SignatureIR[]
   slots: SlotIR[]
   facts: (Named & { expr: RuleExprIR })[]
   rulesets: RulesetIR[]
@@ -82,6 +84,7 @@ export interface RulesetIR extends Named {
 }
 
 export interface CallIR extends Named {
+  kind?: "raise" | "emit"
   args: ValueIR[]
 }
 

@@ -66,7 +66,7 @@ Machine:
     '}';
 
 Section:
-    InputSection | OutputSection | ContextSection | EventsSection | ActionsSection | GuardsSection | ActorsSection;
+    InputSection | OutputSection | ContextSection | EventsSection | InternalEventsSection | EmittedSection | ActionsSection | GuardsSection | ActorsSection;
 
 InputSection:
     'input' '{' fields+=Param* '}';
@@ -79,6 +79,12 @@ ContextSection:
 
 EventsSection:
     'events' '{' events+=EventDecl* '}';
+
+InternalEventsSection:
+    'internalEvents' '{' events+=EventDecl* '}';
+
+EmittedSection:
+    'emitted' '{' events+=EventDecl* '}';
 
 ActionsSection:
     'actions' '{' actions+=ActionDecl* '}';
@@ -318,8 +324,10 @@ fragment Actions:
 Assignment:
     name=Identifier '=' value=ValueExpr;
 
+type ActionTarget = ActionDecl | EventDecl;
+
 ActionCall:
-    action=[ActionDecl:Identifier] ('(' args+=ValueExpr (',' args+=ValueExpr)* ')')?;
+    (kind=('raise' | 'emit') action=[ActionTarget:Identifier] | action=[ActionTarget:Identifier]) ('(' args+=ValueExpr (',' args+=ValueExpr)* ')')?;
 
 GuardCall:
     guard=[GuardDecl:Identifier] ('(' args+=ValueExpr (',' args+=ValueExpr)* ')')?;
@@ -340,7 +348,8 @@ BOOLEAN returns string:
     'true' | 'false';
 
 Identifier returns string:
-    ID | 'input' | 'output' | 'assign' | 'choice' | 'tags' | 'timeout' | 'history' | 'deep' | 'shallow' | 'reenter';
+    ID | 'input' | 'output' | 'assign' | 'choice' | 'tags' | 'timeout' | 'history' | 'deep' | 'shallow' | 'reenter'
+    | 'internalEvents' | 'emitted' | 'raise' | 'emit';
 
 PathSegment returns string:
     Identifier | 'facts' | 'strategy' | 'first' | 'collect' | 'sum' | 'max';
