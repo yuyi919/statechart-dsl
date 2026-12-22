@@ -220,13 +220,31 @@ test("Mermaid separates state requirements, arguments and patches, hiding string
   }`)
   expect(report.mermaid).toBe(`stateDiagram-v2
     [*] --> waiting : input(string)
-    waiting : input key
+    waiting : waiting (input key)
     waiting --> done : GO / input(event.id) / assign id
     waiting --> done : ROUTE [route => _] / input(string) / assign id
     waiting --> done : after 1s / input(string) / assign id
     waiting --> done : onDone / input(event.output) / assign id
-    done : input key
-    done : where id
+    done : done (input key / where id)
     done --> waiting : after 2s / input(string)
+`)
+})
+
+test("Mermaid preserves a composite state name and contracts in one description", async () => {
+  const report = await compileStatechartSourceToMermaid(`machine M {
+    context { id: string = "ok" }
+    initial Parent("arg")
+    state Parent(key: string) where { id: string } {
+      initial Child
+      state Child where { id: string }
+    }
+  }`)
+  expect(report.mermaid).toBe(`stateDiagram-v2
+    [*] --> Parent : input(string)
+    Parent : Parent (input key / where id)
+    state Parent {
+        [*] --> Child
+        Child : Child (where id)
+    }
 `)
 })

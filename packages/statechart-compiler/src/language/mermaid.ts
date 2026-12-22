@@ -34,12 +34,13 @@ export function compileMachineToMermaid(machine: Machine): string {
       return
     }
     if (isCompoundState(state)) {
-      if (state.params.length)
-        lines.push(`${indent}${state.name} : input ${state.params.map((p) => p.name).join(", ")}`)
+      // Mermaid replaces the displayed name and permits only one composite state description.
+      const details = []
+      if (state.params.length) details.push(`input ${state.params.map((p) => p.name).join(", ")}`)
       if (state.refinements.length)
-        lines.push(
-          `${indent}${state.name} : where ${state.refinements.map((p) => p.name).join(", ")}`,
-        )
+        details.push(`where ${state.refinements.map((p) => p.name).join(", ")}`)
+      if (details.length)
+        lines.push(`${indent}${state.name} : ${state.name} (${details.join(" / ")})`)
       if (state.children.length > 0) {
         lines.push(`${indent}state ${state.name} {`)
         if (state.initial?.ref) {
