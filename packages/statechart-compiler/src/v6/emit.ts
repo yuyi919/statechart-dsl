@@ -57,8 +57,17 @@ function actions(
     const event = protocol?.find((e) => e.name === call.name)
     if (!event || event.params.length !== call.args.length)
       unsupported(call, "invalid " + call.kind + " " + call.name)
+    // Optional fields such as event.constructor must not fall back to inherited
+    // properties. Keep ordinary paths on the strict property-access code path.
+    function ownPath(path: string) {
+      const [root, ...keys] = path.split(".")
+      if (!root || !keys.some((key) => Object.hasOwn(Object.prototype, key))) return
+      const base = bindings?.get(root) ?? (root === "ctx" ? "context" : root)
+      if (!bindings?.has(root) && !["context", "event", "facts"].includes(base)) return
+      return keys.reduce((ref, key) => `$field(${ref}, "${key}")`, base)
+    }
     const payload = event.params.map(
-      (param, i) => `["${param.name}"]: ${value(call.args[i]!, call, machine, bindings)}`,
+      (param, i) => `["${param.name}"]: ${value(call.args[i]!, call, machine, bindings, ownPath)}`,
     )
     return `enqueue.${call.kind}({ ${[`type: "${event.name}"`, ...payload].join(", ")} })`
   })
@@ -171,7 +180,13 @@ function stateConfig(
           ),
         ),
     )
-  const normalizeEvent = `const event: { type: string${eventPayload(machine)} } = $event($raw)`
+  const payloadType = `{ type: string${eventPayload(machine)} }`
+  const shadowsPrototype = [...machine.events, ...(machine.internalEvents ?? [])].some((event) =>
+    event.params.some((param) => Object.hasOwn(Object.prototype, param.name)),
+  )
+  const normalizeEvent = shadowsPrototype
+    ? `const event = $event($raw) as ${payloadType}`
+    : `const event: ${payloadType} = $event($raw)`
   if (state.kind === "choice") {
     sections.push(
       'type: "choice"',

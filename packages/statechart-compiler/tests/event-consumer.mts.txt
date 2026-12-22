@@ -5,6 +5,7 @@ import {
   implementCheckout,
   implementBounded,
   implementNotify,
+  implementOwnFields,
   Receipt,
   rulesCheckout,
 } from "./machines.mjs"
@@ -60,6 +61,16 @@ actor.trigger.BUY({ id: "order" })
 assert(actor.getSnapshot().matches("Seen"))
 assert.deepEqual(trace, ["exit", "buy", "order", 1, 3, 2, "order", "ok"])
 actor.stop()
+
+const own = createActor(implementOwnFields({}))
+const seen: (string | undefined)[][] = []
+own.on("Seen", (event) => {
+  assert(Object.hasOwn(event, "__proto__"))
+  seen.push([event.__proto__, event.constructor])
+})
+own.start()
+assert.deepEqual(seen, [[undefined, undefined], ["first", "second"]])
+own.stop()
 
 const ready = createActor(implementNotify({ actors: { load: async () => 42 } }))
 const notifications: number[] = []

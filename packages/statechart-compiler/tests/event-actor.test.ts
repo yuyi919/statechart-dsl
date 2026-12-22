@@ -46,6 +46,15 @@ machine Bounded {
     on LOOP [budget] / raise LOOP
   }
 }
+machine OwnFields {
+  internalEvents { STEP(__proto__: string, constructor: string) }
+  emitted { Seen(__proto__: string | undefined, constructor: string | undefined) }
+  initial Start
+  state Start {
+    entry emit Seen(event.__proto__, event.constructor), raise STEP("first", "second")
+    on STEP / emit Seen(event.__proto__, event.constructor)
+  }
+}
 machine Notify {
   emitted { Ready(value: number) }
   actors { load: Promise<number> }

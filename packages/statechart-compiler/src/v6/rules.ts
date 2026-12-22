@@ -288,7 +288,10 @@ export const rules${name}: {
 
 export function emitRules(ir: ModuleIR, hasChildren: boolean) {
   const required =
-    hasChildren || ir.machines.some((m) => m.rulesets.length || m.facts.length || m.slots.length)
+    hasChildren ||
+    ir.machines.some(
+      (m) => m.rulesets.length || m.facts.length || m.slots.length || m.internalEvents || m.emitted,
+    )
       ? `
 function $field<T,K extends string>(obj:T,key:K): T extends unknown ? K extends keyof T ? T[K] : undefined : never
 function $field(obj:unknown,key:string):unknown {
