@@ -1,8 +1,8 @@
 stateDiagram-v2
     [*] --> idle
     idle --> charging : SUBMIT [evaluateOrder => Decision.Approve]
-    idle --> awaitingApproval : SUBMIT [evaluateOrder => Decision.Review] / action notifyReviewer
-    idle --> rejected : SUBMIT [evaluateOrder => Decision.Reject] / action recordReject
+    idle --> awaitingApproval : SUBMIT [evaluateOrder => Decision.Review(reason)] / action notifyReviewer
+    idle --> rejected : SUBMIT [evaluateOrder => Decision.Reject(reason)] / action recordReject
     awaitingApproval --> charging : APPROVE
     awaitingApproval --> rejected : CANCEL
     charging --> rejected : CANCEL
