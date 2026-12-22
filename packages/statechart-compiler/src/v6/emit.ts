@@ -177,7 +177,7 @@ type $${name}Implementations${generic} = {
   ${groups.join("\n  ")}
 }
 
-function config${name}${generic}(impl: $${name}Implementations${generic}) {
+function $config${name}${generic}(impl: $${name}Implementations${generic}) {
   return {
     id: "${name}",
     ${contextConfig(machine, types)}
@@ -193,13 +193,23 @@ export function implement${name}${generic}(impl: $${name}Implementations${generi
   return $setup({
     ${actors.length ? `actors: { ${actorSources(machine).join(", ")} },` : ""}
     schemas: { context: $types<$${name}Context>(), events: { ${events.join(", ")} } },
-  }).createMachine(config${name}(impl))
+  }).createMachine($config${name}(impl))
 }
 `
 }
 
 export function emitSource(ir: ModuleIR) {
   if (!ir.machines.length) throw new Error("emit-pkg requires at least one machine")
+  // Only exported constructors occupy the same value namespace as the factories and rules.
+  const generatedNames = new Set<string>()
+  for (const machine of ir.machines) {
+    generatedNames.add("implement" + machine.name)
+    if (machine.rulesets.length || machine.facts.length) generatedNames.add("rules" + machine.name)
+  }
+  for (const type of ir.types) {
+    if (type.kind !== "type" && generatedNames.has(type.name))
+      unsupported(type, "constructor conflicting with generated export " + type.name)
+  }
   const asyncImport = ir.machines.some((m) => m.slots.some((slot) => slot.kind === "actor"))
     ? ", createAsyncLogic as $createAsyncLogic"
     : ""
