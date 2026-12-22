@@ -24,6 +24,7 @@ import {
   isInputSection,
   isInvokeBranch,
   isLiteralValue,
+  isLiteralPattern,
   isMatchArm,
   isNewtypeDecl,
   isNullValue,
@@ -34,6 +35,7 @@ import {
   type Assignment,
   type CallOrPathValue,
   type Machine,
+  type Literal,
   type Pattern,
   type TypeExpr,
   type ValueExpr,
@@ -70,10 +72,33 @@ function bind(
     bindings.add(name)
     scope.set(name, value)
   }
+  function checkPattern(node: Pattern | Literal, subject: ValueType, key: string) {
+    if (
+      accept &&
+      !types.accepts(subject, [key]) &&
+      !subject.some((atom) => types.accepts([key], [atom]))
+    )
+      accept("error", `Pattern '${node.$cstNode?.text}' cannot match the selected type.`, { node })
+  }
   function visit(pattern: Pattern, subject: ValueType) {
+    if (isLiteralPattern(pattern))
+      checkPattern(pattern, subject, pattern.value ? literalType(pattern.value) : "null")
     if (isRecordPattern(pattern)) {
+      // A record pattern can narrow a mixed union before binding its fields.
+      const variants = accept
+        ? subject.filter(
+            (atom) =>
+              atom === "any" ||
+              atom === "unknown" ||
+              atom === "object" ||
+              (typeof atom !== "string" &&
+                pattern.fields.every((field) => types.project([atom], [field.name]))),
+          )
+        : subject
+      if (!variants.length)
+        accept?.("error", "Record pattern cannot match the selected type.", { node: pattern })
       for (const field of pattern.fields) {
-        const value = types.project(subject, [field.name]) ?? ["any"]
+        const value = types.project(variants, [field.name]) ?? ["any"]
         if (field.pattern) visit(field.pattern, value)
         else add(field.name, value)
       }
@@ -87,11 +112,14 @@ function bind(
       const wrapped = isNewtypeDecl(decl) && pattern.name === name
       if (!primitive && !wrapped && (!params || pattern.name !== `${name}.${tag}`))
         accept?.("error", `Unknown choice pattern '${pattern.name}'.`, { node: pattern })
+      else checkPattern(pattern, subject, name!)
       pattern.args.forEach((arg, i) => {
         if (isPositionalPatternArg(arg)) {
           const type = wrapped && i === 0 ? decl.wrappedType : params?.[i]?.type
           if (!type)
             accept?.("error", `Unexpected argument in pattern '${pattern.name}'.`, { node: arg })
+          if (type && arg.literal)
+            checkPattern(arg.literal, types.resolve(type), literalType(arg.literal))
           if (arg.binding) add(arg.binding, type ? types.resolve(type) : ["any"])
         } else {
           const type =

@@ -57,7 +57,7 @@ test("closed selectors expand aliases, open and optional paths need a fallback",
   for (const invalid of [
     source.replace("null => B", ""),
     source.replaceAll("flag:", "flag?:"),
-    source.replace("boolean", "number"),
+    source.replace("boolean", "number").replace("true => A false => B", "1 => A 2 => B"),
   ]) {
     expect(await errors(invalid)).toContainEqual(expect.stringMatching(/non-exhaustive/i))
     expect(await errors(invalid.replace(" } }\n    final", " _ => B } }\n    final"))).toEqual([])

@@ -7,6 +7,8 @@ import {
   isLiteralPattern,
   isNewtypeDecl,
   isPositionalPatternArg,
+  isParallelState,
+  type StateNode,
   isWildcardPattern,
   type ChoiceState,
   type Machine,
@@ -40,7 +42,14 @@ function selectorType(
   }
   if ((!rule.strategy || rule.strategy === "first") && !rule.arms.some((arm) => arm.wildcard))
     accept("error", `Choice ruleset '${name}' needs a wildcard '_' fallback.`, info)
-  return types.resolve(rule.returnType)
+  const result = types.resolve(rule.returnType)
+  // collect lifts a scalar item declaration to an array in the v6 evaluator.
+  if (rule.strategy === "collect") {
+    const [item] = result
+    if (result.length !== 1 || !item || typeof item === "string" || !("element" in item))
+      return [{ element: result }]
+  }
+  return result
 }
 
 // A payload test such as Outcome.Fail("timeout") covers only part of the variant.
@@ -58,6 +67,7 @@ function fullKey(pattern: Pattern): string | undefined {
 
 function missingKeys(subject: ValueType, types: ValueTypes, covered: Set<string>) {
   const missing = new Set<string>()
+  const primitives = ["number", "string", "boolean"].filter((name) => covered.has(name))
   for (const atom of subject) {
     if (typeof atom !== "string") return ["_"]
     const decl = types.declarations.get(atom)
@@ -68,7 +78,7 @@ function missingKeys(subject: ValueType, types: ValueTypes, covered: Set<string>
       }
     } else if (atom === "boolean" && !covered.has(atom)) {
       for (const key of ["true", "false"]) if (!covered.has(key)) missing.add(key)
-    } else if (!covered.has(atom)) {
+    } else if (!covered.has(atom) && (atom === "any" || !types.accepts(primitives, [atom]))) {
       if (
         atom !== "null" &&
         !isNewtypeDecl(decl) &&
@@ -116,6 +126,15 @@ export function checkChoice(
   return subject ?? ["any"]
 }
 
+// A parallel state enters every region immediately. A stable sibling does
+// not stop the other regions from routing through their initial choices.
+function* entryChoices(target?: StateNode): Generator<ChoiceState> {
+  if (isChoiceState(target)) yield target
+  else if (isCompoundState(target)) yield* entryChoices(initial(target))
+  else if (isParallelState(target))
+    for (const region of target.regions) yield* entryChoices(initial(region))
+}
+
 // Reverse reachability from stable targets. A cycle with an exit may terminate
 // after an assign, but a closed set of choices cannot yield to the actor.
 export function checkChoiceCycles(choices: ChoiceState[], accept: ValidationAcceptor) {
@@ -123,21 +142,29 @@ export function checkChoiceCycles(choices: ChoiceState[], accept: ValidationAcce
   const escapes = new Set<ChoiceState>()
   for (const choice of choices) {
     for (const arm of choice.arms) {
-      let target = arm.target.ref
-      // A parameterized ancestor keeps its current child. Other compounds
-      // immediately enter their explicit or implicit initial state.
+      const target = arm.target.ref
+      // Retaining input requires a targetless transition, forbidden on a choice.
       if (
         isCompoundState(target) &&
         target.params.length &&
         AstUtils.hasContainerOfType(choice, (n) => n === target)
-      )
-        target = choice
-      while (isCompoundState(target)) target = initial(target)
-      if (!isChoiceState(target)) escapes.add(choice)
-      else {
-        const sources = incoming.get(target) ?? []
+      ) {
+        accept(
+          "error",
+          `Choice cannot target active ancestor '${target.name}' and retain its input.`,
+          {
+            node: arm,
+            property: "target",
+          },
+        )
+        continue
+      }
+      const next = [...entryChoices(target)]
+      if (!next.length) escapes.add(choice)
+      for (const route of next) {
+        const sources = incoming.get(route) ?? []
         sources.push(choice)
-        incoming.set(target, sources)
+        incoming.set(route, sources)
       }
     }
   }
