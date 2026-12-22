@@ -25,7 +25,7 @@ function renderEdge(machine: MachineIR, edge: EdgeIR) {
 function params(machine: MachineIR, key?: string) {
   const event = machine.events.find((e) => e.name === key)
   const type = event ? `{ type: "${event.name}" } & ${fields(event.params)}` : "{ type: string }"
-  return `{ context, event }: { context: $${machine.name}Context, event: ${type} }, enqueue: $Enqueue`
+  return `{ context, ${event ? "event" : "event: $raw"} }: { context: $${machine.name}Context, event: ${type} }, enqueue: $Enqueue`
 }
 
 function block(parts: string[]): string {
@@ -44,7 +44,7 @@ function stateConfig(machine: MachineIR, state: StateIR): string {
   for (const hook of ["entry", "exit"] as const) {
     if (state[hook].length)
       sections.push(
-        `${hook}: (${params(machine)}) => {\n${actions(machine, state[hook]).join("\n")}\n}`,
+        `${hook}: (${params(machine)}) => {\nconst event = $event($raw)\n${actions(machine, state[hook]).join("\n")}\n}`,
       )
   }
   // Calling enqueue selects a transition, so declining every branch must queue nothing.
@@ -67,7 +67,7 @@ function stateConfig(machine: MachineIR, state: StateIR): string {
         if (edge.kind === "match") unsupported(edge, "match")
         return renderEdge(machine, edge)
       })
-      return `${key}: (${params(machine, trigger === "on" ? key : undefined)}) => {\n${body.join("\n")}\n}`
+      return `${key}: (${params(machine, trigger === "on" ? key : undefined)}) => {\n${trigger === "after" ? "const event = $event($raw)\n" : ""}${body.join("\n")}\n}`
     })
     sections.push(trigger + ": " + block(handlers))
   }
@@ -120,7 +120,9 @@ function emitMachine(machine: MachineIR) {
     const callbacks = slots.map((slot, i) => {
       const params = slot.params.map((p, index) => `arg${index}: ${emitType(p.type, p)}`)
       if (machine.context.length)
-        params.push(`scope: { context: Readonly<$${name}Context>, event: { type: string } }`)
+        params.push(
+          `scope: { context: { readonly [K in keyof $${name}Context]: $${name}Context[K] }, event: { type: string } }`,
+        )
       const result =
         slot.kind === "guard" ? "boolean" : `$R${i} & ([$R${i}] extends [void] ? void : never)`
       return `${slot.name}: (${params.join(", ")}) => ${result}`
@@ -176,6 +178,14 @@ export function emitSource(ir: ModuleIR) {
     return `export type ${t.name} = ${emitType(t.type, t)}`
   })
   return `import { setup as $setup, types as $types } from "xstate"
+
+// The DSL exposes the v5 timer name to guards, transitions and state hooks.
+function $event(event: { type: string }) {
+  if (event.type === "xstate.after" && "delay" in event && "stateId" in event) {
+    return { type: "xstate.after." + event.delay + "." + event.stateId }
+  }
+  return event
+}
 
 type $Enqueue = <Args extends unknown[]>(action: (...args: Args) => void, ...args: Args) => void
 ${types.join("\n")}

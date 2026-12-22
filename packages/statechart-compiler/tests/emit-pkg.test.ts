@@ -211,3 +211,52 @@ test("all five Web state trees emit with their original hierarchy and direct edg
     }
   }
 })
+
+test("timer guards and hooks observe v5 event names even with a Readonly alias", async ({
+  onTestFinished,
+}) => {
+  const { source } = fixture(onTestFinished)
+  writeFileSync(
+    source,
+    `type Readonly = string
+machine Clock {
+  context { label: Readonly = "test" }
+  actions { log(label: string) }
+  guards { allow(label: string) }
+  initial top
+  state top {
+    initial a
+    state a {
+      exit log(event.type)
+      after 5ms [allow(event.type)] -> b / log(event.type)
+    }
+    state b { entry log(event.type) }
+  }
+}`,
+  )
+  const [doc] = await loadDocuments([source])
+  const code = emitSource(compileModuleIR(doc!.parseResult.value))
+  expect(code).not.toContain("Readonly<")
+  const dir = process.env.STATECLAUSE_V6_DIR
+  if (!dir) return
+  const stage = mkdtempSync(join(dir, ".timer-"))
+  onTestFinished(() => rmSync(stage, { recursive: true, force: true }))
+  writeFileSync(
+    join(stage, "clock.mts"),
+    code +
+      `
+import {createActor, SimulatedClock} from "xstate"
+const clock = new SimulatedClock()
+const log: string[] = []
+const actor = createActor(implementClock({
+  guards:{allow(label,{context}){log.push(label); return context.label==="test"}},
+  actions:{log(label,{event}){log.push(label,event.type)}}
+}),{clock}).start()
+clock.increment(5)
+actor.stop()
+console.log(JSON.stringify(log))
+`,
+  )
+  const output = execFileSync(process.execPath, [join(stage, "clock.mts")], { encoding: "utf8" })
+  expect(JSON.parse(output)).toEqual(Array(7).fill("xstate.after.5.Clock.top.a"))
+})
