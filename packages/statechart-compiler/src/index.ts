@@ -41,6 +41,7 @@ export {
   generateImplStub,
   parseDurationToMs,
   type GenerateOptions,
+  type GenerateTarget,
 } from "./cli/generator.js"
 export type * from "./language/generated/ast.js"
 export { compileModuleIR } from "./ir/lower.js"

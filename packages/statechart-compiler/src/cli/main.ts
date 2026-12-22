@@ -1,12 +1,12 @@
 #!/usr/bin/env node
-import { Command } from "commander"
+import { Command, Option } from "commander"
 import chalk from "chalk"
 import * as fs from "node:fs"
 import * as path from "node:path"
 import { checkedDocuments, loadDocuments, readJsonInput } from "./cli-util.js"
 import { compileModuleIR } from "../ir/lower.js"
 import { writePackage } from "./write-package.js"
-import { generateFromModel } from "./generator.js"
+import { generateFromModel, type GenerateTarget } from "./generator.js"
 import { evaluateLoadedRules, outlineModel } from "../runtime/agent-tools.js"
 import { summarizeCoverage } from "../runtime/grammar-coverage.js"
 import { normalizeDiagnostics } from "../runtime/diagnostics.js"
@@ -38,7 +38,7 @@ const program = new Command()
 
 program
   .name("statechart-cli")
-  .description("Compile StateClause (.sc) files or directories to XState v5 TypeScript")
+  .description("Compile StateClause (.sc) files or directories to XState v6 TypeScript")
   .version("0.3.0")
 
 program
@@ -64,11 +64,15 @@ program
   .command("generate")
   .argument("<target>", "Source .sc file or directory containing .sc files")
   .option("-d, --destination <dir>", "Output directory", "generated")
+  .addOption(new Option("--target <version>", "XState version").choices(["v6", "v5"]).default("v6"))
   .option("--impl", "Also generate an editable .impl.ts skeleton if it does not exist", false)
   .option("--mermaid", "Also export a Mermaid stateDiagram-v2 (.mmd) file", false)
-  .description("Compile .sc statechart file(s) into XState v5 TypeScript")
+  .description("Compile .sc statechart file(s) into XState v6 TypeScript")
   .action(
-    async (target: string, opts: { destination: string; impl: boolean; mermaid: boolean }) => {
+    async (
+      target: string,
+      opts: { destination: string; impl: boolean; mermaid: boolean; target: GenerateTarget },
+    ) => {
       const inputs = resolveInputFiles(target)
       if (inputs.length === 0) {
         console.warn(chalk.yellow(`No .sc files found in ${target}`))
@@ -78,6 +82,7 @@ program
         const model = doc.parseResult.value
         const files = generateFromModel(model, {
           destination: opts.destination,
+          target: opts.target,
           emitImplStub: opts.impl,
           emitMermaid: opts.mermaid,
         })

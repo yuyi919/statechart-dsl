@@ -1,3 +1,5 @@
+import { compileMachineIR } from "../ir/lower.js"
+import { emitSource } from "../v6/emit.js"
 import { buildTypeRegistry, type TypeRegistry } from "../language/rule-types.js"
 import { parseDurationToMs } from "../language/duration.js"
 import { machineTypes } from "../language/module-symbols.js"
@@ -81,7 +83,10 @@ import { collectQualifiedStates } from "../language/statechart-scope.js"
 
 export { compileMachineToMermaid, parseDurationToMs }
 
+export type GenerateTarget = "v6" | "v5"
+
 export interface GenerateOptions {
+  target?: GenerateTarget
   destination: string
   emitImplStub?: boolean
   emitMermaid?: boolean
@@ -93,14 +98,19 @@ export function generateFromModel(model: Model, options: GenerateOptions): strin
 
   for (const machine of model.machines) {
     const machineFile = path.join(options.destination, `${toKebabCase(machine.name)}.machine.ts`)
-    fs.writeFileSync(machineFile, compileMachineToXState(machine, model), "utf-8")
+    fs.writeFileSync(machineFile, compileMachineToXState(machine, model, options.target), "utf-8")
     writtenFiles.push(machineFile)
 
     if (options.emitImplStub) {
       const implFile = path.join(options.destination, `${toKebabCase(machine.name)}.impl.ts`)
-      if (!fs.existsSync(implFile)) {
-        fs.writeFileSync(implFile, generateImplStub(machine), "utf-8")
+      try {
+        fs.writeFileSync(implFile, generateImplStub(machine, options.target), { flag: "wx" })
         writtenFiles.push(implFile)
+      } catch (error) {
+        if (!(error instanceof Error && "code" in error && error.code === "EEXIST")) throw error
+        console.warn(
+          `Preserved ${implFile}. Check implementation signatures for XState ${options.target ?? "v6"}.`,
+        )
       }
     }
 
@@ -114,7 +124,14 @@ export function generateFromModel(model: Model, options: GenerateOptions): strin
   return writtenFiles
 }
 
-export function compileMachineToXState(machine: Machine, model?: Model): string {
+export function compileMachineToXState(
+  machine: Machine,
+  model?: Model,
+  target: GenerateTarget = "v6",
+): string {
+  if (target === "v6") return emitSource(compileMachineIR(machine, model))
+  if (target !== "v5") throw new Error(`Unknown XState target: ${target}`)
+
   const allTypeDecls: TopLevelDecl[] = machineTypes(machine, model)
   const registry = buildTypeRegistry(machine, allTypeDecls)
 
@@ -228,7 +245,7 @@ export function compileMachineToXState(machine: Machine, model?: Model): string 
   return toString(fileNode)
 }
 
-export function generateImplStub(machine: Machine): string {
+export function generateImplStub(machine: Machine, target: GenerateTarget = "v6"): string {
   const actions = machine.sections
     .filter(isActionsSection)
     .flatMap((s) => s.actions)
@@ -244,6 +261,35 @@ export function generateImplStub(machine: Machine): string {
   const hasActors = actors.length > 0
   const varName = `${toCamelCase(machine.name)}Machine`
   const kebab = toKebabCase(machine.name)
+
+  if (target === "v6") {
+    const factory = "implement" + machine.name
+    const results = actions.length ? "<" + actions.map(() => "void").join(", ") + ">" : ""
+    const groups: string[] = []
+    for (const [key, slots] of [
+      ["actions", actions],
+      ["guards", guards],
+      ["actors", actors],
+    ] as const) {
+      if (!slots.length) continue
+      const callbacks = slots.map((slot) => {
+        const args = slot.params.map((_, i) => "_arg" + i)
+        if (key === "actors") args.push("_signal")
+        else if (machine.sections.some((s) => isContextSection(s) && s.fields.length))
+          args.push("_scope")
+        const prefix = key === "actors" ? "async " : ""
+        return `    ${slot.name}: ${prefix}(${args.join(", ")}) => { throw new Error("Implement ${key}.${slot.name}") },`
+      })
+      groups.push(`  ${key}: {\n${callbacks.join("\n")}\n  },`)
+    }
+    return `import type { ${factory} } from "./${kebab}.machine.js"
+
+export const ${toCamelCase(machine.name)}Implementations = {
+${groups.join("\n")}
+} satisfies Parameters<typeof ${factory}${results}>[0]
+`
+  }
+  if (target !== "v5") throw new Error(`Unknown XState target: ${target}`)
 
   const fileNode = expandToNode`
         ${hasActors ? "import { fromPromise } from 'xstate';\n" : ""}import { ${varName} } from './${kebab}.machine.js';

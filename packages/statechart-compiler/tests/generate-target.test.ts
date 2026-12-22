@@ -1,0 +1,74 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { EmptyFileSystem } from "langium"
+import { parseHelper } from "langium/test"
+import { expect, test, vi } from "vite-plus/test"
+import {
+  compileMachineToXState,
+  createStatechartServices,
+  generateFromModel,
+  generateImplStub,
+  type Model,
+} from "../src/index.js"
+
+test("single-machine v6 exposes its constructors and transitively referenced sibling types", async () => {
+  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+  await parse("type Key = string type Other = number machine Neighbor {}", {
+    documentUri: "file:///a/id.sc",
+  })
+  await parse("data Result { Ok(id: Key) Failed }", { documentUri: "file:///a/types.sc" })
+  const doc = await parse(
+    `machine Main {
+   newtype Local = Result
+   ruleset decide -> Local { _ => Local(Result.Ok("x")) }
+ }`,
+    { documentUri: "file:///a/main.sc", validation: true },
+  )
+  expect(doc.diagnostics).toEqual([])
+  const machine = doc.parseResult.value.machines[0]!
+  const code = compileMachineToXState(machine)
+  expect(code).toContain("export function implementMain")
+  expect(code).toContain("export const rulesMain")
+  expect(code).toContain("export type Key")
+  expect(code).toContain("export const Result")
+  expect(code).toContain("export const Local")
+  expect(code).not.toMatch(/Neighbor|Other|mainMachine/)
+  expect(compileMachineToXState(machine, undefined, "v5")).toContain("export const mainMachine")
+})
+
+test("switching targets leaves host files intact and reports the signature change", async () => {
+  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+  const doc = await parse("machine FooBar { actions { report(n: number) } }", { validation: true })
+  const model = doc.parseResult.value
+  const destination = mkdtempSync(join(tmpdir(), "sc-switch-"))
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
+  try {
+    const options = { destination, emitImplStub: true, emitMermaid: true }
+    const stub = join(destination, "foo-bar.impl.ts")
+    const code = join(destination, "foo-bar.machine.ts")
+    const diagram = join(destination, "foo-bar.mmd")
+    expect(generateFromModel(model, options)).toEqual([code, stub, diagram])
+    expect(readFileSync(code, "utf8")).toContain("implementFooBar")
+    expect(readFileSync(stub, "utf8")).toContain("export const fooBarImplementations")
+    const before = readFileSync(diagram, "utf8")
+    writeFileSync(stub, "// host")
+    expect(generateFromModel(model, { ...options, target: "v5" })).toEqual([code, diagram])
+    expect(readFileSync(code, "utf8")).toContain("fooBarMachine")
+    expect(generateImplStub(model.machines[0]!, "v5")).toContain("fooBarMachine.provide")
+    expect(readFileSync(stub, "utf8")).toBe("// host")
+    expect(readFileSync(diagram, "utf8")).toBe(before)
+    expect(warn).toHaveBeenCalledWith(expect.stringMatching(/foo-bar.impl.ts.*signature/))
+  } finally {
+    warn.mockRestore()
+    rmSync(destination, { recursive: true, force: true })
+  }
+})
+
+test("unsupported v6 context defaults fail without falling back to v5", async () => {
+  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+  const doc = await parse("machine Counter { context { values: number[] } }", { validation: true })
+  expect(() => compileMachineToXState(doc.parseResult.value.machines[0]!)).toThrow(
+    "missing context default",
+  )
+})

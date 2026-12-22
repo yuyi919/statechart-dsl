@@ -1,7 +1,7 @@
 import { AstUtils, type AstNode } from "langium"
 import type * as AST from "../language/generated/ast.js"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
-import { getModuleSymbols, hasModuleValidation } from "../language/module-symbols.js"
+import { getModuleSymbols, hasModuleValidation, machineTypes } from "../language/module-symbols.js"
 import { collectQualifiedStates } from "../language/statechart-scope.js"
 import { parseDurationToMs } from "../language/duration.js"
 import type {
@@ -34,7 +34,16 @@ export function compileModuleIR(model: AST.Model): ModuleIR {
       throw new Error(`Expected a validated module without errors: ${doc.uri.toString()}`)
     }
   }
-  return { types: declarations.map(declaration), machines: machines.map(machineIR) }
+  return { types: declarations.map(declaration), machines: machines.map((node) => machineIR(node)) }
+}
+
+// A single-file output has one public namespace, including its local ADTs.
+// Do not lower unrelated sibling machines when compiling one selected file.
+export function compileMachineIR(machine: AST.Machine, model?: AST.Model): ModuleIR {
+  return {
+    types: machineTypes(machine, model).map(declaration),
+    machines: [machineIR(machine, [])],
+  }
 }
 
 function source(node: AstNode): SourceSpan {
@@ -185,11 +194,11 @@ function rule(node: AST.RuleExpr): RuleExprIR {
   }
 }
 
-function machineIR(node: AST.Machine): MachineIR {
+function machineIR(node: AST.Machine, types = node.typeDecls.map(declaration)): MachineIR {
   const facts = sortFactsTopologically(collectMachineFacts(node)).ordered
   const machine: MachineIR = {
     ...named(node),
-    types: node.typeDecls.map(declaration),
+    types,
     context: [],
     events: [],
     slots: [],
