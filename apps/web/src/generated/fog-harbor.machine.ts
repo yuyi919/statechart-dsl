@@ -1042,7 +1042,7 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
                     globalThis.Object.hasOwn($child0, "instruction")
                   ) {
                     const $child1 = $read($child0, "instruction")
-                    if (true) {
+                    {
                       const $binding$text = $child1
                       return {
                         target: "#FogHarbor.Radio",
@@ -1086,7 +1086,7 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
                     globalThis.Object.hasOwn($child0, "value")
                   ) {
                     const $child1 = $read($child0, "value")
-                    if (true) {
+                    {
                       const $binding$text = $child1
                       return {
                         target: "#FogHarbor.Radio",

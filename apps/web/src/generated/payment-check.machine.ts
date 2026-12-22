@@ -401,7 +401,7 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
                     globalThis.Object.hasOwn($child0, "value")
                   ) {
                     const $child1 = $read($child0, "value")
-                    if (true) {
+                    {
                       const $binding$id = $child1
                       enqueue(impl.actions.record, $binding$id, { context, event })
                       return {
@@ -440,7 +440,7 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
                     globalThis.Object.hasOwn($child0, "reason")
                   ) {
                     const $child1 = $read($child0, "reason")
-                    if (true) {
+                    {
                       const $binding$why = $child1
                       return {
                         target: "#PaymentCheck.DeclinedPayment",
@@ -470,10 +470,9 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
           if ($decision === 0) {
             return { target: "#PaymentCheck.Waiting" }
           }
-          if (true) {
+          {
             return { target: "#PaymentCheck.Failed" }
           }
-          throw new globalThis.Error("Non-exhaustive choice: Retry")
         },
       },
       Waiting: {
