@@ -146,6 +146,8 @@ export function typedValue(
   label: string,
   bindings?: Bindings,
   buildingFacts = false,
+  // A child input belongs to the callee. Nested constructor arguments belong to the caller.
+  expectedTypes = visibleTypes,
 ): string {
   function pathValue(path: string) {
     const [root, ...keys] = path.split(".")
@@ -159,7 +161,7 @@ export function typedValue(
     if (!base && root === "facts") base = buildingFacts ? "$fact$" + keys.shift() : "facts"
     if (!base) return
     const access = keys.reduce((ref, key) => `$field(${ref}, "${key}")`, base)
-    return expected && !allowsUndefined(expected, visibleTypes)
+    return expected && !allowsUndefined(expected, expectedTypes)
       ? `$required(${access}, "${label} ${path}")`
       : access
   }

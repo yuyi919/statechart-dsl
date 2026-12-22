@@ -101,16 +101,20 @@ function childCall(
   types: ModuleIR["types"],
   state: ReturnType<typeof stateScope>,
 ) {
+  const callerTypes = [...machine.types, ...types]
+  const childTypes = [...child.types, ...types]
   const entries = invoke.inputs.map((field) => {
     const expected = child.input?.find((p) => p.name === field.name)
     if (!expected) unsupported(field, "unknown input " + field.name)
     const arg = typedValue(
       field.value,
       machine,
-      [...machine.types, ...types],
+      callerTypes,
       expected.type,
       machine.name + "." + invoke.alias + "." + field.name,
       state.bindings,
+      false,
+      childTypes,
     )
     return `["${field.name}"]: ${arg}`
   })

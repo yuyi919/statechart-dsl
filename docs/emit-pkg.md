@@ -158,6 +158,8 @@ JS
 
 仅 `emit-pkg` 支持[同目录子机调用](dsl-syntax.md#同目录子机调用)。无论传文件还是目录，`generate` 选中任何含子机调用的机器都会在写入前整体报错并提示 `emit-pkg`。若把示例拆成两个文件，仍可单独生成没有子机调用的 `PaymentFlow.sc`。
 
+宿主再导出含私有 ADT 品牌的已绑定逻辑时，生成自身的 `.d.ts` 可能报 TS4023，可显式标注类型，如 `const primary: ReturnType<typeof implementPaymentFlow> = ...`。
+
 ## 支持范围与验收
 
 支持顶层 `type` 别名、普通状态、终态、嵌套状态、并行区域、entry、exit、事件和定时转移。相同触发器按源码顺序尝试，守卫通过后才将动作入队。全部拒绝时事件可继续冒泡。参数支持字面量、事件与上下文字段。每个 Actor 独立初始化上下文，支持机器输入、字面量和构造器作为初值。省略默认值时，直接声明的 `string`、`number`、`boolean` 分别初始化为空字符串、0、false。允许 `undefined` 的类型及其别名（如 `type Maybe = string | undefined`）初始化为 `undefined`。其他类型须显式给出默认值，例如 `newtype OrderId = string` 对应 `context { id: OrderId = OrderId("pending") }`。缺失时生成失败，不会自动切换目标。
