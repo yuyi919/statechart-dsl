@@ -1,12 +1,10 @@
 import "./style.css"
-import { compileStatechartSourceToMermaid } from "@stateclause/compiler/browser"
 import { greetingPath, parseGreetingResponse } from "@stateclause/contract"
 import { maxLabelLength, normalizeLabel } from "@stateclause/shared"
 import { createActor } from "xstate"
 import { restoreActor } from "xstate/persist"
 
 import { createCheckout } from "./checkout"
-import { mountEmotionIntakePlayground } from "./emotion-playground"
 import { mountHarbor } from "./harbor/game"
 import { highlightState, renderMermaid } from "./mermaid-view"
 import { mountPaymentCheck } from "./payment-check"
@@ -79,6 +77,7 @@ function showMermaid(source: string | Promise<string>) {
 }
 
 async function checkoutDiagram() {
+  const { compileStatechartSourceToMermaid } = await import("@stateclause/compiler/browser")
   const report = await compileStatechartSourceToMermaid(__CHECKOUT_SOURCE__)
   if (!report.ok) throw new Error(report.error)
   const machines = report.machines.map(
@@ -298,14 +297,28 @@ function mountDemo(key: DemoKey) {
       "基于 @stateclause/compiler/browser，支持前端直接编辑或由 OpenAI/MiniMax 动态改写 .sc，Langium 校验失败自动回传修复，通过后热替换并展示规则 Trace。"
     dslEl.textContent = emotionSc
     showMermaid(emotionMmd)
-    cleanupDemo = mountEmotionIntakePlayground(emotionSc, {
-      controlsEl,
-      stateEl,
-      ctxEl,
-      dslEl,
-      pushLog,
-      showMermaid,
-    })
+    stateEl.textContent = "正在加载规则…"
+    ctxEl.textContent = "{}"
+    let cancelled = false
+    cleanupDemo = () => {
+      cancelled = true
+    }
+    void import("./emotion-playground").then(
+      ({ mountEmotionIntakePlayground }) => {
+        if (cancelled) return
+        cleanupDemo = mountEmotionIntakePlayground(emotionSc, {
+          controlsEl,
+          stateEl,
+          ctxEl,
+          dslEl,
+          pushLog,
+          showMermaid,
+        })
+      },
+      () => {
+        if (!cancelled) stateEl.textContent = "规则模块加载失败，请点 Reset 重试"
+      },
+    )
     return
   }
 

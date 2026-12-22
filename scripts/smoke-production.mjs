@@ -38,6 +38,9 @@ try {
   assert.equal(page.status, 200)
   const html = await page.text()
   assert.match(html, /id="greeting-form"/)
+  assert.match(html, /href="#harbor"/)
+  assert.match(html, /href="#payment"/)
+  assert.match(html, /id="harbor-game"/)
   const js = /<script\b[^>]+src="([^"]+)"/.exec(html)?.[1]
   const css = /<link\b[^>]+href="([^"]+\.css)"/.exec(html)?.[1]
   assert.ok(js?.startsWith("/") && css?.startsWith("/"), "Expected built HTML asset references")
@@ -48,7 +51,16 @@ try {
     const response = await get(asset)
     assert.equal(response.status, 200)
     assert.match(response.headers.get("content-type") ?? "", type)
-    await response.arrayBuffer()
+    if (asset === css) {
+      const map = /url\(["']?(\/assets\/bay-[^"'()]+\.webp)["']?\)/.exec(await response.text())?.[1]
+      assert.ok(map, "Expected the bundled harbor map")
+      const image = await get(map)
+      assert.equal(image.status, 200)
+      assert.match(image.headers.get("content-type") ?? "", /image\/webp/)
+      assert.ok((await image.arrayBuffer()).byteLength > 0)
+    } else {
+      await response.arrayBuffer()
+    }
   }
 
   const greeting = await get(`/api/greeting?${new URLSearchParams({ name: "世界" })}`)
