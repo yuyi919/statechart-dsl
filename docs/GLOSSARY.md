@@ -7,6 +7,10 @@
 | State Input · 状态输入            | 进入状态时传入的局部参数。例如 `Failed` 用 `input.reason` 读取失败原因，子态不继承，退出后失效。          |
 | Typestate · 状态约束              | 状态激活期间共享上下文须满足的类型条件。例如 `Settled` 要求凭据为字符串，`where` 只窄化类型，不写入凭据。 |
 | Output · 机器输出                 | 顶层终态返回给调用方的结果。`invoke` 中的 `event.output` 则来自被调用的 Actor。                           |
+| Internal Event · 内部事件         | 只由 `raise` 加入机器内部队列的事件。宿主通过 `send` 发送的事件在 `events` 中声明。                       |
+| Emitted Event · 对外通知          | `emit` 向监听者发送的通知。它不会进入本机转移队列。                                                       |
+| OperationContract · 操作契约      | Actor 的参数、成功值、业务失败类型与可使用的服务。Promise 的拒绝值始终按 `unknown` 处理。                 |
+| Service · 服务                    | DSL 使用的逻辑服务名。Effect 入口引用宿主模块提供的服务值，`requires` 列出该操作可用的服务。              |
 | 单轮派生事实                      | `facts` 从本轮 context、event 和其他派生项算出，随本次求值结束，不自动进入事实库。                        |
 | Evaluation Result · 规范求值结果  | `evaluation.value`。例如 sum 得到 40，collect 保留有序重复值。                                            |
 | Rule Contribution · 规则分支贡献  | sum 或 max 的非兜底命中。25 和 15 分别有自己的 ruleId。                                                   |

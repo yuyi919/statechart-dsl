@@ -18,12 +18,13 @@ Web 当前只展示事实种子，并未写入推理库。种子转 Term、版�
 
 ## 模块、生成与宿主绑定
 
-按 [ADR 0005](adr/0005-module-binding.md)，CLI 与 LSP 把同目录直接包含的 `.sc` 视为一个模块。顶层类型与机器共用命名空间，机器内部声明保持私有。浏览器与 MCP 处理独立文本时只看该文本。校验后的模型经[语义 IR](../packages/statechart-compiler/src/ir/lower.ts)交给 [v6 生成器](../packages/statechart-compiler/src/v6/emit.ts)。
+按 [ADR 0005](adr/0005-module-binding.md)，CLI 与 LSP 把同目录直接包含的 `.sc` 视为一个模块。顶层类型、逻辑服务与机器共用命名空间，机器内部声明保持私有。浏览器与 MCP 处理独立文本时只看该文本。校验后的模型经[语义 IR](../packages/statechart-compiler/src/ir/lower.ts)交给 [v6 生成器](../packages/statechart-compiler/src/v6/emit.ts)。
 
 - `generate` 与生成 API 默认按机器输出 TypeScript，Web 使用同一目标。[工作区](../pnpm-workspace.yaml)精确锁定 `xstate@6.0.0-beta.14`。只在显式选择 v5 时走旧生成器，消费方需单独提供 5.19.2，见[迁移与回退](../README.md#从-v5-迁移与回退)。
 - [`emit-pkg`](emit-pkg.md) 校验整个模块。只有该命令生成独立包。根入口导出共享类型、构造器、各机的 `implement<Name>` 和有规则或事实时的 `rules<Name>`。生成器不自动注册工作区包。
+- [`emit-pkg --effect`](emit-pkg.md#effect-与服务绑定) 增加 `./rules` 和 `./effect`。两个目标从同一 IR 生成具体配置，复用内部模块中的规则函数与构造器。纯入口和规则入口都不加载服务包。只有 Effect 绑定通过模块目录中的 `stateclause.module.json` 查找服务值，保留每个槽位和子机别名实际使用的依赖。
 - [结账示例包](emit-pkg.md#工作区结账示例)由 pnpm 的 `examples/*` 匹配。Web 通过 `workspace:*` 消费根入口的 `dist` 制品。[Vite 配置](../apps/web/vite.config.ts)另将两份 DSL 作为静态展示文本注入页面。[Web 宿主](../apps/web/src/checkout.ts)负责模拟扣款和响应取消信号。
-- 宿主按机器提供所声明的动作、同步守卫和异步 Actor。工厂检查必填实现并返回绑定后的逻辑，宿主负责创建、启动和停止实例。普通自转移不重入。每个 `match` 决策复用一次求值的结果。
+- 宿主按机器提供所声明的动作、同步守卫、同步延迟和异步 Actor。工厂检查必填实现并返回绑定后的逻辑，宿主负责创建、启动和停止实例。显式 `reenter` 重新执行退出与进入逻辑。指向已激活的参数化状态时，普通转移保留局部输入，重入则须传入完整的新参数。每个 `match` 决策复用一次求值的结果。
 - [机器输入](dsl-syntax.md#机器输入上下文赋值与终态输出)参与 Actor 上下文初始化。v6 转移返回浅补丁，转移动作沿用旧上下文，目标态和终态输出使用新上下文。显式 v5 回退拒绝机器输入、输出、转移赋值、状态参数、状态约束、`choice` 和容器 `onDone`。
 - [状态输入与约束](dsl-syntax.md#状态输入与-typestate-约束)分别描述局部参数和共享上下文的类型。IR 保留参数、初态与转移实参及 `where` 约束。校验器按进入路径检查参数和更新后的上下文。生成的快照可按激活状态窄化，局部参数不写入共享上下文。五类数据的边界见[术语表](GLOSSARY.md)。
 - [纯路由与容器完成](dsl-syntax.md#纯路由与容器完成)在 IR 中分别保留选择值与分支、容器完成边。生成器使用 v6 原生 `choice` 和 `onDone`。路由返回目标、可选的状态实参和上下文浅补丁，不入队动作。事件 `match` 仍可入队动作。
