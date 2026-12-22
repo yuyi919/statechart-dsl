@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs"
+import { existsSync, globSync, readFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { expect, test } from "vite-plus/test"
 
@@ -7,8 +7,7 @@ const DOC_FILES = [
   "AGENTS.md",
   "README.md",
   "CONTRIBUTING.md",
-  "docs/ARCHITECTURE.md",
-  "docs/REVIEW.md",
+  ...globSync("docs/**/*.md", { cwd: ROOT }),
   ".agents/skills/backlog-workflow/SKILL.md",
 ]
 
@@ -22,7 +21,7 @@ test("multi-harness entry files forward cleanly to AGENTS.md", () => {
   }
 })
 
-test("root docs contain no broken relative Markdown links", () => {
+test("repository docs contain no broken relative Markdown links", () => {
   const linkRe = /\[[^\]]*\]\(([^)\s]+)\)/g
   for (const rel of DOC_FILES) {
     const abs = resolve(ROOT, rel)
