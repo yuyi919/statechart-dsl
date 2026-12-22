@@ -4,6 +4,7 @@ title: 增加机器输入输出与显式上下文赋值
 status: To Do
 assignee: []
 created_date: '2026-12-22T07:34:39Z'
+updated_date: '2026-12-22T08:39:43Z'
 labels:
   - xstate-v6
   - phase-3
@@ -27,4 +28,13 @@ ordinal: 44000
 <!-- AC:BEGIN -->
 - [ ] #1 输入初始化与终态输出经过类型和运行测试，错误字段或类型定位到源位置
 - [ ] #2 支付成功写入 event.output 后可读取凭据，失败路径不会误用旧值
+- [ ] #3 赋值右值、转移动作实参及宿主 scope 同读旧快照，entry 与终态输出读新值；字段交换、直接事件、定时、match 及 invoke 均有回归
+- [ ] #4 同一转移的动作读取此次 assign 写入的 ctx 字段时发出旧值 Warning，同一补丁重复写键报 Error，诊断指向实际源位置
+- [ ] #5 既有 ctx.input、event.output 及普通标识符保持兼容；文档、Mermaid、浏览器验证、默认 v6 输出、独立包和 v5 回退边界一致
 <!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+维护者已确认 input { orderId: string }，上下文初始化显式读取 input.orderId，output: string | null，final paid output ctx.receipt。原生浅补丁位于目标和 / 动作之间，例 onDone -> paid assign { receipt = event.output } / audit(ctx.receipt)。动作读取旧值时提示改传 event.output 或移到目标态 entry。
+<!-- SECTION:NOTES:END -->
