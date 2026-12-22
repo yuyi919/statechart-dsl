@@ -1,6 +1,6 @@
 # StateClause 与 XState v6 能力对照表
 
-基线包含双目标包和 TASK-36 的静态结构检查。[工作区版本配置](../pnpm-workspace.yaml)和[锁文件](../pnpm-lock.yaml)固定 **xstate@6.0.0-beta.14**。`generate`、Web 与 [`emit-pkg`](emit-pkg.md) 共用 [v6 生成器](../packages/statechart-compiler/src/v6/emit.ts)。[显式 v5 回退](../README.md#从-v5-迁移与回退)和 [Phase 0 手写 IR 实验](adr/0006-checkout-generation.md)另行验证。
+基线包含双目标包、静态结构检查与 TASK-37 的恢复实验。[工作区版本配置](../pnpm-workspace.yaml)和[锁文件](../pnpm-lock.yaml)固定 **xstate@6.0.0-beta.14**。`generate`、Web 与 [`emit-pkg`](emit-pkg.md) 共用 [v6 生成器](../packages/statechart-compiler/src/v6/emit.ts)。[显式 v5 回退](../README.md#从-v5-迁移与回退)和 [Phase 0 手写 IR 实验](adr/0006-checkout-generation.md)另行验证。
 
 本表从 [`.sc` 语法](dsl-syntax.md)出发。**支持**表示语法和生成器均有实现，**部分**只覆盖列出的形式，**缺口**表示缺少专用声明，**宿主**表示由消费项目负责。表中的缺口仅描述 StateClause，不能据此判断上游 beta 的支持范围。
 
@@ -50,6 +50,8 @@
 | 身份与快照               | 缺口 | 无自定义调用 id、systemId 或 onSnapshot。children 别名仅用于绑定                                             | `Invoke`                                                                                                                   |
 | 子机复用与其他逻辑       | 部分 | 仅 emit-pkg 支持同目录子机。具名传参，按别名绑定，退出调用态取消。无跨目录或任意外部逻辑来源                 | [子机消费者](../packages/statechart-compiler/tests/child-consumer.mts.txt)                                                 |
 | 启动、订阅、持久化与检查 | 宿主 | 工厂返回绑定逻辑。宿主创建和停止实例、订阅并管理快照。尚无异步子机跨重启恢复保证                             | [模拟时钟](../packages/statechart-compiler/tests/simulate.test.ts)、[恢复探针](../experiments/xstate-v6/probes/README.md)  |
+
+[恢复实验](../experiments/xstate-v6/probes/README.md)仅验证同一进程内的 JSON 往返。在父子机完成竞态中，完整 Durable 检查点能保留排队的完成事件，单独保存快照可能丢失该事件。中断并恢复挂起的调用可能重复外部写入。版本不匹配的快照会被拒绝，直接重放旧事件仍可能产生不同结果。
 
 ## StateClause 扩展与验证边界
 

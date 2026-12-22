@@ -23,7 +23,7 @@
 | 4 · Effect 接入  | TASK-34–35           | 通过 OperationContract 和宿主 Service 映射交付 Effect 入口                                  | 缺服务和混合运行时绑定可诊断，依赖推导深度有验证，取消释放资源。根入口和规则入口的 JS 与声明文件均不引入 Effect 或宿主服务     |
 | 5 · 工具与可靠性 | TASK-36–37           | 核验结构导出，评估机器版本、快照恢复与 Durable 工作流                                       | 区分 DSL 诊断、纯数据验证、TypeScript 检查和真实 Actor 轨迹。按故障复现结果明确恢复保证                                        |
 
-TASK-32 至 TASK-35 已实现控制流、事件方向、操作契约与双目标包。TASK-36 核验结构导出与工具链，TASK-37 评估恢复边界。
+TASK-32 至 TASK-35 已实现控制流、事件方向、操作契约与双目标包。TASK-36 已用[结构投影与真实 Actor 对照](../CONTRIBUTING.md#读取结构投影)核验工具链。TASK-37 的[恢复实验](../experiments/xstate-v6/probes/README.md)复现了完成事件丢失、外部操作重复和跨版本重放偏差。生产持久化仍未开放。
 
 **实验基线**：Phase 0 隔离锁定 `xstate@6.0.0-beta.14`、`@xstate/effect@1.0.0-beta.6`、`effect@4.2.1`。复测第 10 和 11 层的服务传播、[定时器饥饿](https://github.com/statelyai/xstate/issues/5890)、[三级取消](https://github.com/statelyai/xstate/issues/5867)和[子机快照竞态](https://github.com/statelyai/xstate/issues/5892)。在恢复测试通过前，不承诺异步子机跨重启恢复。
 
