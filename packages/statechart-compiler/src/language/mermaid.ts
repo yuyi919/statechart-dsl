@@ -105,7 +105,11 @@ export function compileMachineToMermaid(machine: Machine): string {
         }
       }
       for (const inv of state.invokes) {
-        const prefix = state.completions.length ? `invoke ${inv.actor.$refText} ` : ""
+        const prefix = inv.child
+          ? `invoke ${inv.alias}: ${inv.child} `
+          : state.completions.length && inv.actor
+            ? `invoke ${inv.actor.$refText} `
+            : ""
         for (const br of inv.branches) emitEdge(br, prefix + br.kind)
       }
     } else if (isParallelState(state)) {

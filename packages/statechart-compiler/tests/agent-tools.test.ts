@@ -165,6 +165,7 @@ describe("Agent deterministic tools (validate / outline / eval / mermaid / cover
         "payment-receipt.sc",
         "payment-status.sc",
         "payment-routing.sc",
+        "child/child-checkout.sc",
       ].map((file) => ({
         name: "examples/" + file,
         source: fs.readFileSync(path.resolve(PKG_ROOT, "examples", file), "utf-8"),
@@ -337,4 +338,17 @@ test("outline reports a transient choice separately from atomic states", async (
     final Done
   }`)
   expect(report.machines[0]?.states).toContainEqual({ name: "Route", kind: "choice" })
+})
+
+test("Mermaid distinguishes primary and backup calls to the same child", async () => {
+  const source = fs.readFileSync(path.join(PKG_ROOT, "examples/child/child-checkout.sc"), "utf8")
+  const report = await compileStatechartSourceToMermaid(source)
+  expect(report.ok).toBe(true)
+  expect(report.mermaid).toContain(
+    "charging --> finished : invoke primary: PaymentFlow onDone / assign receipt",
+  )
+  expect(report.mermaid).toContain(
+    "retry --> finished : invoke backup: PaymentFlow onDone / assign receipt",
+  )
+  expect(report.machines[1]?.mermaid).toContain("charging --> failed : onError")
 })

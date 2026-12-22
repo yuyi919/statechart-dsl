@@ -104,6 +104,7 @@ export const TRACKED_GRAMMAR_CONSTRUCTS = [
   "AfterTransition",
   "GuardedAfterTransition",
   "Invoke",
+  "ChildInvoke",
 ] as const
 
 export type GrammarConstructName = (typeof TRACKED_GRAMMAR_CONSTRUCTS)[number]
@@ -227,7 +228,7 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
       hits.add("AfterTransition")
       if (node.guard) hits.add("GuardedAfterTransition")
     }
-    if (isInvoke(node)) hits.add("Invoke")
+    if (isInvoke(node)) hits.add(node.child ? "ChildInvoke" : "Invoke")
   }
 
   return hits
