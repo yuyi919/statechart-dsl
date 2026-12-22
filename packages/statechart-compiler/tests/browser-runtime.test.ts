@@ -114,6 +114,14 @@ describe("@starter/statechart-compiler/browser", () => {
     expect(v1.ok).toBe(true)
     expect(store.getCurrent()?.version).toBe(1)
 
+    const typo = await store.apply(SAMPLE_EMOTION_SC.replace("kind: string", "kind: string2"))
+    expect(typo).toMatchObject({
+      ok: false,
+      errors: [{ message: expect.stringContaining("string2") }],
+    })
+    expect(store.getCurrent()?.version).toBe(1)
+    expect(store.snapshot().historyDepth).toBe(0)
+
     const bad = await store.apply(`
       machine Broken {
         events { GO }

@@ -81,3 +81,70 @@ test("TASK-6.5 retains distinct diagnostics at the same position", () => {
   const diagnostics = ["one", "two"].map((message) => ({ severity: 1 as const, range, message }))
   expect(normalizeDiagnostics({ diagnostics }).map((d) => d.message)).toEqual(["one", "two"])
 })
+
+test("points at the unknown name inside a nested type and suggests a correction", async () => {
+  const source = "machine M { context { x: Record<string, (string2 | null)[]> } }"
+  const column = source.indexOf("string2") + 1
+  const report = await validateStatechartSource(source)
+  expect(report.ok).toBe(false)
+  expect(report.diagnostics).toEqual([
+    {
+      severity: "error",
+      message: "Unknown type 'string2'. Did you mean 'string'?",
+      line: 1,
+      column,
+      endLine: 1,
+      endColumn: column + "string2".length,
+    },
+  ])
+})
+
+test("resolves forward references and nested built-ins in file and machine declarations", async () => {
+  const report = await validateStatechartSource(`
+    type Batch = ReadonlyArray<Partial<Item>>
+    data Result { Found(id: Id) }
+    newtype Id = string
+    type Item = { id: Id, result: Result, time?: Date }
+    machine A {
+      events { GO(ids: Array<LocalId>, items: Batch) }
+      actors { fetch: Promise<Record<string, Local>> }
+      type Local = Pick<Item, "id"> | Omit<Item, "time"> | LocalResult
+      data LocalResult { Saved(id: LocalId) }
+      newtype LocalId = number
+    }
+    machine B { type Local = boolean | undefined | void | unknown | never | null }
+  `)
+  expect(report.diagnostics).toEqual([])
+})
+
+test("isolates machine types from file declarations, sibling machines and other documents", async () => {
+  const report = await validateStatechartSource(`
+    type Bad = Local
+    machine A { type Local = string }
+    machine B { events { GO(x: Local, y: A.Local) } }
+  `)
+  expect(report.diagnostics.map((d) => d.message)).toEqual([
+    "Unknown type 'Local'.",
+    "Unknown type 'Local'.",
+    "Unknown type 'A.Local'.",
+  ])
+  expect((await validateStatechartSource("type Copy = Bad machine C {}")).ok).toBe(false)
+})
+
+test.each([
+  ["Promise", "Promise", 1, 0],
+  ["Array<Record<string>>", "Record", 2, 1],
+  ["Array<string, number>", "Array", 1, 2],
+  ["boolean<number>", "boolean", 0, 1],
+  ["User<string>", "User", 0, 1],
+] as const)("checks type argument count for %s", async (type, name, expected, actual) => {
+  const report = await validateStatechartSource(
+    `type User = string machine M { actions { save(x: ${type}) } }`,
+  )
+  expect(report.diagnostics).toMatchObject([
+    {
+      severity: "error",
+      message: `Type '${name}' expects ${expected} type argument${expected === 1 ? "" : "s"}, got ${actual}.`,
+    },
+  ])
+})

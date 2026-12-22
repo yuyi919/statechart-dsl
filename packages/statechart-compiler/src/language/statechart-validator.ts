@@ -41,6 +41,7 @@ import {
   type MatchArm,
   type MatchTransitionBody,
   type Model,
+  type NamedTypeRef,
   type Pattern,
   type RecordType,
   type Region,
@@ -57,6 +58,7 @@ export function registerValidationChecks(services: StatechartServices): void {
   const validator = services.validation.StatechartValidator
   const checks: ValidationChecks<StatechartAstType> = {
     DataDecl: [validator.checkUniqueDataVariants],
+    NamedTypeRef: [validator.checkNamedTypeRef],
     RecordType: [validator.checkRecordNoReservedFields],
     RulesetDecl: [validator.checkRulesetWildcardPosition],
     MatchTransitionBody: [validator.checkMatchExhaustiveness],
@@ -82,7 +84,78 @@ export function registerValidationChecks(services: StatechartServices): void {
   registry.register(checks, validator)
 }
 
+// null is a LiteralType in the grammar, not a NamedTypeRef.
+const builtinTypeArity = new Map<string, number>([
+  ["string", 0],
+  ["number", 0],
+  ["boolean", 0],
+  ["undefined", 0],
+  ["void", 0],
+  ["unknown", 0],
+  ["never", 0],
+  ["any", 0],
+  ["object", 0],
+  ["bigint", 0],
+  ["symbol", 0],
+  ["Date", 0],
+  ["Error", 0],
+  ["RegExp", 0],
+  ["Promise", 1],
+  ["PromiseLike", 1],
+  ["Array", 1],
+  ["ReadonlyArray", 1],
+  ["Set", 1],
+  ["ReadonlySet", 1],
+  ["Partial", 1],
+  ["Required", 1],
+  ["Readonly", 1],
+  ["NonNullable", 1],
+  ["Awaited", 1],
+  ["Record", 2],
+  ["Map", 2],
+  ["ReadonlyMap", 2],
+  ["Pick", 2],
+  ["Omit", 2],
+  ["Exclude", 2],
+  ["Extract", 2],
+])
+
+// Allow one insertion, deletion or substitution, but avoid guessing between ties.
+function isOneEditAway(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false
+  let i = 0
+  while (i < a.length && a[i] === b[i]) i++
+  if (a.length === b.length) return i < a.length && a.slice(i + 1) === b.slice(i + 1)
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1)
+}
+
 export class StatechartValidator {
+  checkNamedTypeRef = (node: NamedTypeRef, accept: ValidationAcceptor): void => {
+    const { name, typeArgs } = node
+    if (!name) return
+    const machine = AstUtils.getContainerOfType(node, isMachine)
+    const model = AstUtils.getContainerOfType(node, isModel)
+    const local = machine?.typeDecls ?? []
+    const shared = model?.declarations ?? []
+    const declared = local.some((d) => d.name === name) || shared.some((d) => d.name === name)
+    const expected = declared ? 0 : builtinTypeArity.get(name)
+    if (expected === undefined) {
+      const names = new Set([
+        ...builtinTypeArity.keys(),
+        ...[...local, ...shared].map((d) => d.name),
+      ])
+      const matches = [...names].filter((candidate) => candidate && isOneEditAway(name, candidate))
+      const hint = matches.length === 1 ? ` Did you mean '${matches[0]}'?` : ""
+      accept("error", `Unknown type '${name}'.${hint}`, { node, property: "name" })
+    } else if (typeArgs.length !== expected) {
+      accept(
+        "error",
+        `Type '${name}' expects ${expected} type argument${expected === 1 ? "" : "s"}, got ${typeArgs.length}.`,
+        { node, property: "name" },
+      )
+    }
+  }
+
   checkEventFields = (machine: Machine, accept: ValidationAcceptor): void => {
     const fields = new Set(["type"])
     for (const section of machine.sections) {

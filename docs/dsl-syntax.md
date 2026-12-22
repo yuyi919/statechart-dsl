@@ -97,6 +97,14 @@ machine Greeting {
 | `type Payload = { score: number, note?: string }`     | 对象结构类型（`?` 表示可选）。**禁止在 `{ ... }` 内使用 `_tag` 或 `_adt`**（与上面两种类型的内部标签冲突） |
 | `type Mixed = Decision \| UserId \| "bypass" \| null` | 自由混用多种类型、字符串/数字字面量与 `null`                                                               |
 
+命名类型可以前向引用。文件顶层声明对本文件的所有状态机可见，机内声明只在该机内可见。自定义类型不接收类型参数。内置类型按参数个数分组如下。
+
+- 无参数的类型包括 `string`、`number`、`boolean`、`undefined`、`void`、`unknown`、`never`、`any`、`object`、`bigint`、`symbol`、`Date`、`Error`、`RegExp`。另可直接写字面量类型 `null`。
+- 接收一个参数的类型包括 `Promise`、`PromiseLike`、`Array`、`ReadonlyArray`、`Set`、`ReadonlySet`、`Partial`、`Required`、`Readonly`、`NonNullable`、`Awaited`。
+- 接收两个参数的类型包括 `Record`、`Map`、`ReadonlyMap`、`Pick`、`Omit`、`Exclude`、`Extract`。
+
+旧脚本中未声明的类型名（如 `string2`）和外部限定名（如 `SDK.User`）现在会报错。请修正拼写或在本文件声明对应类型，如 `type User = { id: string }`。嵌套类型如 `Promise<Record<string, User[]>>` 会逐层检查名称与参数个数。类型兼容性和泛型约束仍由 TypeScript 检查。
+
 ## 4. `machine` 内部声明块
 
 所有声明区块（`context`、`events`、`actions`、`guards`、`actors`、`facts`、`ruleset` 和机内类型声明）必须放在 `initial` 和所有状态（`state`、`parallel`、`final`）之前。脚本中的 `ctx.*` 对应 CLI `eval -i` 输入的 `context` 对象，顶层键不能写成 `ctx`。

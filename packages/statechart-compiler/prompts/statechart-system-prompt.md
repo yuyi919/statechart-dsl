@@ -26,6 +26,10 @@ data Decision {
 }
 ```
 
+- Use only built-ins or visible `data`, `newtype`, and `type` declarations. File declarations are shared within that file. Machine declarations stay in that machine. Forward references work. User types take no type arguments.
+- No arguments are needed for `string`, `number`, `boolean`, `null`, `undefined`, `void`, `unknown`, `never`, `any`, `object`, `bigint`, `symbol`, `Date`, `Error`, `RegExp`.
+- Supply one argument for `Promise`, `PromiseLike`, `Array`, `ReadonlyArray`, `Set`, `ReadonlySet`, `Partial`, `Required`, `Readonly`, `NonNullable`, `Awaited`.
+- Supply two arguments for `Record`, `Map`, `ReadonlyMap`, `Pick`, `Omit`, `Exclude`, `Extract`. Nested types like `Promise<Record<string, Money[]>>` are checked at every level. Previously accepted unknown names like `string2` and external names like `SDK.User` now fail validation.
 - Construct values with `UserId("u_1")`, `Decision.Approve`, `Decision.Review("check")`.
 - Never write `new Decision.Review(...)` or object literals `{ ... }` as values (`ValueExpr` supports literals, `null`, paths, and constructor calls only).
 
