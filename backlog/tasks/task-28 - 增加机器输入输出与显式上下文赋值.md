@@ -1,10 +1,11 @@
 ---
 id: TASK-28
 title: 增加机器输入输出与显式上下文赋值
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-22T07:34:39Z'
-updated_date: '2026-12-22T08:40:07Z'
+updated_date: '2026-12-22T08:42:24Z'
 labels:
   - xstate-v6
   - phase-3
