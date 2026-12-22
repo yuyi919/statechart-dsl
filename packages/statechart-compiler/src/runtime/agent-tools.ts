@@ -10,14 +10,16 @@ import {
   isChoiceState,
   isFinalState,
   isGuardsSection,
+  isHistoryState,
   isNewtypeDecl,
   isParallelState,
   isTypeAliasDecl,
   type Machine,
   type Model,
-  type StateNode,
+  type RootState,
   type TopLevelDecl,
 } from "../language/generated/ast.js"
+import { collectQualifiedStates } from "../language/statechart-scope.js"
 import { compileMachineToMermaid } from "../language/mermaid.js"
 import { createStatechartServices, type StatechartServices } from "../language/statechart-module.js"
 import {
@@ -52,7 +54,7 @@ export interface RulesetOutline {
 
 export interface StateOutline {
   readonly name: string
-  readonly kind: "atomic" | "compound" | "parallel" | "final" | "choice"
+  readonly kind: "atomic" | "compound" | "parallel" | "final" | "choice" | "history"
 }
 
 export interface MachineOutline {
@@ -67,6 +69,10 @@ export interface MachineOutline {
   readonly facts: readonly string[]
   readonly rulesets: readonly RulesetOutline[]
   readonly states: readonly StateOutline[]
+  readonly history?: readonly (StateOutline & {
+    readonly kind: "history"
+    readonly mode: "shallow" | "deep"
+  })[]
 }
 
 export interface OutlineSourceReport {
@@ -150,7 +156,7 @@ function summarizeTypeDecl(decl: TopLevelDecl): TypeDeclOutline {
   return Object.freeze({ kind: "type", name: "" })
 }
 
-function summarizeState(node: StateNode): StateOutline {
+function summarizeState(node: RootState): StateOutline {
   const kind: StateOutline["kind"] = isFinalState(node)
     ? "final"
     : isParallelState(node)
@@ -164,6 +170,11 @@ function summarizeState(node: StateNode): StateOutline {
 }
 
 function summarizeMachine(machine: Machine): MachineOutline {
+  const history = collectQualifiedStates(machine).flatMap(([name, node]) =>
+    isHistoryState(node)
+      ? [Object.freeze({ name, kind: "history" as const, mode: node.mode })]
+      : [],
+  )
   const contextFields = machine.sections
     .filter(isContextSection)
     .flatMap((s) => s.fields.map((f) => f.name))
@@ -206,6 +217,7 @@ function summarizeMachine(machine: Machine): MachineOutline {
     facts: Object.freeze(factNames),
     rulesets: Object.freeze(rulesets),
     states: Object.freeze(machine.states.map(summarizeState)),
+    ...(history.length ? { history: Object.freeze(history) } : {}),
   })
 }
 

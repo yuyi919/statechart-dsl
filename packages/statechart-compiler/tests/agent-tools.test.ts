@@ -352,3 +352,61 @@ test("Mermaid distinguishes primary and backup calls to the same child", async (
   )
   expect(report.machines[1]?.mermaid).toContain("charging --> failed : onError")
 })
+
+const controls = `machine Editor {
+  events { TOUCH RETRY START RESUME }
+  actions { log }
+  guards { stale }
+  initial Active
+  state Active {
+    initial Edit
+    tags "busy", "editing"
+    history shallow page -> Edit
+    history deep cursor -> Edit
+    state Edit {
+      on TOUCH / log
+      on RETRY -> Edit reenter
+      after 5s / log
+      timeout 1m [stale] -> Paused
+    }
+  }
+  state Paused {
+    on START -> Active.page
+    on RESUME -> Active.cursor
+  }
+}`
+
+test("Mermaid separates targetless effects from self transitions and labels history fallback", async () => {
+  const report = await compileStatechartSourceToMermaid(controls)
+  expect(report.diagnostics).toEqual([])
+  expect(report.mermaid).toContain("Active : Active (tags busy, editing)")
+  expect(report.mermaid).toContain("page : page (history shallow)")
+  expect(report.mermaid).toContain("cursor : cursor (history deep)")
+  expect(report.mermaid).toContain("cursor --> Edit : fallback")
+  expect(report.mermaid).toContain("Paused --> cursor : RESUME")
+  expect(report.mermaid).toContain(
+    "Edit : Edit (targetless TOUCH / action log / targetless after 5s / action log)",
+  )
+  expect(report.mermaid).toContain("Edit --> Edit : RETRY / reenter")
+  expect(report.mermaid).toContain("Edit --> Paused : timeout 1m [stale]")
+  expect(report.mermaid).not.toContain("Edit --> Edit : TOUCH")
+})
+
+test("outline qualifies nested history without changing the top-level state list", async () => {
+  const result = await outlineStatechartSource(controls)
+  expect(result.machines[0]?.history).toEqual([
+    { kind: "history", name: "Active.page", mode: "shallow" },
+    { kind: "history", name: "Active.cursor", mode: "deep" },
+  ])
+})
+
+test("Mermaid keeps tags in a single description even with diagram punctuation", async () => {
+  const report = await compileStatechartSourceToMermaid(`machine M {
+    initial Join
+    parallel Join {
+      tags "编辑", "x:%%"
+      region Worker { initial Idle state Idle }
+    }
+  }`)
+  expect(report.mermaid).toContain("Join : Join (tags 编辑, x#58;#37;#37;)")
+})

@@ -171,3 +171,16 @@ test("Friday decision uses the requested late threshold", async () => {
   )
   expect(result).toMatchObject({ behavior: "failed", passed: false })
 })
+
+test("targetless actions cannot satisfy required DoorLock destinations", async () => {
+  const candidate = door.referenceCode
+    .replace("initial locked", "actions { log } initial locked")
+    .replace("LOCK -> locked", "LOCK / log")
+    .replace("after 30s -> locked", "after 30s / log")
+  const result = await scoreStatechartCandidate(door, candidate)
+  expect(result.validation.ok).toBe(true)
+  expect(result.structuralFailures).toEqual([
+    "unlocked on LOCK -> locked",
+    "unlocked after 30s -> locked",
+  ])
+})

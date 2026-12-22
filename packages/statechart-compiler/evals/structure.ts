@@ -48,7 +48,7 @@ function direct(
     !!body &&
     isDirectTransitionBody(body) &&
     !body.guard &&
-    body.target.ref === target
+    body.target?.ref === target
   )
 }
 
@@ -68,7 +68,7 @@ export const doorLock: StructureCheck = (m) => {
       !!timer &&
       !timer.guard &&
       parseDurationToMs(timer.delay) === 30_000 &&
-      timer.target.ref === locked,
+      timer.target?.ref === locked,
   }
 }
 

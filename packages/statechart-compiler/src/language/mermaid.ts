@@ -6,6 +6,7 @@ import {
   isDirectTransitionBody,
   isEventTransition,
   isFinalState,
+  isHistoryState,
   isLiteralPattern,
   isMatchTransitionBody,
   isNumberLiteral,
@@ -53,9 +54,19 @@ export function compileMachineToMermaid(machine: Machine): string {
 
   const emitState = (state: StateNode, indent: string) => {
     const from = id(state)
+    // Mermaid permits only one description for a composite state.
+    const details: string[] = []
+    const start = lines.length
     const emitEdge = (edge: Edge, label: string) => {
       const guard = "guard" in edge && edge.guard ? ` [${edge.guard.guard.$refText}]` : ""
-      lines.push(`${indent}${from} --> ${id(edge.target.ref)} : ${label}${guard}${edgeLabel(edge)}`)
+      const caption = label + guard + edgeLabel(edge)
+      if (edge.target) lines.push(`${indent}${from} --> ${id(edge.target.ref)} : ${caption}`)
+      else details.push(`targetless ${caption}`)
+    }
+    if (isHistoryState(state)) {
+      lines.push(`${indent}${from} : ${from} (history ${state.mode})`)
+      lines.push(`${indent}${from} --> ${id(state.target.ref)} : fallback`)
+      return
     }
     if (isFinalState(state)) {
       const output = state.output ? ` : output ${valueLabel(state.output)}` : ""
@@ -71,16 +82,13 @@ export function compileMachineToMermaid(machine: Machine): string {
       return
     }
     if (isCompoundState(state)) {
-      // Mermaid replaces the displayed name and permits only one composite state description.
-      const details = []
       if (state.params.length) details.push(`input ${state.params.map((p) => p.name).join(", ")}`)
       if (state.refinements.length)
         details.push(`where ${state.refinements.map((p) => p.name).join(", ")}`)
-      if (details.length) lines.push(`${indent}${from} : ${from} (${details.join(" / ")})`)
       if (state.children.length > 0) {
         lines.push(`${indent}state ${from} {`)
-        const initial =
-          state.initial?.ref ?? (state.children.length === 1 ? state.children[0] : undefined)
+        const children = state.children.filter((child) => !isHistoryState(child))
+        const initial = state.initial?.ref ?? (children.length === 1 ? children[0] : undefined)
         if (initial) {
           lines.push(`${indent}    [*] --> ${id(initial)}${inputLabel(state.initialArgs, " : ")}`)
         }
@@ -101,7 +109,7 @@ export function compileMachineToMermaid(machine: Machine): string {
             }
           }
         } else {
-          emitEdge(tr, `after ${tr.delay}`)
+          emitEdge(tr, `${tr.timeout ? "timeout" : "after"} ${tr.delay}`)
         }
       }
       for (const inv of state.invokes) {
@@ -130,6 +138,9 @@ export function compileMachineToMermaid(machine: Machine): string {
       lines.push(`${indent}}`)
     }
     for (const edge of state.completions) emitEdge(edge, "onDone")
+    if (state.tags.length) details.unshift(`tags ${state.tags.map(tagLabel).join(", ")}`)
+    if (details.length)
+      lines.splice(start, 0, `${indent}${from} : ${from} (${details.join(" / ")})`)
   }
 
   for (const s of machine.states) {
@@ -143,12 +154,19 @@ function inputLabel(args: ValueExpr[], separator: string): string {
   return args.length ? `${separator}input(${args.map(valueLabel).join(", ")})` : ""
 }
 
-function edgeLabel({ actions, assignments, targetArgs }: Edge): string {
+function tagLabel(tag: string): string {
+  // Keep arbitrary tag text on one line and out of Mermaid syntax.
+  return tag.replace(/[^\p{L}\p{N}_-]/gu, (c) => `#${c.codePointAt(0)};`)
+}
+
+function edgeLabel(edge: Edge): string {
+  const { actions, assignments, targetArgs } = edge
+  const reenter = "reenter" in edge && edge.reenter ? " / reenter" : ""
   const patch = assignments.length ? ` / assign ${assignments.map((a) => a.name).join(", ")}` : ""
   const effects = actions.length
     ? ` / action ${actions.map((a) => a.action.$refText).join(", ")}`
     : ""
-  return inputLabel(targetArgs, " / ") + patch + effects
+  return inputLabel(targetArgs, " / ") + reenter + patch + effects
 }
 
 function valueLabel(output: ValueExpr): string {
