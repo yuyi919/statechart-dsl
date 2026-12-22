@@ -793,7 +793,7 @@ function compilePatternMatch(
     ]
     const bindings: Array<{ name: string; expr: string }> = []
     for (const f of pattern.fields) {
-      checks.push(`'${f.name}' in ${varName}`)
+      checks.push(`globalThis.Object.hasOwn(${varName}, '${f.name}')`)
       const access = `${varName}.${f.name}`
       if (f.pattern) {
         const sub = compilePatternMatch(access, f.pattern, registry)
@@ -834,6 +834,7 @@ function compileConstructorPattern(
 
     pattern.args.forEach((arg, idx) => {
       const key = isNamedPatternArg(arg) ? arg.fieldName : variant?.params[idx]?.name
+      checks.push(`globalThis.Object.hasOwn(${varName}, '${key}')`)
       const sub = compilePatternMatch(varName + "." + key, arg.pattern, registry)
       checks.push(sub.check)
       bindings.push(...sub.bindings)
@@ -852,6 +853,7 @@ function compileConstructorPattern(
     ]
     const firstArg = pattern.args[0]
     if (firstArg) {
+      checks.push(`globalThis.Object.hasOwn(${varName}, 'value')`)
       const sub = compilePatternMatch(varName + ".value", firstArg.pattern, registry)
       checks.push(sub.check)
       bindings.push(...sub.bindings)

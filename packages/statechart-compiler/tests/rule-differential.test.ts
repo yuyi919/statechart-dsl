@@ -455,6 +455,53 @@ test.each(["browser", "v6", "v5"] as const)(
     expect.soft(classify({ _tag: "Wrap", x: { _tag: "Ticket", value: "a" } })).toBe("newtype")
     expect.soft(classify({ _tag: "Raw", prototype: "a", constructor: "b" })).toBe("text")
     expect.soft(classify({ _tag: "Raw", prototype: 123, constructor: "b" })).toBe("number")
-    if (target === "browser") expect(classify({ _tag: "Raw", prototype: 123 })).toBe("none")
+    expect(classify({ _tag: "Raw", prototype: 123 })).toBe("none")
+  },
+)
+
+test.each(["browser", "v6", "v5"] as const)(
+  "%s requires own fields for nested records and explicit constructor arguments",
+  async (target) => {
+    const src = `newtype Id = string
+      data Packet { Wrap(row: { prototype: string, note?: string }) Key(id: Id) Raw(row: { __proto__: string }) }
+      machine M {
+        events { GO(packet: Packet) }
+        ruleset read -> string {
+          event.packet is Packet.Wrap({prototype: "a", note: _}) => "note"
+          event.packet is Packet.Wrap({prototype: "a"}) => "yes"
+          event.packet is Packet.Key(id: Id(_)) => "key"
+          event.packet is Packet.Raw({__proto__}) => __proto__
+          _ => "no"
+        }
+        initial A
+        state A { on GO -> A }
+      }`
+    const live = await loadLiveRules(src)
+    assert(live.ok, JSON.stringify(live))
+    const aot = target === "browser" ? undefined : await compileFixture<RuleModule>(src, target)
+    const { bundle } = live
+    function read(packet: unknown) {
+      const input = { context: {}, event: { type: "GO", packet } }
+      return aot ? aot.evalRule_readWithTrace!(input) : bundle.evaluateRuleset("read", input)
+    }
+    function wrap(row: unknown) {
+      return read({ _adt: "Packet", _tag: "Wrap", row })
+    }
+    expect.soft(wrap({ prototype: "a" })).toMatchObject({ value: "yes" })
+    expect.soft(wrap({ prototype: "a", note: "" })).toMatchObject({ value: "note" })
+    expect.soft(wrap(Object.create({ prototype: "a" }))).toMatchObject({ value: "no" })
+    expect.soft(wrap({ __proto__: { note: "x" }, prototype: "a" })).toMatchObject({ value: "yes" })
+    const key = { _adt: "Packet", _tag: "Key" }
+    const id = { _tag: "Id", value: "x" }
+    expect.soft(read({ ...key, id })).toMatchObject({ value: "key" })
+    expect.soft(read({ ...key, __proto__: { id } })).toMatchObject({ value: "no" })
+    expect
+      .soft(read({ ...key, id: { _tag: "Id", __proto__: { value: "x" } } }))
+      .toMatchObject({ value: "no" })
+    const row = { ["__proto__"]: "safe" }
+    expect(read({ _adt: "Packet", _tag: "Raw", row })).toMatchObject({
+      value: "safe",
+      matchedArms: [{ bindings: row }],
+    })
   },
 )

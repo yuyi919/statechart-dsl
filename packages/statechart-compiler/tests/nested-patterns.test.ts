@@ -152,3 +152,19 @@ test.each(["event", "facts"])("is diagnoses invalid nested %s projections", asyn
   }`
   expect(await errors(source)).toContain(`Unknown field '${root}.packet.bad'.`)
 })
+
+test("repeated record fields cannot establish exhaustive coverage", async () => {
+  const source = `data Packet { Wrap(row: {flag: boolean}) }
+    machine M {
+      events { GO(packet: Packet) }
+      ruleset decide -> Packet { _ => event.packet }
+      initial A
+      state A { on GO -> match decide {
+        Packet.Wrap({flag: true, flag: false}) => A
+        Packet.Wrap({flag: false}) => A
+      } }
+    }`
+  expect(await errors(source)).toContainEqual(
+    expect.stringMatching(/Duplicate pattern field 'flag'/),
+  )
+})

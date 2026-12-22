@@ -109,7 +109,14 @@ function bind(
       )
       if (!variants.length)
         accept("error", "Record pattern cannot match the selected type.", { node: pattern })
+      const seen = new Set<string>()
       for (const field of pattern.fields) {
+        if (seen.has(field.name))
+          accept("error", `Duplicate pattern field '${field.name}'.`, {
+            node: field,
+            property: "name",
+          })
+        seen.add(field.name)
         const value = types.project(variants, [field.name]) ?? ["any"]
         if (field.pattern) visit(field.pattern, value)
         else add(field.name, value, field)

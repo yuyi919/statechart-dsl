@@ -720,10 +720,7 @@ function matchPattern(
     }
     const rec = value as Record<string, unknown>
     for (const field of pattern.fields) {
-      if (
-        FORBIDDEN_KEYS.has(field.name) ||
-        !Object.prototype.hasOwnProperty.call(rec, field.name)
-      ) {
+      if (!Object.hasOwn(rec, field.name)) {
         return false
       }
       const fieldVal = rec[field.name]
@@ -732,7 +729,11 @@ function matchPattern(
           return false
         }
       } else {
-        bindings[field.name] = fieldVal
+        Object.defineProperty(bindings, field.name, {
+          value: fieldVal,
+          enumerable: true,
+          configurable: true,
+        })
       }
     }
     return true

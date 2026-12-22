@@ -74,6 +74,7 @@ function pattern(
         p.args.forEach((arg, i) => {
           const key = arg.field ?? (variant ? variant.params[i]?.name : "value")
           if (!key) unsupported(machine, "pattern argument " + p.name)
+          checks.push(`globalThis.Object.hasOwn(${ref}, "${key}")`)
           visit(arg.pattern, ref + "." + key)
         })
       }
@@ -237,7 +238,10 @@ return { ${factObject} }
     function arm(i: number) {
       const { condition: when, result } = arms[i]!
       function hit(b: Bindings) {
-        const bound = Array.from(b, ([k, v]) => `${k}: ${v}`).join(", ")
+        const bound = Array.from(
+          b,
+          ([k, v]) => `${k === "__proto__" ? '["__proto__"]' : k}: ${v}`,
+        ).join(", ")
         const trace = `{ armIndex: ${i}, ruleId: "${rule.name}#${i}", wildcard: ${!when}, bindings: { ${bound} }, result: $result }`
         return `const $result: ${item} = ${read(result, b, itemType, rule.name + "#" + i)}
 ${first ? `return { ...$base, value: $result, matchedArms: [${trace}] }` : `$matched.push(${trace})`}`
