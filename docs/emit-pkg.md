@@ -2,6 +2,19 @@
 
 `statechart-cli emit-pkg` 只编译指定目录直接包含的全部 `.sc` 文件。它与默认的 `generate` 和 Web 共用 v6 生成器。`emit-pkg`校验整个目录，从[最小语义 IR](../packages/statechart-compiler/src/ir/model.ts) 生成 TypeScript，按 [ADR 0005](adr/0005-module-binding.md) 分别绑定每台机器。
 
+## 工作区结账示例
+
+[Playground 第六例](../README.md#试用主备支付)把 [Checkout](../examples/checkout/checkout.sc) 和 [PaymentFlow](../examples/checkout/payment.sc) 编译成同一个包。[Web 宿主](../apps/web/src/checkout.ts)从 `@stateclause/npm-example` 导入两个工厂，分别为 `primary` 和 `backup` 绑定模拟扣款。切换通道会中止主通道的请求。子机完成时，父机用一次 `assign` 写入凭据与通道，进入 `Settled where { receipt: string }`。
+
+只改 `examples/checkout` 下的模型。安装依赖后，在仓库根运行以下命令，依次构建编译器、运行 `emit-pkg`、执行生成包自带的 `tsc --noEmit && vp pack`。
+
+```sh
+pnpm exec vp run '@stateclause/web#build:checkout'
+git status --short -- examples/checkout examples/npm-example
+```
+
+核对并提交 [examples/npm-example](../examples/npm-example) 的生成文件和 `.stateclause.json`，忽略 `dist`。若摘要校验失败，先检查差异，将宿主改动移到包外，恢复受保护文件后再生成。不要手改摘要或生成脚本。开发服务器已在运行时，重启 `pnpm run dev` 可同时刷新包和页面上的 DSL。
+
 ## 示例
 
 在仓库根使用 Node 26 和 pnpm 12，先安装依赖并运行 `pnpm run build:packages`。以下 Bash 示例将交通灯、[支付凭据](../packages/statechart-compiler/examples/payment-receipt.sc)和[支付状态](../packages/statechart-compiler/examples/payment-status.sc)放入同一临时模块。
