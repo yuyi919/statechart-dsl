@@ -147,7 +147,7 @@ describe("Agent deterministic tools (validate / outline / eval / mermaid / cover
     expect(bad.error).toContain("Validation failed")
   })
 
-  test("analyzeStatechartGrammarCoverage reaches 100% across web examples and full-syntax-tour.sc", async () => {
+  test("analyzeStatechartGrammarCoverage reaches 100% across web and compiler examples", async () => {
     const webDir = path.resolve(PKG_ROOT, "../../apps/web/statecharts")
     const webFiles = fs
       .readdirSync(webDir)
@@ -157,10 +157,13 @@ describe("Agent deterministic tools (validate / outline / eval / mermaid / cover
         name: `apps/web/statecharts/${f}`,
         source: fs.readFileSync(path.join(webDir, f), "utf-8"),
       }))
-    const tourPath = path.resolve(PKG_ROOT, "examples/full-syntax-tour.sc")
+
     const sources = [
       ...webFiles,
-      { name: "examples/full-syntax-tour.sc", source: fs.readFileSync(tourPath, "utf-8") },
+      ...["full-syntax-tour.sc", "payment-receipt.sc"].map((file) => ({
+        name: "examples/" + file,
+        source: fs.readFileSync(path.resolve(PKG_ROOT, "examples", file), "utf-8"),
+      })),
     ]
 
     const report = await analyzeStatechartGrammarCoverage(sources)
@@ -170,4 +173,32 @@ describe("Agent deterministic tools (validate / outline / eval / mermaid / cover
     expect(report.missing).toEqual([])
     expect(report.coveragePercent).toBe(100)
   })
+})
+
+test("Mermaid labels show patch keys on every edge and omit arbitrary string contents", async () => {
+  const report = await compileStatechartSourceToMermaid(`machine M {
+    context { id: string = "" receipt: string = "" }
+    output: string
+    events { RESET ROUTE }
+    actors { pay: Promise<string> }
+    ruleset route -> boolean { _ => true }
+    initial waiting
+    state waiting {
+      on RESET -> done assign { id = "<img>", receipt = "" }
+      on ROUTE -> match route { _ => done assign { receipt = "ok" } }
+      after 1s -> failed assign { receipt = "" }
+      invoke pay { onDone -> done assign { receipt = event.output } }
+    }
+    final done output ctx.receipt
+    final failed output "<img>"
+  }`)
+  expect(report.mermaid).toBe(`stateDiagram-v2
+    [*] --> waiting
+    waiting --> done : RESET / assign id, receipt
+    waiting --> done : ROUTE [route => _] / assign receipt
+    waiting --> failed : after 1s / assign receipt
+    waiting --> done : onDone / assign receipt
+    done --> [*] : output ctx.receipt
+    failed --> [*] : output string
+`)
 })

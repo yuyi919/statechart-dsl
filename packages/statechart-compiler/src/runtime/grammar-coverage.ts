@@ -4,6 +4,7 @@ import {
   isActionsSection,
   isActorsSection,
   isAfterTransition,
+  isAssignment,
   isCompoundState,
   isConstructorPattern,
   isContextSection,
@@ -14,6 +15,7 @@ import {
   isFactsSection,
   isFinalState,
   isGuardsSection,
+  isInputSection,
   isInvoke,
   isLifecycleHook,
   isLiteralPattern,
@@ -22,6 +24,7 @@ import {
   isNamedPatternArg,
   isNewtypeDecl,
   isNullValue,
+  isOutputSection,
   isParallelState,
   isParenType,
   isPositionalPatternArg,
@@ -52,6 +55,8 @@ export const TRACKED_GRAMMAR_CONSTRUCTS = [
   "OptionalRecordField",
   "ParenType",
   "LiteralType",
+  "InputSection",
+  "OutputSection",
   "ContextSection",
   "EventsSection",
   "ActionsSection",
@@ -77,10 +82,12 @@ export const TRACKED_GRAMMAR_CONSTRUCTS = [
   "ConstructorPattern",
   "NamedPatternArg",
   "PositionalPatternArg",
+  "Assignment",
   "CompoundState",
   "NestedCompoundState",
   "ParallelState",
   "FinalState",
+  "FinalOutput",
   "EntryHook",
   "ExitHook",
   "DirectEventTransition",
@@ -138,6 +145,8 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
     if (isParenType(node)) hits.add("ParenType")
     if (isLiteralType(node)) hits.add("LiteralType")
 
+    if (isInputSection(node)) hits.add("InputSection")
+    if (isOutputSection(node)) hits.add("OutputSection")
     if (isContextSection(node)) hits.add("ContextSection")
     if (isEventsSection(node)) hits.add("EventsSection")
     if (isActionsSection(node)) hits.add("ActionsSection")
@@ -175,12 +184,16 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
     if (isNamedPatternArg(node)) hits.add("NamedPatternArg")
     if (isPositionalPatternArg(node)) hits.add("PositionalPatternArg")
 
+    if (isAssignment(node)) hits.add("Assignment")
     if (isCompoundState(node)) {
       hits.add("CompoundState")
       if (node.children.length > 0) hits.add("NestedCompoundState")
     }
     if (isParallelState(node)) hits.add("ParallelState")
-    if (isFinalState(node)) hits.add("FinalState")
+    if (isFinalState(node)) {
+      hits.add("FinalState")
+      if (node.output) hits.add("FinalOutput")
+    }
     if (isLifecycleHook(node)) {
       if (node.kind === "entry") hits.add("EntryHook")
       if (node.kind === "exit") hits.add("ExitHook")

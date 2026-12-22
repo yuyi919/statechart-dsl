@@ -12,12 +12,18 @@ test("invalid programs cannot add domain coverage", async () => {
 
 test("descriptor corpus covers grammar rules independently of domain features", async () => {
   const report = await analyzeCorpus(exampleCorpus())
-  expect(report.scope).toMatchObject({ valid: 6, total: 6, invalid: [] })
+  expect(report.scope).toMatchObject({ valid: 7, total: 7, invalid: [] })
   expect(report.grammar.missing).toEqual([])
-  expect(report.grammar.total).toBe(83)
+  expect(report.scope.excluded).toContain("EdgeEffects")
+  expect(report.grammar.usage).not.toHaveProperty("EdgeEffects")
+  expect(report.grammar.total).toBe(87)
   expect(report.grammar.diversity.entropy).toBeGreaterThan(0)
-  expect(report.domain.totalConstructs).toBe(46)
+  expect(report.domain.totalConstructs).toBe(50)
   expect(report.domain.missing).toEqual([])
+  const payment = report.domain.perFile.find((f) => f.name.endsWith("payment-receipt.sc"))
+  expect(payment?.covered).toEqual(
+    expect.arrayContaining(["InputSection", "OutputSection", "FinalOutput", "Assignment"]),
+  )
 })
 
 test("invalid documents do not add hidden comments, frequencies or diversity", async () => {
@@ -26,4 +32,11 @@ test("invalid documents do not add hidden comments, frequencies or diversity", a
   expect(report.scope.invalid).toMatchObject([{ name: "invalid" }])
   expect(report.grammar).toEqual((await analyzeCorpus([valid])).grammar)
   expect(report.grammar.missing).toContain("ML_COMMENT")
+})
+
+test("ordinary identifiers do not count as input, output or assignment", async () => {
+  const report = await analyzeStatechartGrammarCoverage([
+    { name: "legacy", source: "machine input { actions { assign } initial output final output }" },
+  ])
+  expect(report.covered).toEqual(["ActionsSection", "FinalState"])
 })

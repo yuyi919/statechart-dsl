@@ -9,8 +9,8 @@ languages:
     description: >-
       StateClause (.sc) is a typed statechart language with nominal ADTs (data), newtypes, structural TS type aliases,
       acyclic derived facts, multi-hit rulesets (first / collect / sum / max), pattern matching with where guards,
-      hierarchical/parallel states, timers (after), and async actor invocations that compiles to XState v6 TypeScript
-      and executes deterministically via a zero-eval runtime.
+      hierarchical/parallel states, timers (after), async actor invocations, typed machine input and output,
+      and explicit context assignments. It compiles to XState v6 TypeScript.
     caseInsensitive: false
     grammar: ./src/language/statechart.langium
 
@@ -53,6 +53,10 @@ examples:
     description: Exercises machine-scoped type declarations, array/parenthesized/optional record types, `null` values/patterns, `not` negation, named pattern args, nested compound states, `exit` hooks, and guarded `after` transitions.
     file: ./examples/full-syntax-tour.sc
     tags: [advanced, coverage, nested-states, named-patterns, hooks]
+  - name: Payment Receipt
+    description: Initializes context from input, writes the receipt on success and clears it on failure before returning final output.
+    file: ./examples/payment-receipt.sc
+    tags: [intermediate, input, output, assign, invoke]
 
 documentation:
   - src: ../../docs/dsl-syntax.md

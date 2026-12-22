@@ -20,12 +20,18 @@ export async function analyzeCorpus(sources: readonly { name: string; source: st
   })
   // Retain the denominator even when every input fails validation.
   const usage: Record<string, number> = {}
+  // Langium inlines fragments. They have no independent CST node to count.
+  const excluded = new Set<string>()
   for (const rule of Statechart.Grammar.rules) {
-    if (rule.name !== "WS" && !(GrammarAST.isParserRule(rule) && rule.entry)) usage[rule.name] = 0
+    if (rule.name === "WS" || (GrammarAST.isParserRule(rule) && (rule.entry || rule.fragment))) {
+      excluded.add(rule.name)
+    } else usage[rule.name] = 0
   }
   const domain = await collectCoverage(sources, Statechart, (doc) => {
     const { ruleUsage } = analyzer.collectSyntaxUsageStatistics(doc, Statechart.Grammar)
-    for (const [key, count] of Object.entries(ruleUsage)) usage[key] = (usage[key] ?? 0) + count
+    for (const [key, count] of Object.entries(ruleUsage)) {
+      if (!excluded.has(key)) usage[key] = (usage[key] ?? 0) + count
+    }
   })
   const missing = Object.keys(usage).filter((key) => usage[key] === 0)
   const invalid = domain.perFile.filter((file) => !file.ok)
@@ -34,7 +40,7 @@ export async function analyzeCorpus(sources: readonly { name: string; source: st
       valid: sources.length - invalid.length,
       total: sources.length,
       includeHiddenRules: true,
-      excluded: ["Model", "WS"],
+      excluded: [...excluded],
       invalid,
     },
     grammar: {

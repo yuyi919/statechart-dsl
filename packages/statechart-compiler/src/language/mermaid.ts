@@ -12,6 +12,8 @@ import {
   isRecordPattern,
   isStringLiteral,
   isWildcardPattern,
+  type Assignment,
+  type ValueExpr,
   type Literal,
   type Machine,
   type Pattern,
@@ -27,7 +29,8 @@ export function compileMachineToMermaid(machine: Machine): string {
 
   const emitState = (state: StateNode, indent: string) => {
     if (isFinalState(state)) {
-      lines.push(`${indent}${state.name} --> [*]`)
+      const output = state.output ? ` : output ${outputLabel(state.output)}` : ""
+      lines.push(`${indent}${state.name} --> [*]${output}`)
       return
     }
     if (isCompoundState(state)) {
@@ -47,27 +50,33 @@ export function compileMachineToMermaid(machine: Machine): string {
           if (isDirectTransitionBody(tr.body)) {
             const target = tr.body.target.ref?.name ?? "?"
             const guardTxt = tr.body.guard?.guard.ref ? ` [${tr.body.guard.guard.ref.name}]` : ""
-            lines.push(`${indent}${state.name} --> ${target} : ${evName}${guardTxt}`)
+            lines.push(
+              `${indent}${state.name} --> ${target} : ${evName}${guardTxt}${assignmentLabel(tr.body.assignments)}`,
+            )
           } else if (isMatchTransitionBody(tr.body)) {
             const rsName = tr.body.ruleset.ref?.name ?? "?"
             for (const arm of tr.body.arms) {
               const target = arm.target.ref?.name ?? "?"
               lines.push(
-                `${indent}${state.name} --> ${target} : ${evName} [${rsName} => ${patternLabel(arm.pattern)}]`,
+                `${indent}${state.name} --> ${target} : ${evName} [${rsName} => ${patternLabel(arm.pattern)}]${assignmentLabel(arm.assignments)}`,
               )
             }
           }
         } else {
           const target = tr.target.ref?.name ?? "?"
           const guardTxt = tr.guard?.guard.ref ? ` [${tr.guard.guard.ref.name}]` : ""
-          lines.push(`${indent}${state.name} --> ${target} : after ${tr.delay}${guardTxt}`)
+          lines.push(
+            `${indent}${state.name} --> ${target} : after ${tr.delay}${guardTxt}${assignmentLabel(tr.assignments)}`,
+          )
         }
       }
       for (const inv of state.invokes) {
         for (const br of inv.branches) {
           const target = br.target.ref?.name ?? "?"
           const guardTxt = br.guard?.guard.ref ? ` [${br.guard.guard.ref.name}]` : ""
-          lines.push(`${indent}${state.name} --> ${target} : ${br.kind}${guardTxt}`)
+          lines.push(
+            `${indent}${state.name} --> ${target} : ${br.kind}${guardTxt}${assignmentLabel(br.assignments)}`,
+          )
         }
       }
     } else if (isParallelState(state)) {
@@ -92,6 +101,21 @@ export function compileMachineToMermaid(machine: Machine): string {
   }
 
   return lines.join("\n") + "\n"
+}
+
+function assignmentLabel(assignments: Assignment[]): string {
+  return assignments.length ? ` / assign ${assignments.map((a) => a.name).join(", ")}` : ""
+}
+
+function outputLabel(output: ValueExpr): string {
+  switch (output.$type) {
+    case "NullValue":
+      return "null"
+    case "LiteralValue":
+      return isStringLiteral(output.value) ? "string" : renderLiteralText(output.value)
+    case "CallOrPathValue":
+      return output.isCall ? `${output.path}(...)` : output.path
+  }
 }
 
 function patternLabel(pattern: Pattern): string {
