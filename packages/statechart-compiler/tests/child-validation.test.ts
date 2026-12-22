@@ -211,4 +211,44 @@ test("validate referenced input and output signatures without importing unrelate
     )?.join(),
   ).toMatch(/other.sc.*Unknown type 'Missing'/)
   expect(await errors(caller, "machine B { type Unused = Missing }")).toEqual([])
+  expect(
+    await errors(checkout(), payment.replace("input {", "type X = string type X = number input {")),
+  ).toEqual([])
+})
+
+test("a caller cannot rely on an ambiguous child signature", async () => {
+  const caller = checkout()
+  for (const [child, message] of [
+    [
+      payment.replace("attempts: number", "attempts: number attempts: string"),
+      /Duplicate input field 'attempts'/,
+    ],
+    [
+      payment
+        .replace("attempts: number", "attempts: Count")
+        .replace("input {", "type Count = number type Count = string input {"),
+      /Duplicate type 'Count'/,
+    ],
+    [payment.replace("output:", "input { id: string } output:"), /Duplicate input section/],
+    [
+      payment.replace("output: Result", "output: Result output: number"),
+      /Duplicate output declaration/,
+    ],
+  ] as const) {
+    const diagnostics = await errors(caller, child)
+    expect(diagnostics).toHaveLength(1)
+    expect(diagnostics?.[0]).toMatch(/child.sc/)
+    expect(diagnostics?.[0]).toMatch(message)
+  }
+})
+
+test("child completions respect action parameter types even when the parent declares output events", async () => {
+  const caller = checkout(undefined, "onDone -> done / save(event.output)").replace(
+    "actions { save(value: Result)",
+    "events { E(output: number) } actions { save(value: number)",
+  )
+  expect((await errors(caller))?.join()).toMatch(/event.output.*not assignable.*number.*child.sc/)
+  expect((await errors(caller.replace("onDone", "onError")))?.join()).toMatch(
+    /Unknown field 'event.output'.*child.sc/,
+  )
 })

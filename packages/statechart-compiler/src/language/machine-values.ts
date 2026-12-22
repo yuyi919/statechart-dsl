@@ -37,6 +37,7 @@ import {
   type Machine,
   type Literal,
   type Pattern,
+  type Section,
   type TypeExpr,
   type ValueExpr,
 } from "./generated/ast.js"
@@ -157,16 +158,32 @@ export function checksInitializers(machine: Machine): boolean {
   )
 }
 
+export function checkSignatureSection(section: Section, accept: ValidationAcceptor) {
+  const sections = section.$container.sections
+  if (isOutputSection(section) && sections.find(isOutputSection) !== section)
+    accept("error", "Duplicate output declaration.", { node: section })
+  if (!isInputSection(section)) return
+  if (sections.find(isInputSection) !== section) {
+    accept("error", "Duplicate input section.", { node: section })
+    return
+  }
+  const keys = new Set<string>()
+  for (const node of section.fields) {
+    if (keys.has(node.name))
+      accept("error", `Duplicate input field '${node.name}'.`, { node, property: "name" })
+    keys.add(node.name)
+  }
+}
+
 export function checkMachineValues(machine: Machine, accept: ValidationAcceptor) {
   // Incomplete editor buffers may contain recovery nodes without their value or pattern.
   if (AstUtils.getDocument(machine).parseResult.parserErrors.length) return
   const children = resolveChildren(machine, accept)
   if (children.size) accept = childDiagnostics(children, accept)
   const checkInit = checksInitializers(machine)
-  const inputs = machine.sections.filter(isInputSection)
-  const outputs = machine.sections.filter(isOutputSection)
-  const input = inputs[0]
-  const output = outputs[0]
+  for (const section of machine.sections) checkSignatureSection(section, accept)
+  const input = machine.sections.find(isInputSection)
+  const output = machine.sections.find(isOutputSection)
   const context = machine.sections.filter(isContextSection).flatMap((section) => section.fields)
   const types = new ValueTypes(new Map(machineTypes(machine).map((d) => [d.name, d])))
   const entry = new StateEntry(context, types, accept)
@@ -180,14 +197,6 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
   const init: Scope = new Map()
   if (input) init.set("input", [{ fields: input.fields }])
 
-  for (const node of inputs.slice(1)) accept("error", "Duplicate input section.", { node })
-  for (const node of outputs.slice(1)) accept("error", "Duplicate output declaration.", { node })
-  const keys = new Set<string>()
-  for (const node of input?.fields ?? []) {
-    if (keys.has(node.name))
-      accept("error", `Duplicate input field '${node.name}'.`, { node, property: "name" })
-    keys.add(node.name)
-  }
   if (output && !machine.states.some(isFinalState)) {
     accept("error", "Machine output requires a top-level final state.", { node: output })
   }

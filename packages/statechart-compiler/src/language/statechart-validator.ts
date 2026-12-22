@@ -1,6 +1,11 @@
 import { childInvoke } from "./child-invokes.js"
 import { builtinTypeArity } from "./value-types.js"
-import { checkMachineValues, checksInitializers, isStateArgument } from "./machine-values.js"
+import {
+  checkMachineValues,
+  checkSignatureSection,
+  checksInitializers,
+  isStateArgument,
+} from "./machine-values.js"
 import {
   collectPatternBindings,
   referencedTypeName,
@@ -31,6 +36,7 @@ import {
   isEventTransition,
   isEventsSection,
   isInvokeBranch,
+  isSection,
   isFinalState,
   isLiteralPattern,
   isLiteralType,
@@ -175,7 +181,9 @@ export class StatechartValidator {
 
   checkImportedTypes = (model: Model, accept: ValidationAcceptor): void => {
     const imports = importedTypes(model)
-    for (const [decl, origin] of new Map([...childSignatures(model), ...imports])) {
+    const signatures = childSignatures(model)
+    const checked = new Set<Machine>()
+    for (const [decl, origin] of new Map([...signatures, ...imports])) {
       // Use the same checks regardless of the order in which documents validate.
       const report: ValidationAcceptor = (severity, message, info) => {
         if (severity !== "error") return
@@ -189,6 +197,16 @@ export class StatechartValidator {
           node: origin,
           relatedInformation: range ? [{ location: { uri, range }, message }] : [],
         })
+      }
+      if (isSection(decl)) {
+        checkSignatureSection(decl, report)
+        const child = decl.$container
+        if (!checked.has(child)) {
+          checked.add(child)
+          this.checkPrivateTypes(child, (severity, message, info) => {
+            if (signatures.has(info.node)) report(severity, message, info)
+          })
+        }
       }
       if (isDataDecl(decl)) this.checkUniqueDataVariants(decl, report)
       for (const node of AstUtils.streamAllContents(decl)) {
