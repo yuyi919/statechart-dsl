@@ -1,18 +1,33 @@
-import { actorCallbacks, actorSources, emitInvokes } from "./invoke.js"
+import { actorCallbacks, actorSources, emitInvokes, eventPayload } from "./invoke.js"
 import { emitRules, emitMatch } from "./rules.js"
 import type { CallIR, EdgeIR, MachineIR, ModuleIR, StateIR, TransitionIR } from "../ir/model.js"
-import { type Bindings, emitType, fields, unsupported, value } from "./types.js"
+import { type Bindings, emitType, fields, typedValue, unsupported, value } from "./types.js"
 
-function args(machine: MachineIR, call: CallIR, bindings?: Bindings) {
-  const params = call.args.map((arg) => value(arg, call, machine, bindings))
+function args(
+  machine: MachineIR,
+  call: CallIR,
+  bindings?: Bindings,
+  hookTypes?: ModuleIR["types"],
+) {
+  const slot = hookTypes && machine.slots.find((s) => s.kind === "action" && s.name === call.name)
+  const params = call.args.map((arg, i) =>
+    hookTypes && slot
+      ? typedValue(arg, machine, hookTypes, slot.params[i]?.type, machine.name + "." + call.name)
+      : value(arg, call, machine, bindings),
+  )
   if (machine.context.length) params.push("{ context, event }")
   return params
 }
 
-function actions(machine: MachineIR, calls: CallIR[], bindings?: Bindings) {
+function actions(
+  machine: MachineIR,
+  calls: CallIR[],
+  bindings?: Bindings,
+  hookTypes?: ModuleIR["types"],
+) {
   return calls.map(
     (call) =>
-      `enqueue(${["impl.actions." + call.name, ...args(machine, call, bindings)].join(", ")})`,
+      `enqueue(${["impl.actions." + call.name, ...args(machine, call, bindings, hookTypes)].join(", ")})`,
   )
 }
 
@@ -54,10 +69,12 @@ function stateConfig(machine: MachineIR, state: StateIR, types: ModuleIR["types"
       "states: " + block(state.children.map((child) => stateConfig(machine, child, types))),
     )
   for (const hook of ["entry", "exit"] as const) {
-    if (state[hook].length)
-      sections.push(
-        `${hook}: (${params(machine)}) => {\nconst event = $event($raw)\n${actions(machine, state[hook]).join("\n")}\n}`,
-      )
+    if (!state[hook].length) continue
+    // Hooks can observe any incoming event, including timers without payloads.
+    const body = actions(machine, state[hook], undefined, [...machine.types, ...types])
+    sections.push(
+      `${hook}: (${params(machine)}) => {\nconst event: { type: string${eventPayload(machine)} } = $event($raw)\n${body.join("\n")}\n}`,
+    )
   }
   // Calling enqueue selects a transition, so declining every branch must queue nothing.
   const on = new Map<string, TransitionIR[]>()

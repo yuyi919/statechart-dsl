@@ -261,20 +261,36 @@ test("rule-only machines expose a factory without synthetic states", async ({ on
   expect(code).not.toContain("initial:")
   const dir = process.env.STATECLAUSE_V6_DIR
   if (!dir) return
-  const stage = mkdtempSync(join(dir, ".policy-"))
-  onTestFinished(() => rmSync(stage, { recursive: true, force: true }))
-  const file = join(stage, "policy.mts")
-  writeFileSync(
-    file,
-    code +
-      `
+  expect(
+    runConsumer(
+      dir,
+      onTestFinished,
+      code +
+        `
 import { createActor } from "xstate"
 const actor = createActor(implementPolicy({})).start()
 const { context } = actor.getSnapshot()
 console.log(rulesPolicy.evalRule_accept({ context, event: { type: "CHECK" } }))
 actor.stop()
 `,
+    ),
+  ).toBe("true")
+}, 15000)
+
+test("a TypeError ADT cannot shadow required-slot errors", async ({ onTestFinished }) => {
+  const { source } = fixture(onTestFinished)
+  writeFileSync(source, "data TypeError { Bad }\n" + readFileSync(source, "utf8"))
+  const [doc] = await loadDocuments([source])
+  expect(emitSource(compileModuleIR(doc!.parseResult.value))).toContain(
+    'new globalThis.TypeError("Gate requires actions.note")',
   )
+})
+
+function runConsumer(dir: string, onTestFinished: (fn: () => void) => void, code: string) {
+  const stage = mkdtempSync(join(dir, ".consumer-"))
+  onTestFinished(() => rmSync(stage, { recursive: true, force: true }))
+  const file = join(stage, "consumer.mts")
+  writeFileSync(file, code)
   execFileSync(
     process.execPath,
     [
@@ -290,14 +306,46 @@ actor.stop()
     ],
     { stdio: "inherit" },
   )
-  expect(execFileSync(process.execPath, [file], { encoding: "utf8" }).trim()).toBe("true")
-})
+  return execFileSync(process.execPath, [file], { encoding: "utf8" }).trim()
+}
 
-test("a TypeError ADT cannot shadow required-slot errors", async ({ onTestFinished }) => {
+test("exit and entry actions read optional and required event fields", async ({
+  onTestFinished,
+}) => {
   const { source } = fixture(onTestFinished)
-  writeFileSync(source, "data TypeError { Bad }\n" + readFileSync(source, "utf8"))
-  const [doc] = await loadDocuments([source])
-  expect(emitSource(compileModuleIR(doc!.parseResult.value))).toContain(
-    'new globalThis.TypeError("Gate requires actions.note")',
+  writeFileSync(
+    source,
+    `machine Search {
+    events { QUERY(q: string) CLEAR }
+    actions { remember(q: string) show(q: string | undefined) }
+    initial idle
+    state idle { exit remember(event.q) on QUERY -> results }
+    state results { entry show(event.q) exit show(event.q) on CLEAR -> idle }
+  }`,
   )
-})
+  const [doc] = await loadDocuments([source])
+  const code = emitSource(compileModuleIR(doc!.parseResult.value))
+  const dir = process.env.STATECLAUSE_V6_DIR
+  if (dir) {
+    const result = runConsumer(
+      dir,
+      onTestFinished,
+      code +
+        `
+import { createActor } from "xstate"
+const log: string[] = []
+const actor = createActor(implementSearch({actions: {
+  remember(q) { log.push(q) },
+  show(q) { log.push(q ?? "empty") }
+}})).start()
+actor.send({type:"QUERY", q:"abc"})
+actor.send({type:"CLEAR"})
+actor.stop()
+console.log(JSON.stringify(log))
+`,
+    )
+    expect(JSON.parse(result)).toEqual(["abc", "abc", "empty"])
+  }
+  expect(code).toContain('$required($field(event, "q"), "Search.remember event.q")')
+  expect(code).toContain('enqueue(impl.actions.show, $field(event, "q"))')
+}, 15000)
