@@ -31,12 +31,12 @@ node --test --test-timeout=15000 --test-name-pattern='#5892' probes/runtime.test
 node --test --test-timeout=15000 probes/restore.test.ts
 ```
 
-| 中断点 | 观察结果 |
-| --- | --- |
-| [#5892](https://github.com/statelyai/xstate/issues/5892) 的 [Effect Actor](./runtime.test.ts) 执行 `sendAndAwait(GO)` 后立即保存 | 父机仍在 working，子机已 done。恢复后等 1 秒超时，父机仍 active 且处于 working。原 Actor 继续运行可到 success，在 success 保存再恢复也保留 success。 |
-| [同一对父子机](./runtime.test.ts)用 `createDurable` 执行 GO，等待 `executeEffects` 完成，在取下一条消息前保存 | 只恢复 `checkpoint.snapshot` 时，父机还在 working，第一次取消息就向宿主请求输入。完整检查点保留 `nextTransitionIndex = 2` 和一条 `xstate.done.actor`，恢复后消费它到达 success，下一次才请求宿主输入。宿主返回 EMPTY 作为标记，无需猜测调度时长。 |
-| [挂起调用](./restore.test.ts)模拟扣款已写入、服务尚未回包 | 用写入信号触发保存，子任务仍 active。关闭 Scope 确认中断，再恢复快照。记录依次为 charge、interrupted、charge，父机最终 paid。重启任务可能重复提交同一业务操作。 |
-| [版本不匹配](./restore.test.ts)时恢复 payment 的 idle 检查点，或从头重放 GO | 无迁移函数时，版本 2 拒绝版本 1 的快照（E36）。原执行与同版恢复都发出 paid。跳过快照直接在版本 2 重放同一事件，则发出 hold。三次效果 ID 都是 `1:0`，仅按 ID 命中旧日志会错用结果。 |
+| 中断点                                                                                                                           | 观察结果                                                                                                                                                                                                                                          |
+| -------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [#5892](https://github.com/statelyai/xstate/issues/5892) 的 [Effect Actor](./runtime.test.ts) 执行 `sendAndAwait(GO)` 后立即保存 | 父机仍在 working，子机已 done。恢复后等 1 秒超时，父机仍 active 且处于 working。原 Actor 继续运行可到 success，在 success 保存再恢复也保留 success。                                                                                              |
+| [同一对父子机](./runtime.test.ts)用 `createDurable` 执行 GO，等待 `executeEffects` 完成，在取下一条消息前保存                    | 只恢复 `checkpoint.snapshot` 时，父机还在 working，第一次取消息就向宿主请求输入。完整检查点保留 `nextTransitionIndex = 2` 和一条 `xstate.done.actor`，恢复后消费它到达 success，下一次才请求宿主输入。宿主返回 EMPTY 作为标记，无需猜测调度时长。 |
+| [挂起调用](./restore.test.ts)模拟扣款已写入、服务尚未回包                                                                        | 用写入信号触发保存，子任务仍 active。关闭 Scope 确认中断，再恢复快照。记录依次为 charge、interrupted、charge，父机最终 paid。重启任务可能重复提交同一业务操作。                                                                                   |
+| [版本不匹配](./restore.test.ts)时恢复 payment 的 idle 检查点，或从头重放 GO                                                      | 无迁移函数时，版本 2 拒绝版本 1 的快照（E36）。原执行与同版恢复都发出 paid。跳过快照直接在版本 2 重放同一事件，则发出 hold。三次效果 ID 都是 `1:0`，仅按 ID 命中旧日志会错用结果。                                                                |
 
 ### 宿主边界与复审条件
 

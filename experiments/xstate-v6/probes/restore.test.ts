@@ -36,8 +36,9 @@ await test("restoring a pending Effect retries a write made before interruption"
       Effect.gen(function* () {
         const actor = yield* createEffectActor(payment)
         yield* Effect.promise(() => written.promise).pipe(Effect.timeout("2 seconds"))
-        const pending: ReturnType<typeof actor.getPersistedSnapshot> =
-          JSON.parse(JSON.stringify(actor.getPersistedSnapshot()))
+        const pending: ReturnType<typeof actor.getPersistedSnapshot> = JSON.parse(
+          JSON.stringify(actor.getPersistedSnapshot()),
+        )
         assert.partialDeepStrictEqual(pending, {
           value: "working",
           children: { charge: { snapshot: { status: "active" } } },
