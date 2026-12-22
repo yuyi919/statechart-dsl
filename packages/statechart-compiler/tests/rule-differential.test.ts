@@ -299,6 +299,8 @@ data Report { Full(n: number) Empty(n: OptionalCount) Wrapped(n: Count) }
 machine PayloadRules {
   events { A(n: number, counts: CountList, info: { inner?: { size: number } }) B }
   facts { copied = event.n large = event.info.inner.size >= 10 }
+  ruleset wholeEvent -> unknown { _ => event }
+  ruleset wholeContext -> unknown { _ => ctx }
   ruleset raw -> number { _ => event.n }
   ruleset indirect -> number { _ => facts.copied }
   ruleset nested -> number { _ => event.info.inner.size }
@@ -369,6 +371,8 @@ test.each(["v5", "v6", "browser"] as const)(
         expect(run(rule, event)).toMatchObject({ value })
     }
     const a = { type: "A", n: 0, counts: [undefined, 1], info: { inner: { size: 11 } } }
+    expect(run("wholeEvent", a)).toMatchObject({ value: a })
+    expect(run("wholeContext", a)).toMatchObject({ value: {} })
     expect(run("matrix", a)).toMatchObject({ value: [[undefined, 1]] })
     expect(run("safe", a)).toMatchObject({ value: 11 })
     expect(run("raw", a)).toMatchObject({ value: 0 })

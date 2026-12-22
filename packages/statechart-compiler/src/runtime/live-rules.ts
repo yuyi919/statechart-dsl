@@ -845,13 +845,12 @@ function evaluateValueExpr(
     }
 
     const [root = "", ...fields] = rawPath.split(".")
-    const path = fields.join(".")
     let value: unknown
-    if (root === "ctx" || root === "context") value = readPath(input.context, path)
-    else if (root === "event") value = readPath(input.event, path)
-    else if (root === "facts") value = readPath(facts, path)
+    if (root === "ctx" || root === "context") value = readPath(input.context, fields)
+    else if (root === "event") value = readPath(input.event, fields)
+    else if (root === "facts") value = readPath(facts, fields)
     else if (Object.hasOwn(locals, root)) {
-      value = fields.length === 0 ? locals[root] : readPath(locals[root], path)
+      value = readPath(locals[root], fields)
     } else if (fields.length === 1 && types.dataDecls.has(root)) {
       return Object.freeze({ _adt: root, _tag: fields[0] })
     }
@@ -864,9 +863,9 @@ function evaluateValueExpr(
   return undefined
 }
 
-function readPath(target: unknown, dotPath: string): unknown {
+function readPath(target: unknown, fields: readonly string[]): unknown {
   let curr: unknown = target
-  for (const key of dotPath.split(".")) {
+  for (const key of fields) {
     if (FORBIDDEN_KEYS.has(key)) return undefined
     if (curr === null || curr === undefined || typeof curr !== "object") {
       return undefined
