@@ -38,6 +38,49 @@ function showFailure(container: HTMLElement, source: string, error: unknown): vo
   container.replaceChildren(box, fallback)
 }
 
+/** State IDs are supplied by Mermaid. Unknown or compound values leave the diagram unmarked. */
+export function highlightState(container: HTMLElement, value: unknown) {
+  const id = typeof value === "string" ? value : ""
+  container.dataset.current = id
+  for (const node of container.querySelectorAll(".node[data-id]")) {
+    node.toggleAttribute("data-current", node.getAttribute("data-id") === id)
+  }
+}
+
+function addDiagramControls(container: HTMLElement) {
+  const svg = container.querySelector("svg")
+  if (!svg) return
+  const viewport = document.createElement("div")
+  viewport.className = "diagram-viewport"
+  viewport.tabIndex = 0
+  viewport.setAttribute("role", "region")
+  viewport.setAttribute("aria-label", "状态图")
+  viewport.append(svg)
+  const zoom = document.createElement("button")
+  zoom.type = "button"
+  zoom.className = "diagram-scale"
+  zoom.textContent = "查看原图"
+  zoom.onclick = () => {
+    const actual = viewport.classList.toggle("actual-size")
+    zoom.textContent = actual ? "适应宽度" : "查看原图"
+    svg.style.width = actual ? `${svg.viewBox.baseVal.width}px` : "100%"
+    if (!actual) {
+      viewport.scrollTo(0, 0)
+      return
+    }
+    // Pan inside the image only. Do not scroll the page or steal keyboard focus.
+    const node = viewport.querySelector("[data-current]")?.getBoundingClientRect()
+    if (!node) return
+    const box = viewport.getBoundingClientRect()
+    viewport.scrollBy(
+      node.x - box.x + (node.width - box.width) / 2,
+      node.y - box.y + (node.height - box.height) / 2,
+    )
+  }
+  container.append(zoom, viewport)
+  highlightState(container, container.dataset.current)
+}
+
 /** 把 `source`（stateDiagram-v2 文本）渲染成 SVG 写入 `container`；失败时显示错误 + 源码回退。 */
 export async function renderMermaid(
   container: HTMLElement,
@@ -58,6 +101,7 @@ export async function renderMermaid(
     if (token !== renderToken) return
     container.innerHTML = svg
     bindFunctions?.(container)
+    addDiagramControls(container)
   } catch (error: unknown) {
     if (token !== renderToken) return
     showFailure(container, source, error)

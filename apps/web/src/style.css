@@ -300,7 +300,33 @@ button.ghost {
   overflow-x: auto;
 }
 
-.mermaid-view svg {
+.diagram-scale {
+  margin: 0 0 0.6rem auto;
+  display: block;
+  font-size: 0.85rem;
+}
+
+.diagram-viewport {
+  overflow: auto;
+  max-height: min(58dvh, 36rem);
+  background: white;
+  border-radius: 0.4rem;
+  color: #142935;
+  color-scheme: light;
+  overscroll-behavior: contain;
+}
+
+.diagram-viewport .node[data-current] rect {
+  fill: #ffda8d;
+  stroke: #975309;
+  stroke-width: 3;
+}
+
+.diagram-viewport.actual-size svg {
+  max-width: none;
+}
+
+.diagram-viewport svg {
   display: block;
   max-width: 100%;
   height: auto;

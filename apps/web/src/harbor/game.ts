@@ -1,6 +1,6 @@
 import { createActor } from "xstate"
 import { implementFogHarbor, rulesFogHarbor as rules } from "../generated/fog-harbor.machine.js"
-import { renderMermaid } from "../mermaid-view"
+import { highlightState, renderMermaid } from "../mermaid-view"
 import source from "../../statecharts/fog-harbor.sc?raw"
 import diagram from "../generated/fog-harbor.mmd?raw"
 import scene from "./scene.html?raw"
@@ -76,6 +76,7 @@ export function mountHarbor(host: HTMLElement) {
     el("#hint").hidden = done
     text("#hint p", objective.value.text)
 
+    highlightState(el("#game-diagram"), value)
     text("#machine-state", value)
     text("#last-event", last?.event.type ?? "—")
     text("#snapshot", JSON.stringify({ value, status, context, output }, null, 2))

@@ -8,7 +8,7 @@ import { restoreActor } from "xstate/persist"
 import { createCheckout } from "./checkout"
 import { mountEmotionIntakePlayground } from "./emotion-playground"
 import { mountHarbor } from "./harbor/game"
-import { renderMermaid } from "./mermaid-view"
+import { highlightState, renderMermaid } from "./mermaid-view"
 import { mountPaymentCheck } from "./payment-check"
 
 import { implementTrafficLight } from "./generated/traffic-light.machine.js"
@@ -88,6 +88,7 @@ async function checkoutDiagram() {
 }
 
 function renderSnapshot(snap: { value: unknown; context: unknown }) {
+  highlightState(diagramEl, snap.value)
   stateEl.textContent = typeof snap.value === "string" ? snap.value : JSON.stringify(snap.value)
   ctxEl.textContent = JSON.stringify(snap.context ?? {}, null, 2)
 }
@@ -99,6 +100,7 @@ function mountDemo(key: DemoKey) {
   logs = []
   logEl.innerHTML = ""
   controlsEl.innerHTML = ""
+  highlightState(diagramEl, undefined)
 
   for (const tab of tabs) {
     if (tab.dataset.demo === key) tab.setAttribute("aria-current", "page")
@@ -498,6 +500,9 @@ function followLocation() {
 document.addEventListener("click", (event) => {
   if (event.target instanceof Element && !event.target.closest("#more-demos summary"))
     more.open = false
+})
+document.addEventListener("focusin", (event) => {
+  if (event.target instanceof Node && !more.contains(event.target)) more.open = false
 })
 more.addEventListener("keydown", (event) => {
   if (event.key === "Escape") {
