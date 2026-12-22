@@ -1,9 +1,18 @@
 # Skill 路由
 
-## 仓库内置 Skill
+## 通用工作流
+
+以下五项随仓库提供，来源为 [workflow-skills 的 d65671d](https://github.com/yuyi919/workflow-skills/tree/d65671d258b87ed94f6599ae6c05f516d98d7d99/skills)。同步时保留各目录的许可与参考资料。项目约定见 [AGENTS.md](../../AGENTS.md)。
+
+- **探索多个方案**时使用 [brainstorming](brainstorming/SKILL.md)，先明确场景和验收条件。
+- **用户要求挑战已有方案**时使用 [grilling](grilling/SKILL.md)，先核实代码能回答的问题。
+- **划分领域概念**时使用 [domain-modeling](domain-modeling/SKILL.md)，例如区分规则贡献、聚合结果与推理事实。
 
 - **任务、共享计划、决策记录与归档**：使用 [backlog-workflow](backlog-workflow/SKILL.md)。
 - **Vite+、工作区构建、迁移、CLI 或 CI**：先读 [vite-plus-workflow](vite-plus-workflow/SKILL.md)，按需读它的 [集成参考](vite-plus-workflow/references/integrations.md)。仓库固定工具版本与运行命令见 [CONTRIBUTING](../../CONTRIBUTING.md)；通用 Skill 里的升级或创建命令不替代本仓库的锁文件和本地配置。
+
+## 项目专用 Skill
+
 - **本仓 Statechart DSL 工程约定**（语法架构、ScopeProvider、Validator、XState 代码生成、LSP、Fuzzing/Lanzer）：先读 [langium-dsl-engineering](langium-dsl-engineering/SKILL.md)。
 - **编写或修改 `.sc` 状态图样例**（`apps/web/statecharts/*.sc`）或生成测试语料：参考 [write-statechart](write-statechart/SKILL.md) 与 [DSL 语法手册](../../docs/dsl-syntax.md)（本仓已有专用语言 Skill，故不重复引入上游 `lai-gen-language-skill`）。
 

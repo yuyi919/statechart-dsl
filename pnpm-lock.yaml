@@ -184,7 +184,7 @@ settings:
 catalogs:
   default:
     '@types/node':
-      specifier: ^26.6.12
+      specifier: 26.6.12
       version: 26.6.12
     chalk:
       specifier: ^5.3.0
@@ -202,13 +202,13 @@ catalogs:
       specifier: ^13.0.0
       version: 13.0.0
     sirv:
-      specifier: ^3.0.2
+      specifier: 3.0.2
       version: 3.0.2
     typescript:
-      specifier: ^7.1.0
+      specifier: 7.1.2
       version: 7.1.2
     vite-plus:
-      specifier: ^1.10.0
+      specifier: 1.10.0
       version: 1.10.0
     vscode-languageserver:
       specifier: ~11.0.2

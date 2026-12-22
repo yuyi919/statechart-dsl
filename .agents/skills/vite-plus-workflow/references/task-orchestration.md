@@ -4,11 +4,22 @@ Use this when adopting a task graph, reviewing incremental selection, migrating 
 
 ## Separate package selection, ordering, and replay
 
-| Question | Vite Task mechanism | What not to assume |
-| --- | --- | --- |
-| Which packages enter the plan? | `vp run -r build:unit` selects the workspace; `vp run -t '@scope/web#build:unit'` selects a target plus its dependency closure; `--filter '{./packages/shared}...'` selects that directory package and its dependencies, `--filter '...{./packages/shared}'` selects it and its dependents. Use `--fail-if-no-match` in required filtered steps. | Don't combine `--filter` with `-r`. A filter is not Git-based change detection. On 1.10.0, Turbo's `--affected` and `[ref]` selection are not supported. |
-| What must finish first? | Manifest edges order a recursive/transitive run. Add task-local `dependsOn` when an ordinary targeted task needs prerequisites, or task names differ. Reference `"check"` in the same package, `"@scope/core#build:unit"` across packages, or `{ task: "build:unit", from: "dependencies" }` for matching tasks in direct declared workspace dependencies. | Don't copy Turbo's `^build` syntax or assume selecting one package automatically prepares dist. The object resolves only dependencies that define that task; use the manifest's runtime dependency field for build artifacts. |
-| Can output be replayed? | Per-task policy plus Vite Task's automatic data tracking and optional `cache.input`, `cache.output`, `cache.env`. Use `vp run`, not bare `vp build`, for Vite Task caching. | A dependency edge isn't a cache key spec; a valid build graph isn't proof a hit restores all needed output. |
+### Which packages enter the plan?
+
+- `vp run -r build:unit` selects the workspace. For a target and its dependency closure, use `vp run -t '@scope/web#build:unit'`.
+- Use `--filter '{./packages/shared}...'` for a package and its dependencies, or `--filter '...{./packages/shared}'` for the package and its dependents. Include `--fail-if-no-match` for required filtered steps. Do not combine `--filter` with `-r`.
+- Filters select packages independently of Git changes. Vite+ 1.10.0 does not support Turbo's `--affected` or `[ref]` selection.
+
+### What must finish first?
+
+Manifest edges order recursive and transitive runs. Selecting an individual package may leave its prerequisites unbuilt. Add task-local `dependsOn` for those prerequisites or when task names differ.
+
+- Use `"check"` within a package and `"@scope/core#build:unit"` across packages.
+- Use `{ task: "build:unit", from: "dependencies" }` for matching tasks in direct declared workspace dependencies. Only packages defining that task participate. Use the manifest's runtime dependency field for build artifacts. Avoid Turbo's `^build` syntax.
+
+### Can output be replayed?
+
+Use `vp run` for Vite Task caching. Bare `vp build` bypasses this layer. Inspect the task's cache policy, automatic tracking and any explicit `cache.input`, `cache.output` and `cache.env`. Validate output restoration separately from dependency ordering.
 
 A concrete app task:
 
