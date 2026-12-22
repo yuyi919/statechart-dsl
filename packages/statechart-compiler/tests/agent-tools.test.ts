@@ -165,6 +165,7 @@ describe("Agent deterministic tools (validate / outline / eval / mermaid / cover
         "payment-receipt.sc",
         "payment-status.sc",
         "payment-routing.sc",
+        "document-editor.sc",
         "child/child-checkout.sc",
       ].map((file) => ({
         name: "examples/" + file,

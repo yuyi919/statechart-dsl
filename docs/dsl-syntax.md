@@ -197,7 +197,7 @@ machine PaymentStatus {
 - **传参**。普通 `state` 可声明参数，多个参数用逗号分隔。从外部进入时按声明顺序传入数量、类型匹配的实参。事件、定时、容器完成、`match` 和 `invoke` 分支都在目标名后、`assign` 前传参，实参读来源状态的旧快照。示例中的 `on FAIL -> Failed` 缺参，`on FAIL -> Failed(42)` 类型不符。不能从外部直达子态而跳过参数化祖先的传参。
 - **初态**。`initial Pending("USD")` 使用静态实参，不能读取 `ctx`、`event` 或 `input`。复合态即使只有一个子态，若该子态需要参数，也须写出 `initial` 并传参。
 - **作用域**。`input.reason` 只在直接声明它的 `Failed` 状态内有效，退出后失效。子态不能借此读取父态参数。机器输入只在上下文初始化时可读，`ctx.input` 始终指向上下文字段。若模式将变量绑定为 `input`，该分支优先读绑定值。
-- **保留输入**。普通自转移或子态指向已激活的参数化祖先时只写目标名，如 `-> Failed`。原输入保留，转移动作仍可执行，目标不重跑 `exit`、`entry` 或 `invoke`。重新传参会报错。暂不支持显式重入。
+- **保留输入**。普通自转移或子态指向已激活的参数化祖先时只写目标名，如 `-> Failed`。原输入保留，转移动作仍可执行，目标不重跑 `exit`、`entry` 或 `invoke`。活动子态也会保留。若要更换输入并重启生命周期，写 `on FAIL -> Failed(event.reason) reenter`。省略 `reenter` 却重新传参，或写了 `reenter` 却漏传参数，都会报错。
 - **进入约束**。`where { receipt: string }` 将已声明的 `ctx.receipt` 从 `string | null` 窄化为 `string`。可在状态参数列表后写 `where`，多个字段用空白分隔。初始进入或转移更新后的上下文必须满足所有激活状态的约束。删掉示例中的 `assign` 或改写为 `receipt = null` 都会报错。`where` 不赋值，也不代替守卫。
 
 状态参数和状态约束仅支持 v6。Mermaid 在状态上标出 `input` 参数名与 `where` 字段名，在边上区分传参和 `assign` 写入。宿主访问方式见[独立包示例](emit-pkg.md#按状态读取快照)。
@@ -281,7 +281,7 @@ ruleset maybeCount -> number | undefined { _ => event.n }
 
 ## 7. 状态、转移、`entry`/`exit` 与 `match` 绑定规则
 
-- 有状态的 `machine`、有子状态的 `region` 和含多个子状态的复合 `state` 必须声明 `initial <stateName>`。纯规则机器不需要 initial。只有一个无参子状态的复合 state 可以省略 initial，建议显式指定。initial 写在子状态和钩子之前，末尾不加分号。
+- 有状态的 `machine`、有子状态的 `region` 和含多个子状态的复合 `state` 必须声明 `initial <stateName>`。纯规则机器不需要 initial。统计子状态数量时忽略 `history`。只有一个无参普通子状态的复合 state 可以省略 initial，建议显式指定。initial 写在子状态和钩子之前，末尾不加分号。
 - 没有任何出边的终态应写成 `final <name>`（不要写成空的 `state <name>`）；`final` 上不能挂 `entry`/`exit`。
 - 普通 `state` 内部可用生命周期钩子：`entry action1, action2("note")` 和 `exit cleanup`。
 - `on` 每次只能写**一个事件名**（不支持 `on A | B`）。以下是普通状态中的四种常用写法：
@@ -442,6 +442,58 @@ machine PaymentFlow {
 - **完成**。子机到达任一顶层终态都会触发父机调用的 `onDone`。示例中扣款拒绝由子机处理，`final failed output null` 使父机收到 `event.output` 为 `null`。只有子机声明了 `output` 才能读取完成值。调用本身报错时在 `onError` 中处理类型为 `unknown` 的 `event.error`。退出调用状态或停止父机都会停止仍在运行的子机。
 
 仅 [`emit-pkg` 生成 v6 组合](emit-pkg.md#按别名绑定子机)。单文件或目录 `generate` 选中任何含子机调用的机器都会在写入前整体报错并提示 `emit-pkg`。拆分后可单独 `generate PaymentFlow.sc`。
+
+### 超时、无目标转移、重入与历史
+
+[文档编辑器](../packages/statechart-compiler/examples/document-editor.sc)在打开四分钟后提醒，五分钟后暂停。先发送 `REVIEW` 进入检查步骤，再发送 `PAUSE`。此时选择不同的恢复事件，可以观察两种历史的区别。
+
+```sc
+machine DocumentEditor {
+  context { dirty: boolean = false }
+  events { EDIT REVIEW PAUSE RESTART RESUME_PAGE RESUME_STEP }
+  actions { warn review }
+
+  initial Active
+  state Active {
+    initial Draft
+    tags "open", "editable"
+    history shallow page -> Draft
+    history deep step -> Draft
+    on PAUSE -> Paused
+    on EDIT assign { dirty = true }
+    after 4m / warn
+    timeout 5m -> Paused
+
+    state Draft {
+      initial Write
+      state Write { on REVIEW -> Check }
+      state Check {
+        entry review
+        on RESTART -> Check reenter
+      }
+    }
+  }
+  state Paused {
+    on RESUME_PAGE -> Active.page
+    on RESUME_STEP -> Active.step
+  }
+}
+```
+
+| 操作                           | 结果                                                                |
+| ------------------------------ | ------------------------------------------------------------------- |
+| 在 `Active` 内发送 `EDIT`      | 只更新 `dirty`，保留当前步骤和原定的超时时间                        |
+| 在 `Check` 内发送 `RESTART`    | 退出并重新进入 `Check`，再次运行 `review`。外层 `Active` 的计时继续 |
+| 从 `Paused` 发送 `RESUME_PAGE` | 浅历史恢复直接子态 `Draft`，从其初态 `Write` 开始                   |
+| 从 `Paused` 发送 `RESUME_STEP` | 深历史恢复到暂停前的 `Draft.Check`，再次运行 `review`               |
+
+- **计时**。普通 `state` 最多声明一次 `timeout`，可与多条 `after` 共存。两者都在进入时开始计时，离开时取消，重新进入时重新计时。写法如 `timeout 30s [expired] -> Paused`。守卫只在到期时判断一次。此处是状态超时，不能写在 `invoke` 内。
+- **无目标转移**。省去整个 `-> 目标`，直接写 `assign`、`/ 动作` 或两者。直连事件、`after`、`timeout`、容器完成和调用分支均可使用。命中后不退出当前活动状态，赋值仍要满足它们的 `where`。普通无参复合态指向自身时，子态可能回到初态。若只想执行动作并保留活动子态，用无目标转移。事件 `match` 和 `choice` 的分支必须有目标。
+- **显式重入**。在目标和实参之后、赋值与动作之前写 `reenter`。例如把 `on RESTART -> Check reenter` 改为普通自转移 `on RESTART -> Check`，就不会重新执行 `review`。重入参数化状态必须传全参数。不能用 `reenter` 指向 `choice` 或 `history`，也不能在纯路由分支上使用。
+- **历史与回退**。在复合 `state` 或 `region` 内声明历史，必须指定同层的非历史回退目标。可用 `initial step` 或转移进入历史，尚无记录时按示例回退到 `Draft`。beta.14 只恢复节点，不回滚上下文，也不保存状态参数。浅历史要求可恢复的直接子态无参数，更深层可由 `initial` 传参。深历史要求可恢复的后代都无参数。进入历史不能跳过祖先的必填参数，并须满足所有可能恢复状态的 `where`。
+- **标签与图示**。`state` 和 `parallel` 可用 `tags` 声明逗号分隔的字符串。宿主用 `actor.getSnapshot().hasTag("open")` 查询，编辑期间为真，暂停时为假。Mermaid 把标签和无目标效果（`targetless`）写在状态说明中，箭头标出 `timeout`、`reenter` 和历史回退（`fallback`）。
+
+本节新增语法仅支持 v6，显式 `--target v5` 会拒绝生成。
 
 ## 8. 模式匹配写法速查
 

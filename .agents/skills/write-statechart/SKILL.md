@@ -28,6 +28,8 @@ Complete human- and LLM-facing reference: see [docs/dsl-syntax.md](../../../docs
 
 8. **Child machines (v6)**. Use `invoke primary: PaymentFlow(orderId: ctx.id)` for a machine in the same directory. Require named inputs and an acyclic call graph. One alias per binding, one child type per alias. Bind logic under `children` using [emit-pkg](../../../docs/emit-pkg.md#按别名绑定子机). Every top-level child final triggers `onDone`, including business failures. Keep positional arguments for local actors.
 
+9. **Control flow (v6)**. Use one `timeout` per state alongside `after`. Omit the arrow for a targetless action or assignment. Put `reenter` after the destination and supply all required state inputs again. A history node needs a non-history sibling fallback. Shallow history restores a direct child, deep history restores the previous descendants. Restored nodes cannot require saved inputs. Use quoted `tags` on states and parallel states. See [DocumentEditor](../../../packages/statechart-compiler/examples/document-editor.sc).
+
 ## Workspace Commands
 
 - Compile all web statecharts: `vp run compile:statecharts`.

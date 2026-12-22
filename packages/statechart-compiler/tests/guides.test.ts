@@ -11,7 +11,7 @@ async function guide(format: "system-prompt" | "full-manual", file: string) {
   expect(text).toBe(readFileSync(resolve(import.meta.dirname, "..", file), "utf8"))
   return Array.from(text.matchAll(/^\s*`{3}sc\n([\s\S]*?)^\s*`{3}/gm), (match) => match[1])
 }
-async function checkPaymentExample(source: string, file: string, factory: string) {
+async function checkExample(source: string, file: string, factory: string) {
   const example = readFileSync(resolve(import.meta.dirname, "../examples", file), "utf8")
   expect(source.trim()).toBe(example.trim())
   const result = await validateStatechartSource(source)
@@ -36,12 +36,14 @@ async function valid(source: string) {
 
 test("MCP system prompt sections compose into a working machine", async () => {
   const parts = await guide("system-prompt", "prompts/statechart-system-prompt.md")
-  expect(parts).toHaveLength(10)
-  const [types, sections, facts, sum, state, nested, payment, status, routing, child] = parts
+  expect(parts).toHaveLength(11)
+  const [types, sections, facts, sum, state, nested, payment, status, routing, child, editor] =
+    parts
   await checkChildExample(child!)
-  await checkPaymentExample(payment!, "payment-receipt.sc", "implementPaymentReceipt")
-  await checkPaymentExample(routing!, "payment-routing.sc", "implementPaymentRouting")
-  await checkPaymentExample(status!, "payment-status.sc", "implementPaymentStatus")
+  await checkExample(editor!, "document-editor.sc", "implementDocumentEditor")
+  await checkExample(payment!, "payment-receipt.sc", "implementPaymentReceipt")
+  await checkExample(routing!, "payment-routing.sc", "implementPaymentRouting")
+  await checkExample(status!, "payment-status.sc", "implementPaymentStatus")
   await valid(`${types} machine Agent { ${sections} ${facts} ${sum}
  ruleset pickDecision -> Decision { | _ => Decision.Approve }
  initial idle ${state} final done final review final rejected }`)
@@ -50,12 +52,13 @@ test("MCP system prompt sections compose into a working machine", async () => {
 
 test("MCP manual complete program and contextual fragments validate", async () => {
   const parts = await guide("full-manual", "../../docs/dsl-syntax.md")
-  expect(parts).toHaveLength(10)
-  const [full, payment, status, facts, counts, arm, match, parallel, routing, child] = parts
+  expect(parts).toHaveLength(11)
+  const [full, payment, status, facts, counts, arm, match, parallel, routing, child, editor] = parts
   await checkChildExample(child!)
-  await checkPaymentExample(payment!, "payment-receipt.sc", "implementPaymentReceipt")
-  await checkPaymentExample(routing!, "payment-routing.sc", "implementPaymentRouting")
-  await checkPaymentExample(status!, "payment-status.sc", "implementPaymentStatus")
+  await checkExample(editor!, "document-editor.sc", "implementDocumentEditor")
+  await checkExample(payment!, "payment-receipt.sc", "implementPaymentReceipt")
+  await checkExample(routing!, "payment-routing.sc", "implementPaymentRouting")
+  await checkExample(status!, "payment-status.sc", "implementPaymentStatus")
   await valid(full!)
   await valid(`machine Counts { events { A(n: number) B } ${counts} }`)
   await valid(`data Tone { Harsh(level:number) }

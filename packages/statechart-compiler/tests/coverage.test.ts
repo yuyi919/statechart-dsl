@@ -12,16 +12,33 @@ test("invalid programs cannot add domain coverage", async () => {
 
 test("descriptor corpus covers grammar rules independently of domain features", async () => {
   const report = await analyzeCorpus(exampleCorpus())
-  expect(report.scope).toMatchObject({ valid: 10, total: 10, invalid: [] })
+  expect(report.scope).toMatchObject({ valid: 11, total: 11, invalid: [] })
   expect(report.grammar.missing).toEqual([])
-  for (const fragment of ["EdgeTarget", "InitialState"]) {
+  for (const fragment of [
+    "EdgeTarget",
+    "InitialState",
+    "Tags",
+    "Destination",
+    "TransitionEffect",
+  ]) {
     expect(report.scope.excluded).toContain(fragment)
     expect(report.grammar.usage).not.toHaveProperty(fragment)
   }
-  expect(report.grammar.total).toBe(91)
+  expect(report.grammar.total).toBe(93)
   expect(report.grammar.diversity.entropy).toBeGreaterThan(0)
-  expect(report.domain.totalConstructs).toBe(59)
+  expect(report.domain.totalConstructs).toBe(65)
   expect(report.domain.missing).toEqual([])
+  const editor = report.domain.perFile.find((f) => f.name.endsWith("document-editor.sc"))
+  expect(editor?.covered).toEqual(
+    expect.arrayContaining([
+      "TimeoutTransition",
+      "TargetlessTransition",
+      "Reenter",
+      "StateTags",
+      "ShallowHistory",
+      "DeepHistory",
+    ]),
+  )
   const checkout = report.domain.perFile.find((f) => f.name.endsWith("child-checkout.sc"))
   expect(checkout?.covered).toEqual(expect.arrayContaining(["ChildInvoke", "Invoke"]))
   const routing = report.domain.perFile.find((f) => f.name.endsWith("payment-routing.sc"))
@@ -61,4 +78,24 @@ test("ordinary identifiers do not count as input, output or assignment", async (
     { name: "legacy", source: "machine input { actions { assign } initial output final output }" },
   ])
   expect(report.covered).toEqual(["ActionsSection", "FinalState"])
+})
+
+test("a guarded timeout is distinct from after and control keywords used as names", async () => {
+  const report = await analyzeStatechartGrammarCoverage([
+    {
+      name: "timeout",
+      source: `machine history {
+      guards { tags }
+      initial reenter
+      state reenter { timeout 5s [tags] -> deep }
+      final deep
+    }`,
+    },
+  ])
+  expect(report.covered).toEqual([
+    "GuardsSection",
+    "CompoundState",
+    "FinalState",
+    "TimeoutTransition",
+  ])
 })

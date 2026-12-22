@@ -7,6 +7,7 @@ import {
   isAssignment,
   isChoiceState,
   isCompoundState,
+  isCompletionTransition,
   isConstructorPattern,
   isContextSection,
   isDataDecl,
@@ -16,8 +17,11 @@ import {
   isFactsSection,
   isFinalState,
   isGuardsSection,
+  isHistoryState,
   isInputSection,
   isInvoke,
+  isInvokeBranch,
+  isMatchArm,
   isLifecycleHook,
   isLiteralPattern,
   isLiteralType,
@@ -103,6 +107,12 @@ export const TRACKED_GRAMMAR_CONSTRUCTS = [
   "MatchEventTransition",
   "AfterTransition",
   "GuardedAfterTransition",
+  "TimeoutTransition",
+  "TargetlessTransition",
+  "Reenter",
+  "StateTags",
+  "ShallowHistory",
+  "DeepHistory",
   "Invoke",
   "ChildInvoke",
 ] as const
@@ -224,7 +234,20 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
       if (isDirectTransitionBody(node.body)) hits.add("DirectEventTransition")
       if (isMatchTransitionBody(node.body)) hits.add("MatchEventTransition")
     }
-    if (isAfterTransition(node)) {
+    if ((isCompoundState(node) || isParallelState(node)) && node.tags.length) hits.add("StateTags")
+    if (isHistoryState(node)) hits.add(node.mode === "deep" ? "DeepHistory" : "ShallowHistory")
+    if (
+      isDirectTransitionBody(node) ||
+      isAfterTransition(node) ||
+      isCompletionTransition(node) ||
+      isInvokeBranch(node) ||
+      isMatchArm(node)
+    ) {
+      if (node.reenter) hits.add("Reenter")
+      if (!node.target) hits.add("TargetlessTransition")
+    }
+    if (isAfterTransition(node) && node.timeout) hits.add("TimeoutTransition")
+    else if (isAfterTransition(node)) {
       hits.add("AfterTransition")
       if (node.guard) hits.add("GuardedAfterTransition")
     }

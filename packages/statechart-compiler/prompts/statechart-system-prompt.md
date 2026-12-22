@@ -199,7 +199,7 @@ machine PaymentStatus {
 
 - Declare comma-separated parameters on a regular `state`. Supply positional arguments on every external entry, before any `assign`. In this example, `on FAIL -> Failed` lacks a reason and `on FAIL -> Failed(42)` has the wrong type. Use static arguments for `initial`, even for a sole parameterized child.
 - Read `input.reason` only in the state declaring it. Children do not inherit it and it expires on exit. A pattern binding named `input` takes precedence within its arm. Keep shared values in context. Refer to a context field named `input` as `ctx.input`.
-- When targeting the current state or an already active parameterized ancestor, omit arguments. The target keeps its input and does not repeat exit, entry or invoke. Explicit re-entry is unavailable.
+- When targeting the current state or an already active parameterized ancestor, omit arguments. The target keeps its input and does not repeat exit, entry or invoke. Active children are retained. For explicit reentry, supply all parameters again, as in `on FAIL -> Failed(event.reason) reenter`.
 - State `where` narrows existing context fields. Every entry must satisfy the declared types after updates. In the example, omitting `assign` leaves a nullable receipt and fails validation. A state constraint never writes a value.
 
 ## 10. Transient routing and container completion (v6)
@@ -319,7 +319,48 @@ machine PaymentFlow {
 }
 ```
 
-## 12. Common Mistakes to Avoid
+## 12. State timers, effects and history (v6)
+
+```sc
+machine DocumentEditor {
+  context { dirty: boolean = false }
+  events { EDIT REVIEW PAUSE RESTART RESUME_PAGE RESUME_STEP }
+  actions { warn review }
+
+  initial Active
+  state Active {
+    initial Draft
+    tags "open", "editable"
+    history shallow page -> Draft
+    history deep step -> Draft
+    on PAUSE -> Paused
+    on EDIT assign { dirty = true }
+    after 4m / warn
+    timeout 5m -> Paused
+
+    state Draft {
+      initial Write
+      state Write { on REVIEW -> Check }
+      state Check {
+        entry review
+        on RESTART -> Check reenter
+      }
+    }
+  }
+  state Paused {
+    on RESUME_PAGE -> Active.page
+    on RESUME_STEP -> Active.step
+  }
+}
+```
+
+- Use at most one `timeout` per ordinary state, alongside any `after` transitions. Both start on entry and cancel on exit. A guard such as `timeout 5m [expired] -> Paused` runs once at expiry.
+- Omit the entire arrow and destination for a targetless assignment or action. Keep at least one effect. Direct events, timers, container completion and invoke branches support this form. Event match and choice arms require a target. Keep all active state constraints valid.
+- Put `reenter` after target arguments and before assignment or actions. Here `RESTART` repeats the entry action without resetting the parent timer. Never use `reenter` on a choice arm or when targeting choice or history.
+- Declare history in a compound state or region. Give a direct non-history sibling as fallback. Shallow history restores a direct child and follows its initial path. Deep history restores the previous active descendants. Neither restores state inputs or rolls back context. Keep direct children parameterless for shallow history and all descendants parameterless for deep history. Respect ancestor inputs and all possible restored states' `where` constraints.
+- Declare quoted tags on `state` or `parallel`. The host can query `actor.getSnapshot().hasTag("open")`. Explicit v5 generation rejects these new constructs.
+
+## 13. Common Mistakes to Avoid
 
 1. **No floats**: write `intensity: number = 75`, never `0.75`.
 2. **No arithmetic expressions** (`ctx.x + 1` is not in the grammar): use `ruleset strategy sum` for additive scoring.

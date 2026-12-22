@@ -9,7 +9,8 @@ languages:
     description: >-
       StateClause (.sc) is a typed statechart language with nominal ADTs (data), newtypes, structural TS type aliases,
       acyclic derived facts, multi-hit rulesets (first / collect / sum / max), pattern matching with where guards,
-      hierarchical/parallel states, timers (after), async actor invocations, child machines with named inputs, typed machine input and output,
+      hierarchical/parallel states, timers (after and timeout), state tags, shallow and deep history,
+      targetless transitions, explicit reentry, async actor invocations, child machines with named inputs, typed machine input and output,
       transient choices, container completion, state inputs, context refinements and explicit context assignments. It compiles to XState v6 TypeScript.
     caseInsensitive: false
     grammar: ./src/language/statechart.langium
@@ -69,6 +70,10 @@ examples:
     description: Bind primary and backup aliases to separate PaymentFlow implementations with emit-pkg. SWITCH cancels the first call and starts the backup.
     file: ./examples/child/child-checkout.sc
     tags: [advanced, invoke, child-machine, input, output, emit-pkg]
+  - name: Document Editor
+    description: Warn before pausing, mark edits without resetting the timeout, reenter the review step and resume from shallow or deep history.
+    file: ./examples/document-editor.sc
+    tags: [intermediate, timeout, history, tags, targetless, reenter]
 
 documentation:
   - src: ../../docs/dsl-syntax.md
