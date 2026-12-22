@@ -286,7 +286,7 @@ export const rulesEmotionIntakeEngine = (() => {
     }
     {
       const $subject = $field(context, "tone")
-      if ($new$StimulusTone.isHarsh($subject)) {
+      if ($new$StimulusTone.isHarsh($subject) && globalThis.Object.hasOwn($subject, "severity")) {
         const $binding$sev = $subject.severity
         if (
           ((a: unknown, b: unknown) =>
@@ -501,7 +501,7 @@ export const rulesEmotionIntakeEngine = (() => {
 
     {
       const $subject = $field(context, "tone")
-      if ($new$StimulusTone.isHarsh($subject)) {
+      if ($new$StimulusTone.isHarsh($subject) && globalThis.Object.hasOwn($subject, "severity")) {
         const $binding$sev = $subject.severity
         if (
           ((a: unknown, b: unknown) =>
@@ -663,17 +663,27 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
               if ($new$EmotionTrigger.isCalm($decision)) {
                 return { target: "#EmotionIntakeEngine.calm" }
               }
-              if ($new$EmotionTrigger.isWarmth($decision)) {
+              if (
+                $new$EmotionTrigger.isWarmth($decision) &&
+                globalThis.Object.hasOwn($decision, "reason")
+              ) {
                 const $binding$reason = $decision.reason
                 enqueue(impl.actions.recordTrigger, $binding$reason, { context, event })
                 return { target: "#EmotionIntakeEngine.warm" }
               }
-              if ($new$EmotionTrigger.isFrustration($decision)) {
+              if (
+                $new$EmotionTrigger.isFrustration($decision) &&
+                globalThis.Object.hasOwn($decision, "reason") &&
+                globalThis.Object.hasOwn($decision, "peak")
+              ) {
                 const $binding$peak = $decision.peak
                 enqueue(impl.actions.recordPeak, $binding$peak, { context, event })
                 return { target: "#EmotionIntakeEngine.tense" }
               }
-              if ($new$EmotionTrigger.isHostility($decision)) {
+              if (
+                $new$EmotionTrigger.isHostility($decision) &&
+                globalThis.Object.hasOwn($decision, "reason")
+              ) {
                 const $binding$reason = $decision.reason
                 enqueue(impl.actions.recordTrigger, $binding$reason, { context, event })
                 return { target: "#EmotionIntakeEngine.defensive" }
@@ -700,17 +710,27 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
               if ($new$EmotionTrigger.isCalm($decision)) {
                 return { target: "#EmotionIntakeEngine.calm" }
               }
-              if ($new$EmotionTrigger.isWarmth($decision)) {
+              if (
+                $new$EmotionTrigger.isWarmth($decision) &&
+                globalThis.Object.hasOwn($decision, "reason")
+              ) {
                 const $binding$reason = $decision.reason
                 enqueue(impl.actions.recordTrigger, $binding$reason, { context, event })
                 return { target: "#EmotionIntakeEngine.warm" }
               }
-              if ($new$EmotionTrigger.isFrustration($decision)) {
+              if (
+                $new$EmotionTrigger.isFrustration($decision) &&
+                globalThis.Object.hasOwn($decision, "reason") &&
+                globalThis.Object.hasOwn($decision, "peak")
+              ) {
                 const $binding$peak = $decision.peak
                 enqueue(impl.actions.recordPeak, $binding$peak, { context, event })
                 return { target: "#EmotionIntakeEngine.tense" }
               }
-              if ($new$EmotionTrigger.isHostility($decision)) {
+              if (
+                $new$EmotionTrigger.isHostility($decision) &&
+                globalThis.Object.hasOwn($decision, "reason")
+              ) {
                 const $binding$reason = $decision.reason
                 enqueue(impl.actions.recordTrigger, $binding$reason, { context, event })
                 return { target: "#EmotionIntakeEngine.defensive" }
@@ -746,17 +766,27 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
               if ($new$EmotionTrigger.isCalm($decision)) {
                 return { target: "#EmotionIntakeEngine.calm" }
               }
-              if ($new$EmotionTrigger.isWarmth($decision)) {
+              if (
+                $new$EmotionTrigger.isWarmth($decision) &&
+                globalThis.Object.hasOwn($decision, "reason")
+              ) {
                 const $binding$reason = $decision.reason
                 enqueue(impl.actions.recordTrigger, $binding$reason, { context, event })
                 return { target: "#EmotionIntakeEngine.warm" }
               }
-              if ($new$EmotionTrigger.isFrustration($decision)) {
+              if (
+                $new$EmotionTrigger.isFrustration($decision) &&
+                globalThis.Object.hasOwn($decision, "reason") &&
+                globalThis.Object.hasOwn($decision, "peak")
+              ) {
                 const $binding$peak = $decision.peak
                 enqueue(impl.actions.recordPeak, $binding$peak, { context, event })
                 return { target: "#EmotionIntakeEngine.tense" }
               }
-              if ($new$EmotionTrigger.isHostility($decision)) {
+              if (
+                $new$EmotionTrigger.isHostility($decision) &&
+                globalThis.Object.hasOwn($decision, "reason")
+              ) {
                 const $binding$reason = $decision.reason
                 enqueue(impl.actions.recordTrigger, $binding$reason, { context, event })
                 return { target: "#EmotionIntakeEngine.defensive" }
@@ -801,17 +831,27 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
               if ($new$EmotionTrigger.isCalm($decision)) {
                 return { target: "#EmotionIntakeEngine.calm" }
               }
-              if ($new$EmotionTrigger.isWarmth($decision)) {
+              if (
+                $new$EmotionTrigger.isWarmth($decision) &&
+                globalThis.Object.hasOwn($decision, "reason")
+              ) {
                 const $binding$reason = $decision.reason
                 enqueue(impl.actions.recordTrigger, $binding$reason, { context, event })
                 return { target: "#EmotionIntakeEngine.warm" }
               }
-              if ($new$EmotionTrigger.isFrustration($decision)) {
+              if (
+                $new$EmotionTrigger.isFrustration($decision) &&
+                globalThis.Object.hasOwn($decision, "reason") &&
+                globalThis.Object.hasOwn($decision, "peak")
+              ) {
                 const $binding$peak = $decision.peak
                 enqueue(impl.actions.recordPeak, $binding$peak, { context, event })
                 return { target: "#EmotionIntakeEngine.tense" }
               }
-              if ($new$EmotionTrigger.isHostility($decision)) {
+              if (
+                $new$EmotionTrigger.isHostility($decision) &&
+                globalThis.Object.hasOwn($decision, "reason")
+              ) {
                 const $binding$reason = $decision.reason
                 enqueue(impl.actions.recordTrigger, $binding$reason, { context, event })
                 return { target: "#EmotionIntakeEngine.defensive" }
@@ -847,17 +887,27 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
               if ($new$EmotionTrigger.isCalm($decision)) {
                 return { target: "#EmotionIntakeEngine.calm" }
               }
-              if ($new$EmotionTrigger.isWarmth($decision)) {
+              if (
+                $new$EmotionTrigger.isWarmth($decision) &&
+                globalThis.Object.hasOwn($decision, "reason")
+              ) {
                 const $binding$reason = $decision.reason
                 enqueue(impl.actions.recordTrigger, $binding$reason, { context, event })
                 return { target: "#EmotionIntakeEngine.warm" }
               }
-              if ($new$EmotionTrigger.isFrustration($decision)) {
+              if (
+                $new$EmotionTrigger.isFrustration($decision) &&
+                globalThis.Object.hasOwn($decision, "reason") &&
+                globalThis.Object.hasOwn($decision, "peak")
+              ) {
                 const $binding$peak = $decision.peak
                 enqueue(impl.actions.recordPeak, $binding$peak, { context, event })
                 return { target: "#EmotionIntakeEngine.tense" }
               }
-              if ($new$EmotionTrigger.isHostility($decision)) {
+              if (
+                $new$EmotionTrigger.isHostility($decision) &&
+                globalThis.Object.hasOwn($decision, "reason")
+              ) {
                 const $binding$reason = $decision.reason
                 enqueue(impl.actions.recordTrigger, $binding$reason, { context, event })
                 return { target: "#EmotionIntakeEngine.defensive" }

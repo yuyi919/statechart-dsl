@@ -253,7 +253,7 @@ export const rulesRiskOrderFlow = (() => {
     }
     {
       const $subject = $field(context, "risk")
-      if ($new$RiskLevel.isHigh($subject)) {
+      if ($new$RiskLevel.isHigh($subject) && globalThis.Object.hasOwn($subject, "score")) {
         const $binding$score = $subject.score
         if (
           ((a: unknown, b: unknown) =>
@@ -280,7 +280,7 @@ export const rulesRiskOrderFlow = (() => {
     }
     {
       const $subject = $field(context, "risk")
-      if ($new$RiskLevel.isMedium($subject)) {
+      if ($new$RiskLevel.isMedium($subject) && globalThis.Object.hasOwn($subject, "reason")) {
         const $binding$reason = $subject.reason
         const $result: Decision = $new$Decision.Review(
           $required($binding$reason, "evaluateOrder#4 reason"),
@@ -388,12 +388,18 @@ function $configRiskOrderFlow<$R0, $R1>(impl: $RiskOrderFlowImplementations<$R0,
               if ($new$Decision.isApprove($decision)) {
                 return { target: "#RiskOrderFlow.charging" }
               }
-              if ($new$Decision.isReview($decision)) {
+              if (
+                $new$Decision.isReview($decision) &&
+                globalThis.Object.hasOwn($decision, "reason")
+              ) {
                 const $binding$reason = $decision.reason
                 enqueue(impl.actions.notifyReviewer, $binding$reason, { context, event })
                 return { target: "#RiskOrderFlow.awaitingApproval" }
               }
-              if ($new$Decision.isReject($decision)) {
+              if (
+                $new$Decision.isReject($decision) &&
+                globalThis.Object.hasOwn($decision, "reason")
+              ) {
                 const $binding$reason = $decision.reason
                 enqueue(impl.actions.recordReject, $binding$reason, { context, event })
                 return { target: "#RiskOrderFlow.rejected" }
