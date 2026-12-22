@@ -73,22 +73,26 @@ program
       target: string,
       opts: { destination: string; impl: boolean; mermaid: boolean; target: GenerateTarget },
     ) => {
-      const inputs = resolveInputFiles(target)
-      if (inputs.length === 0) {
-        console.warn(chalk.yellow(`No .sc files found in ${target}`))
-        return
-      }
-      for (const doc of await checkedDocuments(inputs)) {
-        const model = doc.parseResult.value
-        const files = generateFromModel(model, {
-          destination: opts.destination,
-          target: opts.target,
-          emitImplStub: opts.impl,
-          emitMermaid: opts.mermaid,
-        })
-        for (const f of files) {
-          console.log(chalk.green(`Generated: ${f}`))
+      try {
+        const inputs = resolveInputFiles(target)
+        if (inputs.length === 0) {
+          console.warn(chalk.yellow(`No .sc files found in ${target}`))
+          return
         }
+        for (const doc of await checkedDocuments(inputs)) {
+          const model = doc.parseResult.value
+          const files = generateFromModel(model, {
+            destination: opts.destination,
+            target: opts.target,
+            emitImplStub: opts.impl,
+            emitMermaid: opts.mermaid,
+          })
+          for (const f of files) {
+            console.log(chalk.green(`Generated: ${f}`))
+          }
+        }
+      } catch (error) {
+        program.error(error instanceof Error ? error.message : String(error))
       }
     },
   )

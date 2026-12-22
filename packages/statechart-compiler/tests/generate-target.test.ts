@@ -1,6 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { Command } from "commander"
 import { EmptyFileSystem } from "langium"
 import { parseHelper } from "langium/test"
 import { expect, test, vi } from "vite-plus/test"
@@ -91,4 +92,27 @@ machine Draft {
   expect(code).toContain("amount: undefined")
   expect(code).toContain("label: undefined")
   expect(code).not.toContain("as unknown as")
+})
+
+test("generate reports the failing file and line via Commander", async ({ onTestFinished }) => {
+  const dir = mkdtempSync(join(tmpdir(), "sc-diagnostic-"))
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+  const source = join(dir, "counter.sc")
+  writeFileSync(source, "machine Counter {\n context { list: number[] } }")
+  const parse = vi.spyOn(Command.prototype, "parse").mockReturnThis()
+  try {
+    await import("../src/cli/main.js")
+    const cli = parse.mock.contexts[0]
+    expect.assert(cli instanceof Command)
+    const writeErr = vi.fn()
+    cli.exitOverride().configureOutput({ writeErr })
+    await expect(
+      cli.parseAsync(["generate", source, "-d", dir], { from: "user" }),
+    ).rejects.toMatchObject({ exitCode: 1 })
+    expect(writeErr).toHaveBeenCalledWith(
+      expect.stringMatching(/counter\.sc:2: .*missing context default for list/),
+    )
+  } finally {
+    parse.mockRestore()
+  }
 })
