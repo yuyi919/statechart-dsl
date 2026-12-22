@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-22T04:58:06Z'
-updated_date: '2026-12-22T05:00:04Z'
+updated_date: '2026-12-22T05:00:20Z'
 labels: []
 dependencies: []
 ordinal: 33000
@@ -36,6 +36,8 @@ string2 等误拼类型可绕过 DSL 校验并进入代码生成或浏览器热�
 先运行 pnpm exec vp test run validation-boundaries browser-runtime，新增反例 8 项失败，修复后 18 项全部通过。仓库 6 个 .sc 样例仅使用已声明类型、原始类型和 Promise。
 
 pnpm run verify 全部 14 项通过，包括 126 个测试、静态检查、隔离制品和生产冒烟。另用 dist/browser.mjs 的 validateStatechartSource 逐个验证 6 个 .sc 样例，全部零错误。
+
+独立复验 dd1eb51。相同 context 拼写错误在 CLI validate、MCP validate_sc、LSP didOpen 均只报 1 条错误并建议 string（1 基坐标 2:19，LSP 1:18）。check 和 generate 均退出 1 且未生成机器。Chromium 中将 SpeakerId 的 string 改为 string2 后，Playground 定位 L4:21，拒绝热替换并保留 v1。
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
