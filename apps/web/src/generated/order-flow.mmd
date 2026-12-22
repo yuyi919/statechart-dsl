@@ -7,7 +7,7 @@ stateDiagram-v2
     awaitingApproval --> cancelled : after 15s / action notifyUser
     charging --> cancelled : CANCEL
     charging --> paid : onDone
-    charging --> charging : onError [canRetry] / action incRetry, recordError
+    charging --> charging : onError [canRetry] / action incRetry, action recordError
     charging --> failed : onError / action recordError
     paid --> [*]
     failed --> [*]

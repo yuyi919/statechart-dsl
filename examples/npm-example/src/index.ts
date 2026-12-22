@@ -27,7 +27,7 @@ type $Arm<T> = { armIndex: number, ruleId: string, wildcard: boolean, bindings: 
 
 type $CheckoutContext = { orderId: string, amount: number, receipt: string | null, channel: string }
 type $CheckoutRuleInput = { context: $CheckoutContext, event: ({ type: "APPROVE" } & {}) | ({ type: "DECLINE" } & {}) | ({ type: "SWITCH" } & {}) | ({ type: "CLOSE" } & {}) }
-type $CheckoutRouterInput = $CheckoutRuleInput | { context: $CheckoutContext, event: { type: string } }
+type $CheckoutRouterInput = { context: $CheckoutContext, event: $CheckoutRuleInput["event"] | { type: string } }
 const $rulesCheckout = (() => {
 function computeFacts({context,event}: $CheckoutRouterInput) {
 
