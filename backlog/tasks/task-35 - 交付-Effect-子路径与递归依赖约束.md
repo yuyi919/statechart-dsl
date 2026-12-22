@@ -1,10 +1,11 @@
 ---
 id: TASK-35
 title: 交付 Effect 子路径与递归依赖约束
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-22T07:34:42Z'
-updated_date: '2026-12-22T09:36:08Z'
+updated_date: '2026-12-22T10:11:46Z'
 labels:
   - xstate-v6
   - phase-4
@@ -29,6 +30,12 @@ ordinal: 51000
 - [ ] #1 已安装包保留父子需求联合，缺服务和混合目标被拒绝，超过实测推导深度只拦截 Effect
 - [ ] #2 Scope 取消、清理、Defect 与业务失败轨迹通过，纯入口及规则入口的 JS 和 DTS 无依赖泄漏
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+在 TASK-34 定稿的契约上分工验证官方适配器类型和多入口打包。通过 emit-pkg --effect 显式启用扩展包。真实安装同一 tarball，在只安装 XState 及安装 Effect 与宿主两个环境检验入口隔离、别名依赖、深度边界、取消、清理和失败通道，随后独立审查。
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
