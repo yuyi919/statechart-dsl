@@ -8,18 +8,18 @@ TopLevelDecl:
     DataDecl | NewtypeDecl | TypeAliasDecl;
 
 DataDecl:
-    'data' name=ID '{'
+    'data' name=Identifier '{'
         variants+=VariantDecl+
     '}';
 
 VariantDecl:
-    name=ID ('(' params+=Param (',' params+=Param)* ')')?;
+    name=Identifier ('(' params+=Param (',' params+=Param)* ')')?;
 
 NewtypeDecl:
-    'newtype' name=ID '=' wrappedType=TypeExpr;
+    'newtype' name=Identifier '=' wrappedType=TypeExpr;
 
 TypeAliasDecl:
-    'type' name=ID '=' typeExpr=TypeExpr;
+    'type' name=Identifier '=' typeExpr=TypeExpr;
 
 // Type Expressions: Nominal ADT / Newtype + Structural TS Unions / Records / Literals
 TypeExpr:
@@ -47,14 +47,14 @@ RecordType:
     '{' (fields+=RecordField (',' fields+=RecordField)* ','?)? '}';
 
 RecordField:
-    name=ID optional?='?'? ':' type=TypeExpr;
+    name=Identifier optional?='?'? ':' type=TypeExpr;
 
 LiteralType:
     value=Literal | isNull?='null';
 
 // Machine
 Machine:
-    'machine' name=ID '{'
+    'machine' name=Identifier '{'
         (
             typeDecls+=TopLevelDecl
             | sections+=Section
@@ -66,7 +66,13 @@ Machine:
     '}';
 
 Section:
-    ContextSection | EventsSection | ActionsSection | GuardsSection | ActorsSection;
+    InputSection | OutputSection | ContextSection | EventsSection | ActionsSection | GuardsSection | ActorsSection;
+
+InputSection:
+    'input' '{' fields+=Param* '}';
+
+OutputSection:
+    'output' ':' type=TypeExpr;
 
 ContextSection:
     'context' '{' fields+=FieldDecl* '}';
@@ -87,29 +93,29 @@ FactsSection:
     'facts' '{' facts+=FactDecl* '}';
 
 FactDecl:
-    name=ID '=' expr=RuleExpr;
+    name=Identifier '=' expr=RuleExpr;
 
 FieldDecl:
-    name=ID ':' type=TypeExpr ('=' defaultValue=ValueExpr)?;
+    name=Identifier ':' type=TypeExpr ('=' defaultValue=ValueExpr)?;
 
 EventDecl:
-    name=ID ('(' params+=Param (',' params+=Param)* ')')?;
+    name=Identifier ('(' params+=Param (',' params+=Param)* ')')?;
 
 ActionDecl:
-    name=ID ('(' params+=Param (',' params+=Param)* ')')?;
+    name=Identifier ('(' params+=Param (',' params+=Param)* ')')?;
 
 GuardDecl:
-    name=ID ('(' params+=Param (',' params+=Param)* ')')?;
+    name=Identifier ('(' params+=Param (',' params+=Param)* ')')?;
 
 ActorDecl:
-    name=ID ('(' params+=Param (',' params+=Param)* ')')? ':' returnType=TypeExpr;
+    name=Identifier ('(' params+=Param (',' params+=Param)* ')')? ':' returnType=TypeExpr;
 
 Param:
-    name=ID ':' type=TypeExpr;
+    name=Identifier ':' type=TypeExpr;
 
 // Lightweight Pattern-Matching Ruleset with Multi-Hit Strategy
 RulesetDecl:
-    'ruleset' name=ID ('strategy' strategy=RuleStrategy)? '->' returnType=TypeExpr '{'
+    'ruleset' name=Identifier ('strategy' strategy=RuleStrategy)? '->' returnType=TypeExpr '{'
         arms+=RuleArm+
     '}';
 
@@ -161,7 +167,7 @@ RecordPattern:
     '{' (fields+=RecordPatternField (',' fields+=RecordPatternField)* ','?)? '}';
 
 RecordPatternField:
-    name=ID (':' pattern=Pattern)?;
+    name=Identifier (':' pattern=Pattern)?;
 
 ConstructorPattern:
     name=QualifiedName ('(' (args+=PatternArg (',' args+=PatternArg)*)? ')')?;
@@ -170,10 +176,10 @@ PatternArg:
     NamedPatternArg | PositionalPatternArg;
 
 NamedPatternArg:
-    fieldName=ID ':' pattern=Pattern;
+    fieldName=Identifier ':' pattern=Pattern;
 
 PositionalPatternArg:
-    wildcard?='_' | literal=Literal | binding=ID;
+    wildcard?='_' | literal=Literal | binding=Identifier;
 
 // Value Expressions (Literals, Null, ADT/Newtype Constructors, Paths)
 ValueExpr:
@@ -195,7 +201,7 @@ StateNode:
     CompoundState | ParallelState | FinalState;
 
 CompoundState:
-    'state' name=ID ('{'
+    'state' name=Identifier ('{'
         ('initial' initial=[StateNode:QualifiedName])?
         (
             entryExit+=LifecycleHook
@@ -206,18 +212,18 @@ CompoundState:
     '}')?;
 
 ParallelState:
-    'parallel' name=ID '{'
+    'parallel' name=Identifier '{'
         regions+=Region+
     '}';
 
 Region:
-    'region' name=ID '{'
+    'region' name=Identifier '{'
         ('initial' initial=[StateNode:QualifiedName])?
         children+=StateNode*
     '}';
 
 FinalState:
-    'final' name=ID;
+    'final' name=Identifier ('output' output=ValueExpr)?;
 
 LifecycleHook:
     kind=('entry' | 'exit') actions+=ActionCall (',' actions+=ActionCall)*;
@@ -226,33 +232,33 @@ Transition:
     EventTransition | AfterTransition;
 
 EventTransition:
-    'on' event=[EventDecl:ID] body=EventTransitionBody;
+    'on' event=[EventDecl:Identifier] body=EventTransitionBody;
 
 EventTransitionBody:
     MatchTransitionBody | DirectTransitionBody;
 
 MatchTransitionBody:
-    '->' 'match' ruleset=[RulesetDecl:ID] '{'
+    '->' 'match' ruleset=[RulesetDecl:Identifier] '{'
         arms+=MatchArm+
     '}';
 
 DirectTransitionBody:
     ('[' guard=GuardCall ']')?
     '->' target=[StateNode:QualifiedName]
-    ('/' actions+=ActionCall (',' actions+=ActionCall)*)?;
+    EdgeEffects;
 
 MatchArm:
     '|'? pattern=Pattern '=>' target=[StateNode:QualifiedName]
-    ('/' actions+=ActionCall (',' actions+=ActionCall)*)?;
+    EdgeEffects;
 
 AfterTransition:
     'after' delay=Duration
     ('[' guard=GuardCall ']')?
     '->' target=[StateNode:QualifiedName]
-    ('/' actions+=ActionCall (',' actions+=ActionCall)*)?;
+    EdgeEffects;
 
 Invoke:
-    'invoke' actor=[ActorDecl:ID] ('(' args+=ValueExpr (',' args+=ValueExpr)* ')')? '{'
+    'invoke' actor=[ActorDecl:Identifier] ('(' args+=ValueExpr (',' args+=ValueExpr)* ')')? '{'
         branches+=InvokeBranch*
     '}';
 
@@ -260,13 +266,20 @@ InvokeBranch:
     kind=('onDone' | 'onError')
     ('[' guard=GuardCall ']')?
     '->' target=[StateNode:QualifiedName]
+    EdgeEffects;
+
+fragment EdgeEffects:
+    ('assign' '{' assignments+=Assignment (',' assignments+=Assignment)* '}')?
     ('/' actions+=ActionCall (',' actions+=ActionCall)*)?;
 
+Assignment:
+    name=Identifier '=' value=ValueExpr;
+
 ActionCall:
-    action=[ActionDecl:ID] ('(' args+=ValueExpr (',' args+=ValueExpr)* ')')?;
+    action=[ActionDecl:Identifier] ('(' args+=ValueExpr (',' args+=ValueExpr)* ')')?;
 
 GuardCall:
-    guard=[GuardDecl:ID] ('(' args+=ValueExpr (',' args+=ValueExpr)* ')')?;
+    guard=[GuardDecl:Identifier] ('(' args+=ValueExpr (',' args+=ValueExpr)* ')')?;
 
 Literal:
     StringLiteral | NumberLiteral | BooleanLiteral;
@@ -283,8 +296,11 @@ BooleanLiteral:
 BOOLEAN returns string:
     'true' | 'false';
 
+Identifier returns string:
+    ID | 'input' | 'output' | 'assign';
+
 PathSegment returns string:
-    ID | 'facts' | 'strategy' | 'first' | 'collect' | 'sum' | 'max';
+    Identifier | 'facts' | 'strategy' | 'first' | 'collect' | 'sum' | 'max';
 
 PathTail returns string:
     PathSegment | 'type';

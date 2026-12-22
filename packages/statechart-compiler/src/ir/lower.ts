@@ -218,6 +218,12 @@ function machineIR(node: AST.Machine, types = node.typeDecls.map(declaration)): 
   }
   for (const section of node.sections) {
     switch (section.$type) {
+      case "InputSection":
+        machine.input = section.fields.map(param)
+        break
+      case "OutputSection":
+        machine.output = typeIR(section.type)
+        break
       case "ContextSection":
         for (const f of section.fields)
           machine.context.push({
@@ -259,6 +265,9 @@ function states(machine: AST.Machine): StateIR[] {
     return {
       source: source(node),
       target,
+      ...(node.assignments.length > 0 && {
+        assignments: node.assignments.map((a) => ({ ...named(a), value: value(a.value) })),
+      }),
       actions: node.actions.map(call),
       ...("guard" in node && node.guard && { guard: call(node.guard) }),
     }
@@ -292,7 +301,7 @@ function states(machine: AST.Machine): StateIR[] {
     }
     switch (node.$type) {
       case "FinalState":
-        return { ...base, kind: "final" }
+        return { ...base, kind: "final", ...(node.output && { output: value(node.output) }) }
       case "ParallelState":
         return { ...base, kind: "parallel", children: node.regions.map(visit) }
       case "Region":

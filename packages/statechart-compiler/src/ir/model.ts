@@ -21,6 +21,8 @@ export interface ModuleIR {
 
 export interface MachineIR extends Named {
   types: TypeDeclIR[]
+  input?: ParamIR[]
+  output?: TypeIR
   context: (ParamIR & { defaultValue?: ValueIR })[]
   events: SignatureIR[]
   slots: SlotIR[]
@@ -85,6 +87,7 @@ export interface CallIR extends Named {
 export interface EdgeIR extends Located {
   // Canonical machine-relative path, including any enclosing regions.
   target: string
+  assignments?: (Named & { value: ValueIR })[]
   actions: CallIR[]
   guard?: CallIR
 }
@@ -108,6 +111,7 @@ export interface InvokeIR extends Located {
 export interface StateIR extends Named {
   kind: "state" | "parallel" | "region" | "final"
   initial?: string
+  output?: ValueIR
   children: StateIR[]
   entry: CallIR[]
   exit: CallIR[]

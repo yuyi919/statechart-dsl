@@ -44,6 +44,7 @@ export type StatechartKeywordNames =
   | "actors"
   | "after"
   | "and"
+  | "assign"
   | "collect"
   | "context"
   | "data"
@@ -56,6 +57,7 @@ export type StatechartKeywordNames =
   | "first"
   | "guards"
   | "initial"
+  | "input"
   | "invoke"
   | "is"
   | "machine"
@@ -68,6 +70,7 @@ export type StatechartKeywordNames =
   | "onDone"
   | "onError"
   | "or"
+  | "output"
   | "parallel"
   | "region"
   | "ruleset"
@@ -108,7 +111,7 @@ export function isActionCall(item: unknown): item is ActionCall {
 export interface ActionDecl extends langium.AstNode {
   readonly $container: ActionsSection
   readonly $type: "ActionDecl"
-  name: string
+  name: Identifier
   params: Array<Param>
 }
 
@@ -140,7 +143,7 @@ export function isActionsSection(item: unknown): item is ActionsSection {
 export interface ActorDecl extends langium.AstNode {
   readonly $container: ActorsSection
   readonly $type: "ActorDecl"
-  name: string
+  name: Identifier
   params: Array<Param>
   returnType: TypeExpr
 }
@@ -175,6 +178,7 @@ export interface AfterTransition extends langium.AstNode {
   readonly $container: CompoundState
   readonly $type: "AfterTransition"
   actions: Array<ActionCall>
+  assignments: Array<Assignment>
   delay: string
   guard?: GuardCall
   target: langium.Reference<StateNode>
@@ -183,6 +187,7 @@ export interface AfterTransition extends langium.AstNode {
 export const AfterTransition = {
   $type: "AfterTransition",
   actions: "actions",
+  assignments: "assignments",
   delay: "delay",
   guard: "guard",
   target: "target",
@@ -190,6 +195,23 @@ export const AfterTransition = {
 
 export function isAfterTransition(item: unknown): item is AfterTransition {
   return reflection.isInstance(item, AfterTransition.$type)
+}
+
+export interface Assignment extends langium.AstNode {
+  readonly $container: AfterTransition | DirectTransitionBody | InvokeBranch | MatchArm
+  readonly $type: "Assignment"
+  name: Identifier
+  value: ValueExpr
+}
+
+export const Assignment = {
+  $type: "Assignment",
+  name: "name",
+  value: "value",
+} as const
+
+export function isAssignment(item: unknown): item is Assignment {
+  return reflection.isInstance(item, Assignment.$type)
 }
 
 export type BOOLEAN = "false" | "true"
@@ -216,8 +238,10 @@ export function isBooleanLiteral(item: unknown): item is BooleanLiteral {
 export interface CallOrPathValue extends langium.AstNode {
   readonly $container:
     | ActionCall
+    | Assignment
     | CallOrPathValue
     | FieldDecl
+    | FinalState
     | GuardCall
     | Invoke
     | RuleArm
@@ -246,7 +270,7 @@ export interface CompoundState extends langium.AstNode {
   entryExit: Array<LifecycleHook>
   initial?: langium.Reference<StateNode>
   invokes: Array<Invoke>
-  name: string
+  name: Identifier
   transitions: Array<Transition>
 }
 
@@ -299,7 +323,7 @@ export function isContextSection(item: unknown): item is ContextSection {
 export interface DataDecl extends langium.AstNode {
   readonly $container: Machine | Model
   readonly $type: "DataDecl"
-  name: string
+  name: Identifier
   variants: Array<VariantDecl>
 }
 
@@ -317,6 +341,7 @@ export interface DirectTransitionBody extends langium.AstNode {
   readonly $container: EventTransition
   readonly $type: "DirectTransitionBody"
   actions: Array<ActionCall>
+  assignments: Array<Assignment>
   guard?: GuardCall
   target: langium.Reference<StateNode>
 }
@@ -324,6 +349,7 @@ export interface DirectTransitionBody extends langium.AstNode {
 export const DirectTransitionBody = {
   $type: "DirectTransitionBody",
   actions: "actions",
+  assignments: "assignments",
   guard: "guard",
   target: "target",
 } as const
@@ -335,7 +361,7 @@ export function isDirectTransitionBody(item: unknown): item is DirectTransitionB
 export interface EventDecl extends langium.AstNode {
   readonly $container: EventsSection
   readonly $type: "EventDecl"
-  name: string
+  name: Identifier
   params: Array<Param>
 }
 
@@ -395,7 +421,7 @@ export interface FactDecl extends langium.AstNode {
   readonly $container: FactsSection
   readonly $type: "FactDecl"
   expr: RuleExpr
-  name: string
+  name: Identifier
 }
 
 export const FactDecl = {
@@ -427,7 +453,7 @@ export interface FieldDecl extends langium.AstNode {
   readonly $container: ContextSection
   readonly $type: "FieldDecl"
   defaultValue?: ValueExpr
-  name: string
+  name: Identifier
   type: TypeExpr
 }
 
@@ -445,12 +471,14 @@ export function isFieldDecl(item: unknown): item is FieldDecl {
 export interface FinalState extends langium.AstNode {
   readonly $container: CompoundState | Machine | Region
   readonly $type: "FinalState"
-  name: string
+  name: Identifier
+  output?: ValueExpr
 }
 
 export const FinalState = {
   $type: "FinalState",
   name: "name",
+  output: "output",
 } as const
 
 export function isFinalState(item: unknown): item is FinalState {
@@ -477,7 +505,7 @@ export function isGuardCall(item: unknown): item is GuardCall {
 export interface GuardDecl extends langium.AstNode {
   readonly $container: GuardsSection
   readonly $type: "GuardDecl"
-  name: string
+  name: Identifier
   params: Array<Param>
 }
 
@@ -506,6 +534,32 @@ export function isGuardsSection(item: unknown): item is GuardsSection {
   return reflection.isInstance(item, GuardsSection.$type)
 }
 
+export type Identifier = "assign" | "input" | "output" | string
+
+export function isIdentifier(item: unknown): item is Identifier {
+  return (
+    item === "input" ||
+    item === "output" ||
+    item === "assign" ||
+    (typeof item === "string" && /[_a-zA-Z][\w_]*/.test(item))
+  )
+}
+
+export interface InputSection extends langium.AstNode {
+  readonly $container: Machine
+  readonly $type: "InputSection"
+  fields: Array<Param>
+}
+
+export const InputSection = {
+  $type: "InputSection",
+  fields: "fields",
+} as const
+
+export function isInputSection(item: unknown): item is InputSection {
+  return reflection.isInstance(item, InputSection.$type)
+}
+
 export interface Invoke extends langium.AstNode {
   readonly $container: CompoundState
   readonly $type: "Invoke"
@@ -529,6 +583,7 @@ export interface InvokeBranch extends langium.AstNode {
   readonly $container: Invoke
   readonly $type: "InvokeBranch"
   actions: Array<ActionCall>
+  assignments: Array<Assignment>
   guard?: GuardCall
   kind: "onDone" | "onError"
   target: langium.Reference<StateNode>
@@ -537,6 +592,7 @@ export interface InvokeBranch extends langium.AstNode {
 export const InvokeBranch = {
   $type: "InvokeBranch",
   actions: "actions",
+  assignments: "assignments",
   guard: "guard",
   kind: "kind",
   target: "target",
@@ -610,8 +666,10 @@ export function isLiteralType(item: unknown): item is LiteralType {
 export interface LiteralValue extends langium.AstNode {
   readonly $container:
     | ActionCall
+    | Assignment
     | CallOrPathValue
     | FieldDecl
+    | FinalState
     | GuardCall
     | Invoke
     | RuleArm
@@ -634,7 +692,7 @@ export interface Machine extends langium.AstNode {
   readonly $type: "Machine"
   factsSections: Array<FactsSection>
   initial?: langium.Reference<StateNode>
-  name: string
+  name: Identifier
   rulesets: Array<RulesetDecl>
   sections: Array<Section>
   states: Array<StateNode>
@@ -660,6 +718,7 @@ export interface MatchArm extends langium.AstNode {
   readonly $container: MatchTransitionBody
   readonly $type: "MatchArm"
   actions: Array<ActionCall>
+  assignments: Array<Assignment>
   pattern: Pattern
   target: langium.Reference<StateNode>
 }
@@ -667,6 +726,7 @@ export interface MatchArm extends langium.AstNode {
 export const MatchArm = {
   $type: "MatchArm",
   actions: "actions",
+  assignments: "assignments",
   pattern: "pattern",
   target: "target",
 } as const
@@ -711,7 +771,7 @@ export function isModel(item: unknown): item is Model {
 export interface NamedPatternArg extends langium.AstNode {
   readonly $container: ConstructorPattern
   readonly $type: "NamedPatternArg"
-  fieldName: string
+  fieldName: Identifier
   pattern: Pattern
 }
 
@@ -745,7 +805,7 @@ export function isNamedTypeRef(item: unknown): item is NamedTypeRef {
 export interface NewtypeDecl extends langium.AstNode {
   readonly $container: Machine | Model
   readonly $type: "NewtypeDecl"
-  name: string
+  name: Identifier
   wrappedType: TypeExpr
 }
 
@@ -762,8 +822,10 @@ export function isNewtypeDecl(item: unknown): item is NewtypeDecl {
 export interface NullValue extends langium.AstNode {
   readonly $container:
     | ActionCall
+    | Assignment
     | CallOrPathValue
     | FieldDecl
+    | FinalState
     | GuardCall
     | Invoke
     | RuleArm
@@ -798,10 +860,25 @@ export function isNumberLiteral(item: unknown): item is NumberLiteral {
   return reflection.isInstance(item, NumberLiteral.$type)
 }
 
+export interface OutputSection extends langium.AstNode {
+  readonly $container: Machine
+  readonly $type: "OutputSection"
+  type: TypeExpr
+}
+
+export const OutputSection = {
+  $type: "OutputSection",
+  type: "type",
+} as const
+
+export function isOutputSection(item: unknown): item is OutputSection {
+  return reflection.isInstance(item, OutputSection.$type)
+}
+
 export interface ParallelState extends langium.AstNode {
   readonly $container: CompoundState | Machine | Region
   readonly $type: "ParallelState"
-  name: string
+  name: Identifier
   regions: Array<Region>
 }
 
@@ -816,9 +893,9 @@ export function isParallelState(item: unknown): item is ParallelState {
 }
 
 export interface Param extends langium.AstNode {
-  readonly $container: ActionDecl | ActorDecl | EventDecl | GuardDecl | VariantDecl
+  readonly $container: ActionDecl | ActorDecl | EventDecl | GuardDecl | InputSection | VariantDecl
   readonly $type: "Param"
-  name: string
+  name: Identifier
   type: TypeExpr
 }
 
@@ -847,17 +924,17 @@ export function isParenType(item: unknown): item is ParenType {
   return reflection.isInstance(item, ParenType.$type)
 }
 
-export type PathSegment = "collect" | "facts" | "first" | "max" | "strategy" | "sum" | string
+export type PathSegment = "collect" | "facts" | "first" | "max" | "strategy" | "sum" | Identifier
 
 export function isPathSegment(item: unknown): item is PathSegment {
   return (
+    isIdentifier(item) ||
     item === "facts" ||
     item === "strategy" ||
     item === "first" ||
     item === "collect" ||
     item === "sum" ||
-    item === "max" ||
-    (typeof item === "string" && /[_a-zA-Z][\w_]*/.test(item))
+    item === "max"
   )
 }
 
@@ -890,7 +967,7 @@ export function isPatternArg(item: unknown): item is PatternArg {
 export interface PositionalPatternArg extends langium.AstNode {
   readonly $container: ConstructorPattern
   readonly $type: "PositionalPatternArg"
-  binding?: string
+  binding?: Identifier
   literal?: Literal
   wildcard: boolean
 }
@@ -942,7 +1019,7 @@ export function isQualifiedName(item: unknown): item is QualifiedName {
 export interface RecordField extends langium.AstNode {
   readonly $container: RecordType
   readonly $type: "RecordField"
-  name: string
+  name: Identifier
   optional: boolean
   type: TypeExpr
 }
@@ -976,7 +1053,7 @@ export function isRecordPattern(item: unknown): item is RecordPattern {
 export interface RecordPatternField extends langium.AstNode {
   readonly $container: RecordPattern
   readonly $type: "RecordPatternField"
-  name: string
+  name: Identifier
   pattern?: Pattern
 }
 
@@ -1010,7 +1087,7 @@ export interface Region extends langium.AstNode {
   readonly $type: "Region"
   children: Array<StateNode>
   initial?: langium.Reference<StateNode>
-  name: string
+  name: Identifier
 }
 
 export const Region = {
@@ -1101,7 +1178,7 @@ export interface RulesetDecl extends langium.AstNode {
   readonly $container: Machine
   readonly $type: "RulesetDecl"
   arms: Array<RuleArm>
-  name: string
+  name: Identifier
   returnType: TypeExpr
   strategy?: RuleStrategy
 }
@@ -1147,6 +1224,8 @@ export type Section =
   | ContextSection
   | EventsSection
   | GuardsSection
+  | InputSection
+  | OutputSection
 
 export const Section = {
   $type: "Section",
@@ -1204,7 +1283,7 @@ export function isTransition(item: unknown): item is Transition {
 export interface TypeAliasDecl extends langium.AstNode {
   readonly $container: Machine | Model
   readonly $type: "TypeAliasDecl"
-  name: string
+  name: Identifier
   typeExpr: TypeExpr
 }
 
@@ -1234,6 +1313,7 @@ export interface UnionType extends langium.AstNode {
     | FieldDecl
     | NamedTypeRef
     | NewtypeDecl
+    | OutputSection
     | Param
     | ParenType
     | RecordField
@@ -1265,7 +1345,7 @@ export function isValueExpr(item: unknown): item is ValueExpr {
 export interface VariantDecl extends langium.AstNode {
   readonly $container: DataDecl
   readonly $type: "VariantDecl"
-  name: string
+  name: Identifier
   params: Array<Param>
 }
 
@@ -1301,6 +1381,7 @@ export type StatechartAstType = {
   ActorDecl: ActorDecl
   ActorsSection: ActorsSection
   AfterTransition: AfterTransition
+  Assignment: Assignment
   BooleanLiteral: BooleanLiteral
   CallOrPathValue: CallOrPathValue
   CompoundState: CompoundState
@@ -1319,6 +1400,7 @@ export type StatechartAstType = {
   GuardCall: GuardCall
   GuardDecl: GuardDecl
   GuardsSection: GuardsSection
+  InputSection: InputSection
   Invoke: Invoke
   InvokeBranch: InvokeBranch
   LifecycleHook: LifecycleHook
@@ -1335,6 +1417,7 @@ export type StatechartAstType = {
   NewtypeDecl: NewtypeDecl
   NullValue: NullValue
   NumberLiteral: NumberLiteral
+  OutputSection: OutputSection
   ParallelState: ParallelState
   Param: Param
   ParenType: ParenType
@@ -1445,6 +1528,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           defaultValue: [],
           optional: true,
         },
+        assignments: {
+          name: AfterTransition.assignments,
+          defaultValue: [],
+          optional: true,
+        },
         delay: {
           name: AfterTransition.delay,
         },
@@ -1458,6 +1546,18 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         },
       },
       superTypes: [Transition.$type],
+    },
+    Assignment: {
+      name: Assignment.$type,
+      properties: {
+        name: {
+          name: Assignment.name,
+        },
+        value: {
+          name: Assignment.value,
+        },
+      },
+      superTypes: [],
     },
     BooleanLiteral: {
       name: BooleanLiteral.$type,
@@ -1567,6 +1667,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           defaultValue: [],
           optional: true,
         },
+        assignments: {
+          name: DirectTransitionBody.assignments,
+          defaultValue: [],
+          optional: true,
+        },
         guard: {
           name: DirectTransitionBody.guard,
           optional: true,
@@ -1666,6 +1771,10 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         name: {
           name: FinalState.name,
         },
+        output: {
+          name: FinalState.output,
+          optional: true,
+        },
       },
       superTypes: [StateNode.$type],
     },
@@ -1709,6 +1818,17 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
       },
       superTypes: [Section.$type],
     },
+    InputSection: {
+      name: InputSection.$type,
+      properties: {
+        fields: {
+          name: InputSection.fields,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [Section.$type],
+    },
     Invoke: {
       name: Invoke.$type,
       properties: {
@@ -1734,6 +1854,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
       properties: {
         actions: {
           name: InvokeBranch.actions,
+          defaultValue: [],
+          optional: true,
+        },
+        assignments: {
+          name: InvokeBranch.assignments,
           defaultValue: [],
           optional: true,
         },
@@ -1855,6 +1980,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           defaultValue: [],
           optional: true,
         },
+        assignments: {
+          name: MatchArm.assignments,
+          defaultValue: [],
+          optional: true,
+        },
         pattern: {
           name: MatchArm.pattern,
         },
@@ -1955,6 +2085,15 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         },
       },
       superTypes: [Literal.$type],
+    },
+    OutputSection: {
+      name: OutputSection.$type,
+      properties: {
+        type: {
+          name: OutputSection.type,
+        },
+      },
+      superTypes: [Section.$type],
     },
     ParallelState: {
       name: ParallelState.$type,
