@@ -124,6 +124,19 @@ export interface RuleEvalTrace<T = unknown> {
   readonly facts: Record<string, unknown>
   readonly matchedArms: readonly RuleArmTrace[]
 }
+function $field<T, K extends string>(
+  obj: T,
+  key: K,
+): T extends unknown ? (K extends keyof T ? T[K] : undefined) : never
+function $field(obj: unknown, key: string): unknown {
+  return typeof obj === "object" && obj !== null && globalThis.Object.hasOwn(obj, key)
+    ? globalThis.Reflect.get(obj, key)
+    : undefined
+}
+function $required<T>(value: T | undefined, message: string): T {
+  if (value === void 0) throw new globalThis.TypeError(message)
+  return value
+}
 
 export function evalRule_evaluateOrderWithTrace({
   context,
@@ -133,7 +146,7 @@ export function evalRule_evaluateOrderWithTrace({
   event: RiskOrderFlowEvent
 }): RuleEvalTrace<Decision> {
   const facts: Record<string, any> = {}
-  if (context.blacklisted === true) {
+  if ($field(context, "blacklisted") === true) {
     const __res = Decision.Reject("blacklisted")
     return {
       ruleset: "evaluateOrder",
@@ -146,7 +159,7 @@ export function evalRule_evaluateOrderWithTrace({
     }
   }
   {
-    const __v: any = context.risk
+    const __v: any = $field(context, "risk")
     if (__v === "bypass") {
       {
         const __res = Decision.Approve
@@ -169,7 +182,7 @@ export function evalRule_evaluateOrderWithTrace({
     }
   }
   {
-    const __v: any = context.risk
+    const __v: any = $field(context, "risk")
     if (
       typeof __v === "object" &&
       __v !== null &&
@@ -198,7 +211,7 @@ export function evalRule_evaluateOrderWithTrace({
     }
   }
   {
-    const __v: any = context.risk
+    const __v: any = $field(context, "risk")
     if (
       typeof __v === "object" &&
       __v !== null &&
@@ -232,7 +245,7 @@ export function evalRule_evaluateOrderWithTrace({
     }
   }
   {
-    const __v: any = context.risk
+    const __v: any = $field(context, "risk")
     if (
       typeof __v === "object" &&
       __v !== null &&
@@ -241,7 +254,9 @@ export function evalRule_evaluateOrderWithTrace({
     ) {
       const reason = __v.reason
       {
-        const __res = Decision.Review(reason)
+        const __res = Decision.Review(
+          $required(reason, "Missing required value: evaluateOrder#4 reason"),
+        )
         return {
           ruleset: "evaluateOrder",
           strategy: "first",
@@ -263,10 +278,10 @@ export function evalRule_evaluateOrderWithTrace({
   if (
     ((__a: any, __b: any) =>
       typeof __a === "string" && typeof __b === "string" ? __a >= __b : Number(__a) >= Number(__b))(
-      (event as any).money.amount,
+      $field($field(event, "money"), "amount"),
       10000,
     ) &&
-    !Boolean(context.isVip)
+    !Boolean($field(context, "isVip"))
   ) {
     const __res = Decision.Review("high_amount")
     return {

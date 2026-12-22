@@ -1,3 +1,4 @@
+import { buildTypeRegistry, type TypeRegistry } from "../language/rule-types.js"
 import { machineTypes } from "../language/module-symbols.js"
 import { normalizeDiagnostics } from "./diagnostics.js"
 import { EmptyFileSystem, URI, type LangiumDocument } from "langium"
@@ -6,11 +7,9 @@ import {
   isBooleanLiteral,
   isCallOrPathValue,
   isConstructorPattern,
-  isDataDecl,
   isLiteralPattern,
   isLiteralValue,
   isNamedPatternArg,
-  isNewtypeDecl,
   isNullValue,
   isNumberLiteral,
   isPositionalPatternArg,
@@ -20,12 +19,10 @@ import {
   isRuleUnaryNot,
   isStringLiteral,
   isWildcardPattern,
-  type DataDecl,
   type FactDecl,
   type Literal,
   type Machine,
   type Model,
-  type NewtypeDecl,
   type Pattern,
   type RuleArm,
   type RuleExpr,
@@ -147,11 +144,6 @@ export class RuleStepLimitError extends Error {
 interface StepBudget {
   count: number
   readonly maxSteps: number
-}
-
-interface RuntimeTypeTable {
-  readonly dataDecls: ReadonlyMap<string, DataDecl>
-  readonly newtypeDecls: ReadonlyMap<string, NewtypeDecl>
 }
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"])
@@ -395,7 +387,7 @@ function createImmutableRuleBundle(
   version: number,
   defaultMaxSteps: number,
 ): RuleBundle {
-  const types = buildRuntimeTypeTable(model, machine)
+  const types = buildTypeRegistry(machine, machineTypes(machine, model))
   const factSort = sortFactsTopologically(collectMachineFacts(machine))
   if (factSort.cycles.length > 0) {
     throw new Error(
@@ -554,21 +546,11 @@ function createImmutableRuleBundle(
   })
 }
 
-function buildRuntimeTypeTable(model: Model, machine: Machine): RuntimeTypeTable {
-  const dataDecls = new Map<string, DataDecl>()
-  const newtypeDecls = new Map<string, NewtypeDecl>()
-  for (const decl of machineTypes(machine, model)) {
-    if (isDataDecl(decl)) dataDecls.set(decl.name, decl)
-    else if (isNewtypeDecl(decl)) newtypeDecls.set(decl.name, decl)
-  }
-  return { dataDecls, newtypeDecls }
-}
-
 function evaluateFactExpr(
   fact: FactDecl,
   input: LiveEvalInput,
   facts: Record<string, unknown>,
-  types: RuntimeTypeTable,
+  types: TypeRegistry,
   budget: StepBudget,
 ): unknown {
   const direct = unwrapDirectCompareOrMatch(fact.expr)
@@ -582,7 +564,7 @@ function evaluateRuleArm(
   arm: RuleArm,
   input: LiveEvalInput,
   facts: Record<string, unknown>,
-  types: RuntimeTypeTable,
+  types: TypeRegistry,
   budget: StepBudget,
 ): { matched: boolean; bindings: Record<string, unknown>; value?: unknown } {
   if (arm.wildcard) {
@@ -648,7 +630,7 @@ function evaluateRuleExpr(
   input: LiveEvalInput,
   facts: Record<string, unknown>,
   locals: Record<string, unknown>,
-  types: RuntimeTypeTable,
+  types: TypeRegistry,
   budget: StepBudget,
 ): boolean {
   tick(budget)
@@ -721,7 +703,7 @@ function matchPattern(
   value: unknown,
   pattern: Pattern,
   bindings: Record<string, unknown>,
-  types: RuntimeTypeTable,
+  types: TypeRegistry,
   budget: StepBudget,
 ): boolean {
   tick(budget)
@@ -829,7 +811,7 @@ function evaluateValueExpr(
   input: LiveEvalInput,
   facts: Record<string, unknown>,
   locals: Record<string, unknown>,
-  types: RuntimeTypeTable,
+  types: TypeRegistry,
   budget: StepBudget,
 ): unknown {
   tick(budget)
@@ -862,25 +844,22 @@ function evaluateValueExpr(
       throw new Error(`Unsupported function call '${rawPath}' in safe browser rule runtime.`)
     }
 
-    if (rawPath.startsWith("ctx.")) {
-      return readPath(input.context, rawPath.slice(4))
+    const [root = "", ...fields] = rawPath.split(".")
+    const path = fields.join(".")
+    let value: unknown
+    if (root === "ctx" || root === "context") value = readPath(input.context, path)
+    else if (root === "event") value = readPath(input.event, path)
+    else if (root === "facts") value = readPath(facts, path)
+    else if (Object.hasOwn(locals, root)) {
+      value = fields.length === 0 ? locals[root] : readPath(locals[root], path)
+    } else if (fields.length === 1 && types.dataDecls.has(root)) {
+      return Object.freeze({ _adt: root, _tag: fields[0] })
     }
-    if (rawPath.startsWith("event.")) {
-      return readPath(input.event, rawPath.slice(6))
+    if (value === undefined) {
+      const message = types.requiredPaths.get(expr)
+      if (message) throw new TypeError(message)
     }
-    if (rawPath.startsWith("facts.")) {
-      return readPath(facts, rawPath.slice(6))
-    }
-
-    const parts = rawPath.split(".")
-    const root = parts[0] ?? ""
-    if (root in locals) {
-      return parts.length === 1 ? locals[root] : readPath(locals[root], parts.slice(1).join("."))
-    }
-    if (parts.length === 2 && types.dataDecls.has(root)) {
-      return Object.freeze({ _adt: root, _tag: parts[1] })
-    }
-    return undefined
+    return value
   }
   return undefined
 }

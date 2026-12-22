@@ -1,3 +1,4 @@
+import { buildTypeRegistry, type TypeRegistry } from "../language/rule-types.js"
 import { parseDurationToMs } from "../language/duration.js"
 import { machineTypes } from "../language/module-symbols.js"
 import { expandToNode, joinToNode, toString, type CompositeGeneratorNode } from "langium/generate"
@@ -39,7 +40,6 @@ import {
   isRuleCompareOrMatch,
   isRuleUnaryNot,
   isStringLiteral,
-  isTypeAliasDecl,
   isWildcardPattern,
   type ActionCall,
   type ActionDecl,
@@ -72,7 +72,6 @@ import {
   type RulesetDecl,
   type StateNode,
   type TopLevelDecl,
-  type TypeAliasDecl,
   type TypeExpr,
   type ValueExpr,
 } from "../language/generated/ast.js"
@@ -86,12 +85,6 @@ export interface GenerateOptions {
   destination: string
   emitImplStub?: boolean
   emitMermaid?: boolean
-}
-
-interface TypeRegistry {
-  dataDecls: Map<string, DataDecl>
-  newtypeDecls: Map<string, NewtypeDecl>
-  typeAliases: Map<string, TypeAliasDecl>
 }
 
 export function generateFromModel(model: Model, options: GenerateOptions): string[] {
@@ -123,7 +116,7 @@ export function generateFromModel(model: Model, options: GenerateOptions): strin
 
 export function compileMachineToXState(machine: Machine, model?: Model): string {
   const allTypeDecls: TopLevelDecl[] = machineTypes(machine, model)
-  const registry = buildTypeRegistry(allTypeDecls)
+  const registry = buildTypeRegistry(machine, allTypeDecls)
 
   const contextFields = machine.sections.filter(isContextSection).flatMap((s) => s.fields)
   const events = machine.sections
@@ -182,6 +175,27 @@ export function compileMachineToXState(machine: Machine, model?: Model): string 
             };
 
         ${hasRulesets ? renderTraceInterfaces() : ""}
+        ${
+          hasRulesets || hasFacts
+            ? expandToNode`
+            function $field<T, K extends string>(obj: T, key: K): T extends unknown ? K extends keyof T ? T[K] : undefined : never;
+            function $field(obj: unknown, key: string): unknown {
+                return typeof obj === "object" && obj !== null && globalThis.Object.hasOwn(obj, key)
+                    ? globalThis.Reflect.get(obj, key) : undefined;
+            }
+        `
+            : ""
+        }
+        ${
+          registry.requiredPaths.size
+            ? expandToNode`
+            function $required<T>(value: T | undefined, message: string): T {
+                if (value === void 0) throw new globalThis.TypeError(message);
+                return value;
+            }
+        `
+            : ""
+        }
         ${hasFacts ? renderComputeFactsFunction(machine, sortedFacts, registry) : ""}
         ${joinToNode(machine.rulesets, (r) => renderRulesetFunction(r, machine, hasFacts, registry), { appendNewLineIfNotEmpty: true, separator: "\n" })}
 
@@ -251,18 +265,6 @@ export function generateImplStub(machine: Machine): string {
 }
 
 // ---------- Type Declarations (Nominal ADT, Newtype, Structural Type) ----------
-
-function buildTypeRegistry(decls: TopLevelDecl[]): TypeRegistry {
-  const dataDecls = new Map<string, DataDecl>()
-  const newtypeDecls = new Map<string, NewtypeDecl>()
-  const typeAliases = new Map<string, TypeAliasDecl>()
-  for (const d of decls) {
-    if (isDataDecl(d)) dataDecls.set(d.name, d)
-    else if (isNewtypeDecl(d)) newtypeDecls.set(d.name, d)
-    else if (isTypeAliasDecl(d)) typeAliases.set(d.name, d)
-  }
-  return { dataDecls, newtypeDecls, typeAliases }
-}
 
 function renderTopLevelDecl(decl: TopLevelDecl): CompositeGeneratorNode {
   if (isDataDecl(decl)) {
@@ -1131,12 +1133,17 @@ function renderParamObject(
 ): string {
   const entries = params.map((p, i) => {
     const arg = args[i]
-    return `${p.name}: ${arg ? renderValueExpr(arg, locals, registry) : "undefined"}`
+    return `${p.name}: ${arg ? renderValueExpr(arg, locals, registry, "machine") : "undefined"}`
   })
   return `{ ${entries.join(", ")} }`
 }
 
-function renderValueExpr(expr: ValueExpr, locals: Set<string>, registry: TypeRegistry): string {
+function renderValueExpr(
+  expr: ValueExpr,
+  locals: Set<string>,
+  registry: TypeRegistry,
+  scope: "rule" | "machine" = "rule",
+): string {
   if (isLiteralValue(expr)) {
     return renderLiteral(expr.value)
   }
@@ -1146,27 +1153,17 @@ function renderValueExpr(expr: ValueExpr, locals: Set<string>, registry: TypeReg
   if (isCallOrPathValue(expr)) {
     const rawPath = expr.path
     if (expr.isCall) {
-      const argsCode = expr.args.map((a) => renderValueExpr(a, locals, registry)).join(", ")
+      const argsCode = expr.args.map((a) => renderValueExpr(a, locals, registry, scope)).join(", ")
       return `${rawPath}(${argsCode})`
     }
-    if (rawPath.startsWith("ctx.")) {
-      return `context.${rawPath.slice(4)}`
-    }
-    if (rawPath.startsWith("event.")) {
-      return `(event as any).${rawPath.slice(6)}`
-    }
-    if (rawPath.startsWith("facts.")) {
-      return `facts.${rawPath.slice(6)}`
-    }
-    const rootIdent = rawPath.split(".")[0] ?? ""
-    if (locals.has(rootIdent)) {
-      return rawPath
-    }
-    // ADT unit variant constructor (e.g. RiskLevel.Low or Decision.Approve)
-    if (registry.dataDecls.has(rootIdent)) {
-      return rawPath
-    }
-    return rawPath
+    const [root = "", ...fields] = rawPath.split(".")
+    const target = root === "ctx" ? "context" : root
+    if (scope === "machine")
+      return [root === "event" ? "(event as any)" : target, ...fields].join(".")
+    if (!locals.has(root) && registry.dataDecls.has(root)) return rawPath
+    const access = fields.reduce((base, key) => `$field(${base}, "${key}")`, target)
+    const message = registry.requiredPaths.get(expr)
+    return message ? `$required(${access}, ${JSON.stringify(message)})` : access
   }
   return "undefined"
 }
@@ -1250,7 +1247,7 @@ function unwrapPromiseType(typeExpr: TypeExpr): string {
 
 function renderDefaultValue(field: FieldDecl, registry: TypeRegistry): string {
   if (field.defaultValue !== undefined) {
-    return renderValueExpr(field.defaultValue, new Set(), registry)
+    return renderValueExpr(field.defaultValue, new Set(), registry, "machine")
   }
   const rendered = renderTypeExpr(field.type)
   switch (rendered) {

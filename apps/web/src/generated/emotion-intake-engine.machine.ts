@@ -142,6 +142,19 @@ export interface RuleEvalTrace<T = unknown> {
   readonly facts: Record<string, unknown>
   readonly matchedArms: readonly RuleArmTrace[]
 }
+function $field<T, K extends string>(
+  obj: T,
+  key: K,
+): T extends unknown ? (K extends keyof T ? T[K] : undefined) : never
+function $field(obj: unknown, key: string): unknown {
+  return typeof obj === "object" && obj !== null && globalThis.Object.hasOwn(obj, key)
+    ? globalThis.Reflect.get(obj, key)
+    : undefined
+}
+function $required<T>(value: T | undefined, message: string): T {
+  if (value === void 0) throw new globalThis.TypeError(message)
+  return value
+}
 export function computeFacts_EmotionIntakeEngine({
   context,
   event,
@@ -150,24 +163,24 @@ export function computeFacts_EmotionIntakeEngine({
   event: EmotionIntakeEngineEvent
 }): Record<string, any> {
   const facts: Record<string, any> = {}
-  facts.isHostile = (event as any).kind === "insult" || (event as any).kind === "threat"
+  facts.isHostile = $field(event, "kind") === "insult" || $field(event, "kind") === "threat"
   facts.isIntense = ((__a: any, __b: any) =>
     typeof __a === "string" && typeof __b === "string" ? __a >= __b : Number(__a) >= Number(__b))(
-    (event as any).intensity,
+    $field(event, "intensity"),
     70,
   )
   facts.isLowTrust = ((__a: any, __b: any) =>
     typeof __a === "string" && typeof __b === "string" ? __a < __b : Number(__a) < Number(__b))(
-    context.trust,
+    $field(context, "trust"),
     30,
   )
   facts.isFatigued = ((__a: any, __b: any) =>
     typeof __a === "string" && typeof __b === "string" ? __a >= __b : Number(__a) >= Number(__b))(
-    context.fatigue,
+    $field(context, "fatigue"),
     65,
   )
-  facts.isPositive = (event as any).kind === "praise" || (event as any).kind === "apology"
-  facts.escalated = Boolean(facts.isHostile) && Boolean(facts.isIntense)
+  facts.isPositive = $field(event, "kind") === "praise" || $field(event, "kind") === "apology"
+  facts.escalated = Boolean($field(facts, "isHostile")) && Boolean($field(facts, "isIntense"))
   return facts
 }
 export function evalRule_arousalDeltaWithTrace({
@@ -179,7 +192,7 @@ export function evalRule_arousalDeltaWithTrace({
 }): RuleEvalTrace<number> {
   const facts: Record<string, any> = computeFacts_EmotionIntakeEngine({ context, event })
   const __matched: RuleArmTrace[] = []
-  if (Boolean(facts.isHostile)) {
+  if (Boolean($field(facts, "isHostile"))) {
     const __res = 25
     __matched.push({
       armIndex: 0,
@@ -189,7 +202,7 @@ export function evalRule_arousalDeltaWithTrace({
       result: __res,
     })
   }
-  if (Boolean(facts.isIntense)) {
+  if (Boolean($field(facts, "isIntense"))) {
     const __res = 15
     __matched.push({
       armIndex: 1,
@@ -199,7 +212,7 @@ export function evalRule_arousalDeltaWithTrace({
       result: __res,
     })
   }
-  if (Boolean(facts.isLowTrust)) {
+  if (Boolean($field(facts, "isLowTrust"))) {
     const __res = 10
     __matched.push({
       armIndex: 2,
@@ -209,7 +222,7 @@ export function evalRule_arousalDeltaWithTrace({
       result: __res,
     })
   }
-  if (Boolean(facts.isFatigued)) {
+  if (Boolean($field(facts, "isFatigued"))) {
     const __res = 8
     __matched.push({
       armIndex: 3,
@@ -220,7 +233,7 @@ export function evalRule_arousalDeltaWithTrace({
     })
   }
   {
-    const __v: any = context.tone
+    const __v: any = $field(context, "tone")
     if (
       typeof __v === "object" &&
       __v !== null &&
@@ -245,7 +258,7 @@ export function evalRule_arousalDeltaWithTrace({
       }
     }
   }
-  if (Boolean(facts.isPositive)) {
+  if (Boolean($field(facts, "isPositive"))) {
     const __res = -18
     __matched.push({
       armIndex: 5,
@@ -285,7 +298,7 @@ export function evalRule_peakIntensityWithTrace({
 }): RuleEvalTrace<number> {
   const facts: Record<string, any> = computeFacts_EmotionIntakeEngine({ context, event })
   const __matched: RuleArmTrace[] = []
-  if (Boolean(facts.isHostile)) {
+  if (Boolean($field(facts, "isHostile"))) {
     const __res = 85
     __matched.push({
       armIndex: 0,
@@ -295,8 +308,11 @@ export function evalRule_peakIntensityWithTrace({
       result: __res,
     })
   }
-  if (Boolean(facts.isIntense)) {
-    const __res = (event as any).intensity
+  if (Boolean($field(facts, "isIntense"))) {
+    const __res = $required(
+      $field(event, "intensity"),
+      "Missing required value: peakIntensity#1 event.intensity",
+    )
     __matched.push({
       armIndex: 1,
       ruleId: "peakIntensity#1",
@@ -305,7 +321,7 @@ export function evalRule_peakIntensityWithTrace({
       result: __res,
     })
   }
-  if (Boolean(facts.isPositive)) {
+  if (Boolean($field(facts, "isPositive"))) {
     const __res = 20
     __matched.push({
       armIndex: 2,
@@ -357,27 +373,27 @@ export function evalRule_tagsWithTrace({
 }): RuleEvalTrace<Array<string>> {
   const facts: Record<string, any> = computeFacts_EmotionIntakeEngine({ context, event })
   const __matched: RuleArmTrace[] = []
-  if (Boolean(facts.isHostile)) {
+  if (Boolean($field(facts, "isHostile"))) {
     const __res = "hostile"
     __matched.push({ armIndex: 0, ruleId: "tags#0", wildcard: false, bindings: {}, result: __res })
   }
-  if (Boolean(facts.isIntense)) {
+  if (Boolean($field(facts, "isIntense"))) {
     const __res = "intense"
     __matched.push({ armIndex: 1, ruleId: "tags#1", wildcard: false, bindings: {}, result: __res })
   }
-  if (Boolean(facts.escalated)) {
+  if (Boolean($field(facts, "escalated"))) {
     const __res = "escalated"
     __matched.push({ armIndex: 2, ruleId: "tags#2", wildcard: false, bindings: {}, result: __res })
   }
-  if (Boolean(facts.isLowTrust)) {
+  if (Boolean($field(facts, "isLowTrust"))) {
     const __res = "low_trust"
     __matched.push({ armIndex: 3, ruleId: "tags#3", wildcard: false, bindings: {}, result: __res })
   }
-  if (Boolean(facts.isFatigued)) {
+  if (Boolean($field(facts, "isFatigued"))) {
     const __res = "fatigued"
     __matched.push({ armIndex: 4, ruleId: "tags#4", wildcard: false, bindings: {}, result: __res })
   }
-  if (Boolean(facts.isPositive)) {
+  if (Boolean($field(facts, "isPositive"))) {
     const __res = "soothing"
     __matched.push({ armIndex: 5, ruleId: "tags#5", wildcard: false, bindings: {}, result: __res })
   }
@@ -405,7 +421,7 @@ export function evalRule_evaluateTriggerWithTrace({
 }): RuleEvalTrace<EmotionTrigger> {
   const facts: Record<string, any> = computeFacts_EmotionIntakeEngine({ context, event })
   {
-    const __v: any = context.tone
+    const __v: any = $field(context, "tone")
     if (
       typeof __v === "object" &&
       __v !== null &&
@@ -438,7 +454,7 @@ export function evalRule_evaluateTriggerWithTrace({
       }
     }
   }
-  if (Boolean(facts.escalated)) {
+  if (Boolean($field(facts, "escalated"))) {
     const __res = EmotionTrigger.Hostility("intense_hostility")
     return {
       ruleset: "evaluateTrigger",
@@ -450,8 +466,14 @@ export function evalRule_evaluateTriggerWithTrace({
       ],
     }
   }
-  if (Boolean(facts.isIntense)) {
-    const __res = EmotionTrigger.Frustration("high_intensity", (event as any).intensity)
+  if (Boolean($field(facts, "isIntense"))) {
+    const __res = EmotionTrigger.Frustration(
+      "high_intensity",
+      $required(
+        $field(event, "intensity"),
+        "Missing required value: evaluateTrigger#2 event.intensity",
+      ),
+    )
     return {
       ruleset: "evaluateTrigger",
       strategy: "first",
@@ -462,7 +484,7 @@ export function evalRule_evaluateTriggerWithTrace({
       ],
     }
   }
-  if (Boolean(facts.isPositive)) {
+  if (Boolean($field(facts, "isPositive"))) {
     const __res = EmotionTrigger.Warmth("positive_stimulus")
     return {
       ruleset: "evaluateTrigger",
