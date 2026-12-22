@@ -379,6 +379,10 @@ export function toReasonerFacts(
   return Object.freeze(seeds)
 }
 
+interface LiveTypes extends TypeRegistry {
+  readonly constants: ReadonlyMap<string, object>
+}
+
 function createImmutableRuleBundle(
   model: Model,
   machine: Machine,
@@ -387,7 +391,15 @@ function createImmutableRuleBundle(
   version: number,
   defaultMaxSteps: number,
 ): RuleBundle {
-  const types = buildTypeRegistry(machine, machineTypes(machine, model))
+  const registry = buildTypeRegistry(machine, machineTypes(machine, model))
+  // Like generated constants, nullary variants have one identity per bundle.
+  const constants = new Map<string, object>()
+  for (const [path, ctor] of registry.constructors) {
+    const tag = path.split(".")[1]
+    if (tag && !ctor.params.length)
+      constants.set(path, Object.freeze({ _adt: ctor.owner, _tag: tag }))
+  }
+  const types: LiveTypes = { ...registry, constants }
   const factSort = sortFactsTopologically(collectMachineFacts(machine))
   if (factSort.cycles.length > 0) {
     throw new Error(
@@ -550,7 +562,7 @@ function evaluateFactExpr(
   fact: FactDecl,
   input: LiveEvalInput,
   facts: Record<string, unknown>,
-  types: TypeRegistry,
+  types: LiveTypes,
   budget: StepBudget,
 ): unknown {
   const direct = unwrapDirectCompareOrMatch(fact.expr)
@@ -564,7 +576,7 @@ function evaluateRuleArm(
   arm: RuleArm,
   input: LiveEvalInput,
   facts: Record<string, unknown>,
-  types: TypeRegistry,
+  types: LiveTypes,
   budget: StepBudget,
 ): { matched: boolean; bindings: Record<string, unknown>; value?: unknown } {
   if (arm.wildcard) {
@@ -630,7 +642,7 @@ function evaluateRuleExpr(
   input: LiveEvalInput,
   facts: Record<string, unknown>,
   locals: Record<string, unknown>,
-  types: TypeRegistry,
+  types: LiveTypes,
   budget: StepBudget,
 ): boolean {
   tick(budget)
@@ -703,7 +715,7 @@ function matchPattern(
   value: unknown,
   pattern: Pattern,
   bindings: Record<string, unknown>,
-  types: TypeRegistry,
+  types: LiveTypes,
   budget: StepBudget,
 ): boolean {
   tick(budget)
@@ -768,7 +780,7 @@ function evaluateValueExpr(
   input: LiveEvalInput,
   facts: Record<string, unknown>,
   locals: Record<string, unknown>,
-  types: TypeRegistry,
+  types: LiveTypes,
   budget: StepBudget,
 ): unknown {
   tick(budget)
@@ -804,9 +816,7 @@ function evaluateValueExpr(
     else if (root === "ctx" || root === "context") value = readPath(input.context, fields)
     else if (root === "event") value = readPath(input.event, fields)
     else if (root === "facts") value = readPath(facts, fields)
-    else if (fields.length === 1 && types.constructors.has(rawPath)) {
-      return Object.freeze({ _adt: root, _tag: fields[0] })
-    }
+    else if (fields.length === 1) value = types.constants.get(rawPath)
     if (value === undefined) {
       const message = types.requiredPaths.get(expr)
       if (message) throw new TypeError(message)

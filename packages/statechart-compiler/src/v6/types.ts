@@ -100,7 +100,9 @@ export function builtinDeclaration(name: string) {
     const param = payload && typeParams[payload.index]
     const base = `readonly _adt: "${name}"; readonly _tag: "${tag}"`
     shapes.push(`{ ${base}${payload ? `; readonly ${payload.field}: ${param}` : ""} }`)
-    const fn = payload ? `<const ${param},>(${payload.field}: ${param}) => ` : ""
+    const fn = payload
+      ? `<const ${param},>(${payload.field}: ${param}) => `
+      : "globalThis.Object.freeze"
     members.push(
       `${tag}: ${fn}({ _adt: "${name}", _tag: "${tag}"${payload ? ", " + payload.field : ""} } as const)`,
     )
@@ -110,39 +112,42 @@ export function builtinDeclaration(name: string) {
     )
   }
   return `export type ${name}<${typeParams.join(", ")}> = ${shapes.join(" | ")}
-export const ${name} = { ${members.join(",\n")} } as const
+export const ${name} = globalThis.Object.freeze({ ${members.join(",\n")} } as const)
 const ${constructorName(name)} = ${name}`
 }
 
-// Resolve only as far as this constructor. The recursive call handles
-// aliases and unions in the payload independently of the outer container.
-function payloadType(
+// Expand only the outer type. Constructor arguments and array elements
+// are resolved separately so recursive aliases can be used as payloads.
+export function resolveOuterType(
   type: TypeIR,
-  variant: Variant,
   types: readonly TypeDeclIR[],
   seen = new Set<string>(),
 ): TypeIR {
   if (type.kind === "union")
-    return { kind: "union", members: type.members.map((t) => payloadType(t, variant, types, seen)) }
-  if (type.kind === "named" && !seen.has(type.name)) {
-    if (type.name === variant.owner && variant.payload) return type.args[variant.payload.index]!
-    const alias = types.find((t) => t.name === type.name)
-    if (alias?.kind === "type")
-      return payloadType(alias.type, variant, types, new Set(seen).add(type.name))
-  }
+    return { kind: "union", members: type.members.map((t) => resolveOuterType(t, types, seen)) }
+  if (type.kind !== "named") return type
+  const decl = types.find((t) => t.name === type.name)
+  if (!decl && type.name === "Readonly" && type.args[0])
+    return resolveOuterType(type.args[0], types, seen)
+  if (decl?.kind === "type" && !seen.has(type.name))
+    return resolveOuterType(decl.type, types, new Set(seen).add(type.name))
+  return type
+}
+
+function payloadType(type: TypeIR, variant: Variant): TypeIR {
+  if (type.kind === "union")
+    return { kind: "union", members: type.members.map((t) => payloadType(t, variant)) }
+  if (type.kind === "named" && type.name === variant.owner && variant.payload)
+    return type.args[variant.payload.index]!
   return { kind: "named", name: "never", args: [] }
 }
 
-export function allowsUndefined(
-  type: TypeIR,
-  types: readonly TypeDeclIR[],
-  seen = new Set<string>(),
-): boolean {
-  if (type.kind === "union") return type.members.some((t) => allowsUndefined(t, types, seen))
-  if (type.kind !== "named" || seen.has(type.name)) return false
-  if (["undefined", "unknown", "any", "void"].includes(type.name)) return true
-  const alias = types.find((t) => t.name === type.name)
-  return alias?.kind === "type" && allowsUndefined(alias.type, types, new Set(seen).add(type.name))
+export function allowsUndefined(type: TypeIR, types: readonly TypeDeclIR[]): boolean {
+  function accepts(t: TypeIR): boolean {
+    if (t.kind === "union") return t.members.some(accepts)
+    return t.kind === "named" && ["undefined", "unknown", "any", "void"].includes(t.name)
+  }
+  return accepts(resolveOuterType(type, types))
 }
 
 export type Bindings = ReadonlyMap<string, string>
@@ -219,7 +224,7 @@ export function typedValue(
       machine,
       visibleTypes,
       builtin
-        ? payloadType(expected, builtin, expectedTypes)
+        ? payloadType(resolveOuterType(expected, expectedTypes), builtin)
         : decl?.kind === "newtype"
           ? decl.type
           : params?.[i]?.type,

@@ -21,6 +21,7 @@ import {
   emitType,
   eventUnion,
   fields,
+  resolveOuterType,
   unsupported,
   typedValue,
   value,
@@ -135,16 +136,13 @@ function routesByRule(state: StateIR): boolean {
 }
 
 function collectItemType(type: TypeIR, types: TypeDeclIR[]): TypeIR {
-  let current = type
-  const seen = new Set<string>()
-  while (current.kind === "named" && !seen.has(current.name)) {
-    const { name } = current
-    seen.add(name)
-    const alias = types.find((t) => t.name === name)
-    if (!alias && (name === "Array" || name === "ReadonlyArray")) return current.args[0]!
-    if (alias?.kind !== "type") break
-    current = alias.type
-  }
+  const current = resolveOuterType(type, types)
+  if (
+    current.kind === "named" &&
+    (current.name === "Array" || current.name === "ReadonlyArray") &&
+    current.args[0]
+  )
+    return current.args[0]
   return current.kind === "array" ? current.element : type
 }
 

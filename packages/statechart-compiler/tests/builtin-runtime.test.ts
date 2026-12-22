@@ -211,3 +211,41 @@ actor.stop()
   )
   execFileSync(process.execPath, ["consumer.mjs"], { cwd: stage, stdio: "inherit" })
 }, 20000)
+
+test("None is a frozen singleton in comparisons and rule results", async () => {
+  const source = `machine M {
+    ruleset pick -> boolean { | Option.None == Option.None => true _ => false }
+    ruleset empty -> Option<number> { _ => Option.None }
+  }`
+  for (const run of await evaluators(source)) {
+    const input = { context: {}, event: {} }
+    expect.soft(run("pick", input).value).toBe(true)
+    const first = run("empty", input).value
+    expect.soft(first).toBe(run("empty", input).value)
+    expect.soft(Object.isFrozen(first)).toBe(true)
+  }
+})
+
+test.each([
+  ["Readonly<Option<number | undefined>>", "Option.Some(event.n)", some(undefined)],
+  ["Wrapped", "Result.Ok(Option.Some(event.n))", ok(some(undefined))],
+  ["Batch", "Option.Some(event.n)", [some(undefined)]],
+] as const)("missing values in %s respect the payload type", async (type, expression, expected) => {
+  const source = `
+  type Loose = Readonly<number | undefined>
+  type Wrapped = Readonly<Result<Readonly<Option<Loose>>, string>>
+  type Batch = Readonly<Option<number | undefined>[]>
+  machine M {
+    events { A(n:number) B }
+    ruleset pick ${type === "Batch" ? "strategy collect" : ""} -> ${type} { _ => ${expression} }
+    initial Idle
+    state Idle { on A -> Idle on B -> Idle }
+  }`
+  for (const run of await evaluators(source)) {
+    const trace = run("pick", { context: {}, event: { type: "B" } })
+    expect(trace.value).toStrictEqual(expected)
+    expect(trace.matchedArms[0]?.result).toStrictEqual(
+      Array.isArray(expected) ? expected[0] : expected,
+    )
+  }
+})
