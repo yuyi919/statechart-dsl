@@ -104,11 +104,10 @@ export type TransitionIR =
       arms: (EdgeIR & { pattern: PatternIR })[]
     })
 
-export interface InvokeIR extends Located {
-  actor: string
-  args: ValueIR[]
-  branches: (EdgeIR & { kind: "onDone" | "onError" })[]
-}
+export type InvokeIR = Located & { branches: (EdgeIR & { kind: "onDone" | "onError" })[] } & (
+    | { actor: string; args: ValueIR[] }
+    | { child: string; alias: string; inputs: (Named & { value: ValueIR })[] }
+  )
 
 export interface StateIR extends Named {
   params?: ParamIR[]

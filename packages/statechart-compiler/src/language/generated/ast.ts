@@ -252,6 +252,7 @@ export interface CallOrPathValue extends langium.AstNode {
     | AfterTransition
     | Assignment
     | CallOrPathValue
+    | ChildInput
     | ChoiceArm
     | CompletionTransition
     | CompoundState
@@ -281,6 +282,23 @@ export const CallOrPathValue = {
 
 export function isCallOrPathValue(item: unknown): item is CallOrPathValue {
   return reflection.isInstance(item, CallOrPathValue.$type)
+}
+
+export interface ChildInput extends langium.AstNode {
+  readonly $container: Invoke
+  readonly $type: "ChildInput"
+  name: Identifier
+  value: ValueExpr
+}
+
+export const ChildInput = {
+  $type: "ChildInput",
+  name: "name",
+  value: "value",
+} as const
+
+export function isChildInput(item: unknown): item is ChildInput {
+  return reflection.isInstance(item, ChildInput.$type)
 }
 
 export interface ChoiceArm extends langium.AstNode {
@@ -664,16 +682,22 @@ export function isInputSection(item: unknown): item is InputSection {
 export interface Invoke extends langium.AstNode {
   readonly $container: CompoundState
   readonly $type: "Invoke"
-  actor: langium.Reference<ActorDecl>
+  actor?: langium.Reference<ActorDecl>
+  alias?: Identifier
   args: Array<ValueExpr>
   branches: Array<InvokeBranch>
+  child?: Identifier
+  inputs: Array<ChildInput>
 }
 
 export const Invoke = {
   $type: "Invoke",
   actor: "actor",
+  alias: "alias",
   args: "args",
   branches: "branches",
+  child: "child",
+  inputs: "inputs",
 } as const
 
 export function isInvoke(item: unknown): item is Invoke {
@@ -777,6 +801,7 @@ export interface LiteralValue extends langium.AstNode {
     | AfterTransition
     | Assignment
     | CallOrPathValue
+    | ChildInput
     | ChoiceArm
     | CompletionTransition
     | CompoundState
@@ -946,6 +971,7 @@ export interface NullValue extends langium.AstNode {
     | AfterTransition
     | Assignment
     | CallOrPathValue
+    | ChildInput
     | ChoiceArm
     | CompletionTransition
     | CompoundState
@@ -1535,6 +1561,7 @@ export type StatechartAstType = {
   Assignment: Assignment
   BooleanLiteral: BooleanLiteral
   CallOrPathValue: CallOrPathValue
+  ChildInput: ChildInput
   ChoiceArm: ChoiceArm
   ChoiceState: ChoiceState
   CompletionTransition: CompletionTransition
@@ -1745,6 +1772,18 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         },
       },
       superTypes: [ValueExpr.$type],
+    },
+    ChildInput: {
+      name: ChildInput.$type,
+      properties: {
+        name: {
+          name: ChildInput.name,
+        },
+        value: {
+          name: ChildInput.value,
+        },
+      },
+      superTypes: [],
     },
     ChoiceArm: {
       name: ChoiceArm.$type,
@@ -2092,6 +2131,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         actor: {
           name: Invoke.actor,
           referenceType: ActorDecl.$type,
+          optional: true,
+        },
+        alias: {
+          name: Invoke.alias,
+          optional: true,
         },
         args: {
           name: Invoke.args,
@@ -2100,6 +2144,15 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         },
         branches: {
           name: Invoke.branches,
+          defaultValue: [],
+          optional: true,
+        },
+        child: {
+          name: Invoke.child,
+          optional: true,
+        },
+        inputs: {
+          name: Invoke.inputs,
           defaultValue: [],
           optional: true,
         },

@@ -18,6 +18,7 @@ import type {
   CallIR,
   StateIR,
   TransitionIR,
+  InvokeIR,
   EdgeIR,
 } from "./model.js"
 
@@ -303,6 +304,21 @@ function states(machine: AST.Machine): StateIR[] {
     }
   }
 
+  function invoke(node: AST.Invoke): InvokeIR {
+    const base = {
+      source: source(node),
+      branches: node.branches.map((b) => ({ ...edge(b), kind: b.kind })),
+    }
+    if (node.actor) return { ...base, actor: node.actor.$refText, args: node.args.map(value) }
+    if (!node.child || !node.alias) throw new Error("Missing child machine or alias")
+    return {
+      ...base,
+      child: node.child,
+      alias: node.alias,
+      inputs: node.inputs.map((input) => ({ ...named(input), value: value(input.value) })),
+    }
+  }
+
   function visit(node: AST.StateNode | AST.Region): StateIR {
     const base = {
       ...named(node),
@@ -339,12 +355,7 @@ function states(machine: AST.Machine): StateIR[] {
           ...(node.refinements.length > 0 && { refinements: node.refinements.map(param) }),
           children: node.children.map(visit),
           transitions: node.transitions.map(transition),
-          invokes: node.invokes.map((i) => ({
-            source: source(i),
-            actor: i.actor.$refText,
-            args: i.args.map(value),
-            branches: i.branches.map((b) => ({ ...edge(b), kind: b.kind })),
-          })),
+          invokes: node.invokes.map(invoke),
         }
         if (!state.initial && state.children.length === 1) state.initial = state.children[0]!.name
         for (const hook of node.entryExit) state[hook.kind].push(...hook.actions.map(call))

@@ -276,9 +276,13 @@ AfterTransition:
     '->' EdgeTarget;
 
 Invoke:
-    'invoke' actor=[ActorDecl:Identifier] ('(' args+=ValueExpr (',' args+=ValueExpr)* ')')? '{'
-        branches+=InvokeBranch*
-    '}';
+    'invoke' (
+        alias=Identifier ':' child=Identifier ('(' (inputs+=ChildInput (',' inputs+=ChildInput)*)? ')')?
+        | actor=[ActorDecl:Identifier] ('(' args+=ValueExpr (',' args+=ValueExpr)* ')')?
+    ) '{' branches+=InvokeBranch* '}';
+
+ChildInput:
+    name=Identifier ':' value=ValueExpr;
 
 InvokeBranch:
     kind=('onDone' | 'onError')
