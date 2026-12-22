@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-21T10:22:29Z'
-updated_date: '2026-12-22T04:07:23Z'
+updated_date: '2026-12-22T04:20:26Z'
 labels:
   - langium-ai
   - agent-tooling
@@ -45,6 +45,8 @@ workflow_history:
 
 <!-- SECTION:PLAN:BEGIN -->
 依次验证 TASK-4.4 至 4.7，最后执行 pnpm run verify，分列上游 CLI 与本地离线结果。
+
+复核 match 目标、类型及默认值，先写变异反例，改为稳定断言编号并拒绝重复输入，再跑离线参考及全量 verify。
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -55,10 +57,14 @@ All three subtasks (TASK-4.1, TASK-4.2, TASK-4.3) are implemented and unit-teste
 复查 e7f6732 时 verify 14/14、原测试 48/48、离线参考 5/5。TASK-4.4 至 4.7 跟踪真实兼容性、文档、覆盖与评分缺口。原 MCP 为自建实现，验收时说明与上游参考的差异。test 分支另有 TASK-6 红灯，不能沿用此前结果关闭。
 
 Node 26.15.0、pnpm 12.29.0 冻结安装通过。verify 14/14，测试 91/91，离线参考 5/5；MCP 双指南与源文件一致。
+
+合入 8a601db 后复查 TASK-4.7，新增 11 项回归，verify 14/14，107/107，参考 5/5。
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
 完成 TASK-4.4 至 4.7。上游 LAI 0.5.2 schema 通过、路径校验仍因数组失败，保留 validators 并用本地测试覆盖。使用官方开发分析器，生产 MCP 仍为自研 stdio 实现，未调用在线模型。
+
+复核通过，覆盖分支目标互换、声明漂移和重复行为断言。
 <!-- SECTION:FINAL_SUMMARY:END -->

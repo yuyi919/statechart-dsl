@@ -11,6 +11,17 @@ import {
   isLiteralPattern,
   isRuleCompareOrMatch,
   isRuleUnaryNot,
+  isEventsSection,
+  isContextSection,
+  isLiteralValue,
+  isNumberLiteral,
+  isNullValue,
+  isNamedTypeRef,
+  isLiteralType,
+  isParenType,
+  type TypeExpr,
+  type MatchArm,
+  type Param,
   type Machine,
   type CompoundState,
 } from "../src/language/generated/ast.js"
@@ -60,25 +71,86 @@ export const doorLock: StructureCheck = (m) => {
   }
 }
 
-function match(m: Machine, from: string, event: string, ruleset: string) {
-  const body = state(m, from)
-    ?.transitions.filter(isEventTransition)
-    .find((t) => t.event.ref?.name === event)?.body
-  if (body && isMatchTransitionBody(body) && body.ruleset.ref?.name === ruleset) return body.arms
+function match(m: Machine, from: string, event: string, ruleset: string, returns: string) {
+  const source = state(m, from)
+  if (!source || m.initial?.ref !== source) return
+  const transitions = source.transitions
+    .filter(isEventTransition)
+    .filter((t) => t.event.ref?.name === event)
+  const body = transitions[0]?.body
+  if (transitions.length !== 1 || !body || !isMatchTransitionBody(body)) return
+  const rule = body.ruleset.ref
+  if (rule?.name === ruleset && hasType(rule.returnType, returns)) return body.arms
+}
+
+function routes(m: Machine, arms: MatchArm[] | undefined, expected: Record<string, string>) {
+  return (
+    !!arms &&
+    arms.length === Object.keys(expected).length &&
+    Object.entries(expected).every(([variant, name]) => {
+      const target = m.states.find((s) => s.name === name)
+      return (
+        !!target &&
+        arms.some(
+          (a) =>
+            isConstructorPattern(a.pattern) &&
+            a.pattern.name === variant &&
+            a.target.ref === target,
+        )
+      )
+    })
+  )
+}
+
+function hasType(type: TypeExpr, ...expected: string[]) {
+  function names(t: TypeExpr): string[] {
+    return t.members.flatMap(({ arrayDims, base }) => {
+      if (!arrayDims.length) {
+        if (isParenType(base)) return names(base.inner)
+        if (isNamedTypeRef(base) && !base.typeArgs.length) return [base.name]
+        if (isLiteralType(base) && base.isNull) return ["null"]
+      }
+      return ["<other>"]
+    })
+  }
+  const actual = names(type)
+  return actual.length === expected.length && expected.every((name) => actual.includes(name))
+}
+
+function signature(params: Param[], expected: Record<string, string>) {
+  return (
+    params.length === Object.keys(expected).length &&
+    Object.entries(expected).every(([name, type]) =>
+      params.some((p) => p.name === name && hasType(p.type, type)),
+    )
+  )
+}
+
+function field(m: Machine, name: string) {
+  return m.sections
+    .filter(isContextSection)
+    .flatMap((section) => section.fields)
+    .find((f) => f.name === name)
 }
 
 export const accessGate: StructureCheck = (m) => {
-  const arms = match(m, "idle", "CHECK", "decide")
+  const arms = match(m, "idle", "CHECK", "decide", "Verdict")
   const deny = arms?.find(
     (a) => isConstructorPattern(a.pattern) && a.pattern.name === "Verdict.Deny",
   )
   return {
     "data Verdict": [...m.$container.declarations, ...m.typeDecls].some(
-      (d) => isDataDecl(d) && d.name === "Verdict",
+      (d) =>
+        isDataDecl(d) &&
+        d.name === "Verdict" &&
+        d.variants.length === 2 &&
+        d.variants.some((v) => v.name === "Allow" && !v.params.length) &&
+        d.variants.some((v) => v.name === "Deny" && signature(v.params, { reason: "string" })),
     ),
-    "idle on CHECK -> match decide, Verdict.Allow": !!arms?.some(
-      (a) => isConstructorPattern(a.pattern) && a.pattern.name === "Verdict.Allow",
-    ),
+    "idle on CHECK -> match decide: Allow -> granted, Deny -> denied": routes(m, arms, {
+      "Verdict.Allow": "granted",
+      "Verdict.Deny": "denied",
+    }),
     "Verdict.Deny(reason) / logDeny(reason)": !!deny?.actions.some(
       (a) =>
         a.action.ref?.name === "logDeny" &&
@@ -88,6 +160,7 @@ export const accessGate: StructureCheck = (m) => {
 }
 
 export const signalRouter: StructureCheck = (m) => {
+  const fatigue = field(m, "fatigue")
   const high = m.factsSections.flatMap((s) => s.facts).find((f) => f.name === "highLoad")
   const paths = high
     ? AstUtils.streamAllContents(high)
@@ -96,6 +169,20 @@ export const signalRouter: StructureCheck = (m) => {
         .toArray()
     : []
   return {
+    "fatigue: number = 40":
+      !!fatigue &&
+      hasType(fatigue.type, "number") &&
+      isLiteralValue(fatigue.defaultValue) &&
+      isNumberLiteral(fatigue.defaultValue.value) &&
+      !fatigue.defaultValue.value.negative &&
+      fatigue.defaultValue.value.value === 40,
+    "PING(intensity: number, kind: string)": m.sections
+      .filter(isEventsSection)
+      .some((s) =>
+        s.events.some(
+          (e) => e.name === "PING" && signature(e.params, { intensity: "number", kind: "string" }),
+        ),
+      ),
     "machine SignalRouter": m.name === "SignalRouter",
     "highLoad depends on isIntense and isTired":
       paths.includes("facts.isIntense") && paths.includes("facts.isTired"),
@@ -108,8 +195,11 @@ export const signalRouter: StructureCheck = (m) => {
 }
 
 export const sessionGuard: StructureCheck = (m) => {
+  const token = field(m, "token")
   const facts = m.factsSections.flatMap((section) => AstUtils.streamAllContents(section).toArray())
   return {
+    "token: string | null = null":
+      !!token && hasType(token.type, "string", "null") && isNullValue(token.defaultValue),
     "machine SessionGuard": m.name === "SessionGuard",
     "ctx.token is null": facts.some(
       (n) =>
@@ -144,5 +234,10 @@ export const fridayPlan: StructureCheck = (m) => ({
   "data PlanOutcome": [...m.$container.declarations, ...m.typeDecls].some(
     (d) => isDataDecl(d) && d.name === "PlanOutcome",
   ),
-  "waiting on CHECK_IN -> match decidePlan": !!match(m, "waiting", "CHECK_IN", "decidePlan"),
+  "waiting on CHECK_IN -> match decidePlan: GoTogether -> headingOut, Reschedule -> rescheduled, Cancel -> cancelled":
+    routes(m, match(m, "waiting", "CHECK_IN", "decidePlan", "PlanOutcome"), {
+      "PlanOutcome.GoTogether": "headingOut",
+      "PlanOutcome.Reschedule": "rescheduled",
+      "PlanOutcome.Cancel": "cancelled",
+    }),
 })

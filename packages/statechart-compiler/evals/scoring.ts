@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from "node:util"
 import { DocumentValidator, EmptyFileSystem } from "langium"
 import { parseHelper } from "langium/test"
 import type { Model } from "../src/language/generated/ast.js"
@@ -20,6 +21,7 @@ export interface GenerateOptions {
 }
 
 export interface BehavioralAssertion {
+  readonly id: string
   readonly description: string
   readonly input: LiveEvalInput
   readonly ruleset: string
@@ -32,7 +34,7 @@ export interface StatechartEvalCase {
   readonly title: string
   readonly prompt: string
   readonly structure: StructureCheck
-  readonly requiredAssertions: number
+  readonly requiredAssertionIds: readonly string[]
   readonly referenceCode: string
   readonly behavioralChecks?: readonly BehavioralAssertion[]
 }
@@ -142,12 +144,24 @@ export async function scoreStatechartCandidate(
   const behavioralFailures: string[] = []
   let behavioralPassed = 0
   const checks = evalCase.behavioralChecks ?? []
-  if (checks.length < evalCase.requiredAssertions)
-    behavioralFailures.push(
-      `Expected ${evalCase.requiredAssertions} required behavioral assertions, got ${checks.length}`,
-    )
+  const unique: BehavioralAssertion[] = []
+  for (const check of checks) {
+    if (
+      unique.some(
+        (previous) =>
+          previous.id === check.id ||
+          (previous.ruleset === check.ruleset && isDeepStrictEqual(previous.input, check.input)),
+      )
+    ) {
+      behavioralFailures.push(`Duplicate behavioral assertion: ${check.id}`)
+    } else unique.push(check)
+  }
+  const missing = evalCase.requiredAssertionIds.filter(
+    (id) => !unique.some((check) => check.id === id),
+  )
+  for (const id of missing) behavioralFailures.push(`Missing required behavioral assertion: ${id}`)
   if (validation.ok && machine && checks.length > 0) {
-    for (const check of checks) {
+    for (const check of unique) {
       const ev = await evalStatechartSource(code, check.input, { ruleset: check.ruleset })
       if (!ev.ok) {
         behavioralFailures.push(`${check.description}: eval error (${ev.error ?? "unknown"})`)
@@ -166,7 +180,7 @@ export async function scoreStatechartCandidate(
     behavioralFailures.push("Skipped behavioral assertions because validation failed.")
   }
 
-  const required = Math.max(checks.length, evalCase.requiredAssertions)
+  const required = Math.max(checks.length, unique.length + missing.length)
   const behavioralScore = required && validation.ok && machine ? behavioralPassed / required : null
   const behavior =
     behavioralScore === null ? "not-evaluated" : behavioralScore === 1 ? "passed" : "failed"

@@ -7,9 +7,9 @@ export const STATECHART_EVAL_CASES: readonly StatechartEvalCase[] = Object.freez
     category: "syntactic",
     title: "Minimal valid finite state machine with timer",
     prompt:
-      "Write a minimal valid Statechart DSL (.sc) machine named DoorLock with states locked and unlocked, events UNLOCK and LOCK, and an automatic 30s re-lock timer from unlocked to locked.",
+      "Write a minimal valid Statechart DSL (.sc) machine named DoorLock with states locked and unlocked, events UNLOCK and LOCK, and an automatic 30s re-lock timer from unlocked to locked. Start locked, unlock on UNLOCK and lock on LOCK.",
     structure: doorLock,
-    requiredAssertions: 0,
+    requiredAssertionIds: [],
     referenceCode: `
 machine DoorLock {
   events {
@@ -35,9 +35,9 @@ machine DoorLock {
     category: "semantic",
     title: "Exhaustive ADT match with bound action argument",
     prompt:
-      "Write a Statechart DSL (.sc) file with a data Verdict { Allow, Deny(reason: string) }, a ruleset decide -> Verdict, and a state idle that handles CHECK via `on CHECK -> match decide` covering every variant and passing `reason` to action `logDeny(reason)`.",
+      "Write a Statechart DSL (.sc) file with a data Verdict { Allow, Deny(reason: string) }, a ruleset decide -> Verdict, and a state idle that handles CHECK via `on CHECK -> match decide` covering every variant and passing `reason` to action `logDeny(reason)`. Start idle. Route Allow to granted and Deny to denied.",
     structure: accessGate,
-    requiredAssertions: 2,
+    requiredAssertionIds: ["blocked", "admin"],
     referenceCode: `
 data Verdict {
   Allow
@@ -78,12 +78,14 @@ machine AccessGate {
 `.trim(),
     behavioralChecks: [
       {
+        id: "blocked",
         description: "blocked user is denied with account_blocked",
         input: { context: { blocked: true }, event: { type: "CHECK", role: "admin" } },
         ruleset: "decide",
         expectedValue: { _adt: "Verdict", _tag: "Deny", reason: "account_blocked" },
       },
       {
+        id: "admin",
         description: "unblocked admin is allowed",
         input: { context: { blocked: false }, event: { type: "CHECK", role: "admin" } },
         ruleset: "decide",
@@ -98,7 +100,7 @@ machine AccessGate {
     prompt:
       "Write a Statechart DSL (.sc) machine named SignalRouter with context `fatigue: number = 40`, event `PING(intensity: number, kind: string)`, derived facts `highLoad` (referencing `isIntense` and `isTired`), a `sum` ruleset `scoreDelta`, a `max` ruleset `peak`, and a `collect` ruleset `tags`.",
     structure: signalRouter,
-    requiredAssertions: 3,
+    requiredAssertionIds: ["sum", "max", "collect"],
     referenceCode: `
 machine SignalRouter {
   context {
@@ -144,18 +146,21 @@ machine SignalRouter {
 `.trim(),
     behavioralChecks: [
       {
+        id: "sum",
         description: "sum accumulates both intense and tired deltas",
         input: { context: { fatigue: 70 }, event: { type: "PING", intensity: 85, kind: "alert" } },
         ruleset: "scoreDelta",
         expectedValue: 35,
       },
       {
+        id: "max",
         description: "max picks highest intensity",
         input: { context: { fatigue: 70 }, event: { type: "PING", intensity: 85, kind: "alert" } },
         ruleset: "peak",
         expectedValue: 85,
       },
       {
+        id: "collect",
         description: "collect gathers all matching tags",
         input: { context: { fatigue: 70 }, event: { type: "PING", intensity: 85, kind: "alert" } },
         ruleset: "tags",
@@ -170,7 +175,7 @@ machine SignalRouter {
     prompt:
       "Write a Statechart DSL (.sc) machine named SessionGuard that uses a nullable context field `token: string | null = null`, checks `ctx.token is null` and `not ctx.revoked` in facts, and has a nested compound state with both `entry` and `exit` hooks.",
     structure: sessionGuard,
-    requiredAssertions: 2,
+    requiredAssertionIds: ["missing-token", "valid-token"],
     referenceCode: `
 machine SessionGuard {
   context {
@@ -218,12 +223,14 @@ machine SessionGuard {
 `.trim(),
     behavioralChecks: [
       {
+        id: "missing-token",
         description: "null token resolves to missing_token",
         input: { context: { token: null, revoked: false }, event: { type: "VERIFY" } },
         ruleset: "status",
         expectedValue: "missing_token",
       },
       {
+        id: "valid-token",
         description: "present non-revoked token resolves to valid",
         input: { context: { token: "tok_123", revoked: false }, event: { type: "VERIFY" } },
         ruleset: "status",
@@ -236,9 +243,9 @@ machine SessionGuard {
     category: "behavioral",
     title: "Friday evening movie date decision (integer-scaled realistic scenario)",
     prompt:
-      "Model the Friday evening movie date scenario in Statechart DSL (.sc): a machine named FridayMoviePlan where a late message (`lateMinutes >= 20`) with no prior notice (`not event.notified`) lowers mood or cancels if already fatigued (`ctx.fatigue >= 70`), while an early apology with notice keeps the plan warm. Use integer scales only (no floats) and expose a `decidePlan` ruleset returning `PlanOutcome`.",
+      "Model the Friday evening movie date scenario in Statechart DSL (.sc): a machine named FridayMoviePlan where a late message (`lateMinutes >= 20`) with no prior notice (`not event.notified`) lowers mood or cancels if already fatigued (`ctx.fatigue >= 70`), while an early apology with notice keeps the plan warm. Use integer scales only (no floats) and expose a `decidePlan` ruleset returning `PlanOutcome`. Start waiting and match CHECK_IN via decidePlan. Route GoTogether to headingOut, Reschedule to rescheduled and Cancel to cancelled.",
     structure: fridayPlan,
-    requiredAssertions: 2,
+    requiredAssertionIds: ["cancel", "warm-delta", "reschedule", "go-together"],
     referenceCode: `
 data PlanOutcome {
   GoTogether(note: string)
@@ -298,6 +305,7 @@ machine FridayMoviePlan {
 `.trim(),
     behavioralChecks: [
       {
+        id: "cancel",
         description: "late without notice while tired cancels the plan",
         input: {
           context: { fatigue: 75, trust: 60 },
@@ -311,6 +319,7 @@ machine FridayMoviePlan {
         },
       },
       {
+        id: "warm-delta",
         description: "notified + apologized keeps plan warm with positive delta",
         input: {
           context: { fatigue: 40, trust: 60 },
@@ -318,6 +327,26 @@ machine FridayMoviePlan {
         },
         ruleset: "moodDelta",
         expectedValue: 20,
+      },
+      {
+        id: "reschedule",
+        description: "late at the cutoff below fatigue threshold reschedules",
+        input: {
+          context: { fatigue: 69, trust: 60 },
+          event: { type: "CHECK_IN", lateMinutes: 20, notified: false, apologized: false },
+        },
+        ruleset: "decidePlan",
+        expectedValue: { _adt: "PlanOutcome", _tag: "Reschedule", reason: "late_without_notice" },
+      },
+      {
+        id: "go-together",
+        description: "a timely apology with notice preserves the plan",
+        input: {
+          context: { fatigue: 40, trust: 60 },
+          event: { type: "CHECK_IN", lateMinutes: 15, notified: true, apologized: true },
+        },
+        ruleset: "decidePlan",
+        expectedValue: { _adt: "PlanOutcome", _tag: "GoTogether", note: "appreciated_heads_up" },
       },
     ],
   },

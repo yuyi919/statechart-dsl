@@ -97,3 +97,72 @@ test("valid structure cannot mask a ruleset regression", async () => {
   expect(outcome).toMatchObject({ structure: "passed", behavior: "failed", passed: false })
   expect(outcome.behavioralFailures[0]).toContain("wrong_reason")
 })
+
+test.each([
+  [1, "granted", "denied"],
+  [4, "cancelled", "headingOut"],
+])("rejects swapped match targets for case %i", async (index, a, b) => {
+  const sample = STATECHART_EVAL_CASES[index]!
+  const code = sample.referenceCode
+    .replace("=> " + a, "=> TEMP")
+    .replace("=> " + b, "=> " + a)
+    .replace("=> TEMP", "=> " + b)
+  expect(await scoreStatechartCandidate(sample, code)).toMatchObject({
+    structure: "failed",
+    behavior: "passed",
+    passed: false,
+  })
+})
+
+test.each([
+  [2, "fatigue: number = 40", "fatigue: number = 99"],
+  [2, "intensity: number", "intensity: string"],
+  [3, "token: string | null = null", 'token: string = "token"'],
+  [3, "token: string | null = null", 'token: string | null = "token"'],
+  [1, "Deny(reason: string)", "Deny(reason: number)"],
+])("checks the declared shape of case %i: %s", async (index, from, to) => {
+  const sample = STATECHART_EVAL_CASES[index]!
+  expect(
+    await scoreStatechartCandidate(sample, sample.referenceCode.replace(from, to)),
+  ).toMatchObject({ structure: "failed", passed: false })
+})
+
+test.each([true, false])(
+  "duplicate gate behavior cannot replace the admin check, same ID %s",
+  async (sameId) => {
+    const gate = STATECHART_EVAL_CASES[1]!
+    const first = gate.behavioralChecks![0]!
+    const copy = sameId
+      ? first
+      : { ...gate.behavioralChecks![1]!, input: first.input, expectedValue: first.expectedValue }
+    const result = await scoreStatechartCandidate(
+      { ...gate, behavioralChecks: [first, copy] },
+      gate.referenceCode.replace("_ => Verdict.Allow", '_ => Verdict.Deny("bad")'),
+    )
+    expect(result.passed).toBe(false)
+    expect(result.behavioralScore).toBeLessThan(1)
+    expect(result.behavioralFailures.join(" ")).toContain("Duplicate")
+  },
+)
+
+test("a distinct extra assertion cannot replace a required ID", async () => {
+  const gate = STATECHART_EVAL_CASES[1]!
+  const checks = gate.behavioralChecks!.map((check) =>
+    check.id === "admin" ? { ...check, id: "unrelated" } : check,
+  )
+  const result = await scoreStatechartCandidate(
+    { ...gate, behavioralChecks: checks },
+    gate.referenceCode,
+  )
+  expect(result.passed).toBe(false)
+  expect(result.behavioralFailures).toContain("Missing required behavioral assertion: admin")
+})
+
+test("Friday decision uses the requested late threshold", async () => {
+  const sample = STATECHART_EVAL_CASES[4]!
+  const result = await scoreStatechartCandidate(
+    sample,
+    sample.referenceCode.replace("lateMinutes >= 20", "lateMinutes > 20"),
+  )
+  expect(result).toMatchObject({ behavior: "failed", passed: false })
+})
