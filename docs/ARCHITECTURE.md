@@ -14,3 +14,12 @@ Web 当前只展示事实种子，并未写入推理库。种子转 Term、版�
 - 每个 workspace 都有自己的 `tsconfig.json`。纯工具和推理内核不声明 DOM/Node 全局；Web 启用 DOM，工具配置仍可使用 Node 类型。Server 无 DOM。根项目负责全局工具和边界测试。新增包遵守同一约定。
 - `packages/*` 统一用 `vite.config.ts` 的 `pack` 构建。默认 `unbundle: true` 保留模块结构，生成 ESM 和声明，`exports.enabled: true` 管理通用包公开出口。编译器手工声明分平台入口，配置为 `exports.enabled: false`。只有 `entry` 指定的入口公开，不把内部文件全暴露出去。应用从生成的 `dist` 消费，不配指向源码的替代导出。见 [ADR 0002](adr/0002-packed-shared-packages.md)。
 - 开发时浏览器经 Vite dev proxy 请求 Server；生产默认同源。示例服务仅绑定本机，负责 Playground 静态资源和演示 API。
+
+## 模块、生成与宿主绑定
+
+按 [ADR 0005](adr/0005-module-binding.md)，CLI 与 LSP 把同目录直接包含的 `.sc` 视为一个模块。顶层类型与机器共用命名空间，机器内部声明保持私有。浏览器与 MCP 处理独立文本时只看该文本。校验后的模型经[语义 IR](../packages/statechart-compiler/src/ir/lower.ts)交给 [v6 生成器](../packages/statechart-compiler/src/v6/emit.ts)。
+
+- `generate` 与生成 API 默认按机器输出 TypeScript，Web 使用同一目标。[工作区](../pnpm-workspace.yaml)精确锁定 `xstate@6.0.0-beta.14`。只在显式选择 v5 时走旧生成器，消费方需单独提供 5.19.2，见[迁移与回退](../README.md#从-v5-迁移与回退)。
+- [`emit-pkg`](emit-pkg.md) 校验整个模块。只有该命令生成独立包。根入口导出共享类型、构造器、各机的 `implement<Name>` 和有规则或事实时的 `rules<Name>`。不自动注册工作区包。
+- 宿主按机器提供所声明的动作、同步守卫和异步 Actor。工厂检查必填实现并返回绑定后的逻辑，宿主负责创建、启动和停止实例。普通自转移不重入。每个 `match` 决策复用一次求值的结果。
+- `invoke` 目前只引用本机声明的 Actor。[ADR 0006](adr/0006-checkout-generation.md) 中按别名绑定子机、独立 `./rules` 和 `./effect` 入口及服务依赖推导仍属于隔离实验。

@@ -1,6 +1,6 @@
 ---
 name: write-statechart
-description: Guide for writing valid StateClause (.sc) files that compile to XState v5 TypeScript via @stateclause/compiler.
+description: Guide for writing valid StateClause (.sc) files that compile to XState v6 TypeScript via @stateclause/compiler.
 ---
 
 # Writing StateClause (`.sc`)

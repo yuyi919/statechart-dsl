@@ -9,7 +9,7 @@ languages:
     description: >-
       StateClause (.sc) is a typed statechart language with nominal ADTs (data), newtypes, structural TS type aliases,
       acyclic derived facts, multi-hit rulesets (first / collect / sum / max), pattern matching with where guards,
-      hierarchical/parallel states, timers (after), and async actor invocations that compiles to XState v5 TypeScript
+      hierarchical/parallel states, timers (after), and async actor invocations that compiles to XState v6 TypeScript
       and executes deterministically via a zero-eval runtime.
     caseInsensitive: false
     grammar: ./src/language/statechart.langium

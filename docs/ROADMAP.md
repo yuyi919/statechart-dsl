@@ -1,16 +1,16 @@
 # StateClause 路线图
 
-下一步建立同目录模块和最小 IR，再验证独立包输出。现有语义迁移与差分验收通过后，才切换默认目标。
+同目录模块、语义 IR 与显式独立包已交付。默认生成目标和 Web 已切换到 XState v6。下一步扩展机器输入、输出和显式上下文赋值。
 
-[ADR 0006](adr/0006-checkout-generation.md) 记录 Phase 0 的实测结果。Checkout 样例优先采用共享配置工厂，默认生成目标仍为 v5。
+[ADR 0006](adr/0006-checkout-generation.md) 记录 Phase 0 的实测结果。Checkout 样例优先采用共享配置工厂，子机组合和 Effect 入口仍处于实验阶段。
 
 [Backlog](../backlog/tasks/) 记录执行进度。[ADR 0005](adr/0005-module-binding.md) 定义模块与绑定边界，[讨论记录](discussions/2026-12-22-xstate-v6-effect.md) 保留备选方案和反例。
 
 ## 当前基线
 
-- 基于 Langium 4.5 的编译器已支持命名类型校验、XState 5.19.2 AOT 代码生成、Mermaid、CLI、LSP 和 MCP。现有语法见[手册](dsl-syntax.md)，覆盖范围见 [XState 能力表](xstate-coverage.md)。
+- 基于 Langium 4.5 的编译器已支持命名类型校验、XState 6.0.0-beta.14 AOT 代码生成、Mermaid、CLI、LSP 和 MCP。现有语法见[手册](dsl-syntax.md)，覆盖范围见 [XState 能力表](xstate-coverage.md)。
 - 规则层支持 data、newtype、type、无环 facts、多策略 ruleset 和求值轨迹。浏览器入口 `@stateclause/compiler/browser` 保持零 eval，符号推理由 `@stateclause/reasoner` 提供。
-- 迁移时保留 AOT 与浏览器规则差分、模拟时钟轨迹、[隔离制品验收](adr/0002-packed-shared-packages.md)和跨平台生成文件漂移检查。
+- [显式回退](../README.md#从-v5-迁移与回退)使用 5.19.2。[四层验证](../CONTRIBUTING.md#xstate-v6-四层验证)覆盖 DSL、纯数据、类型和 Actor。持续运行 AOT 与浏览器规则差分、模拟时钟轨迹、[隔离制品验收](adr/0002-packed-shared-packages.md)和跨平台生成文件漂移检查。
 
 ## 主线与验收条件
 

@@ -1,6 +1,6 @@
 # ADR 0006 · Checkout 的双目标生成策略
 
-状态：采纳。TASK-21 的手写 IR 优先使用共享配置工厂，保留双 emit 作为备选。现有 `.sc` 编译器仍生成 XState 5.19.2。
+状态：采纳。TASK-21 的手写 IR 优先使用共享配置工厂，保留双 emit 作为备选。实验时 `.sc` 编译器生成 XState 5.19.2。当前默认目标及已交付范围见 [ADR 0005](0005-module-binding.md)。
 
 ## 背景与约束
 
@@ -23,7 +23,7 @@
 
 ## 可重复证据
 
-实验提交 `e717287`，Linux、Node 26.15.0、pnpm 12.29.0、TypeScript 7.1.2、Vite+ 1.10.0。独立锁定 `xstate@6.0.0-beta.14`、`@xstate/effect@1.0.0-beta.6`、`effect@4.2.1`。从仓库根目录先验证 v5，再运行独立实验。
+实验提交 `e717287`，Linux、Node 26.15.0、pnpm 12.29.0、TypeScript 7.1.2、Vite+ 1.10.0。独立锁定 `xstate@6.0.0-beta.14`、`@xstate/effect@1.0.0-beta.6`、`effect@4.2.1`。在实验提交从仓库根目录先验证 v5，再运行独立实验。
 
 ```sh
 pnpm install --frozen-lockfile

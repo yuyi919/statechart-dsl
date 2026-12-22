@@ -1,6 +1,6 @@
 # StateClause (`.sc`) 语法与使用手册
 
-`.sc` 是本仓库的轻量状态图与规则脚本语言：用来描述**类型、单轮派生事实（`facts`）、多策略规则表（`ruleset`）和状态机流转**。既可编译为 XState v5 TypeScript 代码，也可在浏览器里零 `eval` 实时校验与热替换。
+`.sc` 是本仓库的轻量状态图与规则脚本语言：用来描述**类型、单轮派生事实（`facts`）、多策略规则表（`ruleset`）和状态机流转**。既可编译为 XState v6 TypeScript 代码，也可在浏览器里零 `eval` 实时校验与热替换。
 
 ## 1. 1 分钟上手：最小完整样例
 
@@ -113,7 +113,7 @@ machine Greeting {
 
 所有声明区块（`context`、`events`、`actions`、`guards`、`actors`、`facts`、`ruleset` 和机内类型声明）必须放在 `initial` 和所有状态（`state`、`parallel`、`final`）之前。脚本中的 `ctx.*` 对应 CLI `eval -i` 输入的 `context` 对象，顶层键不能写成 `ctx`。
 
-- `context { name: type = defaultValue }`：状态机上下文结构（默认值可选）。
+- `context { name: type = defaultValue }`：每个 Actor 独立初始化。v6 对直接声明的 `string`、`number`、`boolean` 分别补 `""`、`0`、`false`。允许 `undefined` 的类型（包括多层 `type` 别名）可省略并初始化为 `undefined`。其他类型须显式给出字面量或构造器，例如 `tone: Tone = Tone.Harsh(1)`。缺少默认值可能通过语法校验，但会导致 v6 生成失败。
 - `events { EVENT_NAME(param: type, ...) }`：外部输入事件及载荷字段。
 - `actions { actionName(param: type, ...) }`：转移或进入/退出时触发的动作（只能传声明过的参数个数）。
 - `guards { guardName(param: type, ...) }`：用于直连转移 `[guard(arg)]` 的守卫函数（真实实现在宿主 TypeScript 中提供）。
@@ -213,7 +213,7 @@ ruleset maybeCount -> number | undefined { _ => event.n }
        | Mood.Upset(reason, _) => defensive / logMood(reason)
      }
      ```
-     - **跳回自身**：直接写当前状态名（如 `=> idle`）。
+     - **跳回自身**：直接写当前状态名（如 `=> idle`）。普通自转移执行转移动作，不重入当前状态，也不重新启动该状态的调用。每次进入 `match` 决策，规则集只求值一次。
      - **穷尽性**：对 `strategy first` 的规则集，`match` 必须覆盖返回类型（如 `Mood`）的全部变体，或者用 `| _ => ...` 兜底；重复分支会报错。
      - **动作参数绑定**：`/ action(arg)` 里的每个参数可以是字面量（如 `"made_it"`、`10`），若是标识符则必须来自当前分支 `pattern` 绑定的变量（如 `reason`）、`ctx`/`context`/`event`/`facts`，或已声明的 `data`/`newtype` 类型名；**未绑定标识符会被 Validator 直接拦截报错**。
 

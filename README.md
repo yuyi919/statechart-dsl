@@ -1,6 +1,6 @@
 # StateClause
 
-StateClause 是一门用 `.sc` 编写状态图与决策规则的语言。用 `facts` 计算派生事实，用 `ruleset` 给出判断，再通过 `on … -> match` 选择状态转移。同一份脚本可以编译为 XState v5 的 TypeScript 代码和 Mermaid 图，也可以在浏览器中直接校验和求值。
+StateClause 是一门用 `.sc` 编写状态图与决策规则的语言。用 `facts` 计算派生事实，用 `ruleset` 给出判断，再通过 `on … -> match` 选择状态转移。同一份脚本可以编译为 XState v6 的 TypeScript 代码和 Mermaid 图，也可以在浏览器中直接校验和求值。
 
 第一次使用可以从[交通灯](apps/web/statecharts/traffic-light.sc)了解状态转移，再看[订单风控](apps/web/statecharts/risk-order.sc)的模式匹配，以及[情绪输入](apps/web/statecharts/emotion-intake.sc)的多规则聚合。完整写法见[语法手册](docs/dsl-syntax.md)。
 
@@ -55,17 +55,64 @@ node packages/statechart-compiler/dist/cli/main.mjs eval apps/web/statecharts/em
 node packages/statechart-compiler/dist/cli/main.mjs coverage apps/web/statecharts packages/statechart-compiler/examples --json
 ```
 
-- [`emit-pkg <dir> -d <outDir>`](docs/emit-pkg.md) 将同目录模块生成为需要宿主绑定的 XState v6 独立包。默认 `generate` 和 Web 仍使用 v5。
+- 按 [ADR 0005](docs/adr/0005-module-binding.md)，同目录 `.sc` 共享顶层类型，宿主逐台机器绑定实现。只有 [`emit-pkg <dir> -d <outDir>`](docs/emit-pkg.md) 输出独立包。跨机调用与 [ADR 0006](docs/adr/0006-checkout-generation.md) 实验中的 Effect 入口尚未交付。
 - `check <file>` 解析并静态校验，不生成文件。`generate <file> -d <outDir> --mermaid --impl` 输出 XState TypeScript、Mermaid 图和实现骨架，已有的 `.impl.ts` 会保留。
 - `validate` 返回诊断，`outline` 列出顶层状态及类型。普通叶状态为 `atomic`，含子状态的普通状态为 `compound`，并行和终态分别为 `parallel` 和 `final`。
 - `eval -i` 接受 JSON 或 `@input.json`。顶层仅允许 `context`、`event` 两个可选对象。脚本里的 `ctx.trust` 对应输入的 `context.trust`。省略 `-r` 会求值全部规则集。
 - `coverage` 分开统计两种一元非写法。`!` 命中 `RuleUnaryBang`，`not` 命中 `RuleUnaryNot`。
+
+## 从 v5 迁移与回退
+
+`generate`、编译器生成 API 和 Web 默认使用 `xstate@6.0.0-beta.14`。宿主将 `trafficLightMachine.provide(...)` 改为 `implementTrafficLight(...)`，把 `(_, { note }) => ...` 改为位置参数 `(note) => ...`。工厂返回机器逻辑，由宿主创建 Actor。没有槽位时传 `{}`。更多[绑定和上下文默认值](docs/emit-pkg.md)也适用于单文件生成。
+
+完成构建后，以下 Bash 示例在工作区外分别安装两个版本。两次运行都应打印 `red -> green`。
+
+```bash
+stage=$(mktemp -d)
+cli=packages/statechart-compiler/dist/cli/main.mjs
+model=apps/web/statecharts/traffic-light.sc
+node "$cli" generate "$model" -d "$stage/current" --impl
+(
+  cd "$stage/current" || exit 1
+  echo '{"private":true,"type":"module"}' > package.json
+  pnpm add --save-exact xstate@6.0.0-beta.14
+  node --input-type=module <<'JS'
+import { createActor } from "xstate"
+import { implementTrafficLight } from "./traffic-light.machine.ts"
+const logic = implementTrafficLight({ actions: { logTransition: (note) => console.log(note) } })
+const actor = createActor(logic).start()
+actor.send({ type: "NEXT" })
+actor.stop()
+JS
+)
+```
+
+需要继续使用旧绑定时，在同一终端用 `--target v5` 重新生成，并在外部消费项目安装 `xstate@5.19.2`。两个目标都导入 `xstate`，仓内的 `xstate-v5` 开发别名仅供测试。
+
+```bash
+node "$cli" generate "$model" --target v5 -d "$stage/legacy" --impl
+(
+  cd "$stage/legacy" || exit 1
+  echo '{"private":true,"type":"module"}' > package.json
+  pnpm add --save-exact xstate@5.19.2
+  node --input-type=module <<'JS'
+import { createActor } from "xstate"
+import { trafficLightMachine } from "./traffic-light.machine.ts"
+const logic = trafficLightMachine.provide({ actions: { logTransition: (_, { note }) => console.log(note) } })
+const actor = createActor(logic).start()
+actor.send({ type: "NEXT" })
+actor.stop()
+JS
+)
+```
+
+切换目标会重写同名 `.machine.ts`。`--impl` 保留已有的 `.impl.ts` 并提示检查签名。请在新目录生成骨架，对照迁移或恢复原实现。API 回退可用 `generateFromModel(model, { destination, target: "v5" })`、`compileMachineToXState(machine, model, "v5")` 和 `generateImplStub(machine, "v5")`。`emit-pkg` 仅生成 v6。
 
 ## 面向 AI Agent 的确定性工具链
 
 - **MCP Server（stdio）**：构建后在 Claude Code / Cursor / Gemini CLI 等 MCP 客户端中配置 `node packages/statechart-compiler/dist/mcp/main.mjs` 即可调用 `validate_sc`、`outline_sc`、`eval_sc_ruleset`、`compile_mermaid` 和 `get_sc_syntax_guide`。
 - **Descriptor / System Prompt / Eval 套件**：语言描述位于 [statechart.descriptor.yml](packages/statechart-compiler/statechart.descriptor.yml)，对齐 System Prompt 位于 [statechart-system-prompt.md](packages/statechart-compiler/prompts/statechart-system-prompt.md)；运行 `pnpm exec vpx packages/statechart-compiler/evals/run-evals.ts`（默认 `--mode=reference` 离线基线；设置 `OPENAI_API_KEY` 后可加 `--mode=llm` 评测模型一次通过率）。
 
-想知道哪些 XState 能力能直接写进 `.sc`，请查阅 [XState v5 能力对照表](docs/xstate-coverage.md)。 下一代编译目标与切换条件见[路线图](docs/ROADMAP.md)。
+想知道哪些 XState 能力能直接写进 `.sc`，请查阅 [XState v6 能力对照表](docs/xstate-coverage.md)。后续建模与 Effect 计划见[路线图](docs/ROADMAP.md)。
 
 `.sc` 语法速查与完整示例见 [docs/dsl-syntax.md](docs/dsl-syntax.md)；更多协作与构建约定见 [AGENTS.md](AGENTS.md)、[CONTRIBUTING.md](CONTRIBUTING.md) 与 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)；TypeScript 7 的双版本共存约定见 [docs/typescript-7-upgrade.md](docs/typescript-7-upgrade.md)。

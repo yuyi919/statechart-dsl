@@ -16,3 +16,28 @@ pnpm run verify
 - `test:production` 把两份制品复制到无工作区、无依赖目录的临时位置，用真实 Node 进程验证 HTML、JS/CSS MIME、HTTP 正反例和关闭。
 - `.gitattributes` 在 Windows 检出时也保留文本 LF；不复写 Vite+ 已有的 LF 默认值。LF 文件提交前保持 `pnpm exec vp fmt --check` 通过。
 - 维护工作区流程时先读仓内 [Vite+ Skill](.agents/skills/vite-plus-workflow/SKILL.md)。确认 `vp` 的内置命令与命名任务，以及命令实际运行的包目录。
+
+## XState v6 四层验证
+
+在已提交的干净检出中，从仓库根目录运行以下命令。工作区验收默认包含五个 Web 样例和调用消费者，无需 `STATECLAUSE_V6_DIR`。漂移检查与独立包安装单独执行，后者需要 pnpm 缓存或网络。最后一组命令使用实验自己的锁文件。
+
+```bash
+pnpm install --frozen-lockfile
+pnpm run verify
+node scripts/check-generated.mjs
+node scripts/smoke-emit-pkg.mjs
+(
+  cd experiments/xstate-v6
+  pnpm install --frozen-lockfile
+  pnpm run check:probes
+)
+```
+
+| 层次            | 可复核的结果                                                                                                                                                                                                                                                                                                                     |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| DSL 诊断        | `verify` 检查 Langium 解析、引用和语义诊断，覆盖 CLI、LSP、MCP 与浏览器入口。可用 [CLI 示例](README.md#从仓库根目录运行-cli)单独检查脚本。                                                                                                                                                                                       |
+| 纯数据与 JSON   | [实验探针](experiments/xstate-v6/probes/cli.test.ts)用 XState CLI 对纯数据转移执行 `validate` 和 `simulate`，得到 idle → paid。函数转移需要求值器。[独立包测试](scripts/compare-emitted-actors.mjs)将生成的 CheckoutFlow 经 `machineToJSON` 导出，即使绑定为空也含 `@code`，预期 `validate` 退出 1 并返回 `EVALUATOR_REQUIRED`。 |
+| TypeScript 契约 | `verify` 检查生成源码与调用签名。[独立包脚本](scripts/smoke-emit-pkg.mjs)真正构建、打包和安装 tarball，在外部消费者对安装后的声明和默认单机输出运行类型正负例。                                                                                                                                                                  |
+| 真实 Actor      | [模拟测试](packages/statechart-compiler/tests/simulate.test.ts)用受控时钟核对 DoorLock 的 30 秒边界和旧定时器取消。[调用测试](packages/statechart-compiler/tests/invoke.test.ts)覆盖完成、失败与中止。独立包脚本把两种 v6 输出分别与隔离的 v5 对照，比较状态、上下文、动作与时序。                                               |
+
+更新基线时同步[能力表](docs/xstate-coverage.md)。`check-generated.mjs` 检查 `packages` 和 Web 生成目录的 Git 状态，未提交的指南改动也会触发它。
