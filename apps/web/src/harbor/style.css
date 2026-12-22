@@ -1,0 +1,744 @@
+.at-harbor {
+  min-height: 100vh;
+  color-scheme: dark;
+  background: radial-gradient(ellipse at 28% 20%, #112b38, transparent 65%), #08151f;
+  color: #ecf3f4;
+}
+
+#harbor-game {
+  --line: #283f4e;
+  --muted: #a2b7c6;
+  --gold: #ffd38a;
+  --mint: #79dec9;
+  --card: #102331;
+  width: min(calc(100% - 5rem), 76rem);
+  margin: 0 auto;
+  padding-block: 1.85rem 3rem;
+  -webkit-font-smoothing: antialiased;
+
+  h1,
+  h2,
+  h3,
+  p,
+  dl,
+  dd,
+  ol {
+    margin: 0;
+  }
+
+  button,
+  summary,
+  h2,
+  .harbor-head,
+  .harbor-tools,
+  .harbor-title,
+  .journal-head {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+  }
+
+  .harbor-head,
+  .journal-head {
+    justify-content: space-between;
+  }
+
+  h1 {
+    font:
+      bold 2.3rem/1.35 "Noto Serif CJK SC",
+      "Songti SC",
+      SimSun,
+      serif;
+    letter-spacing: 0.1em;
+    color: #fff4da;
+  }
+
+  h2 {
+    font-size: 1.13rem;
+    letter-spacing: 0.035em;
+    font-weight: 600;
+  }
+
+  button,
+  summary {
+    cursor: pointer;
+    font-size: 0.9rem;
+    font-weight: 500;
+    letter-spacing: 0.02em;
+  }
+
+  button {
+    gap: 0.5rem;
+    background: #112633;
+    color: #d3e3ea;
+    border: 1px solid #344d5c;
+    border-radius: 0.55rem;
+    padding: 0.59rem 0.95rem;
+    justify-content: center;
+    transition:
+      background 150ms,
+      color 150ms,
+      border-color 150ms;
+  }
+
+  button:enabled:hover,
+  button[aria-pressed="true"] {
+    border-color: #52897f;
+    background: #173c3e;
+    color: var(--mint);
+  }
+
+  :focus-visible {
+    outline: 3px solid var(--mint);
+    outline-offset: 3px;
+  }
+
+  button:disabled {
+    cursor: default;
+  }
+  summary {
+    list-style: none;
+  }
+  summary::-webkit-details-marker {
+    display: none;
+  }
+
+  svg[aria-hidden] {
+    flex: none;
+    width: 1.25em;
+    height: 1.25em;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.7;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+}
+
+.harbor-title span {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  font:
+    500 0.81rem/1.2 Georgia,
+    serif;
+  color: #d7bc88;
+  text-transform: uppercase;
+  letter-spacing: 0.25em;
+  margin-top: 0.5rem;
+}
+
+.harbor-title span::before {
+  content: "";
+  width: 2.25rem;
+  height: 1px;
+  background: #846e4d;
+}
+
+.harbor-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2.1fr) minmax(19rem, 1fr);
+  gap: 1.5rem;
+  margin-top: 1.5rem;
+  align-items: start;
+}
+
+.harbor-scene,
+.harbor-book,
+.harbor-runtime {
+  border: 1px solid var(--line);
+  background: var(--card);
+  border-radius: 1rem;
+  overflow: hidden;
+  box-shadow: 0 0.4rem 2.4rem #020c1421;
+}
+
+#harbor-game .harbor-map {
+  position: relative;
+  background: #163852 url("./bay.webp") center / cover;
+  aspect-ratio: 3 / 2;
+  box-shadow: inset 0 -3rem 5rem -3rem #03131fcd;
+
+  button {
+    position: absolute;
+    transform: translate(-50%, -50%);
+    background: #081827e8;
+    padding: 0.68rem 1rem;
+    border: 1px solid #b7d2dcaa;
+    border-radius: 2rem;
+    font-weight: 600;
+    font-size: 0.99rem;
+    color: #f4fbff;
+    white-space: nowrap;
+    box-shadow: 0 3px 12px #00132288;
+    backdrop-filter: blur(8px);
+  }
+
+  button::before,
+  button::after {
+    content: "";
+    position: absolute;
+    bottom: 100%;
+    left: 50%;
+    background: #f6f2d6;
+    box-shadow: 0 1px 3px #041723cc;
+    pointer-events: none;
+  }
+
+  button::before {
+    height: 0.95rem;
+    width: 1px;
+  }
+
+  button::after {
+    bottom: calc(100% + 0.8rem);
+    width: 0.46rem;
+    height: 0.46rem;
+    border-radius: 50%;
+    transform: translateX(-45%);
+    box-shadow:
+      0 0 0 4px #fff8db44,
+      0 0 6px #000a;
+  }
+
+  button:enabled:hover {
+    color: #eafffa;
+    background: #104046;
+    border-color: var(--mint);
+  }
+
+  button[aria-current] {
+    color: #3b260d;
+    background: var(--gold);
+    border-color: #ffeabd;
+    box-shadow:
+      0 0 0 4px #ffd38a33,
+      0 3px 16px #00101f88;
+  }
+
+  button[aria-current]::after {
+    background: var(--gold);
+    box-shadow:
+      0 0 0 5px #ffcb6855,
+      0 0 10px #ffcb68;
+  }
+
+  button:disabled {
+    opacity: 0.6;
+  }
+  #to-Dock {
+    left: 20%;
+    top: 83%;
+  }
+  #to-Radio {
+    left: 17.5%;
+    top: 46%;
+  }
+  #to-Boathouse {
+    left: 82%;
+    top: 69%;
+  }
+  #to-Tower {
+    left: 78%;
+    top: 33%;
+  }
+
+  .compass {
+    position: absolute;
+    bottom: 4%;
+    right: 3%;
+    width: 8%;
+    height: auto;
+    color: #ffefc5;
+    stroke-width: 1.35;
+    opacity: 0.88;
+    filter: drop-shadow(0 1px 3px #000);
+  }
+}
+
+#harbor-game .harbor-actions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 1rem 1.7rem;
+  padding: 1.4rem 1.6rem 1.55rem;
+
+  h2 {
+    color: var(--gold);
+    gap: 0.4rem;
+  }
+  p {
+    line-height: 1.8;
+    color: #d9e6ee;
+    margin-top: 0.5rem;
+  }
+  button {
+    padding: 0.78rem 1.45rem;
+    font-size: 1rem;
+    font-weight: 600;
+  }
+
+  .amber {
+    color: #33240e;
+    background: var(--gold);
+    border-color: #ffe3ad;
+  }
+  .amber:hover {
+    background: #ffe1aa;
+    color: #20190c;
+    border-color: #fff0cf;
+  }
+}
+
+#tune,
+#signal {
+  grid-column: 1 / -1;
+  border-top: 1px solid var(--line);
+  padding-top: 1.1rem;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  color: #bfd0db;
+  font-size: 0.93rem;
+}
+
+#signal span {
+  margin-right: auto;
+}
+#frequency {
+  min-width: 0;
+  width: 8rem;
+  flex: 1;
+  font-size: 1.05rem;
+  letter-spacing: 0.16em;
+  padding: 0.7rem 1rem;
+  background: #0a1924;
+  border-color: #476274;
+  color: white;
+}
+
+.harbor-side {
+  display: grid;
+  min-width: 0;
+  gap: 1.25rem;
+}
+
+.harbor-book,
+.harbor-runtime {
+  padding: 1.45rem 1.5rem;
+}
+
+.journal-head h2 svg,
+.journal-head strong {
+  color: var(--mint);
+}
+.journal-head span {
+  font-size: 0.9rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.journal-head strong {
+  font-size: 1.1rem;
+  margin-left: 0.25rem;
+}
+
+.harbor-meter {
+  display: flex;
+  gap: 0.34rem;
+  margin-block: 1.1rem 0.55rem;
+}
+
+.harbor-meter i {
+  flex: 1;
+  height: 0.3rem;
+  background: #2b4252;
+  border-radius: 1rem;
+}
+
+.harbor-meter i.lit {
+  background: var(--mint);
+}
+
+#harbor-game .evidence {
+  padding: 0;
+  list-style: none;
+  color: #bcced9;
+
+  li,
+  div {
+    display: flex;
+    gap: 0.85rem;
+    align-items: center;
+  }
+  li {
+    padding-block: 0.95rem;
+  }
+  li + li {
+    border-top: 1px solid #233947;
+  }
+  div {
+    flex: 1;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    row-gap: 0.2rem;
+  }
+  svg {
+    width: 2.65rem;
+    height: 2.65rem;
+    padding: 0.46rem;
+    stroke-width: 1.5;
+    color: #91afc0;
+    background: #1b3343;
+    border-radius: 0.65rem;
+  }
+  h3 {
+    font-size: 0.99rem;
+    font-weight: 500;
+  }
+  p {
+    font-size: 0.85rem;
+    color: #91aabb;
+  }
+  .found {
+    color: #f1fafa;
+    align-items: flex-start;
+  }
+  .found svg {
+    color: var(--mint);
+    background: #183e40;
+  }
+  .found p {
+    width: 100%;
+    color: #c1d6e0;
+    line-height: 1.7;
+    font-size: 0.9rem;
+  }
+}
+
+#harbor-game #hint {
+  margin-top: 0.5rem;
+  padding: 0.82rem 0.95rem;
+  background: #232f34;
+  color: #ebcb95;
+  border-radius: 0.65rem;
+
+  summary svg:last-child {
+    margin-left: auto;
+  }
+  &[open] summary svg:last-child {
+    transform: rotate(180deg);
+  }
+  p {
+    margin-top: 0.55rem;
+    font-size: 0.92rem;
+    line-height: 1.7;
+    color: #f7e2be;
+  }
+}
+
+#harbor-game .harbor-runtime {
+  h2 {
+    font-size: 1rem;
+  }
+  h2::before {
+    content: "";
+    width: 0.5rem;
+    height: 0.5rem;
+    background: var(--mint);
+    border-radius: 50%;
+    box-shadow: 0 0 0 4px #79dec915;
+  }
+  code {
+    font:
+      500 0.92rem/1.5 ui-monospace,
+      monospace;
+  }
+  h2 code {
+    margin-left: auto;
+    color: var(--muted);
+  }
+  dl {
+    display: grid;
+    gap: 0.45rem;
+    margin: 1rem 0;
+  }
+  dl div {
+    display: flex;
+    justify-content: space-between;
+  }
+  dt {
+    color: var(--muted);
+    font-size: 0.9rem;
+  }
+  #machine-state {
+    color: var(--mint);
+  }
+  button {
+    border: 0;
+    border-top: 1px solid var(--line);
+    border-radius: 0;
+    padding: 1rem 0 0;
+    background: none;
+    color: var(--mint);
+    width: 100%;
+    justify-content: space-between;
+  }
+  button:hover {
+    color: #d3fff8;
+  }
+}
+
+#harbor-game #inspector {
+  width: min(60rem, 95%);
+  max-width: 95%;
+  height: min(51rem, 90dvh);
+  max-height: 95dvh;
+  border-radius: 1rem;
+  border: 1px solid #426072;
+  padding: 0;
+  color: #dcecf4;
+  background: var(--card);
+
+  &[open] {
+    display: flex;
+    flex-direction: column;
+  }
+  &::backdrop {
+    background: #020b13bc;
+    backdrop-filter: blur(5px);
+  }
+  header,
+  header div {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  header {
+    padding: 0.85rem 1.1rem;
+    border-bottom: 1px solid var(--line);
+    justify-content: space-between;
+  }
+  button {
+    border-color: transparent;
+  }
+  section {
+    overflow: auto;
+    padding: 1.35rem;
+  }
+  h2,
+  summary {
+    font:
+      500 0.95rem/1.5 ui-monospace,
+      monospace;
+    color: var(--mint);
+  }
+  ol,
+  pre {
+    border-radius: 0.5rem;
+    padding: 1rem;
+    margin: 0.7rem 0 1.3rem;
+    background: #091822;
+    font:
+      0.88rem/1.7 ui-monospace,
+      monospace;
+    overflow: auto;
+  }
+  ol {
+    max-height: 12rem;
+    padding-inline-start: 2.8rem;
+  }
+  li::marker {
+    color: var(--muted);
+  }
+  #trace-pane pre {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  #game-diagram {
+    overflow: auto;
+    color-scheme: light;
+    color: #152b39;
+    background: #fff;
+    border-radius: 0.5rem;
+    padding: 0.8rem;
+    margin-block: 0.75rem 1rem;
+  }
+  #game-diagram svg {
+    min-width: 100%;
+  }
+}
+
+@media (max-width: 1024px) {
+  .harbor-layout {
+    gap: 1rem;
+  }
+  .harbor-book,
+  .harbor-runtime {
+    padding: 1.1rem;
+  }
+  #harbor-game .harbor-actions {
+    padding: 1.2rem;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #harbor-game .harbor-map button {
+    padding: 0.55rem 0.8rem;
+  }
+  #signal span {
+    width: 100%;
+  }
+  #signal button {
+    flex: 1;
+  }
+}
+
+@media (max-width: 840px) {
+  #harbor-game {
+    width: calc(100% - 2rem);
+    padding-top: 1.4rem;
+  }
+  .harbor-layout {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 1rem;
+  }
+  .harbor-side {
+    gap: 1rem;
+  }
+  .harbor-title span {
+    display: none;
+  }
+  #harbor-game h1 {
+    font-size: 1.9rem;
+  }
+}
+
+@media (max-width: 540px) {
+  #harbor-game {
+    padding-top: 1rem;
+
+    .harbor-head,
+    .harbor-tools {
+      gap: 0.4rem;
+    }
+    .harbor-tools button {
+      padding: 0.5rem 0.55rem;
+      font-size: 0.82rem;
+      gap: 0.3rem;
+    }
+    h1 {
+      font-size: 1.55rem;
+      letter-spacing: 0.06em;
+    }
+    .harbor-actions {
+      padding: 1rem;
+      gap: 0.85rem;
+    }
+    .harbor-actions button {
+      padding: 0.7rem 0.8rem;
+    }
+    .harbor-map button {
+      font-size: 0.88rem;
+      gap: 0.35rem;
+      padding: 0.56rem 0.75rem;
+    }
+    .harbor-map button::before {
+      height: 0.58rem;
+    }
+    .harbor-map button::after {
+      bottom: calc(100% + 0.5rem);
+    }
+    .harbor-map .compass {
+      display: none;
+    }
+    #tune label {
+      width: 100%;
+    }
+    #inspector header {
+      padding: 0.5rem;
+    }
+    #inspector header div {
+      gap: 0.15rem;
+    }
+    #inspector button {
+      padding: 0.5rem;
+      font-size: 0.85rem;
+    }
+    #inspector section {
+      padding: 0.85rem;
+    }
+  }
+}
+
+@media (max-width: 365px) {
+  #harbor-game {
+    .harbor-tools button svg,
+    .harbor-map button svg:not(#tower-lock) {
+      display: none;
+    }
+    .harbor-map button {
+      padding-inline: 0.6rem;
+    }
+    .harbor-tools button {
+      padding-inline: 0.42rem;
+    }
+    #inspector button {
+      padding-inline: 0.35rem;
+    }
+  }
+}
+
+#objective {
+  margin-left: 0.5rem;
+  padding-left: 0.85rem;
+  border-left: 1px solid #49606e;
+  color: #aac5d1;
+  font-size: 0.85rem;
+  font-weight: 400;
+}
+
+#harbor-game[data-state="Reunion"] .harbor-map {
+  &::before,
+  &::after {
+    content: "";
+    pointer-events: none;
+    position: absolute;
+  }
+  &::before {
+    inset: 0;
+    background: linear-gradient(160deg, transparent 15%, #ffe19411 26%, #ffda8599 71%);
+    clip-path: polygon(78.7% 8.1%, 78.7% 9.6%, 14% 61%, 0 41%);
+    mix-blend-mode: screen;
+  }
+  &::after {
+    left: 78.7%;
+    top: 8.8%;
+    width: 13%;
+    transform: translate(-50%, -50%);
+    aspect-ratio: 1;
+    background: radial-gradient(circle, #fff 5%, #fff6ba 11%, #ffd37866 35%, transparent 70%);
+  }
+}
+
+@media (min-width: 1025px) and (max-height: 805px) {
+  #harbor-game {
+    padding-top: 1rem;
+    .harbor-layout {
+      margin-top: 1rem;
+    }
+    .harbor-actions {
+      padding-block: 1rem;
+    }
+    .harbor-map {
+      max-height: max(25rem, calc(100svh - 16.5rem));
+      width: 100%;
+      background-position: 50% 10%;
+    }
+    .harbor-book,
+    .harbor-runtime {
+      padding-block: 1rem;
+    }
+    .evidence li {
+      padding-block: 0.7rem;
+    }
+  }
+}

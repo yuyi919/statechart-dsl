@@ -1,9 +1,6 @@
 import { afterEach, expect, test, vi } from "vite-plus/test"
 import { createPaymentCheck } from "../src/payment-check"
 
-// The workspace test runner doesn't load the Web app's Vite defines.
-vi.hoisted(() => vi.stubGlobal("__PAYMENT_SOURCE__", ""))
-
 afterEach(() => vi.useRealTimers())
 
 function start(scenario: Parameters<typeof createPaymentCheck>[0]) {

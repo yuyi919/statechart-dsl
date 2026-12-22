@@ -11,4 +11,3 @@ declare module "*.mmd?raw" {
 }
 
 declare const __CHECKOUT_SOURCE__: string
-declare const __PAYMENT_SOURCE__: string

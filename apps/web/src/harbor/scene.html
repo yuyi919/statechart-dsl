@@ -1,0 +1,233 @@
+<header class="harbor-head">
+  <div class="harbor-title">
+    <h1 id="game-title">雾港回声</h1>
+    <span lang="en">Fog Harbor</span>
+  </div>
+  <div class="harbor-tools">
+    <button id="open-source">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16" />
+      </svg>
+      查看 DSL
+    </button>
+    <button id="restart">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M4 9a8.5 8.5 0 1 1 .5 7" /></svg>
+      重新开始
+    </button>
+  </div>
+</header>
+
+<div class="harbor-layout">
+  <section class="harbor-scene" aria-label="港口探索">
+    <div class="harbor-map" role="group" aria-label="选择地图上的地点前往调查">
+      <button id="to-Dock">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="12" cy="5" r="2.6" />
+          <path d="M12 8v13M7 11h10M2 15l3-2 1 4m16-2-3-2-1 4M4 14q0 5 8 7 8-2 8-7" />
+        </svg>
+        码头
+      </button>
+      <button id="to-Radio">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path
+            d="M4 4a11 11 0 0 0 0 14M20 4a11 11 0 0 1 0 14M7 7a7 7 0 0 0 0 8m10-8a7 7 0 0 1 0 8M12 13v8m-3 0h6"
+          />
+          <circle cx="12" cy="11" r="2" />
+        </svg>
+        电报站
+      </button>
+      <button id="to-Boathouse">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M3 20V9l9-6 9 6v11M7 17V10h10v7M2 20q3 2 5 0t5 0 5 0 5 0M7 14h10" />
+        </svg>
+        船坞
+      </button>
+      <button id="to-Tower">
+        <svg id="tower-lock" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="5" y="10" width="14" height="11" rx="2" />
+          <path d="M8 10V7a4 4 0 0 1 8 0v3m-4 5v2" />
+        </svg>
+        <svg id="tower-light" viewBox="0 0 24 24" aria-hidden="true" hidden>
+          <path d="m6 6 6-4 6 4H6Zm2 1v4m8-4v4M6 11h12M9 11 7 21h10l-2-10M4 7 2 6m18 1 2-1" />
+        </svg>
+        灯塔
+      </button>
+      <svg class="compass" viewBox="0 0 64 76" aria-hidden="true">
+        <path d="M29 10V2l6 8V2M6 43h52M32 17v52" />
+        <circle cx="32" cy="43" r="21" />
+        <path d="m32 18 4 21 21 4-21 4-4 21-4-21-21-4 21-4Z" />
+        <path fill="currentColor" d="m32 18 4 21-4 4-4-4Z" />
+      </svg>
+    </div>
+    <div class="harbor-actions">
+      <div class="harbor-story" aria-live="polite" aria-atomic="true">
+        <h2>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 0 1 16 0Z" />
+            <circle cx="12" cy="10" r="2.7" />
+          </svg>
+          <span id="place"></span>
+          <small id="objective"></small>
+        </h2>
+        <p id="feedback"></p>
+      </div>
+      <button class="amber" id="inspect">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <circle cx="10" cy="10" r="6.7" />
+          <path d="m15 15 6 6" />
+        </svg>
+        <span></span>
+      </button>
+      <button class="amber" id="replay" hidden>再玩一次</button>
+      <form id="tune" hidden>
+        <label for="frequency">电台频率</label>
+        <input
+          id="frequency"
+          type="text"
+          inputmode="numeric"
+          autocomplete="off"
+          maxlength="4"
+          placeholder="四位数字"
+          required
+        />
+        <button class="amber" type="submit">接收电报</button>
+      </form>
+      <div id="signal" hidden>
+        <span>发出信号后，航向就无法更改。</span>
+        <button id="west">指引西航道</button>
+        <button id="east">指引东航道</button>
+      </div>
+    </div>
+  </section>
+
+  <aside class="harbor-side">
+    <section class="harbor-book" aria-labelledby="journal-title">
+      <div class="journal-head">
+        <h2 id="journal-title">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path
+              d="M3 6a2 2 0 0 1 2-2h4a3 3 0 0 1 3 3 3 3 0 0 1 3-3h4a2 2 0 0 1 2 2v13h-5q-3 0-4 2-1-2-4-2H3ZM12 7v14"
+            />
+          </svg>
+          调查手记
+        </h2>
+        <span aria-live="polite">线索 <strong id="progress">0</strong> / 5</span>
+      </div>
+      <div class="harbor-meter" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+      <ol class="evidence">
+        <li id="dockClue">
+          <svg viewBox="0 0 28 28" aria-hidden="true">
+            <path
+              d="M2 23q3 2 6 0t6 0 6 0 6 0M4 18h20l-3 5M7 23l-3-5m4 0 4-12h4l4 12M14 2v4m-4 6h8"
+            />
+          </svg>
+          <div>
+            <h3>码头浮标</h3>
+            <p></p>
+          </div>
+        </li>
+        <li id="boatClue">
+          <svg viewBox="0 0 28 28" aria-hidden="true">
+            <path d="M5 22V6q0-3 3-3h14v17H8a2.5 2.5 0 1 0 0 5h15M9 3v17m4-12h5m-5 4h3m5 9v3" />
+          </svg>
+          <div>
+            <h3>修船簿</h3>
+            <p></p>
+          </div>
+        </li>
+        <li id="message">
+          <svg viewBox="0 0 28 28" aria-hidden="true">
+            <rect x="3" y="6" width="22" height="16" rx="2" />
+            <path d="m4 8 10 8L24 8M4 21l7-7m6 0 7 7" />
+          </svg>
+          <div>
+            <h3>白鹭号电文</h3>
+            <p></p>
+          </div>
+        </li>
+        <li id="chart">
+          <svg viewBox="0 0 28 28" aria-hidden="true">
+            <path d="m3 7 7-3 8 3 7-3v17l-7 3-8-3-7 3ZM10 4v17m8-14v17m2-10 3-3m-3 0 3 3" />
+          </svg>
+          <div>
+            <h3>航道海图</h3>
+            <p></p>
+          </div>
+        </li>
+        <li id="distress">
+          <svg viewBox="0 0 28 28" aria-hidden="true">
+            <path d="M2 14h2m3-5v10m4-14v18m4-13v8m4-11v14m4-11v8m3-4h-1" />
+          </svg>
+          <div>
+            <h3>神秘回声</h3>
+            <p></p>
+          </div>
+        </li>
+      </ol>
+      <details id="hint">
+        <summary>
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M9 21h6m-6-4c0-3-4-3-4-8a7 7 0 0 1 14 0c0 5-4 5-4 8H9Z" />
+          </svg>
+          下一步提示
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+        </summary>
+        <p></p>
+      </details>
+    </section>
+    <section class="harbor-runtime">
+      <h2>状态机 <code>FogHarbor</code></h2>
+      <dl>
+        <div>
+          <dt>当前状态</dt>
+          <dd><code id="machine-state"></code></dd>
+        </div>
+        <div>
+          <dt>最近事件</dt>
+          <dd><code id="last-event"></code></dd>
+        </div>
+      </dl>
+      <button id="open-trace">
+        查看运行轨迹
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M7 6h11v11" /></svg>
+      </button>
+    </section>
+  </aside>
+</div>
+
+<dialog id="inspector" aria-label="FogHarbor 状态机详情">
+  <header>
+    <div role="group" aria-label="查看内容">
+      <button id="source-tab" aria-controls="source-pane">DSL 源码</button>
+      <button id="trace-tab" aria-controls="trace-pane">运行轨迹</button>
+      <button id="diagram-tab" aria-controls="diagram-pane">状态图</button>
+    </div>
+    <button id="close-inspector" aria-label="关闭">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M6 18 18 6" /></svg>
+    </button>
+  </header>
+  <section id="source-pane">
+    <h2>fog-harbor.sc</h2>
+    <pre tabindex="0"></pre>
+  </section>
+  <section id="trace-pane" hidden>
+    <h2>最近 30 次状态转移</h2>
+    <ol id="transitions"></ol>
+    <h2>当前快照</h2>
+    <pre id="snapshot" tabindex="0"></pre>
+    <h2>规则命中明细</h2>
+    <pre id="progress-trace" tabindex="0"></pre>
+    <details id="decode-trace" hidden>
+      <summary>用调频前的上下文重放本次 decode</summary>
+      <pre tabindex="0"></pre>
+    </details>
+  </section>
+  <section id="diagram-pane" hidden>
+    <h2>fog-harbor.mmd</h2>
+    <div id="game-diagram" tabindex="0" aria-live="polite"></div>
+    <details>
+      <summary>Mermaid 源码</summary>
+      <pre tabindex="0"></pre>
+    </details>
+  </section>
+</dialog>

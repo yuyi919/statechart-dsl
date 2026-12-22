@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import { defineConfig } from "vite-plus"
 
-const paymentExample = "packages/statechart-compiler/examples/payment-check.sc"
+const compilerExamples = "packages/statechart-compiler/examples"
+const paymentExample = `${compilerExamples}/payment-check.sc`
 
 // Explicit inputs keep Web tasks cacheable when Linux blocks automatic file tracking.
 const workspaceInputs = [
@@ -15,10 +17,12 @@ const workspaceInputs = [
 ].map((pattern) => ({ base: "workspace" as const, pattern }))
 
 export default defineConfig({
+  resolve: {
+    alias: {
+      "@statechart-examples": fileURLToPath(new URL(`../../${compilerExamples}`, import.meta.url)),
+    },
+  },
   define: {
-    __PAYMENT_SOURCE__: JSON.stringify(
-      readFileSync(new URL(`../../${paymentExample}`, import.meta.url), "utf8"),
-    ),
     __CHECKOUT_SOURCE__: JSON.stringify(
       ["checkout.sc", "payment.sc"]
         .map((file) =>

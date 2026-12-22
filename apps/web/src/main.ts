@@ -7,7 +7,9 @@ import { restoreActor } from "xstate/persist"
 
 import { createCheckout } from "./checkout"
 import { mountEmotionIntakePlayground } from "./emotion-playground"
+import { mountHarbor } from "./harbor/game"
 import { renderMermaid } from "./mermaid-view"
+import { mountPaymentCheck } from "./payment-check"
 
 import { implementTrafficLight } from "./generated/traffic-light.machine.js"
 import { implementCheckoutFlow } from "./generated/checkout-flow.machine.js"
@@ -19,19 +21,29 @@ import {
   type RiskInput,
 } from "./generated/risk-order-flow.machine.js"
 
+import paymentSource from "@statechart-examples/payment-check.sc?raw"
 import trafficSc from "../statecharts/traffic-light.sc?raw"
 import checkoutSc from "../statecharts/checkout-parallel.sc?raw"
 import orderSc from "../statecharts/order-flow.sc?raw"
 import riskSc from "../statecharts/risk-order.sc?raw"
 import emotionSc from "../statecharts/emotion-intake.sc?raw"
 
+import paymentDiagram from "./generated/payment-check.mmd?raw"
 import trafficMmd from "./generated/traffic-light.mmd?raw"
 import checkoutMmd from "./generated/checkout-flow.mmd?raw"
 import orderMmd from "./generated/order-flow.mmd?raw"
 import riskMmd from "./generated/risk-order-flow.mmd?raw"
 import emotionMmd from "./generated/emotion-intake-engine.mmd?raw"
 
-type DemoKey = "traffic" | "parallel" | "order" | "risk" | "emotion" | "package"
+type DemoKey =
+  | "traffic"
+  | "parallel"
+  | "order"
+  | "risk"
+  | "emotion"
+  | "package"
+  | "payment"
+  | "harbor"
 
 const titleEl = document.querySelector<HTMLHeadingElement>("#demo-title")!
 const descEl = document.querySelector<HTMLParagraphElement>("#demo-desc")!
@@ -43,9 +55,12 @@ const dslEl = document.querySelector<HTMLPreElement>("#dsl-source")!
 const mmdEl = document.querySelector<HTMLPreElement>("#mermaid-source")!
 const diagramEl = document.querySelector<HTMLDivElement>("#mermaid-diagram")!
 const resetBtn = document.querySelector<HTMLButtonElement>("#reset-btn")!
-const tabButtons = Array.from(document.querySelectorAll<HTMLButtonElement>("#demo-tabs button"))
+const tabs = Array.from(document.querySelectorAll<HTMLAnchorElement>("#demo-tabs a[data-demo]"))
+const more = document.querySelector<HTMLDetailsElement>("#more-demos")!
+const game = document.querySelector<HTMLElement>("#harbor-game")!
+const playground = document.querySelector<HTMLElement>(".app")!
 
-let activeKey: DemoKey = "traffic"
+let activeKey: DemoKey
 let cleanupDemo: (() => void) | null = null
 let logs: string[] = []
 
@@ -85,8 +100,27 @@ function mountDemo(key: DemoKey) {
   logEl.innerHTML = ""
   controlsEl.innerHTML = ""
 
-  for (const btn of tabButtons) {
-    btn.classList.toggle("active", btn.dataset.demo === key)
+  for (const tab of tabs) {
+    if (tab.dataset.demo === key) tab.setAttribute("aria-current", "page")
+    else tab.removeAttribute("aria-current")
+  }
+  game.hidden = key !== "harbor"
+  if (game.hidden) game.querySelector("dialog")?.close()
+  playground.hidden = !game.hidden
+  document.body.classList.toggle("at-harbor", !game.hidden)
+  if (key === "harbor") {
+    // No timers or host effects. Keep this investigation alive while the other demos run.
+    if (!game.hasChildNodes()) mountHarbor(game)
+    return
+  }
+  if (key === "payment") {
+    titleEl.textContent = "PaymentCheck · 支付查询"
+    descEl.textContent =
+      "选择模拟响应，观察查无凭据、业务拒绝和调用异常的区别。只有调用异常会自动重试一次。"
+    dslEl.textContent = paymentSource
+    showMermaid(paymentDiagram)
+    cleanupDemo = mountPaymentCheck({ controlsEl, pushLog, renderSnapshot })
+    return
   }
 
   if (key === "traffic") {
@@ -451,15 +485,29 @@ function makeButtonRow(items: Array<[string, () => void]>): HTMLDivElement {
   return row
 }
 
-for (const btn of tabButtons) {
-  btn.addEventListener("click", () => {
-    const key = btn.dataset.demo as DemoKey | undefined
-    if (key) mountDemo(key)
-  })
+function followLocation() {
+  const tab = tabs.find((item) => item.hash === location.hash)
+  const key = (tab?.dataset.demo ?? "harbor") as DemoKey
+  if (key !== activeKey) {
+    mountDemo(key)
+    document.title =
+      (key === "harbor" ? "雾港回声" : titleEl.textContent) + " · StateClause Playground"
+    window.scrollTo(0, 0)
+  }
 }
-
+document.addEventListener("click", (event) => {
+  if (event.target instanceof Element && !event.target.closest("#more-demos summary"))
+    more.open = false
+})
+more.addEventListener("keydown", (event) => {
+  if (event.key === "Escape") {
+    more.open = false
+    more.querySelector("summary")?.focus()
+  }
+})
+window.addEventListener("hashchange", followLocation)
 resetBtn.addEventListener("click", () => mountDemo(activeKey))
-mountDemo("traffic")
+followLocation()
 
 // Check the greeting endpoint from the Playground
 const form = document.querySelector<HTMLFormElement>("#greeting-form")

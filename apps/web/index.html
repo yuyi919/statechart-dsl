@@ -3,88 +3,122 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" type="image/svg+xml" href="/stateclause.svg" />
     <title>StateClause × XState v6 beta Playground</title>
   </head>
   <body>
-    <main class="app">
-      <header class="header">
-        <p class="eyebrow">StateClause · Langium → XState v6 beta</p>
-        <h1>StateClause Playground</h1>
-        <p class="subtitle">
-          六个示例均由 <code>@stateclause/compiler</code> 从 <code>.sc</code> 生成。
-          第 5 个示例支持在浏览器中动态调规，第 6 个示例通过生成包组合结账与支付子机。
-        </p>
-      </header>
-
-      <nav class="tabs" id="demo-tabs" aria-label="StateClause examples">
-        <button type="button" data-demo="traffic" class="active">1. TrafficLight (简单)</button>
-        <button type="button" data-demo="parallel">2. CheckoutFlow (并行)</button>
-        <button type="button" data-demo="order">3. OrderFlow (异步/取消)</button>
-        <button type="button" data-demo="risk">4. RiskOrderFlow (ADT + 规则引擎)</button>
-        <button type="button" data-demo="emotion">5. EmotionIntake (LLM 动态调规)</button>
-        <button type="button" data-demo="package">6. Checkout (主备支付)</button>
-      </nav>
-
-      <template id="checkout-form">
-        <form class="checkout-form">
-          <label>订单号<input name="orderId" value="demo-01" required pattern=".*\S.*" /></label>
-          <label
-            >金额<input name="amount" type="number" min="0.01" step="0.01" value="150" required
-          /></label>
-          <button type="submit">开始新订单</button>
-        </form>
-      </template>
-
-      <section class="grid">
-        <div class="panel">
-          <div class="panel-head">
-            <h2 id="demo-title">TrafficLight</h2>
-            <button type="button" id="reset-btn" class="ghost">Reset</button>
-          </div>
-          <p id="demo-desc" class="muted"></p>
-
-          <div class="status-box">
-            <span class="label">Current State</span>
-            <code id="state-value" class="state-badge">-</code>
-          </div>
-
-          <div id="demo-controls" class="controls-area"></div>
-
-          <div class="log-box">
-            <span class="label">Context &amp; Action Log</span>
-            <pre id="context-view">{}</pre>
-            <ul id="event-log" class="event-log"></ul>
-          </div>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <svg
+            width="32"
+            height="32"
+            viewBox="0 0 32 32"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2.4"
+            aria-hidden="true"
+          >
+            <path d="M7 12v9q0 4 4 4h9M12 7h9q4 0 4 4v9M10 22 22 10" />
+            <rect x="3" y="3" width="9" height="9" rx="2.7" />
+            <rect x="20" y="20" width="9" height="9" rx="2.7" />
+          </svg>
+          StateClause <span>Playground</span>
         </div>
-
-        <div class="panel">
-          <div class="panel-head">
-            <h2>DSL Source (<code>.sc</code>)</h2>
-            <span class="tag">Compiled via statechart-cli</span>
-          </div>
-          <pre id="dsl-source" class="code-view"></pre>
-          <div class="panel-head" style="margin-top: 1rem">
-            <h2>Generated Mermaid</h2>
-          </div>
-          <div id="mermaid-diagram" class="mermaid-view" aria-live="polite"></div>
-          <details class="mermaid-source">
-            <summary>Mermaid 源码</summary>
-            <pre id="mermaid-source" class="code-view"></pre>
+        <nav id="demo-tabs" aria-label="选择示例">
+          <a href="#harbor" data-demo="harbor">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path d="m16 8-2.5 5.5L8 16l2.5-5.5Z" /></svg
+            >调查游戏
+          </a>
+          <a href="#payment" data-demo="payment">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <rect x="2" y="5" width="20" height="14" rx="2" />
+              <path d="M2 10h20M6 15h3" /></svg
+            >支付查询
+          </a>
+          <details id="more-demos">
+            <summary>
+              更多示例 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+            </summary>
+            <div>
+              <a href="#traffic" data-demo="traffic">1. TrafficLight · 交通灯</a>
+              <a href="#parallel" data-demo="parallel">2. CheckoutFlow · 并行</a>
+              <a href="#order" data-demo="order">3. OrderFlow · 异步与取消</a>
+              <a href="#risk" data-demo="risk">4. RiskOrderFlow · 风控规则</a>
+              <a href="#emotion" data-demo="emotion">5. EmotionIntake · 动态调规</a>
+              <a href="#package" data-demo="package">6. Checkout · 主备支付</a>
+            </div>
           </details>
-        </div>
-      </section>
+        </nav>
+      </div>
+    </header>
 
-      <details class="api-greeting">
-        <summary>API 连通性测试</summary>
-        <form id="greeting-form">
-          <label for="name">Your name</label>
-          <div class="controls">
-            <input id="name" name="name" required autocomplete="given-name" placeholder="Ada" />
-            <button type="submit">Send greeting</button>
+    <main>
+      <section id="harbor-game" aria-labelledby="game-title" hidden></section>
+      <div class="app" hidden>
+        <template id="checkout-form">
+          <form class="checkout-form">
+            <label>订单号<input name="orderId" value="demo-01" required pattern=".*\S.*" /></label>
+            <label
+              >金额<input name="amount" type="number" min="0.01" step="0.01" value="150" required
+            /></label>
+            <button type="submit">开始新订单</button>
+          </form>
+        </template>
+
+        <section class="grid">
+          <div class="panel">
+            <div class="panel-head">
+              <h1 id="demo-title"></h1>
+              <button type="button" id="reset-btn" class="ghost">Reset</button>
+            </div>
+            <p id="demo-desc" class="muted"></p>
+
+            <div class="status-box">
+              <span class="label">Current State</span>
+              <code id="state-value" class="state-badge">-</code>
+            </div>
+
+            <div id="demo-controls" class="controls-area"></div>
+
+            <div class="log-box">
+              <span class="label">Context &amp; Action Log</span>
+              <pre id="context-view">{}</pre>
+              <ul id="event-log" class="event-log"></ul>
+            </div>
           </div>
-        </form>
-        <p id="greeting-status" role="status" aria-live="polite">Ready to send a greeting.</p>
-      </details>
+
+          <div class="panel">
+            <div class="panel-head">
+              <h2>DSL Source (<code>.sc</code>)</h2>
+              <span class="tag">Compiled via statechart-cli</span>
+            </div>
+            <pre id="dsl-source" class="code-view"></pre>
+            <div class="panel-head" style="margin-top: 1rem">
+              <h2>Generated Mermaid</h2>
+            </div>
+            <div id="mermaid-diagram" class="mermaid-view" aria-live="polite"></div>
+            <details class="mermaid-source">
+              <summary>Mermaid 源码</summary>
+              <pre id="mermaid-source" class="code-view"></pre>
+            </details>
+          </div>
+        </section>
+
+        <details class="api-greeting">
+          <summary>API 连通性测试</summary>
+          <form id="greeting-form">
+            <label for="name">Your name</label>
+            <div class="controls">
+              <input id="name" name="name" required autocomplete="given-name" placeholder="Ada" />
+              <button type="submit">Send greeting</button>
+            </div>
+          </form>
+          <p id="greeting-status" role="status" aria-live="polite">Ready to send a greeting.</p>
+        </details>
+      </div>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

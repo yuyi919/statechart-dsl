@@ -7,11 +7,7 @@ import {
   implementPaymentCheck,
   type Reply,
 } from "./generated/payment-check.machine.js"
-import diagram from "./generated/payment-check.mmd?raw"
 import "./payment-check.css"
-
-export const paymentSource = __PAYMENT_SOURCE__
-export const paymentDiagram = diagram
 
 const orderId = "A1024"
 const scenarios = {

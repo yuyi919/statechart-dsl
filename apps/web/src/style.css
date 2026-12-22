@@ -13,51 +13,170 @@
 }
 
 .app {
-  max-inline-size: 72rem;
+  max-inline-size: 78.5rem;
   margin: 2rem auto 4rem;
   padding-inline: 1.25rem;
 }
 
-.eyebrow {
-  font-size: 0.78rem;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  opacity: 0.7;
+body {
   margin: 0;
 }
 
-h1 {
-  font-size: clamp(1.8rem, 4vw, 2.5rem);
-  margin: 0.35rem 0 0.5rem;
+[hidden] {
+  display: none !important;
 }
 
-.subtitle,
+.topbar {
+  --muted: #a4b7c7;
+  --mint: #7de0cf;
+  position: relative;
+  z-index: 3;
+  color-scheme: dark;
+  color: #f0f6f8;
+  background: #0c1b27;
+  border-bottom: 1px solid #223442;
+}
+
+.topbar-inner,
+.brand,
+#demo-tabs,
+#demo-tabs a,
+#demo-tabs summary {
+  display: flex;
+  align-items: center;
+}
+
+.topbar-inner {
+  width: min(calc(100% - 5rem), 76rem);
+  margin-inline: auto;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 4.25rem;
+}
+
+.brand {
+  font:
+    700 1.16rem/1.25 system-ui,
+    sans-serif;
+  letter-spacing: -0.04em;
+  gap: 0.6rem;
+}
+
+.brand svg {
+  color: var(--mint);
+}
+
+.brand span {
+  color: var(--muted);
+  font-size: 0.92rem;
+  font-weight: 450;
+  letter-spacing: 0;
+  padding-inline-start: 0.875rem;
+  margin-inline-start: 0.25rem;
+  border-left: 1px solid #39505e;
+}
+
+#demo-tabs {
+  color: var(--muted);
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  font-weight: 500;
+}
+
+#demo-tabs a,
+#demo-tabs summary {
+  cursor: pointer;
+  border-radius: 0.5rem;
+  gap: 0.45rem;
+  padding: 0.6rem 0.95rem;
+  text-decoration: none;
+  color: inherit;
+  list-style: none;
+  white-space: nowrap;
+}
+
+#demo-tabs summary::-webkit-details-marker {
+  display: none;
+}
+
+#demo-tabs svg {
+  width: 1.12rem;
+  height: 1.12rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.7;
+}
+
+#demo-tabs a:hover,
+#demo-tabs summary:hover {
+  color: white;
+  background: #172c3b;
+}
+
+#demo-tabs a[aria-current],
+#more-demos:has(a[aria-current]) summary {
+  color: var(--mint);
+  background: #163734;
+}
+
+#more-demos {
+  position: relative;
+}
+
+#more-demos[open] summary svg {
+  transform: rotate(180deg);
+}
+
+#more-demos div {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  color: #d1e2ec;
+  background: #102333;
+  border: 1px solid #344b5c;
+  box-shadow: 0 1rem 2.5rem #0006;
+  border-radius: 0.8rem;
+  padding: 0.4rem;
+}
+
+@media (max-width: 780px) {
+  .topbar-inner {
+    width: calc(100% - 2rem);
+  }
+
+  .brand span {
+    display: none;
+  }
+}
+
+@media (max-width: 590px) {
+  .topbar-inner {
+    min-height: 3.75rem;
+    gap: 0.45rem;
+  }
+  .brand {
+    font-size: 0;
+    gap: 0;
+  }
+  #demo-tabs {
+    gap: 0.125rem;
+    font-size: 0.85rem;
+  }
+  #demo-tabs a,
+  #demo-tabs summary {
+    gap: 0.25rem;
+    padding-inline: 0.45rem;
+  }
+  #demo-tabs > a svg {
+    display: none;
+  }
+}
+
 .muted {
   opacity: 0.8;
   margin: 0 0 1rem;
-}
-
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin-block: 1.25rem;
-}
-
-.tabs button {
-  padding: 0.5rem 0.9rem;
-  border: 1px solid color-mix(in srgb, CanvasText 22%, transparent);
-  background: transparent;
-  color: inherit;
-  border-radius: 6px;
-  cursor: pointer;
-  font: inherit;
-}
-
-.tabs button.active {
-  background: Highlight;
-  color: HighlightText;
-  border-color: Highlight;
 }
 
 .grid {
@@ -81,6 +200,7 @@ h1 {
   margin-bottom: 0.5rem;
 }
 
+.panel-head h1,
 .panel-head h2 {
   font-size: 1.05rem;
   margin: 0;
@@ -152,6 +272,7 @@ button.ghost {
 
 .code-view,
 #context-view {
+  max-height: 32rem;
   margin: 0.35rem 0 0;
   padding: 0.75rem;
   border-radius: 8px;
