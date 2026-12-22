@@ -162,6 +162,20 @@ ruleset <规则名> [strategy first | collect | sum | max] -> <返回类型> {
 
 可引用整个 `event`、`event.type` 或本机任一事件声明的参数。嵌套路径只检查首层。`invoke` 的 `onDone` 额外允许 `event.output`，`onError` 额外允许 `event.error`。
 
+**不同事件携带不同字段时**，可以先判断事件类型，或显式声明结果允许 `undefined`。例如，事件声明为 `A(n: number)`、`B` 时，以下两种写法分别为 B 返回 0 和 `undefined`。
+
+```sc
+ruleset count -> number {
+  | event.type == "A" => event.n
+  _ => 0
+}
+ruleset maybeCount -> number | undefined { _ => event.n }
+```
+
+若改写成 `ruleset count -> number { _ => event.n }`，收到 B 时会抛出 `TypeError: Missing required value: count#0 event.n`。`#0` 指第一条分支。直接读取、经 facts 转取和嵌套路径都适用。条件中读取缺失字段仍得到 `undefined`。
+
+检查依据是命中分支的结果类型、`collect` 的元素类型，或 `data`、`newtype` 构造参数各自的类型。类型别名会展开。允许 `undefined` 的类型包括包含它的联合类型，以及 `unknown`、`any`、`void`。外层结果可选不会放宽构造参数的要求。升级现有脚本时，请检查直接返回某个事件特有字段的分支。
+
 条件表达式支持：
 
 - 逻辑：`or`、`and`、`!` / `not`、圆括号 `(...)`（优先级：`!` > `and` > `or`）

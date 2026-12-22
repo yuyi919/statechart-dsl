@@ -365,3 +365,15 @@ test.each(["v5", "v6", "browser"] as const)(
     expect(run("peak", a)).toMatchObject({ value: 1 })
   },
 )
+
+test("v6 diagnoses rule names that would overwrite another trace function", async () => {
+  const text = `machine Probe {
+    ruleset check -> number { _ => 1 }
+    ruleset checkWithTrace -> number { _ => 2 }
+    initial idle
+    final idle
+  }`
+  await expect(compileFixture(text, "v6")).rejects.toThrow(
+    /:3: .*conflicting rule export evalRule_checkWithTrace/,
+  )
+})
