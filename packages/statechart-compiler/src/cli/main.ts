@@ -171,7 +171,7 @@ program
   .command("outline")
   .argument("<target>", "Source .sc file or directory containing .sc files")
   .option("--json", "Emit machine-readable JSON outline", false)
-  .description("Inspect types, facts, rulesets, and states of .sc file(s)")
+  .description("Inspect .sc structure and data-only projections without executing effects")
   .action(async (target: string, opts: { json: boolean }) => {
     const inputs = resolveInputFiles(target, opts.json)
     const results = []
@@ -192,6 +192,10 @@ program
           console.log(
             `  machine ${m.name}: facts=[${m.facts.join(", ")}] rulesets=[${m.rulesets.map((rs) => `${rs.name}:${rs.strategy}`).join(", ")}] states=[${m.states.map((s) => `${s.name} (${s.kind})`).join(", ")}]`,
           )
+          const { layer, dataOnly, effectsExecuted, diagnostics } = m.structure
+          console.log(`    layer=${layer} dataOnly=${dataOnly} effectsExecuted=${effectsExecuted}`)
+          for (const d of diagnostics)
+            console.log(`    ${d.line}:${d.column} ${d.code} ${d.message}`)
         }
       }
     }

@@ -85,7 +85,24 @@ describe("StatechartMcpServer (JSON-RPC 2.0 MCP protocol)", () => {
     const outRes = await server.callTool("outline_sc", { source: SAMPLE_SC })
     expect(JSON.parse(outRes.content[0]!.text)).toMatchObject({
       ok: true,
-      machines: [{ name: "Gate", initial: "idle" }],
+      machines: [
+        {
+          name: "Gate",
+          initial: "idle",
+          structure: {
+            layer: "structure",
+            effectsExecuted: false,
+            dataOnly: false,
+            definition: null,
+            diagnostics: expect.arrayContaining([
+              expect.objectContaining({
+                code: "IMPLEMENTATION_REQUIRED",
+                implementation: "actions.logBlock",
+              }),
+            ]),
+          },
+        },
+      ],
     })
 
     const evalRes = await server.callTool("eval_sc_ruleset", {

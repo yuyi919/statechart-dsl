@@ -58,7 +58,7 @@ export const STATECHART_MCP_TOOLS: readonly McpToolDefinition[] = Object.freeze(
   {
     name: "outline_sc",
     description:
-      "Inspect the structure of a StateClause (.sc) document: types, services, context fields, events, actions, guards, actors, named delays, topologically sorted facts, ruleset strategies, and states.",
+      "Inspect the structure of a StateClause (.sc) document: types, services, context fields, events, actions, guards, actors, named delays, topologically sorted facts, ruleset strategies, states and data-only projection diagnostics. Structure only. Never executes effects.",
     inputSchema: {
       type: "object",
       properties: {

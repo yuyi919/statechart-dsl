@@ -153,7 +153,13 @@ export async function checkCommands(stage, dest, runtime) {
       return true
     },
   )
-  assert.match(run([bin("cli"), "outline", "sample.sc"]), /idle \(atomic\)/)
+  const outline = run([bin("cli"), "outline", "sample.sc"])
+  assert.match(outline, /idle \(atomic\)/)
+  assert.match(outline, /layer=structure dataOnly=false effectsExecuted=false/)
+  assert.match(outline, /UNSUPPORTED_STRUCTURE/)
+  const outlineReport = JSON.parse(run([bin("cli"), "outline", "sample.sc", "--json"]))
+  assert.equal(outlineReport.ok, true)
+  assert.equal(outlineReport.files[0].machines[0].structure.definition, null)
   const prompt = join(dest, "prompts/statechart-system-prompt.md")
   const guides = {
     "system-prompt": read(

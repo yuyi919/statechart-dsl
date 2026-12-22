@@ -1,3 +1,4 @@
+import { inspectStructure, type StructureReport } from "./structure.js"
 import { normalizeDiagnostics } from "./diagnostics.js"
 import { EmptyFileSystem, URI } from "langium"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
@@ -61,6 +62,7 @@ export interface StateOutline {
 }
 
 export interface MachineOutline {
+  readonly structure: StructureReport
   readonly name: string
   readonly initial: string | null
   readonly types: readonly TypeDeclOutline[]
@@ -176,8 +178,9 @@ function summarizeState(node: RootState): StateOutline {
   return Object.freeze({ name: node.name ?? "", kind })
 }
 
-function summarizeMachine(machine: Machine): MachineOutline {
-  const history = collectQualifiedStates(machine).flatMap(([name, node]) =>
+function summarizeMachine(machine: Machine, error?: LiveDiagnostic): MachineOutline {
+  const qualified = collectQualifiedStates(machine)
+  const history = qualified.flatMap(([name, node]) =>
     isHistoryState(node)
       ? [Object.freeze({ name, kind: "history" as const, mode: node.mode })]
       : [],
@@ -223,6 +226,7 @@ function summarizeMachine(machine: Machine): MachineOutline {
 
   return Object.freeze({
     name: machine.name ?? "",
+    structure: inspectStructure(machine, qualified, error),
     initial: machine.initial?.$refText ?? null,
     types: Object.freeze(machine.typeDecls.map(summarizeTypeDecl)),
     contextFields: Object.freeze(contextFields),
@@ -268,14 +272,14 @@ export function outlineModel(
   model: Model | undefined,
   diagnostics: readonly LiveDiagnostic[],
 ): OutlineSourceReport {
-  const hasErrors = diagnostics.some((d) => d.severity === "error")
+  const error = diagnostics.find((d) => d.severity === "error")
   return Object.freeze({
-    ok: !hasErrors,
+    ok: !error,
     ...(model?.services.length
       ? { services: Object.freeze(model.services.map((s) => s.name)) }
       : {}),
     types: Object.freeze((model?.declarations ?? []).map(summarizeTypeDecl)),
-    machines: Object.freeze((model?.machines ?? []).map(summarizeMachine)),
+    machines: Object.freeze((model?.machines ?? []).map((m) => summarizeMachine(m, error))),
     diagnostics,
   })
 }
