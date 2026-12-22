@@ -37,7 +37,7 @@ data Decision {
 
 Inside `machine Name { ... }`, sections MUST come **before** `initial` and states:
 
-1. Declarations in any order: `data`/`newtype`/`type`, `context`, `events`, `actions`, `guards`, `actors`, `facts`, `ruleset`.
+1. Declarations in any order: `data`/`newtype`/`type`, `input`, `output`, `context`, `events`, `actions`, `guards`, `actors`, `facts`, `ruleset`.
 2. Optional `initial <stateName>` (required whenever the machine has states; must reference a direct child state).
 3. States: `state Name { ... }`, `parallel Name { region R { ... } }`, `final Name`.
 
@@ -63,7 +63,7 @@ actors {
 }
 ```
 
-- For v6 generation, give context fields explicit literal or constructor defaults unless they are directly typed as `string`, `number`, `boolean` or allow `undefined` (including through aliases).
+- For v6 generation, give context fields explicit initializers using machine input, literals or constructors unless they are directly typed as `string`, `number`, `boolean` or allow `undefined` (including through aliases).
 - Reference context fields via `ctx.<field>`, event fields via `event.<param>`, and derived facts via `facts.<factName>`.
 - No commas between lines in `context`, `events`, `actions`, `guards`, `actors`, `facts`, or `ruleset` arms.
 
@@ -130,7 +130,39 @@ state parent {
 }
 ```
 
-## 8. Common Mistakes to Avoid
+## 8. Machine input, transition patches and final output (v6)
+
+```sc
+machine PaymentReceipt {
+  input { orderId: string }
+  context {
+    id: string = input.orderId
+    receipt: string | null = null
+  }
+  output: string | null
+
+  actions { audit(receipt: string) }
+  actors { charge(orderId: string): Promise<string> }
+
+  initial charging
+  state charging {
+    invoke charge(ctx.id) {
+      onDone -> paid assign { receipt = event.output } / audit(event.output)
+      onError -> failed assign { receipt = null }
+    }
+  }
+  final paid output ctx.receipt
+  final failed output ctx.receipt
+}
+```
+
+- Declare at most one `input` block with whitespace-separated fields. Read machine input only in context initializers. Keep values needed later in context.
+- Put one optional `assign` after the target and before any `/ actions` on direct events, timers, match arms or invoke branches. A match arm can use pattern bindings and facts. Use comma-separated assignments to distinct top-level context fields. Duplicate keys are errors.
+- All right-hand sides, transition action arguments and the host action's `scope.context` read the old snapshot. The shallow patch `assign { a = ctx.b, b = ctx.a }` swaps fields. Target `entry` and final output see updated context. Reading a written field in a transition action argument triggers a warning. Pass `event.output` directly on success or move the action to a regular target state's `entry` when that state is entered.
+- A machine declaring `output: T` needs at least one top-level final state. Each top-level final must then return a compatible value. Omit final output in nested states and machines without an output declaration.
+- The v5 generator rejects these features. Ordinary identifiers including `assign`, `ctx.input` and `event.output` remain valid. Browser rule evaluation does not run transitions.
+
+## 9. Common Mistakes to Avoid
 
 1. **No floats**: write `intensity: number = 75`, never `0.75`.
 2. **No arithmetic expressions** (`ctx.x + 1` is not in the grammar): use `ruleset strategy sum` for additive scoring.

@@ -10,7 +10,7 @@ Complete human- and LLM-facing reference: see [docs/dsl-syntax.md](../../../docs
 ## Quick Invariants
 
 1. **Types**: `newtype`, `data` (discriminated union), `type` (records & mixed unions). Never declare `_tag` or `_adt` inside `{ ... }`.
-2. **Machine sections**: `context`, `events`, `actions`, `guards`, `actors`, `facts` (single-turn acyclic; reference via `facts.<name>`).
+2. **Machine sections**: `input`, `output`, `context`, `events`, `actions`, `guards`, `actors`, `facts` (single-turn acyclic; reference via `facts.<name>`).
 3. **Rulesets**: `ruleset <name> [strategy first | collect | sum | max] -> <returnType> { | <cond> => <val>  _ => <fallback> }` (space after `strategy`, no parentheses).
    - `sum` / `max` must declare `-> number`.
    - Put extra conditions in `where` after `is <Pattern>` rather than top-level `and`/`or` when referencing pattern bindings.
@@ -19,6 +19,8 @@ Complete human- and LLM-facing reference: see [docs/dsl-syntax.md](../../../docs
    - Every nonempty `region`, `machine` with states, and multi-child `state` must declare `initial`; leaf terminal states use `final`.
    - `match` on `strategy first` rulesets must be exhaustive or include `_`.
    - Identifiers inside `MatchArm` actions (`/ action(arg)`) must be pattern-bound, `ctx`/`context`/`event`/`facts`, or a declared `data`/`newtype` name.
+
+5. **Machine data (v6)**. Read machine input only in context initializers. Put `assign { key = value }` between the target and optional actions. Use distinct context keys. Right-hand sides and transition actions read old context. Target entry and final output read updated context. If the machine declares output, provide a result on every top-level final and include at least one. See [PaymentReceipt](../../../packages/statechart-compiler/examples/payment-receipt.sc).
 
 ## Workspace Commands
 

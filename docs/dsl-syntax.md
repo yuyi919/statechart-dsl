@@ -72,7 +72,7 @@ machine Greeting {
 
 阅读顺序：**先定义类型（`data` / `newtype` / `type`）→ 声明输入与动作 → 用 `facts` 算中间特征 → 用 `ruleset` 产出打分或结论 → 用 `state` + `on ... -> match` 控制流转。**
 
-> **重要边界（先看懂再写）**：`.sc` 只负责**声明式规则求值与状态流转**，不会在脚本里直接修改 `context` 变量，也没有内置 `+ - * /` 算术、`if/else` 三元或字符串拼接。`scoreDelta`（`sum`）、`moodTags`（`collect`）、`peakIntensity`（`max`）这类结果，是在宿主 TypeScript 里通过 `evalRule_<name>(input)` / `evalRule_<name>WithTrace(input)`（AOT）或 `bundle.evaluateAll(input)`（浏览器运行时）消费并更新真实状态的。
+> **重要边界（先看懂再写）**：XState v6 机器可在转移上用 `assign` 更新上下文。浏览器规则解释器和 CLI `eval` 只计算规则，不执行状态转移。`.sc` 没有内置 `+ - * /` 算术、`if/else` 三元或字符串拼接。`scoreDelta`（`sum`）、`moodTags`（`collect`）、`peakIntensity`（`max`）这类结果，是在宿主 TypeScript 里通过 `evalRule_<name>(input)` / `evalRule_<name>WithTrace(input)`（AOT）或 `bundle.evaluateAll(input)`（浏览器运行时）消费并更新真实状态的。
 
 ## 2. 词法与基础规则速查
 
@@ -111,13 +111,51 @@ machine Greeting {
 
 ## 4. `machine` 内部声明块
 
-所有声明区块（`context`、`events`、`actions`、`guards`、`actors`、`facts`、`ruleset` 和机内类型声明）必须放在 `initial` 和所有状态（`state`、`parallel`、`final`）之前。脚本中的 `ctx.*` 对应 CLI `eval -i` 输入的 `context` 对象，顶层键不能写成 `ctx`。
+所有声明区块（`input`、`output`、`context`、`events`、`actions`、`guards`、`actors`、`facts`、`ruleset` 和机内类型声明）必须放在 `initial` 和所有状态（`state`、`parallel`、`final`）之前。脚本中的 `ctx.*` 对应 CLI `eval -i` 输入的 `context` 对象，顶层键不能写成 `ctx`。
 
-- `context { name: type = defaultValue }`：每个 Actor 独立初始化。v6 对直接声明的 `string`、`number`、`boolean` 分别补 `""`、`0`、`false`。允许 `undefined` 的类型（包括多层 `type` 别名）可省略并初始化为 `undefined`。其他类型须显式给出字面量或构造器，例如 `tone: Tone = Tone.Harsh(1)`。缺少默认值可能通过语法校验，但会导致 v6 生成失败。
+- `context { name: type = defaultValue }`：每个 Actor 独立初始化。v6 对直接声明的 `string`、`number`、`boolean` 分别补 `""`、`0`、`false`。允许 `undefined` 的类型（包括多层 `type` 别名）可省略并初始化为 `undefined`。其他类型须显式给出初值，可以用机器输入、字面量或构造器，例如 `tone: Tone = Tone.Harsh(1)`。缺少默认值可能通过语法校验，但会导致 v6 生成失败。
 - `events { EVENT_NAME(param: type, ...) }`：外部输入事件及载荷字段。
 - `actions { actionName(param: type, ...) }`：转移或进入/退出时触发的动作（只能传声明过的参数个数）。
 - `guards { guardName(param: type, ...) }`：用于直连转移 `[guard(arg)]` 的守卫函数（真实实现在宿主 TypeScript 中提供）。
 - `actors { actorName(param: type): returnType }`：用于 `invoke` 异步调用的声明。
+
+### 机器输入、上下文赋值与终态输出
+
+下面的[支付示例](../packages/statechart-compiler/examples/payment-receipt.sc)从创建参数取得订单号。扣款成功时，机器保存并返回凭据，审计动作直接接收本次扣款结果。扣款失败时，机器清空凭据并返回 `null`。
+
+```sc
+machine PaymentReceipt {
+  input { orderId: string }
+  context {
+    id: string = input.orderId
+    receipt: string | null = null
+  }
+  output: string | null
+
+  actions { audit(receipt: string) }
+  actors { charge(orderId: string): Promise<string> }
+
+  initial charging
+  state charging {
+    invoke charge(ctx.id) {
+      onDone -> paid assign { receipt = event.output } / audit(event.output)
+      onError -> failed assign { receipt = null }
+    }
+  }
+  final paid output ctx.receipt
+  final failed output ctx.receipt
+}
+```
+
+- **创建**。每台机器至多声明一个 `input` 块，字段间用空白分隔。宿主用 `createActor(logic, { input: { orderId: "A1" } })` 提供必填字段。只有 `context` 初始化表达式可读机器输入。要在后续转移读取订单号，先写 `id: string = input.orderId`，再读 `ctx.id`。
+- **转移**。在目标之后、可选的 `/ 动作` 之前写一个 `assign { 字段 = 值, 字段 = 值 }`。直连事件、`after`、`match` 的各分支和 `invoke` 的 `onDone`、`onError` 都支持这一写法。`match` 分支还可使用模式绑定和 `facts`。左侧只写已声明的顶层上下文字段名。
+- **完成**。机器声明 `output: 类型` 后，至少要有一个顶层 `final`，每个顶层 `final` 都要给出类型兼容的 `output` 值。可返回更新后的上下文字段、字面量或构造值。嵌套终态和未声明输出的机器不能写终态输出。宿主在快照的 `status` 为 `"done"` 时读取 `output`。
+
+**同一次转移读到哪个值？** 所有赋值右侧、转移动作的实参和宿主动作的 `scope.context` 都读取转移前的快照。XState v6 将赋值作为一个浅补丁应用，保留未写字段。例如 `assign { a = ctx.b, b = ctx.a }` 会交换两项。目标态的 `entry` 和终态输出读取更新后的快照。
+
+同一补丁重复写键会报错（Error）。如果将示例中的动作改为 `audit(ctx.receipt)`，校验器会在读取处发出旧值警告（Warning）。此时传入的是旧凭据，示例中为 `null`，也不符合 `audit` 的 `string` 参数类型。需要新凭据时直接传 `event.output`。若目标为普通状态，也可将动作移到它的 `entry`，并确保动作接受该字段的类型。`final` 没有 `entry`，普通自转移也不会重跑 `entry`。
+
+`input`、`output` 和 `assign` 仍可作为普通标识符。`ctx.input` 读取名为 `input` 的上下文字段，`onDone` 中的 `event.output` 是本次调用的完成值。显式 `--target v5` 会拒绝生成使用机器输入、输出或转移赋值的新语法。
 
 ## 5. `facts`：单轮无环派生特征
 

@@ -1,6 +1,6 @@
 # 2026-12-22 · 从 XState v5 能力补齐到 v6 模块编译与 Effect 绑定
 
-本次讨论以 `c2e88da` 的 [v5 能力表](../xstate-coverage.md)为起点，综合两份 Gemini 调研、发布包复核与维护者裁定。下文保留讨论过程和反例。[ADR 0005](../adr/0005-module-binding.md) 记录已采纳边界。文中 API 和语法均为设计示意，当前仍生成 XState 5.19.2。
+本次讨论以 `c2e88da` 的 [v5 能力表](../xstate-coverage.md)为起点，综合两份 Gemini 调研、发布包复核与维护者裁定。下文保留讨论过程和反例。[ADR 0005](../adr/0005-module-binding.md) 记录已采纳边界。文中 API 和语法均为设计示意，讨论时生成目标为 XState 5.19.2。现行 v6 语法见[机器输入、上下文赋值与终态输出](../dsl-syntax.md#机器输入上下文赋值与终态输出)。
 
 ## 为什么调整原计划
 

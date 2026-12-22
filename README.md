@@ -2,7 +2,7 @@
 
 StateClause 是一门用 `.sc` 编写状态图与决策规则的语言。用 `facts` 计算派生事实，用 `ruleset` 给出判断，再通过 `on … -> match` 选择状态转移。同一份脚本可以编译为 XState v6 的 TypeScript 代码和 Mermaid 图，也可以在浏览器中直接校验和求值。
 
-第一次使用可以从[交通灯](apps/web/statecharts/traffic-light.sc)了解状态转移，再看[订单风控](apps/web/statecharts/risk-order.sc)的模式匹配，以及[情绪输入](apps/web/statecharts/emotion-intake.sc)的多规则聚合。完整写法见[语法手册](docs/dsl-syntax.md)。
+第一次使用可以从[交通灯](apps/web/statecharts/traffic-light.sc)了解状态转移，再看[订单风控](apps/web/statecharts/risk-order.sc)的模式匹配，以及[情绪输入](apps/web/statecharts/emotion-intake.sc)的多规则聚合。[支付凭据](packages/statechart-compiler/examples/payment-receipt.sc)演示如何从机器输入初始化订单号，用 `assign` 保存调用结果并从终态返回凭据。完整写法见[语法手册](docs/dsl-syntax.md)。
 
 ## 工作区与导入路径
 
@@ -49,6 +49,7 @@ pnpm run build
 ```bash
 node packages/statechart-compiler/dist/cli/main.mjs check apps/web/statecharts/traffic-light.sc
 node packages/statechart-compiler/dist/cli/main.mjs generate apps/web/statecharts/traffic-light.sc -d dist/example --mermaid --impl
+node packages/statechart-compiler/dist/cli/main.mjs generate packages/statechart-compiler/examples/payment-receipt.sc -d dist/example --mermaid
 node packages/statechart-compiler/dist/cli/main.mjs validate apps/web/statecharts/emotion-intake.sc --json
 node packages/statechart-compiler/dist/cli/main.mjs outline apps/web/statecharts/checkout-parallel.sc --json
 node packages/statechart-compiler/dist/cli/main.mjs eval apps/web/statecharts/emotion-intake.sc -r arousalDelta -i '{"context":{"trust":35,"fatigue":40},"event":{"type":"STIMULUS","kind":"insult","intensity":80}}' --json
@@ -57,6 +58,7 @@ node packages/statechart-compiler/dist/cli/main.mjs coverage apps/web/statechart
 
 - 按 [ADR 0005](docs/adr/0005-module-binding.md)，同目录 `.sc` 共享顶层类型，宿主逐台机器绑定实现。只有 [`emit-pkg <dir> -d <outDir>`](docs/emit-pkg.md) 输出独立包。跨机调用与 [ADR 0006](docs/adr/0006-checkout-generation.md) 实验中的 Effect 入口尚未交付。
 - `check <file>` 解析并静态校验，不生成文件。`generate <file> -d <outDir> --mermaid --impl` 输出 XState TypeScript、Mermaid 图和实现骨架，已有的 `.impl.ts` 会保留。
+- 支付示例的 Mermaid 转移标签列出 `assign` 写入的字段，终态连到结束节点的边标注 `output`。同一转移的动作读取旧上下文，目标态的 `entry` 和终态输出读取更新后的值。见[赋值时序](docs/dsl-syntax.md#机器输入上下文赋值与终态输出)。
 - `validate` 返回诊断，`outline` 列出顶层状态及类型。普通叶状态为 `atomic`，含子状态的普通状态为 `compound`，并行和终态分别为 `parallel` 和 `final`。
 - `eval -i` 接受 JSON 或 `@input.json`。顶层仅允许 `context`、`event` 两个可选对象。脚本里的 `ctx.trust` 对应输入的 `context.trust`。省略 `-r` 会求值全部规则集。
 - `coverage` 分开统计两种一元非写法。`!` 命中 `RuleUnaryBang`，`not` 命中 `RuleUnaryNot`。
@@ -86,6 +88,8 @@ actor.stop()
 JS
 )
 ```
+
+机器输入、终态输出和转移赋值只支持 v6。显式选择 v5 会拒绝生成含这些语法的机器。原有的 `ctx.input` 和 `event.output` 等字段访问仍可使用。
 
 需要继续使用旧绑定时，在同一终端用 `--target v5` 重新生成，并在外部消费项目安装 `xstate@5.19.2`。两个目标都导入 `xstate`，仓内的 `xstate-v5` 开发别名仅供测试。
 

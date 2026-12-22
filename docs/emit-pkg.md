@@ -4,12 +4,12 @@
 
 ## 示例
 
-在仓库根使用 Node 26 和 pnpm 12，先安装依赖并运行 `pnpm run build:packages`。以下 Bash 示例将交通灯单独放入临时模块。
+在仓库根使用 Node 26 和 pnpm 12，先安装依赖并运行 `pnpm run build:packages`。以下 Bash 示例将交通灯和[支付凭据](../packages/statechart-compiler/examples/payment-receipt.sc)放入同一临时模块。
 
 ```bash
 stage=$(mktemp -d)
 mkdir "$stage/model"
-cp apps/web/statecharts/traffic-light.sc "$stage/model/"
+cp apps/web/statecharts/traffic-light.sc packages/statechart-compiler/examples/payment-receipt.sc "$stage/model/"
 node packages/statechart-compiler/dist/cli/main.mjs emit-pkg "$stage/model" \
   -d "$stage/lights" --name @example/lights
 (
@@ -38,9 +38,39 @@ light.stop()
 
 宿主实现应保存在生成目录以外。重复生成会检查 `.stateclause.json` 中记录的文件摘要，保留 pack 管理的 exports。输出路径包含符号链接、同名文件不归生成器所有或生成内容被修改时，命令会报错。首次生成请使用空的构建目录。构建只保留两个专用输出路径 `dist/index.mjs` 和 `dist/index.d.mts`，请勿将宿主代码放在这两个位置。构建不清空整个 dist。更新后重新构建再消费。
 
+## 创建带输入的 Actor 并读取结果
+
+下例用模拟扣款实现绑定同一包的支付机器。创建时必须提供字符串 `orderId`。成功时审计动作收到 `"receipt-A1"`，终态也返回这个值。把订单号改成 `"declined"` 可验证失败路径，机器清空凭据并返回 `null`。
+
+```ts
+import { createActor, type OutputFrom } from "xstate"
+import { implementPaymentReceipt } from "@example/lights"
+
+const payment = implementPaymentReceipt({
+  actions: { audit: (receipt) => console.log("audit", receipt) },
+  actors: {
+    async charge(id) {
+      if (id === "declined") throw new Error("declined")
+      return "receipt-" + id
+    },
+  },
+})
+type Result = OutputFrom<typeof payment> // string | null
+const actor = createActor(payment, { input: { orderId: "A1" } })
+actor.subscribe((snapshot) => {
+  if (snapshot.status === "done") {
+    const result: Result = snapshot.output
+    console.log("result", result)
+  }
+})
+actor.start()
+```
+
+`input.orderId` 只在上下文初始化时可读。转移上的 `assign` 一次性合并所有写入，赋值右侧、转移动作实参和动作末尾的 `scope.context` 都读取旧快照。支付成功时用 `audit(event.output)` 直接传入凭据。目标态的 `entry` 和终态输出读取新快照。详见[语法手册](dsl-syntax.md#机器输入上下文赋值与终态输出)。
+
 ## 支持范围与验收
 
-支持顶层 `type` 别名、普通状态、终态、嵌套状态、并行区域、entry、exit、事件和定时转移。相同触发器按源码顺序尝试，守卫通过后才将动作入队。全部拒绝时事件可继续冒泡。参数支持字面量、事件与上下文字段。每个 Actor 独立初始化上下文，支持字面量和构造器默认值。省略默认值时，直接声明的 `string`、`number`、`boolean` 分别初始化为空字符串、0、false。允许 `undefined` 的类型及其别名（如 `type Maybe = string | undefined`）初始化为 `undefined`。其他类型须显式给出默认值，例如 `newtype OrderId = string` 对应 `context { id: OrderId = OrderId("pending") }`。缺失时生成失败，不会自动切换目标。
+支持顶层 `type` 别名、普通状态、终态、嵌套状态、并行区域、entry、exit、事件和定时转移。相同触发器按源码顺序尝试，守卫通过后才将动作入队。全部拒绝时事件可继续冒泡。参数支持字面量、事件与上下文字段。每个 Actor 独立初始化上下文，支持机器输入、字面量和构造器作为初值。省略默认值时，直接声明的 `string`、`number`、`boolean` 分别初始化为空字符串、0、false。允许 `undefined` 的类型及其别名（如 `type Maybe = string | undefined`）初始化为 `undefined`。其他类型须显式给出默认值，例如 `newtype OrderId = string` 对应 `context { id: OrderId = OrderId("pending") }`。缺失时生成失败，不会自动切换目标。
 
 支持共享与机内声明的 `type`、`data`、`newtype`，以及 `first`、`collect`、`sum`、`max` 四种规则策略。`match` 对每次决策求值一次，按声明顺序匹配并将绑定值传给动作。以 `RiskOrderFlow` 为例，`rulesRiskOrderFlow.evalRule_evaluateOrderWithTrace({ context, event })` 返回结果、派生事实与命中分支，`evalRule_evaluateOrder` 只返回结果。上下文可从 Actor 的 `getSnapshot().context` 取得。
 
@@ -49,8 +79,8 @@ light.stop()
 根目录 `pnpm run verify` 默认执行生成源码消费与调用测试，无需单独安装实验依赖。构建后可定向执行：
 
 ```bash
-pnpm exec vp test run packages/statechart-compiler/tests/{emit-pkg,invoke}.test.ts
+pnpm exec vp test run packages/statechart-compiler/tests/{emit-pkg,invoke,assignment-actor,machine-values}.test.ts
 node scripts/smoke-emit-pkg.mjs
 ```
 
-第二条命令独立于工作区验收，需要 pnpm 缓存或网络。它检查重复生成与宿主文件保护，在临时目录构建、打包并安装 tarball，再用相同的类型正负例和真实 Actor 轨迹验证安装包及默认 `generate` 输出。对照用的 v5 机器位于单独目录。函数式机器导出 JSON 后的限制与纯数据对照见[四层验证](../CONTRIBUTING.md#xstate-v6-四层验证)。
+第二条命令独立于工作区验收，需要 pnpm 缓存或网络。它检查重复生成与宿主文件保护，在临时目录构建、打包并安装 tarball，再用相同的类型正负例和真实 Actor 轨迹验证安装包及默认 `generate` 输出。对照用的 v5 机器位于单独目录，只覆盖旧语法。函数式机器导出 JSON 后的限制与纯数据对照见[四层验证](../CONTRIBUTING.md#xstate-v6-四层验证)。

@@ -10,6 +10,16 @@ async function guide(format: "system-prompt" | "full-manual", file: string) {
   expect(text).toBe(readFileSync(resolve(import.meta.dirname, "..", file), "utf8"))
   return Array.from(text.matchAll(/^\s*`{3}sc\n([\s\S]*?)^\s*`{3}/gm), (match) => match[1])
 }
+async function checkPaymentExample(source: string) {
+  const example = readFileSync(
+    resolve(import.meta.dirname, "../examples/payment-receipt.sc"),
+    "utf8",
+  )
+  expect(source.trim()).toBe(example.trim())
+  const result = await validateStatechartSource(source)
+  expect(result.diagnostics).toEqual([])
+}
+
 async function valid(source: string) {
   const result = await validateStatechartSource(source)
   expect(result.errorCount, source + JSON.stringify(result.diagnostics)).toBe(0)
@@ -17,8 +27,9 @@ async function valid(source: string) {
 
 test("MCP system prompt sections compose into a working machine", async () => {
   const parts = await guide("system-prompt", "prompts/statechart-system-prompt.md")
-  expect(parts).toHaveLength(6)
-  const [types, sections, facts, sum, state, nested] = parts
+  expect(parts).toHaveLength(7)
+  const [types, sections, facts, sum, state, nested, payment] = parts
+  await checkPaymentExample(payment!)
   await valid(`${types} machine Agent { ${sections} ${facts} ${sum}
  ruleset pickDecision -> Decision { | _ => Decision.Approve }
  initial idle ${state} final done final review final rejected }`)
@@ -27,8 +38,9 @@ test("MCP system prompt sections compose into a working machine", async () => {
 
 test("MCP manual complete program and contextual fragments validate", async () => {
   const parts = await guide("full-manual", "../../docs/dsl-syntax.md")
-  expect(parts).toHaveLength(6)
-  const [full, facts, counts, arm, match, parallel] = parts
+  expect(parts).toHaveLength(7)
+  const [full, payment, facts, counts, arm, match, parallel] = parts
+  await checkPaymentExample(payment!)
   await valid(full!)
   await valid(`machine Counts { events { A(n: number) B } ${counts} }`)
   await valid(`data Tone { Harsh(level:number) }
