@@ -390,8 +390,7 @@ function emitMachine(
   const named = effect && actions.length ? effectActions(machine, actions) : undefined
   if (named) schemas.push(named.schema)
   const logic = `$setup({${named ? "\n    " + named.sources : ""}
-    ${delays.length ? "delays: impl.delays," : ""}
-    ${sources.length ? `actors: { ${sources.join(", ")} },` : ""}
+    ${delays.length ? "delays: impl.delays,\n    " : ""}${sources.length ? `actors: { ${sources.join(", ")} },` : ""}
     ${contracts.setup ? contracts.setup + "\n    " : ""}schemas: { ${schemas.join(", ")} },
   }).createMachine($config${name}(impl))`
   const result =

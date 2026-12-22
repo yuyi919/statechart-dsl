@@ -134,6 +134,6 @@ JS
 - **MCP Server（stdio）**：构建后在 Claude Code / Cursor / Gemini CLI 等 MCP 客户端中配置 `node packages/statechart-compiler/dist/mcp/main.mjs` 即可调用 `validate_sc`、`outline_sc`、`eval_sc_ruleset`、`compile_mermaid` 和 `get_sc_syntax_guide`。
 - **Descriptor / System Prompt / Eval 套件**：语言描述位于 [statechart.descriptor.yml](packages/statechart-compiler/statechart.descriptor.yml)，对齐 System Prompt 位于 [statechart-system-prompt.md](packages/statechart-compiler/prompts/statechart-system-prompt.md)；运行 `pnpm exec vpx packages/statechart-compiler/evals/run-evals.ts`（默认 `--mode=reference` 离线基线；设置 `OPENAI_API_KEY` 后可加 `--mode=llm` 评测模型一次通过率）。
 
-想知道哪些 XState 能力能直接写进 `.sc`，请查阅 [XState v6 能力对照表](docs/xstate-coverage.md)。后续建模与 Effect 计划见[路线图](docs/ROADMAP.md)。
+想知道哪些 XState 能力能直接写进 `.sc`，请查阅 [XState v6 能力对照表](docs/xstate-coverage.md)。需要 Effect 时，请从 [双目标包及服务绑定](docs/emit-pkg.md#effect-与服务绑定)开始。后续计划见[路线图](docs/ROADMAP.md)。
 
 `.sc` 语法速查与完整示例见 [docs/dsl-syntax.md](docs/dsl-syntax.md)；更多协作与构建约定见 [AGENTS.md](AGENTS.md)、[CONTRIBUTING.md](CONTRIBUTING.md) 与 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)；TypeScript 7 的双版本共存约定见 [docs/typescript-7-upgrade.md](docs/typescript-7-upgrade.md)。

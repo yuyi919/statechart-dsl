@@ -2,7 +2,7 @@
 
 同目录模块、语义 IR 与显式独立包已交付。默认生成目标和 Web 已切换到 XState v6。[支付凭据](../packages/statechart-compiler/examples/payment-receipt.sc)演示机器输入、输出和显式上下文赋值。[支付状态](../packages/statechart-compiler/examples/payment-status.sc)演示状态参数与 Typestate 约束。[支付路由](../packages/statechart-compiler/examples/payment-routing.sc)演示纯 `choice` 路由与容器完成（TASK-30）。[结账示例](emit-pkg.md#按别名绑定子机)演示同目录子机调用与按别名组合绑定（TASK-31）。[文档编辑器](../packages/statechart-compiler/examples/document-editor.sc)演示状态超时、浅深历史、无目标转移、显式重入与标签（TASK-32）。[付款通知](../packages/statechart-compiler/examples/receipt-notice.sc)演示公开事件、内部事件 `raise` 和对外通知 `emit`（TASK-33）。[支付查询](dsl-syntax.md#操作契约与命名延迟)演示 Actor 业务失败、服务权限、宿主映射与命名延迟（TASK-34）。
 
-[ADR 0006](adr/0006-checkout-generation.md) 记录 Phase 0 的实测结果。Checkout 样例优先采用共享配置工厂。TASK-35 负责独立包的 Effect 入口及子机依赖传播。
+[ADR 0006](adr/0006-checkout-generation.md) 记录 Phase 0 的实测结果。[扩展包](emit-pkg.md#effect-与服务绑定)通过同一 IR 分别生成两套绑定，共用名义类型、构造器和纯规则。各个子机别名独立推导服务需求。
 
 [Backlog](../backlog/tasks/) 记录执行进度。[ADR 0005](adr/0005-module-binding.md) 定义模块与绑定边界，[讨论记录](discussions/2026-12-22-xstate-v6-effect.md) 保留备选方案和反例。
 
@@ -23,7 +23,7 @@
 | 4 · Effect 接入  | TASK-34–35           | 通过 OperationContract 和宿主 Service 映射交付 Effect 入口                                  | 缺服务和混合运行时绑定可诊断，依赖推导深度有验证，取消释放资源。根入口和规则入口的 JS 与声明文件均不引入 Effect 或宿主服务     |
 | 5 · 工具与可靠性 | TASK-36–37           | 核验结构导出，评估机器版本、快照恢复与 Durable 工作流                                       | 区分 DSL 诊断、纯数据验证、TypeScript 检查和真实 Actor 轨迹。按故障复现结果明确恢复保证                                        |
 
-TASK-32 和 TASK-33 已完成建模扩展。TASK-36 在 TASK-35 交付后核验结构导出与工具链。
+TASK-32 至 TASK-35 已实现控制流、事件方向、操作契约与双目标包。TASK-36 核验结构导出与工具链，TASK-37 评估恢复边界。
 
 **实验基线**：Phase 0 隔离锁定 `xstate@6.0.0-beta.14`、`@xstate/effect@1.0.0-beta.6`、`effect@4.2.1`。复测第 10 和 11 层的服务传播、[定时器饥饿](https://github.com/statelyai/xstate/issues/5890)、[三级取消](https://github.com/statelyai/xstate/issues/5867)和[子机快照竞态](https://github.com/statelyai/xstate/issues/5892)。在恢复测试通过前，不承诺异步子机跨重启恢复。
 

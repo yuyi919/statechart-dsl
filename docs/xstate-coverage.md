@@ -1,6 +1,6 @@
 # StateClause 与 XState v6 能力对照表
 
-基线为 TASK-34 的操作契约与命名延迟。[工作区版本配置](../pnpm-workspace.yaml)和[锁文件](../pnpm-lock.yaml)固定 **xstate@6.0.0-beta.14**。`generate`、Web 与 [`emit-pkg`](emit-pkg.md) 共用 [v6 生成器](../packages/statechart-compiler/src/v6/emit.ts)。[显式 v5 回退](../README.md#从-v5-迁移与回退)和 [Phase 0 手写 IR 实验](adr/0006-checkout-generation.md)另行验证。
+基线为 TASK-35 的双目标包。[工作区版本配置](../pnpm-workspace.yaml)和[锁文件](../pnpm-lock.yaml)固定 **xstate@6.0.0-beta.14**。`generate`、Web 与 [`emit-pkg`](emit-pkg.md) 共用 [v6 生成器](../packages/statechart-compiler/src/v6/emit.ts)。[显式 v5 回退](../README.md#从-v5-迁移与回退)和 [Phase 0 手写 IR 实验](adr/0006-checkout-generation.md)另行验证。
 
 本表从 [`.sc` 语法](dsl-syntax.md)出发。**支持**表示语法和生成器均有实现，**部分**只覆盖列出的形式，**缺口**表示缺少专用声明，**宿主**表示由消费项目负责。表中的缺口仅描述 StateClause，不能据此判断上游 beta 的支持范围。
 
@@ -45,6 +45,7 @@
 | ------------------------ | ---- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
 | 异步调用                 | 部分 | `createAsyncLogic` 将 input 元组展开为位置参数，末尾追加 AbortSignal。宿主返回 Promise，退出状态时须响应取消 | [调用生成器](../packages/statechart-compiler/src/v6/invoke.ts)                                                             |
 | 完成与失败               | 支持 | invoke 内的 onDone、onError 可用守卫与动作。event.output 具有声明的结果类型，event.error 为 unknown          | [调用测试](../packages/statechart-compiler/tests/invoke.test.ts)                                                           |
+| Effect 入口              | 支持 | `emit-pkg --effect` 生成独立子路径。按槽位限制服务，按别名推导实际依赖，最多十条调用边                       | [绑定手册](emit-pkg.md#effect-与服务绑定)、[安装验收](../scripts/smoke-effect-pkg.mjs)                                     |
 | 操作契约                 | 支持 | Actor 可声明 failure。Actor 和 Action 的 requires 限制 Effect 服务，Guard 和 Delay 保持纯同步                | [支付查询](dsl-syntax.md#操作契约与命名延迟)、[契约测试](../packages/statechart-compiler/tests/operation-contract.test.ts) |
 | 身份与快照               | 缺口 | 无自定义调用 id、systemId 或 onSnapshot。children 别名仅用于绑定                                             | `Invoke`                                                                                                                   |
 | 子机复用与其他逻辑       | 部分 | 仅 emit-pkg 支持同目录子机。具名传参，按别名绑定，退出调用态取消。无跨目录或任意外部逻辑来源                 | [子机消费者](../packages/statechart-compiler/tests/child-consumer.mts.txt)                                                 |
