@@ -1,3 +1,4 @@
+import { bindingName } from "../language/constructors.js"
 import { AstUtils, type AstNode } from "langium"
 import type * as AST from "../language/generated/ast.js"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
@@ -153,15 +154,12 @@ function value(node: AST.ValueExpr): ValueIR {
   }
 }
 
-function pattern(node: AST.Pattern | AST.PositionalPatternArg): PatternIR {
+function pattern(node: AST.Pattern): PatternIR {
   switch (node.$type) {
     case "WildcardPattern":
       return { kind: "wildcard" }
     case "LiteralPattern":
       return literal(node.value)
-    case "PositionalPatternArg":
-      if (node.literal) return literal(node.literal)
-      return node.binding ? { kind: "binding", name: node.binding } : { kind: "wildcard" }
     case "RecordPattern":
       return {
         kind: "record",
@@ -170,16 +168,19 @@ function pattern(node: AST.Pattern | AST.PositionalPatternArg): PatternIR {
           pattern: f.pattern ? pattern(f.pattern) : { kind: "binding", name: f.name },
         })),
       }
-    case "ConstructorPattern":
+    case "ConstructorPattern": {
+      const name = bindingName(node)
+      if (name) return { kind: "binding", name }
       return {
         kind: "constructor",
         name: node.name,
         args: node.args.map((a) =>
           a.$type === "NamedPatternArg"
             ? { field: a.fieldName, pattern: pattern(a.pattern) }
-            : { pattern: pattern(a) },
+            : { pattern: pattern(a.pattern) },
         ),
       }
+    }
   }
 }
 

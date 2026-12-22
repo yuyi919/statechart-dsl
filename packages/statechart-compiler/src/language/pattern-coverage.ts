@@ -1,0 +1,149 @@
+import type { ValidationAcceptor } from "langium"
+import {
+  isChoiceState,
+  isConstructorPattern,
+  isLiteralPattern,
+  isNamedPatternArg,
+  isRecordPattern,
+  isWildcardPattern,
+  type ChoiceState,
+  type MatchTransitionBody,
+  type Pattern,
+  type RulesetDecl,
+} from "./generated/ast.js"
+import { bindingName, constructors, type Constructor } from "./constructors.js"
+import { literalType, type ValueType, type ValueTypes } from "./value-types.js"
+
+export function selectorResult(rule: RulesetDecl, types: ValueTypes): ValueType {
+  const result = types.resolve(rule.returnType)
+  const [item] = result
+  if (
+    rule.strategy === "collect" &&
+    !(result.length === 1 && item && typeof item !== "string" && "element" in item)
+  )
+    return [{ element: result }]
+  return result
+}
+
+type Cell = Pattern | undefined
+function key(pattern: Cell) {
+  if (isLiteralPattern(pattern)) return pattern.value ? literalType(pattern.value) : "null"
+  if (isConstructorPattern(pattern) && !bindingName(pattern)) return pattern.name
+  if (isRecordPattern(pattern)) return "{}"
+}
+
+function alternatives(subject: ValueType, types: ValueTypes): Constructor[] {
+  return [...new Set(subject)].flatMap((atom) => {
+    const simple = (name: string): Constructor => ({ name, owner: name, params: [] })
+    if (typeof atom !== "string") return [simple("_")]
+    const variants = constructors(types.declarations.get(atom))
+    if (variants.length) return variants
+    if (atom === "boolean") return [simple("true"), simple("false")]
+    return [simple(atom)]
+  })
+}
+
+function fields(pattern: Cell, variant: Constructor): Cell[] {
+  const args: Cell[] = Array(variant.params.length).fill(undefined)
+  if (isConstructorPattern(pattern))
+    pattern.args.forEach((arg, i) => {
+      const index = isNamedPatternArg(arg)
+        ? variant.params.findIndex((p) => p.name === arg.fieldName)
+        : i
+      if (index >= 0 && index < args.length) args[index] = arg.pattern
+    })
+  return args
+}
+
+// Specialize a matrix of previous arms by one discriminant at a time.
+// A row is kept intact across sibling fields, so (true,true) and (false,false)
+// never imply coverage of (true,false). Skip unconstrained columns before
+// expanding types to terminate even for recursive declarations.
+function covered(
+  rows: Cell[][],
+  candidate: Cell[],
+  subjects: ValueType[],
+  types: ValueTypes,
+): boolean {
+  if (!rows.length) return false
+  if (!candidate.length || rows.some((row) => row.every((cell) => !key(cell)))) return true
+  const [head, ...rest] = candidate
+  const target = key(head)
+  const tail = subjects.slice(1)
+  if (rows.every((row) => !key(row[0])))
+    return covered(
+      rows.map((row) => row.slice(1)),
+      rest,
+      tail,
+      types,
+    )
+  const variants = alternatives(subjects[0]!, types)
+  const matches = (name: string | undefined, value: string) =>
+    !name ||
+    name === value ||
+    (["number", "string", "boolean"].includes(name) &&
+      types.accepts([name], [value]) &&
+      value !== "any")
+  let cases = variants.filter((v) => matches(target, v.name))
+  if (target && !cases.length) cases = [{ name: target, owner: target, params: [] }]
+  return cases.every((variant) => {
+    const specialized = rows
+      .filter((row) => {
+        if (isRecordPattern(row[0]))
+          return isRecordPattern(head) && row[0].$cstNode?.text === head.$cstNode?.text
+        return matches(key(row[0]), variant.name)
+      })
+      .map(([p, ...tail]) => [...fields(p, variant), ...tail])
+    return covered(
+      specialized,
+      [...fields(head, variant), ...rest],
+      [...variant.params.map((p) => types.resolve(p.type)), ...tail],
+      types,
+    )
+  })
+}
+
+export function checkCoverage(
+  node: ChoiceState | MatchTransitionBody,
+  subject: ValueType,
+  types: ValueTypes,
+  accept: ValidationAcceptor,
+) {
+  const kind = isChoiceState(node) ? "choice" : "match"
+  const rows: Cell[][] = []
+  let fallback = false
+  for (const arm of node.arms) {
+    const pattern = arm.pattern
+    if (fallback) accept("error", `Unreachable ${kind} arm after wildcard '_'.`, { node: arm })
+    else if (isWildcardPattern(pattern)) fallback = true
+    else if (covered(rows, [pattern], [subject], types))
+      accept("error", `Duplicate ${kind} arm for '${key(pattern)}'.`, { node: pattern })
+    rows.push([pattern])
+  }
+  if (fallback) return
+  const missing = alternatives(subject, types).filter((v) => {
+    const matching = rows.filter(([p]) => {
+      const name = key(p)
+      return (
+        name === v.name ||
+        (!!name &&
+          ["number", "string", "boolean"].includes(name) &&
+          v.name !== "any" &&
+          types.accepts([name], [v.name]))
+      )
+    })
+    return !covered(
+      matching.map(([p]) => fields(p, v)),
+      fields(undefined, v),
+      v.params.map((p) => types.resolve(p.type)),
+      types,
+    )
+  })
+  if (!missing.length) return
+  const label = isChoiceState(node)
+    ? `choice '${node.name}'`
+    : `match on ruleset '${node.ruleset.ref?.name}'`
+  const message = `Non-exhaustive ${label}: missing branch(es) ${missing.map((v) => v.name).join(", ")}.`
+  if (isChoiceState(node)) accept("error", message, { node, property: "selector" })
+  else accept("error", message, { node, property: "ruleset" })
+}

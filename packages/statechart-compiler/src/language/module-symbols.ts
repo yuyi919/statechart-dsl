@@ -1,3 +1,4 @@
+import { bindingName } from "./constructors.js"
 import type { CancellationToken } from "vscode-languageserver"
 import {
   AstUtils,
@@ -18,8 +19,6 @@ import {
   isOutputSection,
   type NamedTypeRef,
   isChoiceArm,
-  isNamedPatternArg,
-  isPositionalPatternArg,
   isRecordPattern,
   isRuleArm,
   isRuleCompareOrMatch,
@@ -125,13 +124,9 @@ export function collectPatternBindings(pattern: Pattern | undefined, out: Set<st
     return
   }
   if (isConstructorPattern(pattern)) {
-    for (const arg of pattern.args) {
-      if (isNamedPatternArg(arg)) {
-        collectPatternBindings(arg.pattern, out)
-      } else if (isPositionalPatternArg(arg) && arg.binding) {
-        out.add(arg.binding)
-      }
-    }
+    const binding = bindingName(pattern)
+    if (binding) out.add(binding)
+    for (const arg of pattern.args) collectPatternBindings(arg.pattern, out)
   }
 }
 
@@ -155,7 +150,7 @@ const valueRoots = new Set(["ctx", "context", "event", "facts"])
 
 export function referencedTypeName(node: AstNode): string | undefined {
   if (isNamedTypeRef(node)) return node.name
-  if (isConstructorPattern(node)) return node.name?.split(".")[0]
+  if (isConstructorPattern(node)) return bindingName(node) ? undefined : node.name?.split(".")[0]
   if (!isCallOrPathValue(node)) return undefined
   const name = node.path?.split(".")[0]
   if (!name || valueRoots.has(name) || isBoundValue(node, name)) return undefined

@@ -1,21 +1,18 @@
+import { constructors, type Constructor } from "./constructors.js"
 import { referencedTypeName } from "./module-symbols.js"
 import {
   isCallOrPathValue,
-  isDataDecl,
+  isTypeAliasDecl,
   isNamedTypeRef,
-  isNewtypeDecl,
   isParenType,
-  type DataDecl,
   type Machine,
-  type NewtypeDecl,
   type TopLevelDecl,
   type TypeExpr,
   type ValueExpr,
 } from "./generated/ast.js"
 
 export interface TypeRegistry {
-  readonly dataDecls: ReadonlyMap<string, DataDecl>
-  readonly newtypeDecls: ReadonlyMap<string, NewtypeDecl>
+  readonly constructors: ReadonlyMap<string, Constructor>
   readonly collectArrays: ReadonlySet<TypeExpr>
   readonly requiredPaths: ReadonlyMap<ValueExpr, string>
 }
@@ -23,13 +20,11 @@ export interface TypeRegistry {
 // Index the arm result nodes once. The same spelling in a fact, condition or
 // another arm can have different requirements, so key by expression identity.
 export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): TypeRegistry {
-  const dataDecls = new Map<string, DataDecl>()
-  const newtypeDecls = new Map<string, NewtypeDecl>()
+  const index = new Map<string, Constructor>()
   const aliases = new Map<string, TypeExpr>()
   for (const d of decls) {
-    if (isDataDecl(d)) dataDecls.set(d.name, d)
-    else if (isNewtypeDecl(d)) newtypeDecls.set(d.name, d)
-    else aliases.set(d.name, d.typeExpr)
+    if (isTypeAliasDecl(d)) aliases.set(d.name, d.typeExpr)
+    else for (const ctor of constructors(d)) index.set(ctor.name, ctor)
   }
 
   function allowsUndefined(type: TypeExpr, unwrapArray = false, seen = new Set<string>()): boolean {
@@ -55,11 +50,9 @@ export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): Type
     }
     // Even when the whole result is optional, each constructor parameter
     // has its own declaration, including those in nested calls.
-    const [name, tag] = expr.path.split(".")
-    const variant = dataDecls.get(name!)?.variants.find((v) => v.name === tag)
-    const wrapped = newtypeDecls.get(expr.path)?.wrappedType
+    const ctor = index.get(expr.path)
     expr.args.forEach((arg, index) => {
-      const type = variant?.params[index]?.type ?? wrapped
+      const type = ctor?.params[index]?.type
       visit(arg, ruleId, type !== undefined && allowsUndefined(type))
     })
   }
@@ -83,5 +76,5 @@ export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): Type
     const optional = allowsUndefined(array ?? rule.returnType, !!array)
     rule.arms.forEach((arm, index) => visit(arm.result, `${rule.name}#${index}`, optional))
   }
-  return { dataDecls, newtypeDecls, collectArrays, requiredPaths }
+  return { constructors: index, collectArrays, requiredPaths }
 }

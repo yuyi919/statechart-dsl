@@ -311,7 +311,7 @@ export function isBOOLEAN(item: unknown): item is BOOLEAN {
 }
 
 export interface BooleanLiteral extends langium.AstNode {
-  readonly $container: LiteralPattern | LiteralType | LiteralValue | PositionalPatternArg
+  readonly $container: LiteralPattern | LiteralType | LiteralValue
   readonly $type: "BooleanLiteral"
   value: BOOLEAN
 }
@@ -487,16 +487,19 @@ export interface ConstructorPattern extends langium.AstNode {
     | ChoiceArm
     | MatchArm
     | NamedPatternArg
+    | PositionalPatternArg
     | RecordPatternField
     | RuleCompareOrMatch
   readonly $type: "ConstructorPattern"
   args: Array<PatternArg>
+  called: boolean
   name: QualifiedName
 }
 
 export const ConstructorPattern = {
   $type: "ConstructorPattern",
   args: "args",
+  called: "called",
   name: "name",
 } as const
 
@@ -921,6 +924,7 @@ export interface LiteralPattern extends langium.AstNode {
     | ChoiceArm
     | MatchArm
     | NamedPatternArg
+    | PositionalPatternArg
     | RecordPatternField
     | RuleCompareOrMatch
   readonly $type: "LiteralPattern"
@@ -1164,7 +1168,7 @@ export function isNullValue(item: unknown): item is NullValue {
 }
 
 export interface NumberLiteral extends langium.AstNode {
-  readonly $container: LiteralPattern | LiteralType | LiteralValue | PositionalPatternArg
+  readonly $container: LiteralPattern | LiteralType | LiteralValue
   readonly $type: "NumberLiteral"
   negative: boolean
   value: number
@@ -1298,16 +1302,12 @@ export function isPatternArg(item: unknown): item is PatternArg {
 export interface PositionalPatternArg extends langium.AstNode {
   readonly $container: ConstructorPattern
   readonly $type: "PositionalPatternArg"
-  binding?: Identifier
-  literal?: Literal
-  wildcard: boolean
+  pattern: Pattern
 }
 
 export const PositionalPatternArg = {
   $type: "PositionalPatternArg",
-  binding: "binding",
-  literal: "literal",
-  wildcard: "wildcard",
+  pattern: "pattern",
 } as const
 
 export function isPositionalPatternArg(item: unknown): item is PositionalPatternArg {
@@ -1371,6 +1371,7 @@ export interface RecordPattern extends langium.AstNode {
     | ChoiceArm
     | MatchArm
     | NamedPatternArg
+    | PositionalPatternArg
     | RecordPatternField
     | RuleCompareOrMatch
   readonly $type: "RecordPattern"
@@ -1612,7 +1613,7 @@ export function isStateNode(item: unknown): item is StateNode {
 }
 
 export interface StringLiteral extends langium.AstNode {
-  readonly $container: LiteralPattern | LiteralType | LiteralValue | PositionalPatternArg
+  readonly $container: LiteralPattern | LiteralType | LiteralValue
   readonly $type: "StringLiteral"
   value: string
 }
@@ -1730,6 +1731,7 @@ export interface WildcardPattern extends langium.AstNode {
     | ChoiceArm
     | MatchArm
     | NamedPatternArg
+    | PositionalPatternArg
     | RecordPatternField
     | RuleCompareOrMatch
   readonly $type: "WildcardPattern"
@@ -2165,6 +2167,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         args: {
           name: ConstructorPattern.args,
           defaultValue: [],
+          optional: true,
+        },
+        called: {
+          name: ConstructorPattern.called,
+          defaultValue: false,
           optional: true,
         },
         name: {
@@ -2804,18 +2811,8 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
     PositionalPatternArg: {
       name: PositionalPatternArg.$type,
       properties: {
-        binding: {
-          name: PositionalPatternArg.binding,
-          optional: true,
-        },
-        literal: {
-          name: PositionalPatternArg.literal,
-          optional: true,
-        },
-        wildcard: {
-          name: PositionalPatternArg.wildcard,
-          defaultValue: false,
-          optional: true,
+        pattern: {
+          name: PositionalPatternArg.pattern,
         },
       },
       superTypes: [PatternArg.$type],

@@ -201,7 +201,7 @@ RecordPatternField:
     name=Identifier (':' pattern=Pattern)?;
 
 ConstructorPattern:
-    name=QualifiedName ('(' (args+=PatternArg (',' args+=PatternArg)*)? ')')?;
+    name=QualifiedName (called?='(' (args+=PatternArg (',' args+=PatternArg)*)? ')')?;
 
 PatternArg:
     NamedPatternArg | PositionalPatternArg;
@@ -210,7 +210,7 @@ NamedPatternArg:
     fieldName=Identifier ':' pattern=Pattern;
 
 PositionalPatternArg:
-    wildcard?='_' | literal=Literal | binding=Identifier;
+    pattern=Pattern;
 
 // Value Expressions (Literals, Null, ADT/Newtype Constructors, Paths)
 ValueExpr:

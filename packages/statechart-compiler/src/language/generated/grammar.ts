@@ -2813,8 +2813,13 @@ export const StatechartGrammar = (): Grammar =>
             "$type": "Group",
             "elements": [
               {
-                "$type": "Keyword",
-                "value": "("
+                "$type": "Assignment",
+                "feature": "called",
+                "operator": "?=",
+                "terminal": {
+                  "$type": "Keyword",
+                  "value": "("
+                }
               },
               {
                 "$type": "Group",
@@ -2939,42 +2944,16 @@ export const StatechartGrammar = (): Grammar =>
       "$type": "ParserRule",
       "name": "PositionalPatternArg",
       "definition": {
-        "$type": "Alternatives",
-        "elements": [
-          {
-            "$type": "Assignment",
-            "feature": "wildcard",
-            "operator": "?=",
-            "terminal": {
-              "$type": "Keyword",
-              "value": "_"
-            }
+        "$type": "Assignment",
+        "feature": "pattern",
+        "operator": "=",
+        "terminal": {
+          "$type": "RuleCall",
+          "rule": {
+            "$ref": "#/rules@51"
           },
-          {
-            "$type": "Assignment",
-            "feature": "literal",
-            "operator": "=",
-            "terminal": {
-              "$type": "RuleCall",
-              "rule": {
-                "$ref": "#/rules@95"
-              },
-              "arguments": []
-            }
-          },
-          {
-            "$type": "Assignment",
-            "feature": "binding",
-            "operator": "=",
-            "terminal": {
-              "$type": "RuleCall",
-              "rule": {
-                "$ref": "#/rules@100"
-              },
-              "arguments": []
-            }
-          }
-        ]
+          "arguments": []
+        }
       },
       "entry": false,
       "fragment": false,

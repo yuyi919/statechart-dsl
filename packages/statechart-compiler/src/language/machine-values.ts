@@ -1,5 +1,15 @@
 import { AstUtils, type ValidationAcceptor } from "langium"
+import { checkCoverage, selectorResult } from "./pattern-coverage.js"
+import { bindingName, resolveConstructor } from "./constructors.js"
 import {
+  isRuleArm,
+  isFactDecl,
+  isMachine,
+  isMatchTransitionBody,
+  isNamedPatternArg,
+  isRuleBinaryExpr,
+  isRuleUnaryNot,
+  type RuleExpr,
   isAssignment,
   isActionCall,
   isGuardCall,
@@ -17,7 +27,6 @@ import {
   isCallOrPathValue,
   isConstructorPattern,
   isContextSection,
-  isDataDecl,
   isEventTransition,
   isEventsSection,
   isInternalEventsSection,
@@ -31,16 +40,14 @@ import {
   isLiteralValue,
   isLiteralPattern,
   isMatchArm,
-  isNewtypeDecl,
   isNullValue,
   isOutputSection,
-  isPositionalPatternArg,
   isRecordPattern,
   isRuleCompareOrMatch,
   type Assignment,
   type CallOrPathValue,
   type Machine,
-  type Literal,
+  type RecordPatternField,
   type Pattern,
   type Section,
   type TypeExpr,
@@ -54,8 +61,8 @@ import {
 } from "./child-invokes.js"
 import { checkChoice, checkChoiceCycles } from "./choice.js"
 import { StateEntry } from "./state-entry.js"
-import { collectMachineFacts } from "./facts-utils.js"
-import { machineTypes, referencedTypeName } from "./module-symbols.js"
+import { collectMachineFacts, sortFactsTopologically } from "./facts-utils.js"
+import { getModuleSymbols, machineTypes, referencedTypeName } from "./module-symbols.js"
 import { literalType, ValueTypes, type ValueType } from "./value-types.js"
 
 type Scope = Map<string, ValueType>
@@ -75,21 +82,16 @@ function bind(
   subject: ValueType,
   scope: Scope,
   types: ValueTypes,
-  accept?: ValidationAcceptor,
+  accept: ValidationAcceptor,
 ) {
   const bindings = new Set<string>()
-  function add(name: string, value: ValueType) {
-    if (bindings.has(name))
-      accept?.("error", `Duplicate pattern binding '${name}'.`, { node: pattern })
+  function add(name: string, value: ValueType, node: Pattern | RecordPatternField) {
+    if (bindings.has(name)) accept("error", `Duplicate pattern binding '${name}'.`, { node })
     bindings.add(name)
     scope.set(name, value)
   }
-  function checkPattern(node: Pattern | Literal, subject: ValueType, key: string) {
-    if (
-      accept &&
-      !types.accepts(subject, [key]) &&
-      !subject.some((atom) => types.accepts([key], [atom]))
-    )
+  function checkPattern(node: Pattern, subject: ValueType, key: string) {
+    if (!types.accepts(subject, [key]) && !subject.some((atom) => types.accepts([key], [atom])))
       accept("error", `Pattern '${node.$cstNode?.text}' cannot match the selected type.`, { node })
   }
   function visit(pattern: Pattern, subject: ValueType) {
@@ -97,50 +99,61 @@ function bind(
       checkPattern(pattern, subject, pattern.value ? literalType(pattern.value) : "null")
     if (isRecordPattern(pattern)) {
       // A record pattern can narrow a mixed union before binding its fields.
-      const variants = accept
-        ? subject.filter(
-            (atom) =>
-              atom === "any" ||
-              atom === "unknown" ||
-              atom === "object" ||
-              (typeof atom !== "string" &&
-                pattern.fields.every((field) => types.project([atom], [field.name]))),
-          )
-        : subject
+      const variants = subject.filter(
+        (atom) =>
+          atom === "any" ||
+          atom === "unknown" ||
+          atom === "object" ||
+          (typeof atom !== "string" &&
+            pattern.fields.every((field) => types.project([atom], [field.name]))),
+      )
       if (!variants.length)
-        accept?.("error", "Record pattern cannot match the selected type.", { node: pattern })
+        accept("error", "Record pattern cannot match the selected type.", { node: pattern })
       for (const field of pattern.fields) {
         const value = types.project(variants, [field.name]) ?? ["any"]
         if (field.pattern) visit(field.pattern, value)
-        else add(field.name, value)
+        else add(field.name, value, field)
       }
     } else if (isConstructorPattern(pattern)) {
-      const [name, tag] = pattern.name.split(".")
-      const decl = types.declarations.get(name!)
-      const params = isDataDecl(decl)
-        ? decl.variants.find((v) => v.name === tag)?.params
-        : undefined
+      const binding = bindingName(pattern)
+      if (binding) return add(binding, subject, pattern)
+      const ctor = resolveConstructor(types.declarations, pattern.name)
       const primitive = ["number", "string", "boolean"].includes(pattern.name)
-      const wrapped = isNewtypeDecl(decl) && pattern.name === name
-      if (!primitive && !wrapped && (!params || pattern.name !== `${name}.${tag}`))
-        accept?.("error", `Unknown choice pattern '${pattern.name}'.`, { node: pattern })
-      else checkPattern(pattern, subject, name!)
+      if (!ctor && !primitive) {
+        const model = AstUtils.getContainerOfType(pattern, isMachine)!.$container
+        if ((getModuleSymbols(model).byName.get(pattern.name.split(".")[0]!)?.length ?? 0) < 2)
+          accept("error", `Unknown constructor pattern '${pattern.name}'.`, {
+            node: pattern,
+            property: "name",
+          })
+        return
+      }
+      checkPattern(pattern, subject, ctor?.owner ?? pattern.name)
+      const params = ctor?.params ?? []
+      const seen = new Set<string>()
+      if (
+        pattern.called &&
+        pattern.args.length < params.length &&
+        !pattern.args.some(isNamedPatternArg)
+      )
+        accept("error", `Pattern '${pattern.name}' expects ${params.length} argument(s).`, {
+          node: pattern,
+        })
       pattern.args.forEach((arg, i) => {
-        if (isPositionalPatternArg(arg)) {
-          const type = wrapped && i === 0 ? decl.wrappedType : params?.[i]?.type
-          if (!type)
-            accept?.("error", `Unexpected argument in pattern '${pattern.name}'.`, { node: arg })
-          if (type && arg.literal)
-            checkPattern(arg.literal, types.resolve(type), literalType(arg.literal))
-          if (arg.binding) add(arg.binding, type ? types.resolve(type) : ["any"])
-        } else {
-          const type =
-            wrapped && arg.fieldName === "value"
-              ? decl.wrappedType
-              : params?.find((p) => p.name === arg.fieldName)?.type
-          if (!type) accept?.("error", `Unknown pattern field '${arg.fieldName}'.`, { node: arg })
-          visit(arg.pattern, type ? types.resolve(type) : ["any"])
-        }
+        const param = isNamedPatternArg(arg)
+          ? params.find((p) => p.name === arg.fieldName)
+          : params[i]
+        if (!param) {
+          if (isNamedPatternArg(arg))
+            accept("error", `Unknown pattern field '${arg.fieldName}'.`, {
+              node: arg,
+              property: "fieldName",
+            })
+          else accept("error", `Unexpected argument in pattern '${pattern.name}'.`, { node: arg })
+        } else if (seen.has(param.name))
+          accept("error", `Duplicate pattern field '${param.name}'.`, { node: arg })
+        if (param) seen.add(param.name)
+        visit(arg.pattern, param ? types.resolve(param.type) : ["any"])
       })
     }
   }
@@ -212,22 +225,26 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     accept("error", "Machine output requires a top-level final state.", { node: output })
   }
 
+  // Rule event fields are available across event variants. Missing values
+  // remain a runtime concern and are checked against each result parameter.
+  const ruleEvent = hookEvent()
+  const rules: Scope = new Map(runtime)
+  rules.set("event", ruleEvent)
+  const facts: { name: string; type: ValueType }[] = []
+  rules.set("facts", [{ fields: facts }])
   function infer(node: CallOrPathValue, scope: Scope): ValueType | undefined {
     if (!node.path) return
     const [root, ...path] = node.path.split(".")
     const source = scope.get(root!)
     if (source && !node.isCall) {
       const result = types.project(source, path)
+      if ((source === ruleEvent || source === rules.get("facts")) && path.length)
+        return result?.filter((t) => t !== "undefined") ?? ["any"]
       if (!result) accept("error", `Unknown field '${node.path}'.`, { node, property: "path" })
       return result
     }
-    const decl = types.declarations.get(root!)
-    const variant =
-      isDataDecl(decl) && path.length === 1
-        ? decl.variants.find((v) => v.name === path[0])
-        : undefined
-    const params =
-      isNewtypeDecl(decl) && !path.length ? [decl.wrappedType] : variant?.params.map((p) => p.type)
+    const ctor = resolveConstructor(types.declarations, node.path)
+    const params = ctor?.params
     if (!params) {
       const message =
         scope === staticScope
@@ -243,8 +260,8 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     if (node.args.length !== params.length || !!node.isCall !== !!params.length) {
       accept("error", `Constructor '${node.path}' expects ${params.length} argument(s).`, { node })
     }
-    node.args.forEach((arg, i) => check(arg, params[i], scope))
-    return [decl!.name]
+    node.args.forEach((arg, i) => check(arg, params[i]?.type, scope))
+    return [ctor.owner]
   }
 
   function check(node: ValueExpr, expected: TypeExpr | undefined, scope: Scope) {
@@ -262,6 +279,54 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       )
     }
     return actual
+  }
+
+  function condition(expr: RuleExpr, scope: Scope): Scope {
+    if (isRuleBinaryExpr(expr)) {
+      condition(expr.left, scope)
+      condition(expr.right, scope)
+    } else if (isRuleUnaryNot(expr)) condition(expr.operand, scope)
+    else {
+      const subject = check(expr.subject, undefined, scope)
+      if (expr.right) check(expr.right, undefined, scope)
+      if (expr.pattern) {
+        const local = new Map(scope)
+        bind(expr.pattern, subject ?? ["any"], local, types, accept)
+        if (expr.whereClause) condition(expr.whereClause, local)
+        return local
+      }
+    }
+    return scope
+  }
+  for (const { name, expr } of sortFactsTopologically(collectMachineFacts(machine)).ordered) {
+    if (isRuleCompareOrMatch(expr) && !expr.compOp && !expr.isMatch)
+      facts.push({ name, type: check(expr.subject, undefined, rules) ?? ["any"] })
+    else {
+      condition(expr, rules)
+      facts.push({ name, type: ["boolean"] })
+    }
+  }
+  for (const rule of machine.rulesets) {
+    const result = types.resolve(rule.returnType)
+    const [array] = result
+    const expected =
+      rule.strategy === "collect" &&
+      result.length === 1 &&
+      array &&
+      typeof array !== "string" &&
+      "element" in array
+        ? array.element
+        : result
+    for (const arm of rule.arms) {
+      const scope = arm.condition ? condition(arm.condition, rules) : rules
+      const actual = check(arm.result, undefined, scope)
+      if (actual && !types.accepts(expected, actual))
+        accept(
+          "error",
+          `Value '${arm.result.$cstNode?.text}' is not assignable to ruleset '${rule.name}' result type '${rule.returnType.$cstNode?.text}'.`,
+          { node: arm.result },
+        )
+    }
   }
 
   function checkInitial(arg: ValueExpr, type?: TypeExpr) {
@@ -340,15 +405,11 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     }
     scope.set("event", [{ fields }])
     if (isMatchArm(edge) || (isChoiceArm(edge) && !edge.$container.selector.includes("."))) {
-      const facts = collectMachineFacts(machine).map(({ name, expr }) => ({
-        name,
-        type: [isRuleCompareOrMatch(expr) && !expr.isMatch && !expr.compOp ? "any" : "boolean"],
-      }))
       scope.set("facts", [{ fields: facts }])
     }
     if (isMatchArm(edge)) {
-      const type = edge.$container.ruleset.ref?.returnType
-      bind(edge.pattern, type ? types.resolve(type) : ["any"], scope, types)
+      const rule = edge.$container.ruleset.ref
+      bind(edge.pattern, rule ? selectorResult(rule, types) : ["any"], scope, types, accept)
     }
     if (isChoiceArm(edge)) bind(edge.pattern, subjects.get(edge.$container)!, scope, types, accept)
     if (isCompletionTransition(edge) || (isInvokeBranch(edge) && edge.$container.child)) {
@@ -358,7 +419,8 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       }
       for (const action of edge.actions) checkAction(action, scope)
     } else if (!isChoiceArm(edge)) {
-      for (const action of edge.actions) if (action.kind) checkAction(action, scope)
+      for (const action of edge.actions)
+        if (action.kind || isMatchArm(edge)) checkAction(action, scope)
     }
     const written = new Map<string, ValueType>()
     for (const node of edge.assignments) {
@@ -390,6 +452,8 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
 
   entry.initialArgs(machine, checkInitial)
   for (const node of AstUtils.streamAllContents(machine)) {
+    if (isMatchTransitionBody(node) && node.ruleset.ref)
+      checkCoverage(node, selectorResult(node.ruleset.ref, types), types, accept)
     if (isChoiceState(node))
       subjects.set(node, checkChoice(node, machine, contextOf(node), types, accept))
     if (isCompoundState(node)) entry.declaration(node)
@@ -435,6 +499,8 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       !node.isCall &&
       (node.path === "input" || node.path?.startsWith("input.")) &&
       referencedTypeName(node) === "input" &&
+      !AstUtils.getContainerOfType(node, isRuleArm) &&
+      !AstUtils.getContainerOfType(node, isFactDecl) &&
       !childInvoke(node) &&
       !AstUtils.getContainerOfType(node, isCompletionTransition)
     ) {

@@ -1,3 +1,4 @@
+import { bindingName } from "../language/constructors.js"
 import { buildTypeRegistry, type TypeRegistry } from "../language/rule-types.js"
 import { machineTypes } from "../language/module-symbols.js"
 import { normalizeDiagnostics } from "./diagnostics.js"
@@ -12,7 +13,6 @@ import {
   isNamedPatternArg,
   isNullValue,
   isNumberLiteral,
-  isPositionalPatternArg,
   isRecordPattern,
   isRuleBinaryExpr,
   isRuleCompareOrMatch,
@@ -738,70 +738,26 @@ function matchPattern(
     return true
   }
   if (isConstructorPattern(pattern)) {
-    const parts = pattern.name.split(".")
-    if (parts.length === 2) {
-      const [dataName, variantName] = parts as [string, string]
-      if (
-        typeof value !== "object" ||
-        value === null ||
-        (value as Record<string, unknown>)._adt !== dataName ||
-        (value as Record<string, unknown>)._tag !== variantName
-      ) {
-        return false
-      }
-      const dataDecl = types.dataDecls.get(dataName)
-      const variant = dataDecl?.variants.find((v) => v.name === variantName)
-      const rec = value as Record<string, unknown>
-      for (let idx = 0; idx < pattern.args.length; idx++) {
-        const arg = pattern.args[idx]!
-        if (isNamedPatternArg(arg)) {
-          if (FORBIDDEN_KEYS.has(arg.fieldName)) return false
-          if (!matchPattern(rec[arg.fieldName], arg.pattern, bindings, types, budget)) {
-            return false
-          }
-        } else if (isPositionalPatternArg(arg)) {
-          const paramName = variant?.params[idx]?.name ?? `arg${idx}`
-          const fieldVal = rec[paramName]
-          if (arg.literal) {
-            if (fieldVal !== evaluateLiteral(arg.literal)) return false
-          } else if (arg.binding) {
-            bindings[arg.binding] = fieldVal
-          }
-        }
-      }
+    const binding = bindingName(pattern)
+    if (binding) {
+      Object.defineProperty(bindings, binding, { value, enumerable: true, configurable: true })
       return true
     }
-
-    const singleName = parts[0]
-    if (singleName && types.newtypeDecls.has(singleName)) {
-      if (
-        typeof value !== "object" ||
-        value === null ||
-        (value as Record<string, unknown>)._tag !== singleName
-      ) {
-        return false
-      }
-      const innerVal = (value as Record<string, unknown>).value
-      const firstArg = pattern.args[0]
-      if (firstArg && isPositionalPatternArg(firstArg)) {
-        if (firstArg.literal) {
-          if (innerVal !== evaluateLiteral(firstArg.literal)) return false
-        } else if (firstArg.binding) {
-          bindings[firstArg.binding] = innerVal
-        }
-      }
-      return true
-    }
-
-    if (singleName === "string" || singleName === "number" || singleName === "boolean") {
-      return typeof value === singleName
-    }
-
-    return (
-      typeof value === "object" &&
-      value !== null &&
-      (value as Record<string, unknown>)._tag === singleName
-    )
+    const [name, tag] = pattern.name.split(".")
+    if (!name) return false
+    if (["number", "string", "boolean"].includes(name)) return typeof value === name
+    if (typeof value !== "object" || value === null) return false
+    const rec = value as Record<string, unknown>
+    if (rec._tag !== (tag ?? name) || (tag && rec._adt !== name)) return false
+    const params = types.constructors.get(pattern.name)?.params
+    return pattern.args.every((arg, i) => {
+      const key = isNamedPatternArg(arg) ? arg.fieldName : params?.[i]?.name
+      return (
+        !!key &&
+        !FORBIDDEN_KEYS.has(key) &&
+        matchPattern(rec[key], arg.pattern, bindings, types, budget)
+      )
+    })
   }
   return false
 }
@@ -827,31 +783,27 @@ function evaluateValueExpr(
       const argVals = expr.args.map((a) =>
         evaluateValueExpr(a, input, facts, locals, types, budget),
       )
-      const parts = rawPath.split(".")
-      if (parts.length === 2) {
-        const [dataName, variantName] = parts as [string, string]
-        const dataDecl = types.dataDecls.get(dataName)
-        const variant = dataDecl?.variants.find((v) => v.name === variantName)
-        const obj: Record<string, unknown> = { _adt: dataName, _tag: variantName }
-        variant?.params.forEach((p, idx) => {
-          obj[p.name] = argVals[idx]
+      const ctor = types.constructors.get(rawPath)
+      if (ctor) {
+        const tag = rawPath.split(".")[1]
+        const obj: Record<string, unknown> = tag
+          ? { _adt: ctor.owner, _tag: tag }
+          : { _tag: ctor.owner }
+        ctor.params.forEach((p, i) => {
+          obj[p.name] = argVals[i]
         })
         return Object.freeze(obj)
-      }
-      if (parts.length === 1 && types.newtypeDecls.has(rawPath)) {
-        return Object.freeze({ _tag: rawPath, value: argVals[0] })
       }
       throw new Error(`Unsupported function call '${rawPath}' in safe browser rule runtime.`)
     }
 
     const [root = "", ...fields] = rawPath.split(".")
     let value: unknown
-    if (root === "ctx" || root === "context") value = readPath(input.context, fields)
+    if (Object.hasOwn(locals, root)) value = readPath(locals[root], fields)
+    else if (root === "ctx" || root === "context") value = readPath(input.context, fields)
     else if (root === "event") value = readPath(input.event, fields)
     else if (root === "facts") value = readPath(facts, fields)
-    else if (Object.hasOwn(locals, root)) {
-      value = readPath(locals[root], fields)
-    } else if (fields.length === 1 && types.dataDecls.has(root)) {
+    else if (fields.length === 1 && types.constructors.has(rawPath)) {
       return Object.freeze({ _adt: root, _tag: fields[0] })
     }
     if (value === undefined) {

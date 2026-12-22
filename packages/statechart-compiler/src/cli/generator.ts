@@ -1,3 +1,4 @@
+import { bindingName } from "../language/constructors.js"
 import { AstUtils } from "langium"
 import { compileMachineIR } from "../ir/lower.js"
 import { emitSource } from "../v6/emit.js"
@@ -43,7 +44,6 @@ import {
   isNumberLiteral,
   isParallelState,
   isParenType,
-  isPositionalPatternArg,
   isRecordPattern,
   isRecordType,
   isRuleBinaryExpr,
@@ -806,6 +806,8 @@ function compilePatternMatch(
     return { check: checks.join(" && "), bindings }
   }
   if (isConstructorPattern(pattern)) {
+    const binding = bindingName(pattern)
+    if (binding) return { check: "true", bindings: [{ name: binding, expr: varName }] }
     return compileConstructorPattern(varName, pattern, registry)
   }
   return { check: "false", bindings: [] }
@@ -822,8 +824,7 @@ function compileConstructorPattern(
   // Nominal ADT variant: DataName.VariantName(...)
   if (parts.length === 2) {
     const [dataName, variantName] = parts as [string, string]
-    const dataDecl = registry.dataDecls.get(dataName)
-    const variant = dataDecl?.variants.find((v) => v.name === variantName)
+    const variant = registry.constructors.get(pattern.name)
     const checks: string[] = [
       `typeof ${varName} === 'object'`,
       `${varName} !== null`,
@@ -832,39 +833,27 @@ function compileConstructorPattern(
     ]
 
     pattern.args.forEach((arg, idx) => {
-      if (isNamedPatternArg(arg)) {
-        const access = `${varName}.${arg.fieldName}`
-        const sub = compilePatternMatch(access, arg.pattern, registry)
-        checks.push(sub.check)
-        bindings.push(...sub.bindings)
-      } else if (isPositionalPatternArg(arg)) {
-        const paramName = variant?.params[idx]?.name ?? `arg${idx}`
-        const access = `${varName}.${paramName}`
-        if (arg.literal) {
-          checks.push(`${access} === ${renderLiteral(arg.literal)}`)
-        } else if (arg.binding) {
-          bindings.push({ name: arg.binding, expr: access })
-        }
-      }
+      const key = isNamedPatternArg(arg) ? arg.fieldName : variant?.params[idx]?.name
+      const sub = compilePatternMatch(varName + "." + key, arg.pattern, registry)
+      checks.push(sub.check)
+      bindings.push(...sub.bindings)
     })
     return { check: checks.join(" && "), bindings }
   }
 
   // Nominal Newtype: NewtypeName(binding)
   const singleName = parts[0]
-  if (singleName !== undefined && registry.newtypeDecls.has(singleName)) {
+  if (singleName !== undefined && registry.constructors.has(singleName)) {
     const checks: string[] = [
       `typeof ${varName} === 'object'`,
       `${varName} !== null`,
       `${varName}._tag === '${singleName}'`,
     ]
     const firstArg = pattern.args[0]
-    if (firstArg && isPositionalPatternArg(firstArg)) {
-      if (firstArg.literal) {
-        checks.push(`${varName}.value === ${renderLiteral(firstArg.literal)}`)
-      } else if (firstArg.binding) {
-        bindings.push({ name: firstArg.binding, expr: `${varName}.value` })
-      }
+    if (firstArg) {
+      const sub = compilePatternMatch(varName + ".value", firstArg.pattern, registry)
+      checks.push(sub.check)
+      bindings.push(...sub.bindings)
     }
     return { check: checks.join(" && "), bindings }
   }
@@ -1282,7 +1271,7 @@ function renderValueExpr(
     const target = root === "ctx" ? "context" : root
     if (scope === "machine")
       return [root === "event" ? "(event as any)" : target, ...fields].join(".")
-    if (!locals.has(root) && registry.dataDecls.has(root)) return rawPath
+    if (!locals.has(root) && registry.constructors.has(rawPath)) return rawPath
     const access = fields.reduce((base, key) => `$field(${base}, "${key}")`, target)
     const message = registry.requiredPaths.get(expr)
     return message ? `$required(${access}, ${JSON.stringify(message)})` : access

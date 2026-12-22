@@ -120,11 +120,32 @@ test.each([
 })
 
 test.each([
-  [2, "fatigue: number = 40", "fatigue: number = 99"],
   [2, "intensity: number", "intensity: string"],
   [3, "token: string | null = null", 'token: string = "token"'],
-  [3, "token: string | null = null", 'token: string | null = "token"'],
   [1, "Deny(reason: string)", "Deny(reason: number)"],
+])("rejects incompatible types before scoring case %i: %s", async (index, from, to) => {
+  const sample = STATECHART_EVAL_CASES[index]!
+  const code = sample.referenceCode.replace(from, to)
+  expect(await scoreStatechartCandidate(sample, code)).toMatchObject({
+    staticValid: false,
+    structure: "not-evaluated",
+    passed: false,
+  })
+  // Also exercise the structure check independently with type-correct consumers.
+  const compatible = code
+    .replace("=> event.intensity", "=> 1")
+    .replace("ctx.token is null", "ctx.token is string")
+    .replace("logDeny(reason: string)", "logDeny(reason: number)")
+    .replaceAll(/Verdict\.Deny\("[^"]+"\)/g, "Verdict.Deny(1)")
+  expect(await scoreStatechartCandidate(sample, compatible)).toMatchObject({
+    structure: "failed",
+    passed: false,
+  })
+})
+
+test.each([
+  [2, "fatigue: number = 40", "fatigue: number = 99"],
+  [3, "token: string | null = null", 'token: string | null = "token"'],
 ])("checks the declared shape of case %i: %s", async (index, from, to) => {
   const sample = STATECHART_EVAL_CASES[index]!
   expect(

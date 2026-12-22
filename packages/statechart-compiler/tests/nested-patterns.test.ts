@@ -1,0 +1,141 @@
+import { expect, test } from "vite-plus/test"
+import { validateStatechartSource } from "../src/browser.js"
+
+async function errors(source: string) {
+  return (await validateStatechartSource(source)).diagnostics
+    .filter((d) => d.severity === "error")
+    .map((d) => d.message)
+}
+test("a literal payload does not cover an entire match variant", async () => {
+  const source = `data Outcome { Fail(reason: string) }
+ machine M {
+ events { GO }
+ ruleset decide -> Outcome { _ => Outcome.Fail("x") }
+ initial A
+ state A { on GO -> match decide { Outcome.Fail("x") => B } }
+ final B
+ }`
+  expect(await errors(source)).toContainEqual(
+    expect.stringMatching(/Non-exhaustive match.*Outcome.Fail/),
+  )
+})
+
+const declarations = `
+newtype Id = string
+data Problem { Denied(id: Id) Expired }
+data Retry { Later }
+type Reason = Problem | Retry
+data Reply { Err(reason: Reason) Ok }
+type Answer = Reply
+`
+
+function router(kind: "match" | "choice", arms: string) {
+  const start = kind === "match" ? "events { GO }" : ""
+  const route = kind === "match" ? "state A { on GO -> match decide" : "choice A { match decide"
+  return `${declarations}
+ machine M {
+   ${start}
+   context { text: string = "" }
+   ruleset decide -> Answer { _ => Reply.Ok }
+   initial A
+   ${route} { ${arms} } }
+   final B
+ }`
+}
+
+const branches = `
+ Reply.Err(Problem.Denied(Id("x"))) => B
+ Reply.Err(reason: Problem.Denied(id: Id(value: text))) => B assign { text = text }
+ Reply.Err(Problem.Expired()) => B
+ Reply.Err(Retry.Later) => B
+ Reply.Ok => B
+`
+
+test.each(["match", "choice"] as const)(
+  "%s specializes nested union payloads and validates local bindings",
+  async (kind) => {
+    expect(await errors(router(kind, branches))).toEqual([])
+    for (const [from, to, expected] of [
+      ["Reply.Err(Retry.Later) => B", "", /Non-exhaustive.*Reply.Err/],
+      ['Id("x")', "Id(_) ", /Duplicate/],
+      ["text = text", "text = text.nope", /Unknown field/],
+      ["Id(value: text)", "text", /not assignable/],
+      ["Retry.Later", "Reply.Ok", /cannot match/],
+      ["Retry.Later", "Retry.Early", /Unknown constructor/],
+      ["Retry.Later", "Timeout()", /Unknown constructor.*Timeout/],
+      ["Problem.Expired()", "Problem.Expired(name)", /Unexpected argument/],
+      ["Problem.Expired()", "Problem.Denied()", /expects 1/],
+      ['Id("x")', "Id(1)", /cannot match/],
+      ["id: Id", "missing: Id", /Unknown pattern field/],
+      ["Reply.Ok => B", "_ => B Reply.Ok => B", /Unreachable/],
+    ] as const)
+      expect(await errors(router(kind, branches.replace(from, to))), to).toContainEqual(
+        expect.stringMatching(expected),
+      )
+    expect(await errors(router(kind, "Reply.Err(Timeout) => B Reply.Ok => B"))).toEqual([])
+  },
+)
+
+test("product coverage preserves correlations between fields", async () => {
+  const source = router("choice", "Pair.Bits(true,true) => B Pair.Bits(false,false) => B")
+    .replace("type Answer = Reply", "data Pair { Bits(a: boolean,b: boolean) } type Answer = Pair")
+    .replace("=> Reply.Ok", "=> Pair.Bits(true,true)")
+  expect(await errors(source)).toContainEqual(expect.stringMatching(/Non-exhaustive/))
+  expect(
+    await errors(source.replaceAll(",true) => B", ",_) => B").replace(",false) => B", ",_) => B")),
+  ).toEqual([])
+  expect(await errors(source.replace("Bits(true,true) =>", "Bits(x,x) =>"))).toContainEqual(
+    expect.stringMatching(/Duplicate pattern binding 'x'/),
+  )
+})
+
+test("is binds through aliases in where and direct results, never in failed or compound paths", async () => {
+  const source = `${declarations}
+ machine M {
+   events { GO(packet: Answer) }
+   ruleset read -> string {
+     event.packet is Reply.Err(Problem.Denied(Id(name))) where name != "" => name
+     _ => ""
+   }
+ }`
+  expect(await errors(source)).toEqual([])
+  for (const [from, to, expected] of [
+    ["=> name", "=> name.nope", /Unknown field/],
+    ["=> name", "=> Id(name)", /not assignable/],
+    ['_ => ""', "_ => name", /unavailable.*name/],
+    ['where name != ""', "or true", /unavailable.*name/],
+    ['where name != ""', "where name.nope", /Unknown field/],
+    ["Id(name)", "Id(name,name)", /Unexpected argument/],
+  ] as const)
+    expect(await errors(source.replace(from, to)), to).toContainEqual(
+      expect.stringMatching(expected),
+    )
+})
+
+test("diagnostics select the offending nested argument", async () => {
+  const source = router("match", "Reply.Err(Problem.Denied(missing: a)) => B _ => B")
+  const diagnostic = (await validateStatechartSource(source)).diagnostics.find((d) =>
+    d.message.includes("Unknown pattern field"),
+  )
+  expect(diagnostic).toBeDefined()
+  const { line, column, endColumn } = diagnostic!
+  expect(source.split("\n")[line - 1]!.slice(column - 1, endColumn - 1)).toBe("missing")
+})
+
+test("a bare nested name binds the entire union even if a type has that name", async () => {
+  const source = router("choice", "Reply.Err(Id) => B assign { text = Id } Reply.Ok => B")
+  expect(await errors(source)).toContainEqual(expect.stringMatching(/Value 'Id' is not assignable/))
+  expect(await errors(source.replace('text: string = ""', "text: Reason = Retry.Later"))).toEqual(
+    [],
+  )
+})
+
+test("recursive payloads need expansion only to the depth inspected by patterns", async () => {
+  const source = router(
+    "match",
+    "List.Nil => B List.Cons(List.Nil) => B List.Cons(List.Cons(_)) => B",
+  )
+    .replace("type Answer = Reply", "data List { Nil Cons(tail: List) } type Answer = List")
+    .replace("=> Reply.Ok", "=> List.Nil")
+  expect(await errors(source)).toEqual([])
+})

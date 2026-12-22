@@ -23,14 +23,12 @@ import {
   sortFactsTopologically,
 } from "./facts-utils.js"
 import {
-  isBooleanLiteral,
   isAssignment,
   isFieldDecl,
   isCallOrPathValue,
   isCompoundState,
   isChoiceState,
   isCompletionTransition,
-  isConstructorPattern,
   isDataDecl,
   isDirectTransitionBody,
   isEventTransition,
@@ -42,18 +40,13 @@ import {
   isInvokeBranch,
   isSection,
   isFinalState,
-  isLiteralPattern,
-  isLiteralType,
   isMachine,
   isMatchTransitionBody,
   isModel,
   isNamedTypeRef,
   isNewtypeDecl,
-  isNumberLiteral,
   isParallelState,
   isRecordType,
-  isStringLiteral,
-  isWildcardPattern,
   type ActionCall,
   type CallOrPathValue,
   type ConstructorPattern,
@@ -63,10 +56,8 @@ import {
   type FactDecl,
   type GuardCall,
   type Invoke,
-  type Literal,
   type Machine,
   type MatchArm,
-  type MatchTransitionBody,
   type Model,
   type NamedTypeRef,
   type RecordType,
@@ -74,7 +65,6 @@ import {
   type RulesetDecl,
   type StatechartAstType,
   type StateNode,
-  type TypeExpr,
   isTopLevelDecl,
   type ValueExpr,
 } from "./generated/ast.js"
@@ -93,7 +83,6 @@ export function registerValidationChecks(services: StatechartServices): void {
     ConstructorPattern: [validator.checkConstructorReference],
     RecordType: [validator.checkRecordNoReservedFields],
     RulesetDecl: [validator.checkRulesetWildcardPosition],
-    MatchTransitionBody: [validator.checkMatchExhaustiveness],
     MatchArm: [validator.checkMatchArmActionBindings],
     Machine: [
       validator.checkPrivateTypes,
@@ -482,51 +471,6 @@ export class StatechartValidator {
     }
   }
 
-  checkMatchExhaustiveness = (matchBody: MatchTransitionBody, accept: ValidationAcceptor): void => {
-    const ruleset = matchBody.ruleset?.ref
-    if (!ruleset) {
-      return
-    }
-    const strategy = ruleset.strategy ?? "first"
-    if (strategy !== "first") {
-      // Multi-hit strategies produce arrays or numeric aggregates; skip finite ADT enumeration
-      return
-    }
-
-    const expectedKeys = collectExpectedMatchKeys(ruleset.returnType, matchBody)
-    const covered = new Set<string>()
-    let hasWildcard = false
-
-    for (const arm of matchBody.arms) {
-      if (hasWildcard) {
-        accept("warning", `Unreachable match arm after wildcard '_'.`, { node: arm })
-      }
-      const pat = arm.pattern
-      if (isWildcardPattern(pat)) {
-        hasWildcard = true
-        continue
-      }
-      const key = patternMatchKey(pat)
-      if (key) {
-        if (covered.has(key)) {
-          accept("error", `Duplicate match arm for '${key}'.`, { node: arm })
-        }
-        covered.add(key)
-      }
-    }
-
-    if (!hasWildcard && expectedKeys.length > 0) {
-      const missing = expectedKeys.filter((k) => !covered.has(k))
-      if (missing.length > 0) {
-        accept(
-          "error",
-          `Non-exhaustive match on ruleset '${ruleset.name}': missing branch(es) ${missing.join(", ")}.`,
-          { node: matchBody, property: "ruleset" },
-        )
-      }
-    }
-  }
-
   checkMatchArmActionBindings = (arm: MatchArm, accept: ValidationAcceptor): void => {
     if (arm.actions.length === 0) return
     const bindings = new Set<string>()
@@ -748,76 +692,6 @@ function validateActionValueExpr(
       validateActionValueExpr(sub, allowedRoots, hint, call, accept)
     }
   }
-}
-
-function collectExpectedMatchKeys(typeExpr: TypeExpr, contextNode: MatchTransitionBody): string[] {
-  const model = AstUtils.getContainerOfType(contextNode, isModel)
-  const machine = AstUtils.getContainerOfType(contextNode, isMachine)
-  const dataMap = collectDataDecls(model, machine)
-
-  const keys: string[] = []
-  for (const member of typeExpr.members) {
-    if (member.arrayDims.length > 0) {
-      return []
-    }
-    const base = member.base
-    if (isLiteralType(base)) {
-      if (base.isNull) {
-        keys.push("null")
-      } else if (base.value) {
-        keys.push(literalKey(base.value))
-      }
-    } else if (isNamedTypeRef(base)) {
-      const dataDecl = dataMap.get(base.name)
-      if (dataDecl) {
-        for (const v of dataDecl.variants) {
-          keys.push(`${dataDecl.name}.${v.name}`)
-        }
-      } else {
-        return []
-      }
-    } else {
-      return []
-    }
-  }
-  return keys
-}
-
-function collectDataDecls(
-  model: Model | undefined,
-  machine: Machine | undefined,
-): Map<string, DataDecl> {
-  const map = new Map<string, DataDecl>()
-  for (const decl of sharedTypes(model)) {
-    if (isDataDecl(decl)) {
-      map.set(decl.name, decl)
-    }
-  }
-  for (const decl of machine?.typeDecls ?? []) {
-    if (isDataDecl(decl)) {
-      map.set(decl.name, decl)
-    }
-  }
-  return map
-}
-
-function patternMatchKey(pattern: unknown): string | undefined {
-  if (isLiteralPattern(pattern as never)) {
-    const lp = pattern as { isNull?: boolean; value?: Literal }
-    if (lp.isNull) return "null"
-    if (lp.value) return literalKey(lp.value)
-  }
-  if (isConstructorPattern(pattern as never)) {
-    return (pattern as { name: string }).name
-  }
-  return undefined
-}
-
-function literalKey(lit: Literal): string {
-  if (isStringLiteral(lit)) return JSON.stringify(lit.value)
-  if (isNumberLiteral(lit)) return lit.negative ? `-${lit.value}` : String(lit.value)
-  if (isBooleanLiteral(lit)) return lit.value
-  return ""
 }
 
 function collectOutgoingTargets(state: StateNode): StateNode[] {
