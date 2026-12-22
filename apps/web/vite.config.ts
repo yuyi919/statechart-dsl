@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { defineConfig } from "vite-plus"
 
 // Explicit inputs keep Web tasks cacheable when Linux blocks automatic file tracking.
@@ -11,8 +12,28 @@ const workspaceInputs = [
 ].map((pattern) => ({ base: "workspace" as const, pattern }))
 
 export default defineConfig({
+  define: {
+    __CHECKOUT_SOURCE__: JSON.stringify(
+      ["checkout.sc", "payment.sc"]
+        .map((file) =>
+          readFileSync(new URL(`../../examples/checkout/${file}`, import.meta.url), "utf8"),
+        )
+        .join("\n"),
+    ),
+  },
   run: {
     tasks: {
+      "emit:checkout": {
+        command:
+          "statechart-cli emit-pkg ../../examples/checkout -d ../../examples/npm-example --name @stateclause/npm-example",
+        dependsOn: ["@stateclause/compiler#build:unit"],
+        cache: false,
+      },
+      "build:checkout": {
+        command: "pnpm --dir ../../examples/npm-example run build",
+        dependsOn: ["emit:checkout"],
+        cache: false,
+      },
       "compile:statecharts": {
         command:
           "statechart-cli generate statecharts -d src/generated --mermaid && vp fmt src/generated",
@@ -27,6 +48,7 @@ export default defineConfig({
         command: "vp build",
         dependsOn: [
           "compile:statecharts",
+          "build:checkout",
           { task: "build:unit", from: ["dependencies", "devDependencies"] },
         ],
         cache: {
@@ -40,6 +62,10 @@ export default defineConfig({
             "tsconfig.json",
             "vite.config.ts",
             ".env*",
+            { base: "workspace", pattern: "examples/checkout/*.sc" },
+            { base: "workspace", pattern: "examples/npm-example/dist/**" },
+            { base: "workspace", pattern: "examples/npm-example/package.json" },
+            { base: "workspace", pattern: "examples/npm-example/.stateclause.json" },
             { base: "workspace", pattern: "packages/{contract,shared}/dist/**" },
             { base: "workspace", pattern: "packages/{contract,shared}/package.json" },
           ],

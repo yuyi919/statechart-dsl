@@ -59,11 +59,11 @@ export default defineConfig({
       },
       "dev:stack": {
         command: "vp run -r --parallel --concurrency-limit 8 watch:workspace",
-        dependsOn: ["dev:prepare-libraries", "compile:statecharts"],
-        cache: false,
-      },
-      "dev:prepare-libraries": {
-        command: 'vp run --filter "./packages/*" build:unit',
+        dependsOn: [
+          "@stateclause/web#compile:statecharts",
+          "@stateclause/web#build:checkout",
+          "@stateclause/reasoner#build:unit",
+        ],
         cache: false,
       },
     },
@@ -78,7 +78,7 @@ export default defineConfig({
     // LAI 0.5.2 reads this JSONC file with JSON.parse after removing comments.
     overrides: [{ files: ["**/lai.config.jsonc"], options: { trailingComma: "none" } }],
     singleQuote: false,
-    ignorePatterns: [".agents/skills/**", "AGENTS.md", "backlog/**"],
+    ignorePatterns: [".agents/skills/**", "AGENTS.md", "backlog/**", "examples/npm-example/**"],
   },
   test: { include: ["{apps,packages}/*/tests/**/*.test.ts", "tests/**/*.test.ts"] },
 })
