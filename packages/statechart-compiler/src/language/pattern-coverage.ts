@@ -10,8 +10,9 @@ import {
   type MatchTransitionBody,
   type Pattern,
   type RulesetDecl,
+  type TypeExpr,
 } from "./generated/ast.js"
-import { bindingName, constructors, type Constructor } from "./constructors.js"
+import { bindingName, constructors } from "./constructors.js"
 import { literalType, type ValueType, type ValueTypes } from "./value-types.js"
 
 export function selectorResult(rule: RulesetDecl, types: ValueTypes): ValueType {
@@ -32,9 +33,24 @@ function key(pattern: Cell) {
   if (isRecordPattern(pattern)) return "{}"
 }
 
-function alternatives(subject: ValueType, types: ValueTypes): Constructor[] {
+type Variant = {
+  name: string
+  params: readonly { name: string; type: TypeExpr | ValueType }[]
+}
+
+function alternatives(subject: ValueType, types: ValueTypes, candidate?: Cell): Variant[] {
   return [...new Set(subject)].flatMap((atom) => {
-    const simple = (name: string): Constructor => ({ name, owner: name, params: [] })
+    const simple = (name: string): Variant => ({ name, params: [] })
+    if (typeof atom !== "string" && "fields" in atom) {
+      // A record pattern requires own properties. When the candidate can omit
+      // a field, rows requiring it cannot cover the absent case. Rows that
+      // cover absence also cover presence, so no extra cases are needed.
+      const required = isRecordPattern(candidate) ? candidate.fields : []
+      const params = atom.fields.filter(
+        (p) => !p.optional || required.some((f) => f.name === p.name),
+      )
+      return [{ name: "{}", params }]
+    }
     if (typeof atom !== "string") return [simple("_")]
     const variants = constructors(types.declarations.get(atom))
     if (variants.length) return variants
@@ -43,7 +59,16 @@ function alternatives(subject: ValueType, types: ValueTypes): Constructor[] {
   })
 }
 
-function fields(pattern: Cell, variant: Constructor): Cell[] {
+function fits(pattern: Cell, variant: Variant) {
+  return (
+    !isRecordPattern(pattern) ||
+    pattern.fields.every((f) => variant.params.some((p) => p.name === f.name))
+  )
+}
+
+function fields(pattern: Cell, variant: Variant): Cell[] {
+  if (isRecordPattern(pattern))
+    return variant.params.map((p) => pattern.fields.find((f) => f.name === p.name)?.pattern)
   const args: Cell[] = Array(variant.params.length).fill(undefined)
   if (isConstructorPattern(pattern))
     pattern.args.forEach((arg, i) => {
@@ -77,22 +102,23 @@ function covered(
       tail,
       types,
     )
-  const variants = alternatives(subjects[0]!, types)
+  const variants = alternatives(subjects[0]!, types, head)
   const matches = (name: string | undefined, value: string) =>
     !name ||
     name === value ||
     (["number", "string", "boolean"].includes(name) &&
       types.accepts([name], [value]) &&
       value !== "any")
-  let cases = variants.filter((v) => matches(target, v.name))
-  if (target && !cases.length) cases = [{ name: target, owner: target, params: [] }]
+  let cases = variants.filter((v) => matches(target, v.name) && fits(head, v))
+  if (target && !cases.length) {
+    const params = isRecordPattern(head)
+      ? head.fields.map(({ name }) => ({ name, type: ["any"] }))
+      : []
+    cases = [{ name: target, params }]
+  }
   return cases.every((variant) => {
     const specialized = rows
-      .filter((row) => {
-        if (isRecordPattern(row[0]))
-          return isRecordPattern(head) && row[0].$cstNode?.text === head.$cstNode?.text
-        return matches(key(row[0]), variant.name)
-      })
+      .filter(([p]) => matches(key(p), variant.name) && fits(p, variant))
       .map(([p, ...tail]) => [...fields(p, variant), ...tail])
     return covered(
       specialized,
@@ -125,7 +151,7 @@ export function checkCoverage(
     const matching = rows.filter(([p]) => {
       const name = key(p)
       return (
-        name === v.name ||
+        (name === v.name && fits(p, v)) ||
         (!!name &&
           ["number", "string", "boolean"].includes(name) &&
           v.name !== "any" &&
