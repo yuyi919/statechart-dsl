@@ -1,9 +1,14 @@
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
-import { defineConfig } from "vite-plus"
+import { defineConfig, normalizePath } from "vite-plus"
 
-const compilerExamples = "packages/statechart-compiler/examples"
-const paymentExample = `${compilerExamples}/payment-check.sc`
+const paymentExample = "packages/statechart-compiler/examples/payment-check.sc"
+const sourcePath = (file: string) =>
+  normalizePath(fileURLToPath(new URL(`../../${file}`, import.meta.url)))
+const paymentPath = sourcePath(paymentExample)
+const checkoutPaths = ["checkout.sc", "payment.sc"].map((file) =>
+  sourcePath(`examples/checkout/${file}`),
+)
 
 // Explicit inputs keep Web tasks cacheable when Linux blocks automatic file tracking.
 const workspaceInputs = [
@@ -17,18 +22,21 @@ const workspaceInputs = [
 ].map((pattern) => ({ base: "workspace" as const, pattern }))
 
 export default defineConfig({
-  resolve: {
-    alias: {
-      "@statechart-examples": fileURLToPath(new URL(`../../${compilerExamples}`, import.meta.url)),
+  // These sources are build inputs, not runtime package exports. Re-read the
+  // defines on edits just as Vite does when an imported config file changes.
+  plugins: [
+    {
+      name: "watch-statechart-examples",
+      apply: "serve",
+      configResolved(config) {
+        config.configFileDependencies.push(paymentPath, ...checkoutPaths)
+      },
     },
-  },
+  ],
   define: {
+    __PAYMENT_SOURCE__: JSON.stringify(readFileSync(paymentPath, "utf8")),
     __CHECKOUT_SOURCE__: JSON.stringify(
-      ["checkout.sc", "payment.sc"]
-        .map((file) =>
-          readFileSync(new URL(`../../examples/checkout/${file}`, import.meta.url), "utf8"),
-        )
-        .join("\n"),
+      checkoutPaths.map((file) => readFileSync(file, "utf8")).join("\n"),
     ),
   },
   run: {

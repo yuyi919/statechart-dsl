@@ -19,7 +19,6 @@ import {
   type RiskInput,
 } from "./generated/risk-order-flow.machine.js"
 
-import paymentSource from "@statechart-examples/payment-check.sc?raw"
 import trafficSc from "../statecharts/traffic-light.sc?raw"
 import checkoutSc from "../statecharts/checkout-parallel.sc?raw"
 import orderSc from "../statecharts/order-flow.sc?raw"
@@ -118,7 +117,7 @@ function mountDemo(key: DemoKey) {
     titleEl.textContent = "PaymentCheck · 支付查询"
     descEl.textContent =
       "选择模拟响应，观察查无凭据、业务拒绝和调用异常的区别。只有调用异常会自动重试一次。"
-    dslEl.textContent = paymentSource
+    dslEl.textContent = __PAYMENT_SOURCE__
     showMermaid(paymentDiagram)
     cleanupDemo = mountPaymentCheck({ controlsEl, pushLog, renderSnapshot })
     return
