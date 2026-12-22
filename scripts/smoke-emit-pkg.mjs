@@ -133,10 +133,9 @@ machine Session {
   )
   // Freeze the seven comparable fixtures before adding v6-only syntax.
   cpSync(source, legacySource, { recursive: true })
-  copyFileSync(
-    join(root, "packages/statechart-compiler/examples/payment-receipt.sc"),
-    join(source, "payment-receipt.sc"),
-  )
+  for (const file of ["payment-receipt.sc", "payment-status.sc"]) {
+    copyFileSync(join(root, "packages/statechart-compiler/examples", file), join(source, file))
+  }
   emit()
   const host = join(output, "host.ts")
   writeFileSync(host, "// host-owned\n")
@@ -203,7 +202,7 @@ function checkConsumer() {
     `
 import { createActor, type OutputFrom } from "xstate"
 import {
-  implementPaymentReceipt, implementTrafficLight, implementGate, implementSession, implementCheckoutFlow,
+  implementPaymentReceipt, implementPaymentStatus, implementTrafficLight, implementGate, implementSession, implementCheckoutFlow,
   implementOrderFlow, implementRiskOrderFlow, implementEmotionIntakeEngine,
   rulesEmotionIntakeEngine, type Money, type EmotionTrigger
 } from "@example/lights"
@@ -225,6 +224,27 @@ const receipt: string | null = result
 const guaranteedReceipt: string = result
 // @ts-expect-error only string and null are valid
 const invalid: Result = false
+const status = createActor(implementPaymentStatus({
+  actions: {
+    requestPayment(currency) { currency.toUpperCase() },
+    showFailure(reason) { reason.toUpperCase() },
+    showReceipt(receipt) { receipt.toUpperCase() },
+  },
+}))
+status.send({ type: "FAIL", reason: "declined" })
+const snapshot = status.getSnapshot()
+const reason: string | undefined = snapshot.getInputs()["PaymentStatus.Failed"]?.reason
+// @ts-expect-error a failure reason is a string
+const code: number = snapshot.getInputs()["PaymentStatus.Failed"]!.reason
+// @ts-expect-error state input is local to Failed
+snapshot.context.reason
+// @ts-expect-error receipt may be null outside Settled
+const unsettled: string = snapshot.context.receipt
+if (snapshot.matches("Settled")) {
+  const settled: string = snapshot.context.receipt
+  // @ts-expect-error the refined receipt is a string
+  const invalidReceipt: number = snapshot.context.receipt
+}
 const order = {
   actions: { logStart() {}, incRetry() {}, recordError(reason: unknown) {}, notifyUser(msg: string) {} },
   guards: { canRetry: () => false, isHighValue: (amount: number) => amount >= 10000 }
@@ -294,7 +314,7 @@ import * as api from "@example/lights"
 assert.deepEqual(Object.keys(api).sort(), [
   "Decision", "EmotionTrigger", "OrderId", "RiskLevel", "SpeakerId", "StimulusTone",
   "implementCheckoutFlow", "implementEmotionIntakeEngine", "implementGate", "implementOrderFlow",
-  "implementPaymentReceipt", "implementRiskOrderFlow", "implementSession", "implementTrafficLight",
+  "implementPaymentReceipt", "implementPaymentStatus", "implementRiskOrderFlow", "implementSession", "implementTrafficLight",
   "rulesEmotionIntakeEngine", "rulesRiskOrderFlow"
 ])
 assert.throws(() => api.implementTrafficLight({ actions: {} }), { name: "TypeError", message: /logTransition/ })
@@ -335,7 +355,7 @@ function writePaymentProbe() {
 import assert from "node:assert/strict"
 import { setImmediate } from "node:timers/promises"
 import { createActor } from "xstate"
-const { implementPaymentReceipt } = await import(process.argv[2])
+const { implementPaymentReceipt, implementPaymentStatus } = await import(process.argv[2])
 const audit = []
 const payment = implementPaymentReceipt({
   actions: { audit(receipt) { audit.push(receipt) } },
@@ -358,6 +378,38 @@ for (const [orderId, state, receipt] of [["one", "paid", "receipt-one"], ["decli
   assert.equal(done.output, receipt)
 }
 assert.deepEqual(audit, ["receipt-one"])
+
+const actions = []
+const status = createActor(implementPaymentStatus({
+  actions: {
+    requestPayment(currency) { actions.push(["request", currency]) },
+    showFailure(reason) { actions.push(["failure", reason]) },
+    showReceipt(receipt) { actions.push(["receipt", receipt]) },
+  },
+})).start()
+function checkStatus(state, inputs, receipt) {
+  const snapshot = status.getSnapshot()
+  assert.ok(snapshot.matches(state), "expected " + state)
+  assert.deepEqual(snapshot.getInputs(), inputs)
+  assert.deepEqual(snapshot.context, { receipt })
+}
+try {
+  checkStatus("Pending", { "PaymentStatus.Pending": { currency: "USD" } }, null)
+  status.send({ type: "FAIL", reason: "declined" })
+  checkStatus("Failed", { "PaymentStatus.Failed": { reason: "declined" } }, null)
+  status.send({ type: "RETRY", currency: "EUR" })
+  checkStatus("Pending", { "PaymentStatus.Pending": { currency: "EUR" } }, null)
+  status.send({ type: "SETTLE", receipt: "receipt-two" })
+  checkStatus("Settled", {}, "receipt-two")
+  status.send({ type: "CLOSE" })
+  checkStatus("Closed", {}, "receipt-two")
+  assert.equal(status.getSnapshot().status, "done")
+  assert.deepEqual(actions, [
+    ["request", "USD"], ["failure", "declined"], ["request", "EUR"], ["receipt", "receipt-two"],
+  ])
+} finally {
+  status.stop()
+}
 `,
   )
 }
@@ -383,7 +435,7 @@ function checkTrajectories() {
     stdio: "inherit",
   })
   const files = readdirSync(generated).filter((file) => file.endsWith(".machine.ts"))
-  assert.equal(files.length, 8)
+  assert.equal(files.length, 9)
   writeFileSync(
     join(generated, "index.mts"),
     files.map((file) => `export * from "./${file}"`).join("\n"),
