@@ -1,8 +1,11 @@
 grammar Statechart
 
 entry Model:
-    declarations+=TopLevelDecl*
+    (declarations+=TopLevelDecl | 'services' '{' services+=ServiceDecl* '}')*
     machines+=Machine*;
+
+ServiceDecl:
+    name=Identifier;
 
 TopLevelDecl:
     DataDecl | NewtypeDecl | TypeAliasDecl;
@@ -66,7 +69,7 @@ Machine:
     '}';
 
 Section:
-    InputSection | OutputSection | ContextSection | EventsSection | InternalEventsSection | EmittedSection | ActionsSection | GuardsSection | ActorsSection;
+    InputSection | OutputSection | ContextSection | EventsSection | InternalEventsSection | EmittedSection | ActionsSection | GuardsSection | ActorsSection | DelaysSection;
 
 InputSection:
     'input' '{' fields+=Param* '}';
@@ -87,10 +90,16 @@ EmittedSection:
     'emitted' '{' events+=EventDecl* '}';
 
 ActionsSection:
-    'actions' '{' actions+=ActionDecl* '}';
+    'actions' '{' (actions+=FirstAction actions+=ActionDecl* actions+=TrailingRequires?)? '}';
 
 GuardsSection:
     'guards' '{' guards+=GuardDecl* '}';
+
+DelaysSection:
+    'delays' '{' delays+=DelayDecl* '}';
+
+DelayDecl:
+    name=Identifier;
 
 ActorsSection:
     'actors' '{' actors+=ActorDecl* '}';
@@ -107,14 +116,30 @@ FieldDecl:
 EventDecl:
     name=Identifier ('(' params+=Param (',' params+=Param)* ')')?;
 
+// After an action, "requires Service" is a dependency clause. The old action
+// name still works first, with parameters, or at the end of a section.
+FirstAction infers ActionDecl:
+    name=Identifier ActionParams? Requirements?;
+
 ActionDecl:
-    name=Identifier ('(' params+=Param (',' params+=Param)* ')')?;
+    (name=ActionName ActionParams? | name='requires' ActionParams)
+    Requirements?;
+
+fragment ActionParams:
+    '(' params+=Param (',' params+=Param)* ')';
+
+TrailingRequires infers ActionDecl:
+    name='requires';
 
 GuardDecl:
     name=Identifier ('(' params+=Param (',' params+=Param)* ')')?;
 
 ActorDecl:
-    name=Identifier ('(' params+=Param (',' params+=Param)* ')')? ':' returnType=TypeExpr;
+    name=Identifier ('(' params+=Param (',' params+=Param)* ')')? ':' returnType=TypeExpr
+    ('failure' failure=TypeExpr)? Requirements?;
+
+fragment Requirements:
+    'requires' requirements+=Identifier (',' requirements+=Identifier)*;
 
 Param:
     name=Identifier ':' type=TypeExpr;
@@ -287,7 +312,7 @@ CompletionTransition:
     'onDone' ('[' guard=GuardCall ']')? TransitionEffect;
 
 AfterTransition:
-    ('after' | timeout?='timeout') delay=Duration
+    ('after' | timeout?='timeout') delay=(Duration | Identifier)
     ('[' guard=GuardCall ']')?
     TransitionEffect;
 
@@ -348,8 +373,11 @@ BOOLEAN returns string:
     'true' | 'false';
 
 Identifier returns string:
+    ActionName | 'requires';
+
+ActionName returns string:
     ID | 'input' | 'output' | 'assign' | 'choice' | 'tags' | 'timeout' | 'history' | 'deep' | 'shallow' | 'reenter'
-    | 'internalEvents' | 'emitted' | 'raise' | 'emit';
+    | 'internalEvents' | 'emitted' | 'raise' | 'emit' | 'services' | 'failure' | 'delays';
 
 PathSegment returns string:
     Identifier | 'facts' | 'strategy' | 'first' | 'collect' | 'sum' | 'max';

@@ -1,3 +1,7 @@
+export function isNamedDelay(raw: string): boolean {
+  return /^[a-zA-Z_]/.test(raw)
+}
+
 export function parseDurationToMs(raw: string): number {
   const match = /^([0-9]+)(ms|s|m|h)$/.exec(raw)
   if (!match) {

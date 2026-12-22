@@ -15,6 +15,7 @@ interface Named extends Located {
 }
 
 export interface ModuleIR {
+  services?: Named[]
   types: TypeDeclIR[]
   machines: MachineIR[]
 }
@@ -56,7 +57,34 @@ export interface SignatureIR extends Named {
 }
 
 export type SlotIR = SignatureIR &
-  ({ kind: "action" } | { kind: "guard" } | { kind: "actor"; returnType: TypeIR })
+  (
+    | { kind: "action"; requirements?: string[] }
+    | { kind: "guard" }
+    | { kind: "delay" }
+    | { kind: "actor"; returnType: TypeIR; failure?: TypeIR; requirements?: string[] }
+  )
+
+export interface OperationContract {
+  input: ParamIR[]
+  success: TypeIR
+  failure: TypeIR
+  requirements: string[]
+}
+
+// Derive the contract from the original signature, keeping the model serializable
+// without duplicating the actor's inputs or result type.
+export function operationContract(actor: Extract<SlotIR, { kind: "actor" }>): OperationContract {
+  const type = actor.returnType
+  return {
+    input: actor.params,
+    success:
+      type.kind === "named" && type.name === "Promise" && type.args.length === 1
+        ? type.args[0]!
+        : type,
+    failure: actor.failure ?? { kind: "named", name: "unknown", args: [] },
+    requirements: actor.requirements ?? [],
+  }
+}
 
 export type ValueIR =
   | LiteralIR
@@ -98,10 +126,12 @@ export interface EdgeIR extends Located {
   guard?: CallIR
 }
 
+type DelayIR = { delayMs: number; delay?: never } | { delay: string; delayMs?: never }
+
 export type TransitionIR =
   | (EdgeIR & { kind: "event"; event: string })
-  | (EdgeIR & { kind: "after"; delayMs: number })
-  | (EdgeIR & { kind: "timeout"; delayMs: number })
+  | (EdgeIR & DelayIR & { kind: "after" })
+  | (EdgeIR & DelayIR & { kind: "timeout" })
   | (Located & {
       kind: "match"
       event: string

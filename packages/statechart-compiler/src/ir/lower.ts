@@ -3,7 +3,7 @@ import type * as AST from "../language/generated/ast.js"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
 import { getModuleSymbols, hasModuleValidation, machineTypes } from "../language/module-symbols.js"
 import { collectQualifiedStates } from "../language/statechart-scope.js"
-import { parseDurationToMs } from "../language/duration.js"
+import { isNamedDelay, parseDurationToMs } from "../language/duration.js"
 import type {
   ModuleIR,
   MachineIR,
@@ -24,7 +24,7 @@ import type {
 
 /** Lower the entire validated module containing this model. */
 export function compileModuleIR(model: AST.Model): ModuleIR {
-  const { models, declarations, machines } = getModuleSymbols(model)
+  const { models, declarations, machines, services } = getModuleSymbols(model)
   for (const member of models) {
     const doc = AstUtils.getDocument(member)
     if (
@@ -35,13 +35,19 @@ export function compileModuleIR(model: AST.Model): ModuleIR {
       throw new Error(`Expected a validated module without errors: ${doc.uri.toString()}`)
     }
   }
-  return { types: declarations.map(declaration), machines: machines.map((node) => machineIR(node)) }
+  return {
+    ...(services.length && { services: services.map(named) }),
+    types: declarations.map(declaration),
+    machines: machines.map((node) => machineIR(node)),
+  }
 }
 
 // A single-file output has one public namespace, including its local ADTs.
 // Do not lower unrelated sibling machines when compiling one selected file.
 export function compileMachineIR(machine: AST.Machine, model?: AST.Model): ModuleIR {
+  const { services } = getModuleSymbols(model ?? machine.$container)
   return {
+    ...(services.length && { services: services.map(named) }),
     types: machineTypes(machine, model).map(declaration),
     machines: [machineIR(machine, [])],
   }
@@ -70,6 +76,10 @@ function signature(
   node: AST.EventDecl | AST.ActionDecl | AST.GuardDecl | AST.ActorDecl | AST.VariantDecl,
 ): SignatureIR {
   return { ...named(node), params: node.params.map(param) }
+}
+
+function requirements(slot: AST.ActorDecl | AST.ActionDecl) {
+  return slot.requirements.length ? { requirements: [...slot.requirements] } : {}
 }
 
 function declaration(node: AST.TopLevelDecl): TypeDeclIR {
@@ -249,14 +259,25 @@ function machineIR(node: AST.Machine, types = node.typeDecls.map(declaration)): 
         ;(machine.emitted ??= []).push(...section.events.map(signature))
         break
       case "ActionsSection":
-        for (const a of section.actions) machine.slots.push({ ...signature(a), kind: "action" })
+        for (const a of section.actions)
+          machine.slots.push({ ...signature(a), kind: "action", ...requirements(a) })
         break
       case "GuardsSection":
         for (const g of section.guards) machine.slots.push({ ...signature(g), kind: "guard" })
         break
+      case "DelaysSection":
+        for (const delay of section.delays)
+          machine.slots.push({ ...named(delay), kind: "delay", params: [] })
+        break
       case "ActorsSection":
         for (const a of section.actors)
-          machine.slots.push({ ...signature(a), kind: "actor", returnType: typeIR(a.returnType) })
+          machine.slots.push({
+            ...signature(a),
+            kind: "actor",
+            returnType: typeIR(a.returnType),
+            ...(a.failure && { failure: typeIR(a.failure) }),
+            ...requirements(a),
+          })
         break
     }
   }
@@ -309,7 +330,9 @@ function states(machine: AST.Machine): StateIR[] {
       return {
         ...edge(node),
         kind: node.timeout ? "timeout" : "after",
-        delayMs: finite(node, parseDurationToMs(node.delay)),
+        ...(isNamedDelay(node.delay)
+          ? { delay: node.delay }
+          : { delayMs: finite(node, parseDurationToMs(node.delay)) }),
       }
     const event = node.event.$refText
     const body = node.body

@@ -29,15 +29,18 @@ import {
   isNamedTypeRef,
   isMachine,
   type Machine,
+  type ServiceDecl,
+  isTopLevelDecl,
   type Model,
   type TopLevelDecl,
 } from "./generated/ast.js"
 
-type ModuleDeclaration = Machine | TopLevelDecl
+type ModuleDeclaration = Machine | TopLevelDecl | ServiceDecl
 
 export interface ModuleSymbols {
   readonly models: readonly Model[]
   readonly declarations: readonly TopLevelDecl[]
+  readonly services: readonly ServiceDecl[]
   readonly machines: readonly Machine[]
   readonly byName: ReadonlyMap<string, readonly ModuleDeclaration[]>
 }
@@ -47,15 +50,16 @@ const symbols = new WeakMap<Model, ModuleSymbols>()
 
 function indexModels(models: Model[]): ModuleSymbols {
   const declarations = models.flatMap((model) => model.declarations)
+  const services = models.flatMap((model) => model.services)
   const machines = models.flatMap((model) => model.machines)
   const byName = new Map<string, ModuleDeclaration[]>()
-  for (const node of [...declarations, ...machines]) {
+  for (const node of [...declarations, ...services, ...machines]) {
     if (!node.name) continue
     const entries = byName.get(node.name)
     if (entries) entries.push(node)
     else byName.set(node.name, [node])
   }
-  const table = { models, declarations, machines, byName }
+  const table = { models, declarations, services, machines, byName }
   for (const model of models) symbols.set(model, table)
   return table
 }
@@ -76,7 +80,7 @@ export function typeDeclaration(ref: NamedTypeRef): TopLevelDecl | undefined {
   if (local) return local
   const model = owner?.$container ?? AstUtils.getContainerOfType(ref, isModel)
   const entries = model && getModuleSymbols(model).byName.get(ref.name)
-  if (entries?.length === 1 && !isMachine(entries[0])) return entries[0]
+  if (entries?.length === 1 && isTopLevelDecl(entries[0])) return entries[0]
 }
 
 // Validate only the types exposed by a called machine. These dependencies
@@ -164,7 +168,7 @@ export function importedTypes(model: Model, machine?: Machine): Map<TopLevelDecl
   const imports = new Map<TopLevelDecl, AstNode>()
   const { byName, models } = getModuleSymbols(model)
   if (models.length === 1) return imports
-  const pending: (Model | ModuleDeclaration)[] = machine
+  const pending: (Model | Machine | TopLevelDecl)[] = machine
     ? [machine, ...model.declarations]
     : [model]
   for (const root of pending) {
@@ -177,7 +181,7 @@ export function importedTypes(model: Model, machine?: Machine): Map<TopLevelDecl
       if (
         !decl ||
         entries?.length !== 1 ||
-        isMachine(decl) ||
+        !isTopLevelDecl(decl) ||
         decl.$container === model ||
         imports.has(decl)
       )

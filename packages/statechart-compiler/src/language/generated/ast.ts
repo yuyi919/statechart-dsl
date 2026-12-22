@@ -50,12 +50,14 @@ export type StatechartKeywordNames =
   | "context"
   | "data"
   | "deep"
+  | "delays"
   | "emit"
   | "emitted"
   | "entry"
   | "events"
   | "exit"
   | "facts"
+  | "failure"
   | "false"
   | "final"
   | "first"
@@ -81,7 +83,9 @@ export type StatechartKeywordNames =
   | "raise"
   | "reenter"
   | "region"
+  | "requires"
   | "ruleset"
+  | "services"
   | "shallow"
   | "state"
   | "strategy"
@@ -126,18 +130,63 @@ export function isActionCall(item: unknown): item is ActionCall {
 export interface ActionDecl extends langium.AstNode {
   readonly $container: ActionsSection
   readonly $type: "ActionDecl"
-  name: Identifier
+  name: "requires" | ActionName | Identifier
   params: Array<Param>
+  requirements: Array<Identifier>
 }
 
 export const ActionDecl = {
   $type: "ActionDecl",
   name: "name",
   params: "params",
+  requirements: "requirements",
 } as const
 
 export function isActionDecl(item: unknown): item is ActionDecl {
   return reflection.isInstance(item, ActionDecl.$type)
+}
+
+export type ActionName =
+  | "assign"
+  | "choice"
+  | "deep"
+  | "delays"
+  | "emit"
+  | "emitted"
+  | "failure"
+  | "history"
+  | "input"
+  | "internalEvents"
+  | "output"
+  | "raise"
+  | "reenter"
+  | "services"
+  | "shallow"
+  | "tags"
+  | "timeout"
+  | string
+
+export function isActionName(item: unknown): item is ActionName {
+  return (
+    item === "input" ||
+    item === "output" ||
+    item === "assign" ||
+    item === "choice" ||
+    item === "tags" ||
+    item === "timeout" ||
+    item === "history" ||
+    item === "deep" ||
+    item === "shallow" ||
+    item === "reenter" ||
+    item === "internalEvents" ||
+    item === "emitted" ||
+    item === "raise" ||
+    item === "emit" ||
+    item === "services" ||
+    item === "failure" ||
+    item === "delays" ||
+    (typeof item === "string" && /[_a-zA-Z][\w_]*/.test(item))
+  )
 }
 
 export interface ActionsSection extends langium.AstNode {
@@ -168,15 +217,19 @@ export function isActionTarget(item: unknown): item is ActionTarget {
 export interface ActorDecl extends langium.AstNode {
   readonly $container: ActorsSection
   readonly $type: "ActorDecl"
+  failure?: TypeExpr
   name: Identifier
   params: Array<Param>
+  requirements: Array<Identifier>
   returnType: TypeExpr
 }
 
 export const ActorDecl = {
   $type: "ActorDecl",
+  failure: "failure",
   name: "name",
   params: "params",
+  requirements: "requirements",
   returnType: "returnType",
 } as const
 
@@ -204,7 +257,7 @@ export interface AfterTransition extends langium.AstNode {
   readonly $type: "AfterTransition"
   actions: Array<ActionCall>
   assignments: Array<Assignment>
-  delay: string
+  delay: Identifier | string
   guard?: GuardCall
   reenter: boolean
   target?: langium.Reference<StateNode>
@@ -483,6 +536,36 @@ export function isDataDecl(item: unknown): item is DataDecl {
   return reflection.isInstance(item, DataDecl.$type)
 }
 
+export interface DelayDecl extends langium.AstNode {
+  readonly $container: DelaysSection
+  readonly $type: "DelayDecl"
+  name: Identifier
+}
+
+export const DelayDecl = {
+  $type: "DelayDecl",
+  name: "name",
+} as const
+
+export function isDelayDecl(item: unknown): item is DelayDecl {
+  return reflection.isInstance(item, DelayDecl.$type)
+}
+
+export interface DelaysSection extends langium.AstNode {
+  readonly $container: Machine
+  readonly $type: "DelaysSection"
+  delays: Array<DelayDecl>
+}
+
+export const DelaysSection = {
+  $type: "DelaysSection",
+  delays: "delays",
+} as const
+
+export function isDelaysSection(item: unknown): item is DelaysSection {
+  return reflection.isInstance(item, DelaysSection.$type)
+}
+
 export interface DirectTransitionBody extends langium.AstNode {
   readonly $container: EventTransition
   readonly $type: "DirectTransitionBody"
@@ -718,41 +801,10 @@ export function isHistoryState(item: unknown): item is HistoryState {
   return reflection.isInstance(item, HistoryState.$type)
 }
 
-export type Identifier =
-  | "assign"
-  | "choice"
-  | "deep"
-  | "emit"
-  | "emitted"
-  | "history"
-  | "input"
-  | "internalEvents"
-  | "output"
-  | "raise"
-  | "reenter"
-  | "shallow"
-  | "tags"
-  | "timeout"
-  | string
+export type Identifier = "requires" | ActionName
 
 export function isIdentifier(item: unknown): item is Identifier {
-  return (
-    item === "input" ||
-    item === "output" ||
-    item === "assign" ||
-    item === "choice" ||
-    item === "tags" ||
-    item === "timeout" ||
-    item === "history" ||
-    item === "deep" ||
-    item === "shallow" ||
-    item === "reenter" ||
-    item === "internalEvents" ||
-    item === "emitted" ||
-    item === "raise" ||
-    item === "emit" ||
-    (typeof item === "string" && /[_a-zA-Z][\w_]*/.test(item))
-  )
+  return isActionName(item) || item === "requires"
 }
 
 export interface InputSection extends langium.AstNode {
@@ -1012,12 +1064,14 @@ export interface Model extends langium.AstNode {
   readonly $type: "Model"
   declarations: Array<TopLevelDecl>
   machines: Array<Machine>
+  services: Array<ServiceDecl>
 }
 
 export const Model = {
   $type: "Model",
   declarations: "declarations",
   machines: "machines",
+  services: "services",
 } as const
 
 export function isModel(item: unknown): item is Model {
@@ -1516,6 +1570,7 @@ export type Section =
   | ActionsSection
   | ActorsSection
   | ContextSection
+  | DelaysSection
   | EmittedSection
   | EventsSection
   | GuardsSection
@@ -1529,6 +1584,21 @@ export const Section = {
 
 export function isSection(item: unknown): item is Section {
   return reflection.isInstance(item, Section.$type)
+}
+
+export interface ServiceDecl extends langium.AstNode {
+  readonly $container: Model
+  readonly $type: "ServiceDecl"
+  name: Identifier
+}
+
+export const ServiceDecl = {
+  $type: "ServiceDecl",
+  name: "name",
+} as const
+
+export function isServiceDecl(item: unknown): item is ServiceDecl {
+  return reflection.isInstance(item, ServiceDecl.$type)
 }
 
 export type StateNode = HistoryState | RootState
@@ -1694,6 +1764,8 @@ export type StatechartAstType = {
   ConstructorPattern: ConstructorPattern
   ContextSection: ContextSection
   DataDecl: DataDecl
+  DelayDecl: DelayDecl
+  DelaysSection: DelaysSection
   DirectTransitionBody: DirectTransitionBody
   EmittedSection: EmittedSection
   EventDecl: EventDecl
@@ -1748,6 +1820,7 @@ export type StatechartAstType = {
   RuleUnaryNot: RuleUnaryNot
   RulesetDecl: RulesetDecl
   Section: Section
+  ServiceDecl: ServiceDecl
   StateNode: StateNode
   StringLiteral: StringLiteral
   TopLevelDecl: TopLevelDecl
@@ -1792,6 +1865,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           defaultValue: [],
           optional: true,
         },
+        requirements: {
+          name: ActionDecl.requirements,
+          defaultValue: [],
+          optional: true,
+        },
       },
       superTypes: [ActionTarget.$type],
     },
@@ -1814,11 +1892,20 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
     ActorDecl: {
       name: ActorDecl.$type,
       properties: {
+        failure: {
+          name: ActorDecl.failure,
+          optional: true,
+        },
         name: {
           name: ActorDecl.name,
         },
         params: {
           name: ActorDecl.params,
+          defaultValue: [],
+          optional: true,
+        },
+        requirements: {
+          name: ActorDecl.requirements,
           defaultValue: [],
           optional: true,
         },
@@ -2109,6 +2196,26 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         },
       },
       superTypes: [TopLevelDecl.$type],
+    },
+    DelayDecl: {
+      name: DelayDecl.$type,
+      properties: {
+        name: {
+          name: DelayDecl.name,
+        },
+      },
+      superTypes: [],
+    },
+    DelaysSection: {
+      name: DelaysSection.$type,
+      properties: {
+        delays: {
+          name: DelaysSection.delays,
+          defaultValue: [],
+          optional: true,
+        },
+      },
+      superTypes: [Section.$type],
     },
     DirectTransitionBody: {
       name: DirectTransitionBody.$type,
@@ -2562,6 +2669,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           defaultValue: [],
           optional: true,
         },
+        services: {
+          name: Model.services,
+          defaultValue: [],
+          optional: true,
+        },
       },
       superTypes: [],
     },
@@ -2911,6 +3023,15 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
     Section: {
       name: Section.$type,
       properties: {},
+      superTypes: [],
+    },
+    ServiceDecl: {
+      name: ServiceDecl.$type,
+      properties: {
+        name: {
+          name: ServiceDecl.name,
+        },
+      },
       superTypes: [],
     },
     StateNode: {
