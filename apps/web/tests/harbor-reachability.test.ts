@@ -4,6 +4,8 @@ import { createActor } from "xstate"
 import { implementFogHarbor, rulesFogHarbor as rules } from "../src/generated/fog-harbor.machine"
 
 const machine = implementFogHarbor({})
+const correct = { type: "TUNE", frequency: "1742" } as const
+const incorrect = { type: "TUNE", frequency: "4217" } as const
 const inputs = [
   { type: "DOCK" },
   { type: "BOATHOUSE" },
@@ -12,13 +14,13 @@ const inputs = [
   { type: "INSPECT" },
   { type: "EAST" },
   { type: "WEST" },
-  { type: "TUNE", frequency: "4217" },
-  { type: "TUNE", frequency: "1742" },
+  incorrect,
+  correct,
 ] as const
 type Input = (typeof inputs)[number]
 const clues = ["dockClue", "boatClue", "message", "chart", "distress"] as const
 
-function replay(path: Input[]) {
+function replay(path: readonly Input[]) {
   const actor = createActor(machine)
   actor.start()
   try {
@@ -33,6 +35,36 @@ type Snapshot = ReturnType<typeof replay>
 function key({ value, context }: Snapshot) {
   return JSON.stringify([value, context])
 }
+
+test("the two tuning inputs represent all four-digit codes at each radio milestone", () => {
+  const ready = [
+    { type: "INSPECT" },
+    { type: "BOATHOUSE" },
+    { type: "INSPECT" },
+    { type: "RADIO" },
+  ] as const
+  const incomplete = [
+    replay([{ type: "RADIO" }]),
+    replay([{ type: "INSPECT" }, { type: "RADIO" }]),
+    replay([{ type: "BOATHOUSE" }, { type: "INSPECT" }, { type: "RADIO" }]),
+  ]
+  const identified = replay(ready)
+  const received = replay([...ready, correct])
+  function outcome({ context }: Snapshot, frequency: string) {
+    const reply = rules.evalRule_decode({ context, event: { type: "TUNE", frequency } })
+    return reply._tag === "Err" ? reply.error._tag : reply.value._tag
+  }
+  for (let dial = 0; dial < 10_000; dial++) {
+    const code = String(dial).padStart(4, "0")
+    for (const before of incomplete) assert.equal(outcome(before, code), "MissingClue", code)
+    assert.equal(
+      outcome(identified, code),
+      code === correct.frequency ? "Some" : "StaticNoise",
+      code,
+    )
+    assert.equal(outcome(received, code), "None", code)
+  }
+})
 
 test("every active harbor snapshot can still lead to a rescue", () => {
   // Keep the shortest reproducer for each stable snapshot, including error feedback.
@@ -65,7 +97,7 @@ test("every active harbor snapshot can still lead to a rescue", () => {
       assert.ok(notes.size <= count + 1, why)
       if (context.message._tag === "None" && next.context.message._tag === "Some") {
         assert.equal(value, "Radio", why)
-        assert.deepEqual(event, { type: "TUNE", frequency: "1742" }, why)
+        assert.deepEqual(event, correct, why)
         assert.equal(context.dockClue._tag, "Some", why)
         assert.equal(context.boatClue._tag, "Some", why)
       }

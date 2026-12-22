@@ -19,7 +19,7 @@ pnpm run verify
 
 ## 复现探索与查询
 
-构建后运行 `pnpm exec vp test run apps/web/tests/fog-harbor.test.ts apps/web/tests/harbor-reachability.test.ts apps/web/tests/payment-check.test.ts`。测试用真实 Actor 重放探索路径，检查重复调查、错误恢复和结局，并用模拟时钟验证查询与取消。手动对照见[雾港回声](README.md#试玩雾港回声)和[支付查询](README.md#试用支付查询)。
+构建后运行 `pnpm exec vp test run apps/web/tests/fog-harbor.test.ts apps/web/tests/harbor-reachability.test.ts apps/web/tests/payment-check.test.ts`。测试用真实 Actor 重放探索路径，检查重复调查、错误恢复和结局，并用模拟时钟验证查询与取消。调频测试在五种证据组合下分别求值 `0000` 到 `9999`，图遍历用正确和错误频率各一个代表值，连同其他事件核对每个非终态是否仍可到达救援结局。手动对照见[雾港回声](README.md#试玩雾港回声)和[支付查询](README.md#试用支付查询)。
 
 要验证表达式和转移的边界，在临时副本中分别把 `progress` 的一处 `=> 1` 改为 `=> 1 + 1`，把支付查询中 `invoke lookup` 的整行 `onDone` 改为 `onDone -> match ctx.result { | _ => Found }`。对每个副本运行 `node packages/statechart-compiler/dist/cli/main.mjs check <文件路径>`，前者在 `+` 处报词法错误，后者在 `match` 处要求转移目标。
 
