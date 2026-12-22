@@ -1,0 +1,135 @@
+import assert from "node:assert/strict"
+import { createActor, SimulatedClock } from "xstate"
+import {
+  implementCountdown,
+  implementImplicit,
+  implementRestore,
+  implementSplit,
+} from "./machines.mjs"
+
+const clock = new SimulatedClock()
+const lifecycle: string[] = []
+const watches: AbortSignal[] = []
+const checked: string[] = []
+const logic = implementCountdown({
+  actions: {
+    enter(value) {
+      lifecycle.push("enter " + value)
+    },
+    leave(value) {
+      lifecycle.push("exit " + value)
+    },
+    elapsed(value) {
+      lifecycle.push("elapsed " + value)
+    },
+  },
+  actors: {
+    watch(value, signal) {
+      watches.push(signal)
+      lifecycle.push("watch " + value)
+      return new Promise<string>(() => {})
+    },
+  },
+  guards: {
+    ready(value) {
+      checked.push(value)
+      return value === "matched"
+    },
+  },
+})
+const actor = createActor(logic, { clock }).start()
+const busy = () => actor.getSnapshot().getInputs()["Countdown.Busy"]
+const original = busy()
+assert.equal(original?.value, "initial")
+assert(actor.getSnapshot().hasTag("running"))
+assert(actor.getSnapshot().hasTag("visible"))
+actor.send({ type: "NEXT" })
+actor.send({ type: "SELF" })
+actor.send({ type: "UP" })
+assert.equal(busy(), original)
+assert(actor.getSnapshot().hasTag("second"))
+assert.deepEqual(lifecycle, ["enter initial", "watch initial"])
+assert.equal(watches[0].aborted, false)
+clock.increment(600)
+actor.send({ type: "RESET", value: "changed" })
+assert.equal(watches[0].aborted, true)
+assert.equal(busy()?.value, "changed")
+assert(actor.getSnapshot().matches({ Busy: "First" }))
+assert.equal(actor.getSnapshot().getInputs()["Countdown.Busy.First"]?.label, "child")
+assert(!actor.getSnapshot().hasTag("second"))
+assert.deepEqual(lifecycle.slice(-3), ["exit initial", "enter changed", "watch changed"])
+clock.increment(1000)
+assert.equal(busy()?.value, "changed")
+assert.deepEqual(checked, ["changed"])
+actor.send({ type: "PICK" })
+clock.increment(800)
+actor.send({ type: "CANCEL" })
+assert(!actor.getSnapshot().hasTag("visible"))
+actor.send({ type: "START" })
+clock.increment(500)
+assert.deepEqual(checked, ["changed"])
+actor.send({ type: "PICK" })
+assert.equal(busy()?.value, "matched")
+assert.equal(watches[3].aborted, true)
+clock.increment(999)
+assert(actor.getSnapshot().hasTag("running"))
+assert.deepEqual(checked, ["changed"])
+clock.increment(1)
+assert.deepEqual(checked, ["changed", "matched"])
+assert(actor.getSnapshot().matches("Expired"))
+assert.deepEqual(lifecycle.slice(-2), ["exit matched", "elapsed matched"])
+actor.stop()
+
+for (const type of ["SHALLOW", "DEEP"] as const) {
+  const page = createActor(implementRestore({})).start()
+  page.send({ type })
+  assert(page.getSnapshot().matches({ Page: "Other" }))
+  page.send({ type: "OPEN" })
+  page.send({ type: "NEXT" })
+  assert(page.getSnapshot().matches({ Page: { Tab: "Detail" } }))
+  page.send({ type: "CLOSE" })
+  page.send({ type })
+  assert(page.getSnapshot().matches({ Page: { Tab: type === "DEEP" ? "Detail" : "List" } }))
+  page.stop()
+}
+
+const implicit = createActor(implementImplicit({})).start()
+const item = () => implicit.getSnapshot().getInputs()["Implicit.Screen.Tab.Item"]?.label
+assert.equal(item(), "default")
+implicit.send({ type: "CLOSE" })
+assert(implicit.getSnapshot().matches("Away"))
+implicit.send({ type: "RESUME" })
+assert.equal(item(), "default")
+implicit.stop()
+
+let accept = true
+const logs: string[] = []
+const split = createActor(
+  implementSplit({
+    guards: { accept: () => accept },
+    actions: {
+      log(label) {
+        logs.push(label)
+      },
+    },
+  }),
+).start()
+split.send({ type: "NEXT" })
+split.send({ type: "PING" })
+assert.equal(split.getSnapshot().context.handled, "child")
+accept = false
+split.send({ type: "PING" })
+assert.equal(split.getSnapshot().context.handled, "parent")
+assert(split.getSnapshot().matches({ Both: { Left: { Panel: "B" }, Right: "On" } }))
+assert.deepEqual(logs, ["enter", "child", "ping"])
+split.send({ type: "SELF" })
+assert(split.getSnapshot().matches({ Both: { Left: { Panel: "A" }, Right: "On" } }))
+assert.deepEqual(logs, ["enter", "child", "ping", "leaveB"])
+split.send({ type: "NEXT" })
+split.send({ type: "RESET" })
+assert(split.getSnapshot().matches({ Both: { Left: { Panel: "A" }, Right: "On" } }))
+assert.deepEqual(logs.slice(4), ["leaveB", "exit", "enter"])
+assert(split.getSnapshot().hasTag("active"))
+assert(split.getSnapshot().hasTag("on"))
+assert.equal(split.getSnapshot().getInputs()["Split.Both.Right.On"]?.label, "right")
+split.stop()
