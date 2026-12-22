@@ -17,9 +17,15 @@ pnpm run verify
 - `.gitattributes` 在 Windows 检出时也保留文本 LF；不复写 Vite+ 已有的 LF 默认值。LF 文件提交前保持 `pnpm exec vp fmt --check` 通过。
 - 维护工作区流程时先读仓内 [Vite+ Skill](.agents/skills/vite-plus-workflow/SKILL.md)。确认 `vp` 的内置命令与命名任务，以及命令实际运行的包目录。
 
+## 复现探索与查询
+
+构建后运行 `pnpm exec vp test run apps/web/tests/fog-harbor.test.ts apps/web/tests/harbor-reachability.test.ts apps/web/tests/payment-check.test.ts`。测试用真实 Actor 重放探索路径，检查重复调查、错误恢复和结局，并用模拟时钟验证查询与取消。手动对照见[雾港回声](README.md#试玩雾港回声)和[支付查询](README.md#试用支付查询)。
+
+要验证表达式和转移的边界，在临时副本中分别把 `progress` 的一处 `=> 1` 改为 `=> 1 + 1`，把支付查询的整行 `onDone` 改为 `onDone -> match response { | _ => Found }`。对每个副本运行 `node packages/statechart-compiler/dist/cli/main.mjs check <文件路径>`，前者在 `+` 处报词法错误，后者在 `match` 处要求转移目标。
+
 ## XState v6 四层验证
 
-在已提交的干净检出中，从仓库根目录运行以下命令。工作区验收覆盖五个单机 Web 示例、[主备支付示例](apps/web/tests/checkout.test.ts)和调用消费者，无需 `STATECLAUSE_V6_DIR`。漂移检查与独立包安装单独执行，后者需要 pnpm 缓存或网络。最后一组命令使用实验自己的锁文件。
+在已提交的干净检出中，从仓库根目录运行以下命令。工作区验收覆盖[Web 目录](apps/web/statecharts)下的六台单机、[支付查询](apps/web/tests/payment-check.test.ts)、[主备支付示例](apps/web/tests/checkout.test.ts)和调用消费者，无需 `STATECLAUSE_V6_DIR`。漂移检查与独立包安装单独执行，后者需要 pnpm 缓存或网络。最后一组命令使用实验自己的锁文件。
 
 ```bash
 pnpm install --frozen-lockfile

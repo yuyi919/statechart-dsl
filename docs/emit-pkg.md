@@ -4,7 +4,7 @@
 
 ## 工作区结账示例
 
-[Playground 第六例](../README.md#试用主备支付)把 [Checkout](../examples/checkout/checkout.sc) 和 [PaymentFlow](../examples/checkout/payment.sc) 编译成同一个包。[Web 宿主](../apps/web/src/checkout.ts)从 `@stateclause/npm-example` 导入两个工厂，分别为 `primary` 和 `backup` 绑定模拟扣款。切换通道会中止主通道的请求。子机完成时，父机用一次 `assign` 写入凭据与通道，进入 `Settled where { receipt: string }`。
+[Playground 主备支付](../README.md#试用主备支付)把 [Checkout](../examples/checkout/checkout.sc) 和 [PaymentFlow](../examples/checkout/payment.sc) 编译成同一个包。[Web 宿主](../apps/web/src/checkout.ts)从 `@stateclause/npm-example` 导入两个工厂，分别为 `primary` 和 `backup` 绑定模拟扣款。切换通道会中止主通道的请求。子机完成时，父机用一次 `assign` 写入凭据与通道，进入 `Settled where { receipt: string }`。
 
 只改 `examples/checkout` 下的模型。安装依赖后，在仓库根运行以下命令，依次构建编译器、运行 `emit-pkg`、执行生成包自带的 `tsc --noEmit && vp pack`。
 

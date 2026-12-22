@@ -51,6 +51,10 @@ examples:
     description: Out-of-order `facts` (topologically sorted), all four `ruleset` strategies (`sum`, `max`, `collect`, `first`), negative numeric literals, and ADT payload destructuring.
     file: ../../apps/web/statecharts/emotion-intake.sc
     tags: [advanced, facts, ruleset, strategies, adt]
+  - name: Fog Harbor
+    description: Count distinct clues with sum, recover from tuning errors through nested Result and Option patterns, and route to three endings.
+    file: ../../apps/web/statecharts/fog-harbor.sc
+    tags: [advanced, Option, Result, error, failure, sum, choice, assign]
   - name: Full Syntax Tour (Grammar Coverage Fixture)
     description: Exercises machine-scoped type declarations, array/parenthesized/optional record types, `null` values/patterns, `not` negation, named pattern args, nested compound states, `exit` hooks, and guarded `after` transitions.
     file: ./examples/full-syntax-tour.sc

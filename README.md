@@ -19,7 +19,7 @@ StateClause 是一门用 `.sc` 编写状态图与决策规则的语言。用 `fa
 | `@stateclause/compiler`    | [编译器](packages/statechart-compiler) | Langium 语言服务、静态校验、XState 和 Mermaid 生成器。浏览器从 `@stateclause/compiler/browser` 导入规则求值与热更新 API。 |
 | `@stateclause/reasoner`    | [推理内核](packages/reasoner)          | 独立的 TypeScript 符号推理库，支持多跳查询、证明树和证据追踪。                                                            |
 | `@stateclause/npm-example` | [结账示例包](examples/npm-example)     | 从[结账模块](examples/checkout)生成，供 Web 绑定主备支付通道。                                                            |
-| `@stateclause/web`         | [Playground](apps/web)                 | 交互运行六个示例，查看规则命中轨迹，编辑并回滚规则。                                                                      |
+| `@stateclause/web`         | [Playground](apps/web)                 | 交互运行八个示例，查看规则命中轨迹，编辑并回滚规则。                                                                      |
 | `@stateclause/server`      | [示例服务](apps/server)                | 提供静态页面、健康检查和问候 API。                                                                                        |
 | `@stateclause/contract`    | [HTTP 契约](packages/contract)         | 共享 API 路径、类型与响应解码。                                                                                           |
 | `@stateclause/shared`      | [共享工具](packages/shared)            | 提供跨环境的纯函数。                                                                                                      |
@@ -41,18 +41,39 @@ pnpm run build
 
 | 命令                                                             | 用途                                                          |
 | ---------------------------------------------------------------- | ------------------------------------------------------------- |
-| `pnpm run build`                                                 | 构建四个库和结账示例包，生成五个单机示例，打包两个应用。      |
+| `pnpm run build`                                                 | 构建四个库和结账示例包，生成七个单机示例，打包两个应用。      |
 | `pnpm exec vp run build:full`                                    | 跳过任务缓存重新构建。                                        |
-| `pnpm exec vp run compile:statecharts`                           | 从 `apps/web/statecharts` 重新生成 `apps/web/src/generated`。 |
-| `pnpm exec vp run '@stateclause/web#build:checkout'`             | 刷新并构建第六个示例的工作区包。                              |
+| `pnpm exec vp run compile:statecharts`                           | 从 `apps/web/statecharts` 和 `payment-check.sc` 生成 TS、图。 |
+| `pnpm exec vp run '@stateclause/web#build:checkout'`             | 刷新并构建主备支付的工作区包。                                |
 | `pnpm run test`                                                  | 构建后运行工作区测试。                                        |
 | `pnpm run verify`                                                | 执行构建、静态检查、测试、隔离制品验证和生产冒烟测试。        |
 | `pnpm run lsp` / `pnpm run mcp`                                  | 构建后通过标准输入输出启动对应的语言服务或 MCP 服务。         |
 | `pnpm exec vp run fuzz:openai` / `pnpm exec vp run fuzz:minimax` | 使用指定模型进行脚本生成与诊断修复实验，会调用外部服务。      |
 
+## 试玩雾港回声
+
+Playground 默认打开[雾港回声](http://127.0.0.1:5173/#harbor)。先试着登塔。塔门锁着，你仍在码头。连续调查两次，线索只记一条。打开规则轨迹，对照 [DSL 源码](apps/web/statecharts/fog-harbor.sc)和状态图查看原因。切换示例会保留这局调查，重置游戏或刷新页面会清空进度。
+
+<details>
+<summary>展开调频步骤与三种结局（含剧透）</summary>
+
+1. 在电报站输入 `1742`。缺少修船簿时，即使猜对也会得到 `MissingClue`。去船坞调查，再回电报站输入 `4217`，此时只有杂音（`StaticNoise`），进度仍为 2。
+2. 改用 `1742`，收到电文后进度为 3，塔门开启。登塔查阅海图，进度为 4。重开时，码头和船坞的调查顺序可以互换。
+3. 每局只能发一次有效信号。直接选东航道会搁浅（`Grounded`），直接选西航道可平安靠岸（`Safe`）。想救回守塔人，收报后再去船坞调查一次，拿到第五条线索，再回灯塔选西航道（`Reunion`）。
+
+</details>
+
+Web 用生成的机器创建 XState Actor。机器处理事件时用 `assign` 保存每条 `Option<string>` 线索。`progress` 用 `sum` 对每个 `Some` 计一分，开门和发信号分别检验电文、海图。当前表达式不支持用 `+` 累加数字或拼接频率，`decode` 核实两条线索后直接比较输入的字符串。玩家根据吃水与海图选航道，模型判定结局。
+
+## 试用支付查询
+
+打开[支付查询](http://127.0.0.1:5173/#payment)，选择模拟响应并查询订单。对比查获、查无和业务拒绝，三者都完成调用，只有查获会登记凭据。再选「首次调用异常，随后恢复」，在 `Waiting` 时取消，或等 1.5 秒观察自动重试。持续异常会在第二次失败后结束，无响应则超时。
+
+[Web 宿主](apps/web/src/payment-check.ts)模拟查询、登记凭据并提供延迟值。[支付模型](packages/statechart-compiler/examples/payment-check.sc)的 `invoke` 完成分支不能直接写 `onDone -> match`，因此用 `raise RESOLVED(event.output)` 发送内部事件，再由 `on RESOLVED -> match response` 分流。宿主从 `snapshot.context.result` 读取查询结果。用公开事件 `LOOKUP` 或 `CANCEL` 直接调用 `evalRule_response` 会因缺少 `event.reply` 抛出 `Missing required value`。详见[调用与重试](docs/dsl-syntax.md#操作契约与命名延迟)。
+
 ## 试用主备支付
 
-打开 Playground 的 **6. Checkout (主备支付)**。页面展示 [Checkout](examples/checkout/checkout.sc) 和 [PaymentFlow](examples/checkout/payment.sc) 的只读源码。扣款由浏览器模拟。
+打开 Playground 的 **主备支付**。页面展示 [Checkout](examples/checkout/checkout.sc) 和 [PaymentFlow](examples/checkout/payment.sc) 的只读源码。扣款由浏览器模拟。
 
 1. 默认订单 `demo-01` 金额为 150。金额大于 100 时进入 `Review`，页面显示传给该状态的金额。点「通过 APPROVE」进入主通道。
 2. 在扣款完成前点「切换备用 SWITCH」，日志会显示主通道已取消。点「完成模拟扣款」，在 `Settled` 查看通道 `backup` 和凭据 `receipt-backup-demo-01`。点「完成订单 CLOSE」，终态输出同一凭据。
