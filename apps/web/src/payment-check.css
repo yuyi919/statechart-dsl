@@ -1,0 +1,42 @@
+.payment-check {
+  --payment-accent: light-dark(#096b66, #73dec9);
+  display: grid;
+  gap: 0.85rem;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.payment-check select {
+  display: block;
+  width: 100%;
+  margin-top: 0.35rem;
+}
+
+.payment-check button[type="submit"] {
+  background: var(--payment-accent);
+  color: Canvas;
+  border-color: transparent;
+}
+
+.payment-check :disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.payment-result {
+  display: grid;
+  gap: 0.25rem;
+  overflow-wrap: anywhere;
+  padding: 0.8rem 1rem;
+  border-inline-start: 3px solid var(--payment-accent);
+  border-radius: 0 8px 8px 0;
+  background: color-mix(in srgb, var(--payment-accent) 8%, transparent);
+}
+
+.payment-result small {
+  color: var(--payment-accent);
+  font-weight: 600;
+}
+
+.payment-result code:empty {
+  display: none;
+}

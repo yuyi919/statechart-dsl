@@ -1,8 +1,11 @@
 import { readFileSync } from "node:fs"
 import { defineConfig } from "vite-plus"
 
+const paymentExample = "packages/statechart-compiler/examples/payment-check.sc"
+
 // Explicit inputs keep Web tasks cacheable when Linux blocks automatic file tracking.
 const workspaceInputs = [
+  paymentExample,
   "pnpm-lock.yaml",
   ".node-version",
   "tsconfig.base.json",
@@ -13,6 +16,9 @@ const workspaceInputs = [
 
 export default defineConfig({
   define: {
+    __PAYMENT_SOURCE__: JSON.stringify(
+      readFileSync(new URL(`../../${paymentExample}`, import.meta.url), "utf8"),
+    ),
     __CHECKOUT_SOURCE__: JSON.stringify(
       ["checkout.sc", "payment.sc"]
         .map((file) =>
@@ -35,8 +41,7 @@ export default defineConfig({
         cache: false,
       },
       "compile:statecharts": {
-        command:
-          "statechart-cli generate statecharts -d src/generated --mermaid && vp fmt src/generated",
+        command: `statechart-cli generate statecharts -d src/generated --mermaid && statechart-cli generate ../../${paymentExample} -d src/generated --mermaid && vp fmt src/generated`,
         dependsOn: [{ task: "build:unit", from: ["dependencies", "devDependencies"] }],
         cache: {
           input: ["statecharts/**/*.sc", "vite.config.ts", ...workspaceInputs],
