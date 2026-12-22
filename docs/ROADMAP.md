@@ -1,6 +1,8 @@
 # StateClause 路线图
 
-下一步先用 Checkout 和 PaymentFlow 验证一个问题：同一份状态机定义能否生成可独立安装的包，让普通 XState 用户和 Effect 用户都获得完整的类型检查？验证通过后再迁移现有语法，最后切换默认生成目标。
+下一步建立同目录模块和最小 IR，再验证独立包输出。现有语义迁移与差分验收通过后，才切换默认目标。
+
+[ADR 0006](adr/0006-checkout-generation.md) 记录 Phase 0 的实测结果。Checkout 样例优先采用共享配置工厂，默认生成目标仍为 v5。
 
 [Backlog](../backlog/tasks/) 记录执行进度。[ADR 0005](adr/0005-module-binding.md) 定义模块与绑定边界，[讨论记录](discussions/2026-12-22-xstate-v6-effect.md) 保留备选方案和反例。
 
