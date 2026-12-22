@@ -1,0 +1,48 @@
+stateDiagram-v2
+    [*] --> Dock
+    Dock --> LookAtBuoy : INSPECT
+    Dock --> Radio : RADIO / assign feedback
+    Dock --> Boathouse : BOATHOUSE / assign feedback
+    Dock --> Tower : TOWER [towerOpen => true] / assign feedback
+    Dock --> Dock : TOWER [towerOpen => false] / assign feedback
+    state LookAtBuoy <<choice>>
+    LookAtBuoy --> Dock : choice LookAtBuoy [ctx.dockClue => Option.None] / assign dockClue, feedback
+    LookAtBuoy --> Dock : choice LookAtBuoy [ctx.dockClue => Option.Some(note)] / assign feedback
+    Boathouse --> Dock : DOCK / assign feedback
+    Boathouse --> Radio : RADIO / assign feedback
+    Boathouse --> Tower : TOWER [towerOpen => true] / assign feedback
+    Boathouse --> Boathouse : TOWER [towerOpen => false] / assign feedback
+    Boathouse --> Search : INSPECT
+    state Search <<choice>>
+    Search --> Boathouse : choice Search [searchBoat => Discovery.Register(note)] / assign boatClue, feedback
+    Search --> Boathouse : choice Search [searchBoat => Discovery.Echo(note)] / assign distress, feedback
+    Search --> Listen : choice Search [searchBoat => Discovery.Revisit]
+    state Listen <<choice>>
+    Listen --> Boathouse : choice Listen [ctx.distress => Option.Some(note)] / assign feedback
+    Listen --> Boathouse : choice Listen [ctx.distress => Option.None] / assign feedback
+    Radio : Radio (targetless INSPECT / assign feedback)
+    Radio --> Dock : DOCK / assign feedback
+    Radio --> Boathouse : BOATHOUSE / assign feedback
+    Radio --> Tower : TOWER [towerOpen => true] / assign feedback
+    Radio --> Radio : TOWER [towerOpen => false] / assign feedback
+    Radio --> Radio : TUNE [decode => Result.Err(MissingClue(text))] / assign feedback
+    Radio --> Radio : TUNE [decode => Result.Err(StaticNoise())] / assign feedback
+    Radio --> Radio : TUNE [decode => Result.Ok(Option.Some(text))] / assign message, feedback
+    Radio --> Radio : TUNE [decode => Result.Ok(Option.None)] / assign feedback
+    Tower --> Dock : DOCK / assign feedback
+    Tower --> Radio : RADIO / assign feedback
+    Tower --> Boathouse : BOATHOUSE / assign feedback
+    Tower --> ReadChart : INSPECT
+    Tower --> Grounded : EAST [canSignal => true]
+    Tower --> Tower : EAST [canSignal => false] / assign feedback
+    Tower --> Guide : WEST [canSignal => true]
+    Tower --> Tower : WEST [canSignal => false] / assign feedback
+    state ReadChart <<choice>>
+    ReadChart --> Tower : choice ReadChart [ctx.chart => Option.None] / assign chart, feedback
+    ReadChart --> Tower : choice ReadChart [ctx.chart => Option.Some(note)] / assign feedback
+    state Guide <<choice>>
+    Guide --> Safe : choice Guide [ctx.distress => Option.None]
+    Guide --> Reunion : choice Guide [ctx.distress => Option.Some(_)]
+    Grounded --> [*] : output string
+    Safe --> [*] : output string
+    Reunion --> [*] : output string
