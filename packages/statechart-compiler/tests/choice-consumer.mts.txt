@@ -1,0 +1,63 @@
+import assert from "node:assert/strict"
+import { createActor } from "xstate"
+import { implementRoute, implementDirect, implementJoin, rulesRoute } from "./machines.mjs"
+
+let reads = 0
+const order = {
+  get amount() {
+    reads++
+    return 2
+  },
+}
+const direct = createActor(implementDirect({}), { input: { order } }).start()
+assert.equal(direct.getSnapshot().value, "Two")
+assert.equal(reads, 1)
+
+let calls = 0
+const decide = rulesRoute.evalRule_decideWithTrace
+rulesRoute.evalRule_decideWithTrace = (input) => {
+  calls++
+  return decide(input)
+}
+const seen: string[] = []
+const log = (value: string) => {
+  seen.push(value)
+}
+const actor = createActor(implementRoute({ actions: { log } })).start()
+actor.send({ type: "START", ticket: "T" })
+const ready = actor.getSnapshot()
+assert.equal(calls, 1)
+assert.equal(ready.value, "Ready")
+assert.deepEqual(ready.context, { a: "B", b: "T", receipt: "T", matched: true })
+assert.equal(ready.getInputs()["Route.Ready"]?.original, "T")
+if (ready.matches("Ready")) {
+  const receipt: string = ready.context.receipt
+  assert.equal(receipt, "T")
+}
+// @ts-expect-error declared event payloads are still required by public rules
+if (false) decide({ context: ready.context, event: { type: "START" } })
+actor.send({ type: "NEXT" })
+assert.equal(calls, 2)
+assert.deepEqual(seen, ["T", "B"])
+actor.stop()
+
+for (const admit of [true, false]) {
+  seen.length = 0
+  const joined = createActor(implementJoin({
+    actions: { log },
+    guards: { admit: (stage) => admit && stage === "start" },
+  })).start()
+  joined.send({ type: "LEFT" })
+  assert.deepEqual(joined.getSnapshot().value, { Both: { Left: "Done", Right: "Open" } })
+  assert.deepEqual(seen, [])
+  joined.send({ type: "RIGHT" })
+  if (admit) {
+    assert.deepEqual(joined.getSnapshot().value, { Closing: "Waiting" })
+    assert.deepEqual(seen, ["start"])
+    joined.send({ type: "CLOSE" })
+  }
+  assert.equal(joined.getSnapshot().value, admit ? "Finished" : "Rejected")
+  assert.equal(joined.getSnapshot().status, "done")
+  assert.equal(joined.getSnapshot().context.stage, "start")
+  assert.deepEqual(seen, admit ? ["start", "joined"] : [])
+}

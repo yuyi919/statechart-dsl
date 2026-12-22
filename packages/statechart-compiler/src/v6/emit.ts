@@ -1,6 +1,6 @@
 import { type Contracts, stateContracts, stateScope } from "./state.js"
 import { actorCallbacks, actorSources, emitInvokes, eventPayload } from "./invoke.js"
-import { emitRules, emitMatch } from "./rules.js"
+import { emitRules, emitMatch, emitChoice } from "./rules.js"
 import type { CallIR, EdgeIR, MachineIR, ModuleIR, StateIR, TransitionIR } from "../ir/model.js"
 import {
   allowsUndefined,
@@ -65,6 +65,7 @@ function renderEdge(
   // A compound self-transition can also restart children without their input.
   const target = contracts.nodes.get(edge.target)
   const retain =
+    contracts.nodes.get(path)?.kind !== "choice" &&
     target &&
     (edge.target === path
       ? contracts.contracted.has(target)
@@ -138,6 +139,21 @@ function stateConfig(
         ),
     )
   const normalizeEvent = `const event: { type: string${eventPayload(machine)} } = $event($raw)`
+  if (state.kind === "choice") {
+    sections.push(
+      'type: "choice"',
+      `choice: (${scope.params("{ type: string }", true)}) => {
+${normalizeEvent}
+${emitChoice(machine, state, types, render)}
+}`,
+    )
+  }
+  if (state.onDone?.length) {
+    sections.push(`onDone: (${params(machine, scope)}) => {
+${normalizeEvent}
+${state.onDone.map((edge) => render(edge)).join("\n")}
+}`)
+  }
   for (const hook of ["entry", "exit"] as const) {
     if (!state[hook].length) continue
     // Hooks can observe any incoming event, including timers without payloads.

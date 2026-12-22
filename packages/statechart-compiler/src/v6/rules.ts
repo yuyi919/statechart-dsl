@@ -5,6 +5,7 @@ import type {
   PatternIR,
   RuleExprIR,
   RulesetIR,
+  StateIR,
   TransitionIR,
   TypeDeclIR,
   TypeIR,
@@ -18,6 +19,7 @@ import {
   fields,
   unsupported,
   typedValue,
+  value,
 } from "./types.js"
 
 // Both rule conditions and transition arms use this matcher. Bind only after
@@ -97,6 +99,32 @@ ${arms.join("\n")}
 }`
 }
 
+export function emitChoice(
+  machine: MachineIR,
+  state: StateIR,
+  types: TypeDeclIR[],
+  renderEdge: (edge: EdgeIR, bindings: Bindings) => string,
+) {
+  if (!state.choice) unsupported(state, "missing choice")
+  const { selector, arms } = state.choice
+  const select = selector.startsWith("ctx.")
+    ? `const $decision = ${value({ kind: "path", path: selector }, state, machine)}`
+    : `const { value: $decision, facts } = $rules${machine.name}.evalRule_${selector}WithTrace({ context, event })`
+  const branches = arms.map((arm) => {
+    if (arm.guard || arm.actions.length) unsupported(arm, "choice guards or actions")
+    return pattern(machine, types, "$decision", arm.pattern, (b) => renderEdge(arm, b))
+  })
+  return `${select}
+${branches.join("\n")}
+throw new globalThis.Error("Non-exhaustive choice: ${state.name}")`
+}
+
+function routesByRule(state: StateIR): boolean {
+  return state.choice
+    ? !state.choice.selector.startsWith("ctx.")
+    : state.children.some(routesByRule)
+}
+
 function collectItemType(type: TypeIR, types: TypeDeclIR[]): TypeIR {
   let current = type
   const seen = new Set<string>()
@@ -113,14 +141,23 @@ function collectItemType(type: TypeIR, types: TypeDeclIR[]): TypeIR {
 function emitMachineRules(machine: MachineIR, types: TypeDeclIR[]) {
   const { name } = machine
   const context = `$${name}Context`
-  const input = `$${name}RuleInput`
+  const publicInput = `$${name}RuleInput`
+  // Initial and completion events can enter a choice. Only the internal rule
+  // implementation accepts these events. Public callers keep the DSL union.
+  const routed = machine.states.some(routesByRule)
+  const input = routed ? `$${name}RouterInput` : publicInput
   const declarations = machine.types.map((t) => declaration(t, machine))
   declarations.push(`type ${context} = ${fields(machine.context, machine)}`)
   if (!machine.rulesets.length && !machine.facts.length) return declarations.join("\n")
   const events = machine.events.map((e) => `({ type: "${e.name}" } & ${fields(e.params, machine)})`)
   declarations.push(
-    `type ${input} = { context: ${context}, event: ${events.join(" | ") || "{ type: string }"} }`,
+    `type ${publicInput} = { context: ${context}, event: ${events.join(" | ") || "{ type: string }"} }`,
   )
+
+  if (routed)
+    declarations.push(
+      `type ${input} = ${publicInput} | { context: ${context}, event: { type: string } }`,
+    )
 
   const visibleTypes = [...machine.types, ...types]
   function read(expr: ValueIR, bindings: Bindings, expected?: TypeIR, arm?: string): string {
@@ -231,11 +268,18 @@ function ${fn}(input: ${input}): ${resultType} { return ${fn}WithTrace(input).va
     "evalRule_" + r.name + "WithTrace",
   ])
   return `${declarations.join("\n")}
-export const rules${name} = (() => {
+${routed ? "const $rules" : "export const rules"}${name} = (() => {
 ${compute}
 ${machine.rulesets.map(ruleset).join("\n")}
 return { computeFacts, ${members.join(", ")} }
-})()`
+})()${
+    routed
+      ? `
+export const rules${name}: {
+  [K in keyof typeof $rules${name}]: (input: ${publicInput}) => globalThis.ReturnType<typeof $rules${name}[K]>
+} = $rules${name}`
+      : ""
+  }`
 }
 
 export function emitRules(ir: ModuleIR) {
