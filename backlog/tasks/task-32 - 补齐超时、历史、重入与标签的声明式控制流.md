@@ -1,10 +1,11 @@
 ---
 id: TASK-32
 title: 补齐超时、历史、重入与标签的声明式控制流
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-22T07:34:41Z'
-updated_date: '2026-12-22T09:36:08Z'
+updated_date: '2026-12-22T09:59:32Z'
 labels:
   - xstate-v6
   - phase-3
@@ -30,6 +31,12 @@ ordinal: 48000
 - [ ] #2 无目标转移与自转移行为可区分，标签可从快照查询
 - [ ] #3 显式 reenter 重新进入参数化状态时必须提供完整输入，普通自转移无参保留输入
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+先在锁定版复测 timer、history、无目标、自转移、显式重入、标签和参数保留，再按语义边界补测试、语法/IR/校验/生成及图示。验证真实时钟对照、包与独立复审。
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 

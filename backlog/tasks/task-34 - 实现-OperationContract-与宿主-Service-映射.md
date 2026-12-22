@@ -1,10 +1,11 @@
 ---
 id: TASK-34
 title: 实现 OperationContract 与宿主 Service 映射
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-22T07:34:42Z'
-updated_date: '2026-12-22T09:36:08Z'
+updated_date: '2026-12-22T09:59:32Z'
 labels:
   - xstate-v6
   - phase-4
@@ -29,6 +30,12 @@ ordinal: 50000
 - [ ] #1 Guard 和 Delay 同步纯计算，Action 不承载未处理业务失败，Promise rejection 按 unknown 处理
 - [ ] #2 缺映射只阻断 Effect 目标，宿主值身份复用且逻辑模型无 npm 路径
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+先核验实验与适配器的类型、失败通道、服务身份和宿主映射，结合控制流支持的 Delay 确定最小语法，加入 IR 和纯入口兼容验证。与 TASK-35 的目标生成分开审查。
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
