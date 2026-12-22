@@ -4,6 +4,8 @@ import { assert, expect, test } from "vite-plus/test"
 import { loadLiveRules, type LiveEvalInput, type LiveRuleEvaluation } from "../src/browser.js"
 import { compileFixture } from "./compile-fixture.js"
 
+const ruleTest = test.each(["v5", "v6"] as const)
+
 type RuleModule = Record<string, (input: LiveEvalInput) => unknown>
 
 const source = `machine Probe {
@@ -54,8 +56,8 @@ function comparable({ ruleset, strategy, value, facts, matchedArms }: LiveRuleEv
   }
 }
 
-test("generated traces and live rules agree on ADR 0004 results and fallback arms", async () => {
-  const aot = await compileFixture<RuleModule>(source)
+ruleTest("%s ADR 0004 results and fallback traces agree with live rules", async (target) => {
+  const aot = await compileFixture<RuleModule>(source, target)
   const live = await loadLiveRules(source)
   assert(live.ok)
   const check = (
@@ -124,12 +126,12 @@ function generator(seed: number) {
   }
 }
 
-async function sample(name: "emotion-intake" | "risk-order") {
+async function sample(target: "v5" | "v6", name: "emotion-intake" | "risk-order") {
   const text = readFileSync(
     join(import.meta.dirname, "../../../apps/web/statecharts", name + ".sc"),
     "utf8",
   )
-  const aot = await compileFixture<RuleModule>(text)
+  const aot = await compileFixture<RuleModule>(text, target)
   const live = await loadLiveRules(text)
   assert(live.ok)
   return (input: LiveEvalInput, ruleset: string, seed: number, expected?: unknown) => {
@@ -152,8 +154,8 @@ function arm(ruleset: string, armIndex: number, result: unknown, bindings = {}, 
   return { armIndex, ruleId: `${ruleset}#${armIndex}`, wildcard, bindings, result }
 }
 
-test("emotion-intake.sc: forward facts, ordered matches and tone override", async () => {
-  const compare = await sample("emotion-intake")
+ruleTest("%s emotion-intake.sc facts, ordered matches and tone override", async (target) => {
+  const compare = await sample(target, "emotion-intake")
   const stimulus = (
     kind: string,
     intensity: number,
@@ -221,8 +223,8 @@ test("emotion-intake.sc: forward facts, ordered matches and tone override", asyn
   }
 })
 
-test("risk-order.sc: ADT payload, strict score threshold and fallback", async () => {
-  const compare = await sample("risk-order")
+ruleTest("%s risk-order.sc ADT, strict score threshold and fallback", async (target) => {
+  const compare = await sample(target, "risk-order")
   const order = (risk: unknown, amount: number, isVip = false, blacklisted = false) => ({
     context: { risk, isVip, blacklisted },
     event: { type: "SUBMIT", money: { amount, currency: "CNY" } },
@@ -263,5 +265,26 @@ test("risk-order.sc: ADT payload, strict score threshold and fallback", async ()
       ruleset,
       seed,
     )
+  }
+})
+
+ruleTest("%s event fields shared across different payloads", async (target) => {
+  const src = `machine Payload {
+    events { A(n: number) B }
+    facts { large = event.n >= 10 }
+    ruleset guarded -> number { | event.type == "A" => event.n _ => 0 }
+    ruleset conditional -> number { | facts.large => event.n _ => 0 }
+    initial idle
+    state idle { on A -> idle on B -> idle }
+  }`
+  const live = await loadLiveRules(src)
+  assert(live.ok)
+  const aot = await compileFixture<RuleModule>(src, target)
+  for (const event of [{ type: "A", n: 12 }, { type: "B" }]) {
+    const input = { context: {}, event }
+    for (const rule of ["guarded", "conditional"]) {
+      const expected = comparable(live.bundle.evaluateRuleset(rule, input))
+      expect(aot[`evalRule_${rule}WithTrace`]!(input)).toEqual(expected)
+    }
   }
 })
