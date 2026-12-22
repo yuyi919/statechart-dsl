@@ -99,7 +99,8 @@ function snapshot() {
 function buildCheckout() {
   const source = join(stage, "module")
   mkdirSync(source)
-  copyFileSync(join(fixtures, "checkout.sc"), join(source, "checkout.sc"))
+  for (const file of ["checkout.sc", "lookup.sc"])
+    copyFileSync(join(fixtures, file), join(source, file))
   const services = Object.fromEntries(
     ["PaymentGateway", "Standby", "Audit", "NotUsed"].map((key) => [
       key,
@@ -145,10 +146,13 @@ function checkClosure(pkg, entry, allowXState) {
       path,
     )
     if (!allowXState) assert.doesNotMatch(source, /xstate/i, path)
-    for (const { fileName } of ts.preProcessFile(source, true, true).importedFiles) {
+    const refs = ts.preProcessFile(source, true, true)
+    assert.deepEqual(refs.typeReferenceDirectives, [], path)
+    for (const { fileName } of [...refs.importedFiles, ...refs.referencedFiles]) {
       if (allowXState && fileName === "xstate") continue
       assert.ok(fileName.startsWith("."), fileName)
       const file = resolve(dirname(path), fileName)
+      assert.ok(file.startsWith(pkg + sep), file)
       visit(path.endsWith(".d.mts") ? file.replace(/\.mjs$/, ".d.mts") : file)
     }
   }

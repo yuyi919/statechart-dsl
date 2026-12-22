@@ -216,7 +216,7 @@ machine Checkout {
   run(output, "--silent", "pack", "--out", join(stage, "lights.tgz"))
 }
 
-function checkTypes(file) {
+function checkTypes(...files) {
   execFileSync(
     process.execPath,
     [
@@ -228,17 +228,41 @@ function checkTypes(file) {
       "--target",
       "ES2024",
       "--allowImportingTsExtensions",
-      file,
+      ...files,
     ],
     { cwd: consumer, stdio: "inherit" },
   )
 }
 
+function buildLookup(id) {
+  const model = join(stage, id + "-module")
+  const pkg = join(stage, id)
+  mkdirSync(model)
+  copyFileSync(join(import.meta.dirname, "effect-pkg/lookup.sc"), join(model, "lookup.sc"))
+  execFileSync(process.execPath, [cli, "emit-pkg", model, "-d", pkg, "--name", "@example/" + id], {
+    cwd: stage,
+    stdio: "inherit",
+  })
+  install(pkg)
+  run(pkg, "run", "build")
+  run(pkg, "--silent", "pack", "--out", join(stage, id + ".tgz"))
+  return "file:../" + id + ".tgz"
+}
+
 function checkConsumer() {
   mkdirSync(consumer)
-  const dependencies = { [name]: "file:../lights.tgz", xstate }
+  const dependencies = {
+    [name]: "file:../lights.tgz",
+    xstate,
+    "@example/primary": buildLookup("primary"),
+    "@example/backup": buildLookup("backup"),
+  }
   writeFileSync(join(consumer, "package.json"), JSON.stringify({ type: "module", dependencies }))
   install(consumer)
+  copyFileSync(
+    join(import.meta.dirname, "effect-pkg/cross-package.mts.txt"),
+    join(consumer, "cross-package.mts"),
+  )
   const installed = realpathSync(join(consumer, "node_modules", name))
   assert.ok(installed.startsWith(realpathSync(consumer) + sep))
   assert.deepEqual(
@@ -362,7 +386,7 @@ gate.send({ type: "OPEN" })
 light.send({ type: "OPEN", note: "ok" })
 `,
   )
-  checkTypes("types.mts")
+  checkTypes("types.mts", "cross-package.mts")
   writeFileSync(
     join(consumer, "runtime.mjs"),
     `

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { createActor, toPromise } from "xstate"
-import { implementCheckout, implementPaymentFlow, PaymentDeclined } from "@example/checkout"
-import { rulesCheckout } from "@example/checkout/rules"
+import { implementCheckout, implementPaymentFlow, PaymentDeclined, implementLookup, Option, Result, Timeout } from "@example/checkout"
+import { rulesCheckout, rulesLookup } from "@example/checkout/rules"
 
 for (const name of ["effect", "@xstate/effect", "@example/services"]) {
   assert.throws(() => import.meta.resolve(name), { code: "ERR_MODULE_NOT_FOUND" })
@@ -29,6 +29,8 @@ const primary = implementPaymentFlow({
   actors,
   actions: {
     record(error) {
+      // @ts-expect-error Promise rejection must be narrowed to PaymentDeclined first
+      const typed: PaymentDeclined = error
       errors.push(error)
     },
   },
@@ -41,3 +43,11 @@ assert.equal(await output, "failed")
 assert.equal(errors[0], rejection)
 // @ts-expect-error even a typed failure contract permits arbitrary Promise rejections
 implementPaymentFlow({ actors, actions: { record(_error: { reason: string }) {} } })
+
+for (const result of [Result.Ok(Option.Some("paid")), Result.Ok(Option.None), Result.Err(Timeout())]) {
+  const logic = implementLookup({ actors: { query: async () => result } })
+  const lookup = createActor(logic).start()
+  assert.equal(await toPromise(lookup), result)
+  assert.equal(lookup.getSnapshot().value, "done")
+  assert.equal(rulesLookup.evalRule_lookup({ context: { result }, event: { type: "CHECK" } }), result)
+}

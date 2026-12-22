@@ -2,12 +2,13 @@ import assert from "node:assert/strict"
 import { Cause, Effect } from "effect"
 import { createEffectActor, EffectFailure, join, send, type RequirementsFrom } from "@xstate/effect"
 import { Gateway, Standby, Audit } from "@example/services"
-import { implementCheckout, implementPaymentFlow, PaymentDeclined } from "@example/checkout"
+import { implementCheckout, implementPaymentFlow, PaymentDeclined, Option, Result, Timeout } from "@example/checkout"
 import {
   PaymentGateway,
   Audit as BoundAudit,
   Standby as BoundStandby,
   implementCheckoutEffect,
+  implementLookupEffect,
   implementPaymentFlowEffect,
   implementLocalEffect,
 } from "@example/checkout/effect"
@@ -196,4 +197,14 @@ for (const scenario of ["paid", "declined", "defect", "interrupt", "cancel", "sw
       { paid: "receipt-one", switch: "backup-two", cancel: "cancelled", close: "closed" }[scenario],
     )
   }
+}
+
+// An Err delivered successfully is still an onDone value.
+for (const result of [Result.Ok(Option.Some("paid")), Result.Ok(Option.None), Result.Err(Timeout())]) {
+  const logic = implementLookupEffect({ actors: { query: () => Effect.succeed(result) } })
+  const output = await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const actor = yield* createEffectActor(logic)
+    return yield* join(actor)
+  })))
+  assert.equal(output, result)
 }

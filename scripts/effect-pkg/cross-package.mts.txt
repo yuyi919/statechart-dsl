@@ -1,0 +1,30 @@
+import * as A from "@example/primary"
+import * as B from "@example/backup"
+
+// Check both unions without narrowing to the branch returned by a constructor.
+export function exchange(
+  a: A.Option<string>,
+  b: B.Option<string>,
+  first: A.Result<A.Option<string>, { reason: string }>,
+  second: B.Result<B.Option<string>, { reason: string }>,
+  timeout: A.Result<string, A.Timeout>,
+) {
+  const left: A.Option<string> = b
+  const right: B.Option<string> = a
+  const fromBackup: typeof first = second
+  const fromPrimary: typeof second = first
+  // @ts-expect-error incompatible payloads must not be erased
+  const badValue: B.Option<number> = a
+  // @ts-expect-error different structural error payload
+  const badReason: B.Result<B.Option<string>, { reason: number }> = first
+  // @ts-expect-error independently declared errors have distinct brands
+  const badError: A.Timeout = B.Timeout()
+  // @ts-expect-error each package declares a private Timeout brand
+  const badTimeout: B.Result<string, B.Timeout> = timeout
+  // @ts-expect-error the private brand also survives wrapping in Option
+  const badOption: A.Option<A.Timeout> = B.Option.Some(B.Timeout())
+  return { left, right, fromBackup, fromPrimary }
+}
+
+const success: A.Result<A.Option<string>, A.Timeout> = B.Result.Ok(B.Option.Some("ok"))
+const failure: B.Result<string, { reason: string }> = A.Result.Err({ reason: "limit" })
