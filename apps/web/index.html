@@ -11,9 +11,8 @@
         <p class="eyebrow">StateClause · Langium → XState v6 beta</p>
         <h1>StateClause Playground</h1>
         <p class="subtitle">
-          以下 5 个状态机均由 <code>@stateclause/compiler</code> CLI 在构建阶段从
-          <code>.sc</code> 自动编译生成，第 5 个示例额外接入纯浏览器零 <code>eval</code> 运行时与
-          LLM 动态调规闭环。
+          六个示例均由 <code>@stateclause/compiler</code> 从 <code>.sc</code> 生成。
+          第 5 个示例支持在浏览器中动态调规，第 6 个示例通过生成包组合结账与支付子机。
         </p>
       </header>
 
@@ -23,7 +22,18 @@
         <button type="button" data-demo="order">3. OrderFlow (异步/取消)</button>
         <button type="button" data-demo="risk">4. RiskOrderFlow (ADT + 规则引擎)</button>
         <button type="button" data-demo="emotion">5. EmotionIntake (LLM 动态调规)</button>
+        <button type="button" data-demo="package">6. Checkout (主备支付)</button>
       </nav>
+
+      <template id="checkout-form">
+        <form class="checkout-form">
+          <label>订单号<input name="orderId" value="demo-01" required pattern=".*\S.*" /></label>
+          <label
+            >金额<input name="amount" type="number" min="0.01" step="0.01" value="150" required
+          /></label>
+          <button type="submit">开始新订单</button>
+        </form>
+      </template>
 
       <section class="grid">
         <div class="panel">

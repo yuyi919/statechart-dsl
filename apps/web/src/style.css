@@ -319,3 +319,29 @@ button.ghost {
   padding-left: 1.15rem;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
+
+.checkout-form {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.checkout-form label {
+  display: grid;
+  flex: 1 1 8rem;
+  gap: 0.25rem;
+  font-size: 0.88rem;
+}
+
+.checkout-form input {
+  width: 100%;
+  min-width: 0;
+}
+
+.checkout-detail {
+  border-inline-start: 3px solid Highlight;
+  padding-inline-start: 0.65rem;
+  font-size: 0.88rem;
+  overflow-wrap: anywhere;
+}

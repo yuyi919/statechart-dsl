@@ -39,11 +39,19 @@ function showFailure(container: HTMLElement, source: string, error: unknown): vo
 }
 
 /** 把 `source`（stateDiagram-v2 文本）渲染成 SVG 写入 `container`；失败时显示错误 + 源码回退。 */
-export async function renderMermaid(container: HTMLElement, source: string): Promise<void> {
+export async function renderMermaid(
+  container: HTMLElement,
+  sourceEl: HTMLElement,
+  diagram: string | Promise<string>,
+): Promise<void> {
   const token = ++renderToken
   container.replaceChildren()
-
+  sourceEl.textContent = ""
+  let source = ""
   try {
+    source = await diagram
+    if (token !== renderToken) return
+    sourceEl.textContent = source
     const mermaid = await loadMermaid()
     const { svg, bindFunctions } = await mermaid.render(`mermaid-diagram-${token}`, source)
     // 期间又发生了新的渲染请求：丢弃过期结果，避免旧图覆盖新图。

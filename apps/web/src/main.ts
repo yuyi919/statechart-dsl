@@ -1,9 +1,11 @@
 import "./style.css"
+import { compileStatechartSourceToMermaid } from "@stateclause/compiler/browser"
 import { greetingPath, parseGreetingResponse } from "@stateclause/contract"
 import { maxLabelLength, normalizeLabel } from "@stateclause/shared"
 import { createActor } from "xstate"
 import { restoreActor } from "xstate/persist"
 
+import { createCheckout } from "./checkout"
 import { mountEmotionIntakePlayground } from "./emotion-playground"
 import { renderMermaid } from "./mermaid-view"
 
@@ -29,7 +31,7 @@ import orderMmd from "./generated/order-flow.mmd?raw"
 import riskMmd from "./generated/risk-order-flow.mmd?raw"
 import emotionMmd from "./generated/emotion-intake-engine.mmd?raw"
 
-type DemoKey = "traffic" | "parallel" | "order" | "risk" | "emotion"
+type DemoKey = "traffic" | "parallel" | "order" | "risk" | "emotion" | "package"
 
 const titleEl = document.querySelector<HTMLHeadingElement>("#demo-title")!
 const descEl = document.querySelector<HTMLParagraphElement>("#demo-desc")!
@@ -57,9 +59,17 @@ function escapeHtml(s: string): string {
   return s.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;")
 }
 
-function showMermaid(source: string) {
-  mmdEl.textContent = source
-  void renderMermaid(diagramEl, source)
+function showMermaid(source: string | Promise<string>) {
+  void renderMermaid(diagramEl, mmdEl, source)
+}
+
+async function checkoutDiagram() {
+  const report = await compileStatechartSourceToMermaid(__CHECKOUT_SOURCE__)
+  if (!report.ok) throw new Error(report.error)
+  const machines = report.machines.map(
+    ({ name, mermaid }) => mermaid.replace(/^stateDiagram-v2/, `state ${name} {`) + "\n}",
+  )
+  return ["stateDiagram-v2", ...machines].join("\n")
 }
 
 function renderSnapshot(snap: { value: unknown; context: unknown }) {
@@ -236,6 +246,16 @@ function mountDemo(key: DemoKey) {
     return
   }
 
+  if (key === "package") {
+    titleEl.textContent = "6. Checkout (主备支付)"
+    descEl.textContent =
+      "金额 > 100 需审核，其余直接扣款。可在模拟扣款完成前切换到备用通道。开始新订单会停止当前流程。"
+    dslEl.textContent = __CHECKOUT_SOURCE__
+    showMermaid(checkoutDiagram())
+    cleanupDemo = mountCheckout()
+    return
+  }
+
   if (key === "emotion") {
     titleEl.textContent = "5. EmotionIntake (LLM 动态规则 + 零 eval 热替换)"
     descEl.textContent =
@@ -349,6 +369,65 @@ function mountDemo(key: DemoKey) {
       ],
     ]),
   )
+}
+
+function mountCheckout() {
+  const template = document.querySelector<HTMLTemplateElement>("#checkout-form")!
+  controlsEl.append(template.content.cloneNode(true))
+  const form = controlsEl.querySelector("form")!
+  const orderInput = form.querySelector<HTMLInputElement>("[name=orderId]")!
+  const amountInput = form.querySelector<HTMLInputElement>("[name=amount]")!
+  const detail = document.createElement("output")
+  detail.className = "checkout-detail"
+  const actions = document.createElement("div")
+  controlsEl.append(detail, actions)
+
+  function startOrder() {
+    const orderId = orderInput.value.trim()
+    const amount = amountInput.valueAsNumber
+    pushLog(`@stateclause/npm-example · Checkout(${orderId}, ${amount})`)
+    const checkout = createCheckout({ orderId, amount }, pushLog)
+    const { actor } = checkout
+    function send(type: "APPROVE" | "DECLINE" | "SWITCH" | "CLOSE") {
+      pushLog(`send ${type}`)
+      actor.send({ type })
+    }
+    actor.subscribe((snapshot) => {
+      renderSnapshot(snapshot)
+      const buttons: Array<[string, () => void]> = []
+      if (snapshot.matches("Review")) {
+        const review = snapshot.getInputs()["Checkout.Review"]
+        detail.textContent = `待审核 · getInputs()["Checkout.Review"].amount = ${review?.amount}`
+        buttons.push(
+          ["通过 APPROVE", () => send("APPROVE")],
+          ["拒绝 DECLINE", () => send("DECLINE")],
+        )
+      } else if (snapshot.matches("Settled")) {
+        const receipt: string = snapshot.context.receipt
+        detail.textContent = `已收款 · ${snapshot.context.channel} · ${receipt}（where receipt: string）`
+        pushLog(`assign · 同时写入 receipt = ${receipt} 和 channel = ${snapshot.context.channel}`)
+        buttons.push(["完成订单 CLOSE", () => send("CLOSE")])
+      } else if (snapshot.status === "done") {
+        detail.textContent = `终态输出 · output = ${JSON.stringify(snapshot.output)}`
+      } else if (checkout.pending) {
+        const { channel, complete } = checkout.pending
+        detail.textContent = `PaymentFlow · ${channel} 等待扣款`
+        if (snapshot.matches("Primary")) buttons.push(["切换备用 SWITCH", () => send("SWITCH")])
+        buttons.push(["完成模拟扣款", complete])
+      }
+      actions.replaceChildren(makeButtonRow(buttons))
+    })
+    actor.start()
+    return actor
+  }
+
+  let current = startOrder()
+  form.addEventListener("submit", (event) => {
+    event.preventDefault()
+    current.stop()
+    current = startOrder()
+  })
+  return () => current.stop()
 }
 
 function makeButtonRow(items: Array<[string, () => void]>): HTMLDivElement {
