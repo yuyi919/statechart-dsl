@@ -32,7 +32,7 @@ type $TrafficLightImplementations<$R0> = {
   actions: { logTransition: (arg0: string) => $R0 & ([$R0] extends [void] ? void : never) }
 }
 
-function configTrafficLight<$R0>(impl: $TrafficLightImplementations<$R0>) {
+function $configTrafficLight<$R0>(impl: $TrafficLightImplementations<$R0>) {
   return {
     id: "TrafficLight",
     context: (): $TrafficLightContext => ({}),
@@ -151,5 +151,5 @@ export function implementTrafficLight<$R0>(impl: $TrafficLightImplementations<$R
       context: $types<$TrafficLightContext>(),
       events: { NEXT: $types<{}>(), EMERGENCY: $types<{}>(), RESUME: $types<{}>() },
     },
-  }).createMachine(configTrafficLight(impl))
+  }).createMachine($configTrafficLight(impl))
 }

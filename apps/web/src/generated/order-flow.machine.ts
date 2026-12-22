@@ -71,7 +71,7 @@ type $OrderFlowImplementations<$R0, $R1, $R2, $R3> = {
   }
 }
 
-function configOrderFlow<$R0, $R1, $R2, $R3>(impl: $OrderFlowImplementations<$R0, $R1, $R2, $R3>) {
+function $configOrderFlow<$R0, $R1, $R2, $R3>(impl: $OrderFlowImplementations<$R0, $R1, $R2, $R3>) {
   return {
     id: "OrderFlow",
     context: (): $OrderFlowContext => ({
@@ -217,5 +217,5 @@ export function implementOrderFlow<$R0, $R1, $R2, $R3>(
       context: $types<$OrderFlowContext>(),
       events: { SUBMIT: $types<{ amount: number }>(), APPROVE: $types<{}>(), CANCEL: $types<{}>() },
     },
-  }).createMachine(configOrderFlow(impl))
+  }).createMachine($configOrderFlow(impl))
 }

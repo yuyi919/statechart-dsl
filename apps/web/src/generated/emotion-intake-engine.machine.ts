@@ -629,7 +629,7 @@ type $EmotionIntakeEngineImplementations<$R0, $R1> = {
   }
 }
 
-function configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplementations<$R0, $R1>) {
+function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplementations<$R0, $R1>) {
   return {
     id: "EmotionIntakeEngine",
     context: (): $EmotionIntakeEngineContext => ({
@@ -877,5 +877,5 @@ export function implementEmotionIntakeEngine<$R0, $R1>(
       context: $types<$EmotionIntakeEngineContext>(),
       events: { STIMULUS: $types<{ kind: string; intensity: number }>(), COOL_DOWN: $types<{}>() },
     },
-  }).createMachine(configEmotionIntakeEngine(impl))
+  }).createMachine($configEmotionIntakeEngine(impl))
 }

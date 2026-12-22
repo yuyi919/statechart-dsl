@@ -361,7 +361,7 @@ type $RiskOrderFlowImplementations<$R0, $R1> = {
   }
 }
 
-function configRiskOrderFlow<$R0, $R1>(impl: $RiskOrderFlowImplementations<$R0, $R1>) {
+function $configRiskOrderFlow<$R0, $R1>(impl: $RiskOrderFlowImplementations<$R0, $R1>) {
   return {
     id: "RiskOrderFlow",
     context: (): $RiskOrderFlowContext => ({
@@ -444,5 +444,5 @@ export function implementRiskOrderFlow<$R0, $R1>(impl: $RiskOrderFlowImplementat
       context: $types<$RiskOrderFlowContext>(),
       events: { SUBMIT: $types<{ money: Money }>(), APPROVE: $types<{}>(), CANCEL: $types<{}>() },
     },
-  }).createMachine(configRiskOrderFlow(impl))
+  }).createMachine($configRiskOrderFlow(impl))
 }

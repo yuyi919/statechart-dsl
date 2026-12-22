@@ -16,7 +16,7 @@ type $CheckoutFlowContext = {}
 
 type $CheckoutFlowImplementations = {}
 
-function configCheckoutFlow(impl: $CheckoutFlowImplementations) {
+function $configCheckoutFlow(impl: $CheckoutFlowImplementations) {
   return {
     id: "CheckoutFlow",
     context: (): $CheckoutFlowContext => ({}),
@@ -79,5 +79,5 @@ export function implementCheckoutFlow(impl: $CheckoutFlowImplementations) {
       context: $types<$CheckoutFlowContext>(),
       events: { PAY_OK: $types<{}>(), SHIP_OK: $types<{}>() },
     },
-  }).createMachine(configCheckoutFlow(impl))
+  }).createMachine($configCheckoutFlow(impl))
 }
