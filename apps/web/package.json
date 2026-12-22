@@ -5,6 +5,7 @@
   "dependencies": {
     "@stateclause/compiler": "workspace:*",
     "@stateclause/contract": "workspace:*",
+    "@stateclause/npm-example": "workspace:*",
     "@stateclause/shared": "workspace:*",
     "mermaid": "catalog:",
     "xstate": "catalog:"

@@ -1,5 +1,6 @@
 packages:
   - "apps/*"
+  - "examples/*"
   - "packages/*"
 catalog:
   "@types/node": "26.6.12"
@@ -21,3 +22,5 @@ overrides:
 
 allowBuilds:
   esbuild: false
+minimumReleaseAgeExclude:
+  - xstate@6.0.0-beta.14
