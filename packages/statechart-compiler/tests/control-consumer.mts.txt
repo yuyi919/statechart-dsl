@@ -1,4 +1,6 @@
 import assert from "node:assert/strict"
+import { setImmediate } from "node:timers/promises"
+import { Declined, implementPaymentCheck, Option, type Reply, Result } from "./payment-check.machine.js"
 import { createActor, SimulatedClock } from "xstate"
 import {
   implementCountdown,
@@ -156,4 +158,89 @@ if (false) {
   implementNamedTimers({ delays: { retry: () => 1 } })
   // @ts-expect-error A delay must synchronously return milliseconds.
   implementNamedTimers({ delays: { retry: async () => 1, deadline: () => 1 } })
+}
+
+function query() {
+  const clock = new SimulatedClock()
+  const receipts: string[] = []
+  const requests: Array<PromiseWithResolvers<Reply> & { signal: AbortSignal }> = []
+  const logic = implementPaymentCheck({
+    actions: {
+      record(receipt) {
+        receipts.push(receipt)
+      },
+    },
+    actors: {
+      lookup(orderId, signal) {
+        assert.equal(orderId, "order-42")
+        const request = Promise.withResolvers<Reply>()
+        requests.push({ ...request, signal })
+        return request.promise
+      },
+    },
+    delays: { retry: ({ context }) => context.waitMs, deadline: () => 4000 },
+  })
+  const actor = createActor(logic, { clock }).start()
+  assert.equal(actor.getSnapshot().value, "Idle")
+  actor.send({ type: "LOOKUP", orderId: "order-42" })
+  assert.equal(actor.getSnapshot().value, "Checking")
+  return { actor, requests, receipts, clock }
+}
+
+const found = Result.Ok(Option.Some("R-42"))
+for (const [reply, state] of [
+  [found, "Found"],
+  [Result.Ok(Option.None), "Missing"],
+  [Result.Err(Declined("blocked")), "DeclinedPayment"],
+] as const) {
+  const { actor, requests, receipts } = query()
+  requests[0].resolve(reply)
+  await setImmediate()
+  const { value, status, context } = actor.getSnapshot()
+  assert.equal(value, state)
+  assert.equal(status, "done")
+  assert.deepEqual(context.result, reply)
+  assert.equal(context.reason, state === "DeclinedPayment" ? "blocked" : "")
+  assert.equal(context.receipt, state === "Found" ? "R-42" : "")
+  assert.deepEqual(receipts, state === "Found" ? ["R-42"] : [])
+}
+
+for (const outcome of ["recover", "reject", "cancel"]) {
+  const { actor, requests, receipts, clock } = query()
+  requests[0].reject({ code: 503 })
+  await setImmediate()
+  assert.equal(actor.getSnapshot().value, "Waiting")
+  clock.increment(1499)
+  assert.equal(requests.length, 1)
+  if (outcome === "cancel") {
+    actor.send({ type: "CANCEL" })
+    clock.increment(5000)
+    assert.equal(requests.length, 1)
+    assert.equal(actor.getSnapshot().value, "Cancelled")
+    continue
+  }
+  clock.increment(1)
+  assert.equal(actor.getSnapshot().value, "Checking")
+  assert.equal(actor.getSnapshot().context.retries, 1)
+  if (outcome === "recover") requests[1].resolve(found)
+  else requests[1].reject(new Error("offline"))
+  await setImmediate()
+  clock.increment(5000)
+  assert.equal(requests.length, 2)
+  assert.equal(actor.getSnapshot().value, outcome === "recover" ? "Found" : "Failed")
+  assert.deepEqual(receipts, outcome === "recover" ? ["R-42"] : [])
+}
+
+for (const state of ["TimedOut", "Cancelled"]) {
+  const { actor, requests, receipts, clock } = query()
+  clock.increment(3999)
+  assert.equal(requests[0].signal.aborted, false)
+  if (state === "Cancelled") actor.send({ type: "CANCEL" })
+  else clock.increment(1)
+  assert.equal(requests[0].signal.aborted, true)
+  requests[0].resolve(found)
+  await setImmediate()
+  assert.equal(actor.getSnapshot().value, state)
+  assert.equal(actor.getSnapshot().context.result, null)
+  assert.deepEqual(receipts, [])
 }

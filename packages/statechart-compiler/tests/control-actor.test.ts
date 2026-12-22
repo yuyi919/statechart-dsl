@@ -7,7 +7,9 @@ import { loadDocuments } from "../src/cli/cli-util.js"
 import { compileModuleIR } from "../src/ir/lower.js"
 import { emitSource } from "../src/v6/emit.js"
 
-test("generated v6 actors honor timers, history, tags and reentry", async ({ onTestFinished }) => {
+test("generated v6 actors honor timers, history, tags, reentry and payment lookup outcomes", async ({
+  onTestFinished,
+}) => {
   const stage = mkdtempSync(join(import.meta.dirname, ".control-"))
   onTestFinished(() => rmSync(stage, { recursive: true, force: true }))
   const source = join(stage, "machines.sc")

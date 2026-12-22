@@ -553,41 +553,81 @@ actor.send({ type: "PAY", id: "42" })
 
 ### 操作契约与命名延迟
 
-[支付查询](../packages/statechart-compiler/examples/payment-check.sc)在查询成功时记录凭据。查询失败后，守卫决定是否等待重试。单次查询超过期限时直接进入 `Failed`，退出 `Checking` 会取消调用。
+[支付查询](../packages/statechart-compiler/examples/payment-check.sc)从 `Idle` 接收 `LOOKUP(orderId)`。宿主提供查询、记录和计时实现。可用[模拟时钟测试](../packages/statechart-compiler/tests/control-consumer.mts.txt)中的本地 Promise 复现以下路径。
+
+- **查获与查无**。调用完成时，`onDone` 保留原始结果，通过 `raise` 发送内部事件 `RESOLVED`。规则 `response` 原样返回事件携带的结果。`Result.Ok(Option.Some("R-42"))` 进入 `Found` 并记录凭据，`Result.Ok(Option.None)` 进入 `Missing`。尚未收到回复时 `ctx.result` 为 `null`。
+- **业务拒绝**。成功交付 `Result.Err(Declined("blocked"))` 同样走 `onDone`。嵌套模式把原因写入 `ctx.reason`，进入 `DeclinedPayment`，无需重试。
+- **调用异常**。Promise 首次被拒绝后，`onError` 转入 `Retry`，等待 1500 毫秒后用原订单号再查一次。第二次被拒绝则进入 `Failed`。
+- **超时与取消**。单次调用超过 `deadline` 进入 `TimedOut`。在 `Checking` 或 `Waiting` 发送 `CANCEL` 进入 `Cancelled`。退出状态会中止挂起的调用或取消重试计时器，迟到的回复不会触发记录。
 
 ```sc
 services { Billing Audit }
 error LookupError
+error Declined(reason: string)
+type Reply = Result<Option<string>, Declined>
 
 machine PaymentCheck {
-  context { waitMs: number = 500 }
-  actors { lookup: Promise<string> failure LookupError requires Billing, Audit }
+  context {
+    orderId: string = ""
+    result: Reply | null = null
+    receipt: string = ""
+    reason: string = ""
+    retries: number = 0
+    waitMs: number = 1500
+  }
+  events { LOOKUP(orderId: string) CANCEL }
+  internalEvents { RESOLVED(reply: Reply) }
+  actors { lookup(orderId: string): Promise<Reply> failure LookupError requires Billing, Audit }
   actions { record(receipt: string) requires Audit }
-  guards { canRetry }
   delays { retry deadline }
 
-  initial Checking
+  ruleset response -> Option<string> failure Declined {
+    | _ => event.reply
+  }
+
+  initial Idle
+  state Idle {
+    on LOOKUP -> Checking assign { orderId = event.orderId }
+  }
   state Checking {
-    invoke lookup {
-      onDone -> Found / record(event.output)
-      onError [canRetry] -> Waiting
-      onError -> Failed
+    invoke lookup(ctx.orderId) {
+      onDone -> Routing assign { result = event.output } / raise RESOLVED(event.output)
+      onError -> Retry
     }
-    timeout deadline -> Failed
+    timeout deadline -> TimedOut
+    on CANCEL -> Cancelled
+  }
+  state Routing {
+    on RESOLVED -> match response {
+      | Result.Ok(Option.Some(id)) => Found assign { receipt = id } / record(id)
+      | Result.Ok(Option.None) => Missing
+      | Result.Err(Declined(why)) => DeclinedPayment assign { reason = why }
+    }
+  }
+  choice Retry {
+    match ctx.retries {
+      | 0 => Waiting
+      | _ => Failed
+    }
   }
   state Waiting {
-    after retry -> Checking
+    after retry -> Checking assign { retries = 1 }
+    on CANCEL -> Cancelled
   }
   final Found
+  final Missing
+  final DeclinedPayment
   final Failed
+  final TimedOut
+  final Cancelled
 }
 ```
 
 - **服务**。在第一台机器之前写 `services { Billing Audit }`，名称用空白分隔，同目录可共享。单独向浏览器或 MCP 提交文本时，包含用到的服务和类型声明。
-- **Actor**。`lookup` 的成功值为 `string`。`failure LookupError` 指定 Effect 实现可返回的业务失败类型，省略时为 `unknown`。普通宿主仍返回 Promise，最后一个参数为 `AbortSignal`。Promise 可以因任意值被拒绝，`onError` 中的 `event.error` 保持 `unknown`。
+- **Actor**。`lookup` 的成功值为 `Reply`。`failure LookupError` 指定 Effect 实现可返回的业务失败类型，省略时为 `unknown`。普通宿主仍返回 Promise，最后一个参数为 `AbortSignal`。Promise 可以因任意值被拒绝，`onError` 中的 `event.error` 保持 `unknown`。
 - **Action**。`record` 在普通宿主中同步返回 `void`。Effect 动作须自行处理业务失败。需要让状态机决定如何恢复时，用 Actor 和 `onError`。
 - **权限**。Actor 在可选的 `failure` 之后、Action 在名称或参数列表之后写 `requires`。多个服务用逗号分隔，不可重复。它限制每个 Effect 实现可用的业务服务，省略时不允许额外服务。若 `lookup` 只使用 Billing，它就只需 Billing。机器还需合并其他实现（如 `record`）和各子机别名实际使用的服务。
-- **Guard 和 Delay**。两者都是同步纯函数，不声明 `requires` 或 `failure`。守卫返回布尔值。命名延迟接收 `{ context, event }`，返回毫秒数，例如 `delays: { retry: ({ context }) => context.waitMs, deadline: () => 5000 }`。进入状态时计算计时长度。写 `after retry` 或 `timeout deadline`，不带括号。固定时长仍可直接写 `after 500ms`。v5 不支持命名延迟。
+- **Guard 和 Delay**。两者都是同步纯函数，不声明 `requires` 或 `failure`。守卫返回布尔值。命名延迟接收 `{ context, event }`，返回毫秒数，例如 `delays: { retry: ({ context }) => context.waitMs, deadline: () => 4000 }`。进入状态时计算计时长度。写 `after retry` 或 `timeout deadline`，不带括号。固定时长仍可直接写 `after 500ms`。v5 不支持命名延迟。
 - **旧名称**。换行不能分隔声明。`actions { log requires Audit }` 只声明一个动作。若原有无参动作名为 `requires`，把它放在区块首尾。无参的 `failure` 夹在两个动作、守卫或延迟声明之间时会被当作误写的子句，守卫和延迟中的 `requires` 也有相同限制。遇到歧义可把该名称单独放入同类区块。
 
 仅 `emit-pkg --effect` 需要为 `requires` 提及的服务提供宿主映射。在模块目录的 `stateclause.module.json` 中指定宿主包、导出的服务值和版本。下例使用示意包名。多个服务引用同一包时版本必须一致。生成的绑定复用该包导出的值，避免重新创建服务身份。普通 `generate` 和 `emit-pkg` 不需要此文件。
