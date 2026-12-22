@@ -4,9 +4,10 @@ title: 区分物化后的唯一结论与证明路径
 status: To Do
 assignee: []
 created_date: '2026-12-22T02:38:50Z'
-updated_date: '2026-12-22T02:40:20Z'
+updated_date: '2026-12-22T03:07:02Z'
 labels: []
-dependencies: []
+dependencies:
+  - TASK-10
 references:
   - packages/reasoner/tests/materialization-regression.test.ts
 parent_task_id: TASK-6

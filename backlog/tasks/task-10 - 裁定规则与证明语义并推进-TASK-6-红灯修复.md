@@ -1,11 +1,15 @@
 ---
-id: DRAFT-8
+id: TASK-10
 title: 裁定规则与证明语义并推进 TASK-6 红灯修复
-status: Draft
+status: To Do
 assignee: []
 created_date: '2026-12-22T02:56:53Z'
-labels: []
+updated_date: '2026-12-22T03:07:00Z'
+labels:
+  - semantics
+  - adr
 dependencies: []
+priority: high
 ---
 
 ## Description
@@ -18,3 +22,16 @@ dependencies: []
 
 将取舍和兼容性写入 ADR。按已确认契约逐项执行红灯、最小修复、重构，保留有效输入对照及原有 48 项。若更改拟议断言，记录理由。用例和验证通过后逐项回填原任务。
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 ADR 用 25 + 15 反例比较独立谓词和显式导出，说明如何查询 40、追溯贡献并兼容已有消费者
+- [ ] #2 ADR 用 alice 三条证明和 bob 独立事实明确默认绑定、证明枚举、截断及来源追溯，记录兼容性与回退条件
+- [ ] #3 将确认的契约和断言调整理由回填 TASK-6.3、TASK-6.4，保留原始反例
+<!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+由 DRAFT-8 转入。本单只交付语义决策和兼容方案。修复及红绿回归仍由 TASK-6.1 至 TASK-6.5 验收，6.1、6.2、6.5 可独立推进。
+<!-- SECTION:NOTES:END -->

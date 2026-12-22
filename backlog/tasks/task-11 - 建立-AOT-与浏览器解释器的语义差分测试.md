@@ -1,11 +1,16 @@
 ---
-id: DRAFT-9
+id: TASK-11
 title: 建立 AOT 与浏览器解释器的语义差分测试
-status: Draft
+status: To Do
 assignee: []
 created_date: '2026-12-22T02:56:54Z'
-labels: []
+updated_date: '2026-12-22T03:07:01Z'
+labels:
+  - compiler
+  - runtime
+  - testing
 dependencies: []
+priority: high
 ---
 
 ## Description
@@ -17,3 +22,16 @@ dependencies: []
 
 验收建议：刻意改变一端的命中顺序或兜底逻辑时测试应失败；修复后把反例纳入固定回归集。评估 CI 常规样例与扩展随机测试的运行成本。
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 实际执行生成的 evalRule_*WithTrace 和浏览器 evaluateRuleset，覆盖两份指定样例、最小样例及四种策略
+- [ ] #2 比较值、facts、命中顺序、绑定、兜底和错误类别，以手写预期校验两端，明确排除项
+- [ ] #3 固定种子和输入可离线复现，故意变更一端的顺序或兜底会失败，记录常规与扩展测试耗时
+<!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+由 DRAFT-9 转入。首批只对照已决规则语义，不依赖推理桥接或 TASK-10 的证明裁定。
+<!-- SECTION:NOTES:END -->

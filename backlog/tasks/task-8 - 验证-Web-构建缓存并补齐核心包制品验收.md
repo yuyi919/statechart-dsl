@@ -1,11 +1,15 @@
 ---
-id: DRAFT-6
+id: TASK-8
 title: 验证 Web 构建缓存并补齐核心包制品验收
-status: Draft
+status: To Do
 assignee: []
 created_date: '2026-12-22T02:56:52Z'
-labels: []
+updated_date: '2026-12-22T03:07:00Z'
+labels:
+  - ci
+  - build
 dependencies: []
+priority: high
 ---
 
 ## Description
@@ -21,3 +25,15 @@ dependencies: []
 - 扩展 scripts/smoke-packages.mjs，在无源码的消费者中验证 reasoner 查询、编译器生成、浏览器打包与求值、声明消费、CLI 和 LSP/MCP 握手。逐个移走入口应使对应检查失败。
 - 限制浏览器入口对 Node 内置模块的传递依赖。CI 检查 packages 和 apps/web/src/generated 的漂移，包括新增文件。核对 Windows 与 Linux 结果。
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 受限 Linux 下 Web 冷构建、热构建及输入变更均得到正确产物，Langium 缓存可复用
+- [ ] #2 隔离消费者能发现两个核心包入口缺失与浏览器依赖越界，CI 能发现生成文件漂移
+<!-- AC:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+由 DRAFT-6 转入。TASK-5、TASK-7 已验证基线，本项专查缓存和制品漏检，TASK-6 已知失败单独报告。
+<!-- SECTION:NOTES:END -->

@@ -4,9 +4,10 @@ title: 区分聚合结论和分支贡献
 status: To Do
 assignee: []
 created_date: '2026-12-22T02:38:50Z'
-updated_date: '2026-12-22T02:40:19Z'
+updated_date: '2026-12-22T03:07:01Z'
 labels: []
-dependencies: []
+dependencies:
+  - TASK-10
 references:
   - packages/statechart-compiler/tests/live-rules-regression.test.ts
 parent_task_id: TASK-6

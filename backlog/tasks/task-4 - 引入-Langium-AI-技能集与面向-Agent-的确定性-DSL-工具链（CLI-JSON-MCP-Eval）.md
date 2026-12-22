@@ -4,10 +4,7 @@ title: 引入 Langium AI 技能集与面向 Agent 的确定性 DSL 工具链（C
 status: In Progress
 assignee: []
 created_date: '2026-12-21T10:22:29Z'
-updated_date: '2026-12-21T11:16:27Z'
-field_updated_at:
-  status: '2026-12-21T11:16:27.456Z'
-  content: '2026-12-21T11:16:27.456Z'
+updated_date: '2026-12-22T03:07:39Z'
 labels:
   - langium-ai
   - agent-tooling
@@ -17,6 +14,9 @@ labels:
 dependencies: []
 priority: high
 ordinal: 7000
+field_updated_at:
+  status: '2026-12-21T11:16:27.456Z'
+  content: '2026-12-21T11:16:27.456Z'
 workflow_history:
   - at: '2026-12-21T10:22:29Z'
     status: To Do
@@ -44,4 +44,6 @@ workflow_history:
 
 <!-- SECTION:NOTES:BEGIN -->
 All three subtasks (TASK-4.1, TASK-4.2, TASK-4.3) are implemented and unit-tested. Keeping TASK-4 In Progress until AC #4 (pnpm run verify) is executed locally on Node 26 / pnpm 12.
+
+复查 e7f6732 时 verify 14/14、原测试 48/48、离线参考 5/5。TASK-4.4 至 4.7 跟踪真实兼容性、文档、覆盖与评分缺口。原 MCP 为自建实现，验收时说明与上游参考的差异。test 分支另有 TASK-6 红灯，不能沿用此前结果关闭。
 <!-- SECTION:NOTES:END -->
