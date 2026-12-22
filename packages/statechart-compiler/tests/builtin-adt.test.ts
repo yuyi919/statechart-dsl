@@ -146,10 +146,16 @@ test("a machine alias cannot capture a module alias's built-in dependency", asyn
   expect(code).toContain("b: $M$Option")
 })
 
-test.each(["A | B", "B | A", "Record<string, Option<number>>"])(
-  "preserves built-in payload checks through %s",
-  async (source) => {
-    const issues = await errors(`
+test.each([
+  "A | B",
+  "B | A",
+  "Record<string, Option<number>>",
+  'Pick<A,"x">',
+  "Partial<A>",
+  'Omit<A,"y">',
+  "Required<Partial<A>>",
+])("preserves built-in payload checks through %s", async (source) => {
+  const issues = await errors(`
       type A = { x: Option<number> }
       type B = { y: string }
       machine M {
@@ -158,25 +164,43 @@ test.each(["A | B", "B | A", "Record<string, Option<number>>"])(
         ruleset unsafe -> number { _ => event.v.x.value }
       }
     `)
-    expect(issues).toContainEqual(expect.stringContaining("event.v.x'"))
-    expect(issues).toContainEqual(expect.stringContaining("Unknown field 'event.v.x.value'"))
-  },
-)
+  expect(issues).toContainEqual(expect.stringContaining("event.v.x'"))
+  expect(issues).toContainEqual(expect.stringContaining("Unknown field 'event.v.x.value'"))
+})
 
-test.each(["Partial<Shape>", 'Pick<Shape,"n">'])("allows Shape as %s", async (target) => {
+test.each([
+  ["Shape", "Partial<Shape>"],
+  ["Shape", 'Pick<Shape,"n">'],
+  ["Shape", "Record<string,number>"],
+  ["Promise<number>", "PromiseLike<number>"],
+  ["Set<number>", "ReadonlySet<number>"],
+  ["Map<string,number>", "ReadonlyMap<string,number>"],
+  ['Record<"x"|"y",number>', 'Record<"x",number>'],
+])("allows %s as %s", async (source, target) => {
   expect(
     await errors(`
     type Shape = { n: number }
-    machine M { events { GO(v: Shape) } ruleset read -> ${target} { _ => event.v } }
+    machine M { events { GO(v: ${source}) } ruleset read -> ${target} { _ => event.v } }
   `),
   ).toEqual([])
 })
 
-test("Promise still checks its built-in payload type", async () => {
+test.each([
+  ['Record<"x",number>', 'Record<"x"|"y",number>'],
+  ["Record<string,number>", 'Record<"x",number>'],
+  ["Record<1,number>", "Record<1|2,number>"],
+  ["Record<1,Option<number>>", "Record<number,Option<string>>"],
+  ["Shape", "Record<string,Option<string>>"],
+  ["Promise<Option<number>>", "Promise<Option<string>>"],
+  ["Promise<Option<number>>", "PromiseLike<Option<string>>"],
+  ["ReadonlySet<number>", "Set<number>"],
+])("rejects %s as %s", async (source, target) => {
   expect(
-    await errors(`machine M {
-    events { GO(v: Promise<Option<number>>) }
-    ruleset read -> Promise<Option<string>> { _ => event.v }
+    await errors(`
+    type Shape = { n: Option<number> }
+    machine M {
+    events { GO(v: ${source}) }
+    ruleset read -> ${target} { _ => event.v }
   }`),
   ).toContainEqual(expect.stringContaining("not assignable"))
 })

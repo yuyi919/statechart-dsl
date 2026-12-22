@@ -51,14 +51,12 @@ export const builtinTypeArity = new Map<string, number>([
   ["Extract", 2],
 ])
 
-const containers = new Set([
-  "Promise",
-  "PromiseLike",
-  "Set",
-  "ReadonlySet",
-  "Map",
-  "ReadonlyMap",
-  "Record",
+const containers = new Set(["Promise", "PromiseLike", "Set", "ReadonlySet", "Map", "ReadonlyMap"])
+
+const widerContainers = new Map([
+  ["Promise", "PromiseLike"],
+  ["Set", "ReadonlySet"],
+  ["Map", "ReadonlyMap"],
 ])
 
 // Keep records lazy so that projecting a path through a recursive alias terminates.
@@ -103,6 +101,7 @@ export class ValueTypes {
 
   constructor(readonly declarations: Map<string, TopLevelDecl>) {}
 
+  private readonly mappedRecords = new Map<TypeExpr, ValueType>()
   private readonly instances = new Map<TypeExpr, Instance[]>()
 
   // A union can contain several instantiations of the same constructor.
@@ -144,7 +143,13 @@ export class ValueTypes {
           result = visit(typeArgs[0]).map((atom) =>
             typeof atom !== "string" && "element" in atom ? { ...atom, readonly: true } : atom,
           )
-        else if (builtinArities.has(name)) {
+        else if (["Record", "Partial", "Required", "Pick", "Omit"].includes(name)) {
+          // Preserve identity when comparing recursive mapped records.
+          const key = typeArgs[0]!
+          result =
+            this.mappedRecords.get(key) ?? this.mapRecord(name, typeArgs, new Set(seen).add(type))
+          this.mappedRecords.set(key, result)
+        } else if (builtinArities.has(name)) {
           // Intern lazy instances to terminate comparisons of recursive aliases.
           const key = typeArgs[0]!
           let instances = this.instances.get(key)
@@ -173,6 +178,35 @@ export class ValueTypes {
     })
   }
 
+  private mapRecord(name: string, args: TypeExpr[], seen: Set<TypeExpr>): ValueType {
+    const source = this.resolve(args[0]!, false, seen)
+    if (name === "Record") {
+      // A finite key union describes required fields, not a covariant key parameter.
+      const fields: Field[] = []
+      for (const key of source) {
+        if (typeof key !== "string" || !(key.startsWith('"') || /^-?\d+$/.test(key)))
+          return [{ generic: name, args: [source, this.resolve(args[1]!, false, seen)] }]
+        fields.push({ name: key.startsWith('"') ? JSON.parse(key) : key, type: args[1]! })
+      }
+      return [{ fields }]
+    }
+    const keys = args[1] && this.resolve(args[1], false, seen)
+    return source.map((atom): Atom => {
+      if (typeof atom === "string" || !("fields" in atom)) return "any"
+      const fields = keys
+        ? atom.fields.filter((field) => this.matchesKey(keys, field.name) === (name === "Pick"))
+        : atom.fields.map((field) => ({ ...field, optional: name === "Partial" }))
+      return { fields }
+    })
+  }
+
+  private matchesKey(keys: ValueType, name: string): boolean {
+    return (
+      this.accepts(keys, [JSON.stringify(name)]) ||
+      (/^-?\d+$/.test(name) && this.accepts(keys, [name]))
+    )
+  }
+
   private field(atom: Atom, key: string): ValueType | undefined {
     if (typeof atom === "string") {
       if (atom === "any") return ["any"]
@@ -194,8 +228,7 @@ export class ValueTypes {
       return
     }
     if ("generic" in atom) {
-      if (atom.generic === "Record" && this.accepts(atom.args[0]!, [JSON.stringify(key)]))
-        return atom.args[1]
+      if (atom.generic === "Record" && this.matchesKey(atom.args[0]!, key)) return atom.args[1]
       return
     }
     const field = atom.fields.find((f) => f.name === key)
@@ -260,13 +293,20 @@ export class ValueTypes {
             from.variant === to.variant &&
             this.accepts(this.resolve(to.payload), this.resolve(from.payload), pairs)
           )
-        if ("generic" in to)
+        if ("generic" in to) {
+          if (to.generic === "Record" && typeof from !== "string" && "fields" in from)
+            return from.fields.every(
+              (field) =>
+                !this.matchesKey(to.args[0]!, field.name) ||
+                this.accepts(to.args[1]!, this.resolve(field.type), pairs),
+            )
           return (
             typeof from !== "string" &&
             "generic" in from &&
-            from.generic === to.generic &&
+            (from.generic === to.generic || widerContainers.get(from.generic) === to.generic) &&
             to.args.every((arg, i) => this.accepts(arg, from.args[i]!, pairs))
           )
+        }
         if ("element" in to)
           return (
             typeof from !== "string" &&
@@ -277,6 +317,9 @@ export class ValueTypes {
         if (from === "null" || from === "undefined" || from === "unknown") return false
         // An all-optional target still needs a common field with a nonempty source.
         const record = typeof from !== "string" && "fields" in from ? from : undefined
+        // An index signature allows a lookup but guarantees no particular key.
+        if (typeof from !== "string" && "generic" in from && from.generic === "Record")
+          return to.fields.every((field) => field.optional)
         let overlap = !to.fields.length || record?.fields.length === 0
         const compatible = to.fields.every((field) => {
           const actual = this.field(from, field.name)
