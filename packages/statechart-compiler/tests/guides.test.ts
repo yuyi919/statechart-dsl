@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { expect, test } from "vite-plus/test"
+import { createActor, type AnyActorLogic } from "xstate"
 import { StatechartMcpServer } from "../src/mcp/server.js"
 import { validateStatechartSource } from "../src/browser.js"
 import { compileFixture } from "./compile-fixture.js"
@@ -36,7 +37,7 @@ async function valid(source: string) {
 
 test("MCP system prompt sections compose into a working machine", async () => {
   const parts = await guide("system-prompt", "prompts/statechart-system-prompt.md")
-  expect(parts).toHaveLength(13)
+  expect(parts).toHaveLength(14)
   const [
     types,
     sections,
@@ -51,7 +52,9 @@ test("MCP system prompt sections compose into a working machine", async () => {
     editor,
     notice,
     check,
+    order,
   ] = parts
+  await checkExample(order!, "order-check.sc", "implementOrderCheck")
   await checkExample(check!, "payment-check.sc", "implementPaymentCheck")
   await checkChildExample(child!)
   await checkExample(notice!, "receipt-notice.sc", "implementReceiptNotice")
@@ -67,7 +70,7 @@ test("MCP system prompt sections compose into a working machine", async () => {
 
 test("MCP manual complete program and contextual fragments validate", async () => {
   const parts = await guide("full-manual", "../../docs/dsl-syntax.md")
-  expect(parts).toHaveLength(13)
+  expect(parts).toHaveLength(14)
   const [
     full,
     payment,
@@ -82,7 +85,9 @@ test("MCP manual complete program and contextual fragments validate", async () =
     editor,
     notice,
     check,
+    order,
   ] = parts
+  await checkExample(order!, "order-check.sc", "implementOrderCheck")
   await checkExample(check!, "payment-check.sc", "implementPaymentCheck")
   await checkChildExample(child!)
   await checkExample(notice!, "receipt-notice.sc", "implementReceiptNotice")
@@ -125,4 +130,26 @@ test("semicolon after initial is invalid", async () => {
       )
     ).errorCount,
   ).toBeGreaterThan(0)
+})
+
+test("the order guide routes discounts and preserves both business failures", async () => {
+  const source = readFileSync(resolve(import.meta.dirname, "../examples/order-check.sc"), "utf8")
+  const { implementOrderCheck } = await compileFixture<{
+    implementOrderCheck: (bindings: Record<string, never>) => AnyActorLogic
+  }>(source)
+  const logic = implementOrderCheck({})
+  function run(member: boolean, amount: number, expired: boolean) {
+    const actor = createActor(logic, { input: { member, amount, expired } }).start()
+    const snapshot = actor.getSnapshot()
+    expect(snapshot.status).toBe("done")
+    return snapshot.output
+  }
+  expect(run(true, 500, false)).toEqual({ _adt: "Result", _tag: "Ok", value: 10 })
+  expect(run(false, 500, false)).toEqual({ _adt: "Result", _tag: "Ok", value: 0 })
+  expect(run(true, 501, false)).toEqual({
+    _adt: "Result",
+    _tag: "Err",
+    error: { _tag: "PaymentDeclined", reason: "limit" },
+  })
+  expect(run(true, 501, true)).toEqual({ _adt: "Result", _tag: "Err", error: { _tag: "Timeout" } })
 })

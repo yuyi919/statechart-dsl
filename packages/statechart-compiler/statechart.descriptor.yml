@@ -8,6 +8,7 @@ languages:
   - name: statechart
     description: >-
       StateClause (.sc) is a typed statechart language with nominal ADTs (data), newtypes, structural TS type aliases,
+      built-in Option and Result types, nominal errors and first rulesets with a failure clause,
       acyclic derived facts, multi-hit rulesets (first / collect / sum / max), pattern matching with where guards,
       hierarchical/parallel states, fixed and named timers (after and timeout), logical service requirements, actor failure types, state tags, shallow and deep history,
       targetless transitions, explicit reentry, internal events (raise), typed notifications (emit), async actor invocations, child machines with named inputs, typed machine input and output,
@@ -82,6 +83,10 @@ examples:
     description: Look up a receipt with a deadline, retry after a named delay, and record success using an authorized service.
     file: ./examples/payment-check.sc
     tags: [advanced, services, requires, failure, delays, invoke]
+  - name: Order Check
+    description: Look up a member discount and match a first rule's Result against a union of nominal errors.
+    file: ./examples/order-check.sc
+    tags: [advanced, Option, Result, error, failure, choice]
 
 documentation:
   - src: ../../docs/dsl-syntax.md

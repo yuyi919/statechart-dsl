@@ -26,10 +26,10 @@ data Decision {
 }
 ```
 
-- Use only built-ins or visible `data`, `newtype`, and `type` declarations. Top-level declarations are shared across .sc files in the same directory. Include all declarations in standalone MCP input. Machine declarations stay in that machine. Forward references work. User types take no type arguments.
+- Use only built-ins or visible `data`, `error`, `newtype`, and `type` declarations. Top-level declarations are shared across .sc files in the same directory. Include all declarations in standalone MCP input. Machine declarations stay in that machine. Forward references work. User types take no type arguments.
 - No arguments are needed for `string`, `number`, `boolean`, `null`, `undefined`, `void`, `unknown`, `never`, `any`, `object`, `bigint`, `symbol`, `Date`, `Error`, `RegExp`.
-- Supply one argument for `Promise`, `PromiseLike`, `Array`, `ReadonlyArray`, `Set`, `ReadonlySet`, `Partial`, `Required`, `Readonly`, `NonNullable`, `Awaited`.
-- Supply two arguments for `Record`, `Map`, `ReadonlyMap`, `Pick`, `Omit`, `Exclude`, `Extract`. Nested types like `Promise<Record<string, Money[]>>` are checked at every level. Previously accepted unknown names like `string2` and external names like `SDK.User` now fail validation.
+- Supply one argument for `Option`, `Promise`, `PromiseLike`, `Array`, `ReadonlyArray`, `Set`, `ReadonlySet`, `Partial`, `Required`, `Readonly`, `NonNullable`, `Awaited`.
+- Supply two arguments for `Result`, `Record`, `Map`, `ReadonlyMap`, `Pick`, `Omit`, `Exclude`, `Extract`. Nested types like `Promise<Record<string, Money[]>>` are checked at every level. Previously accepted unknown names like `string2` and external names like `SDK.User` now fail validation.
 - Construct values with `UserId("u_1")`, `Decision.Approve`, `Decision.Review("check")`.
 - Never write `new Decision.Review(...)` or object literals `{ ... }` as values (`ValueExpr` supports literals, `null`, paths, and constructor calls only).
 
@@ -37,7 +37,7 @@ data Decision {
 
 Inside `machine Name { ... }`, sections MUST come **before** `initial` and states:
 
-1. Declarations in any order: `data`/`newtype`/`type`, `input`, `output`, `context`, `events`, `internalEvents`, `emitted`, `actions`, `guards`, `actors`, `delays`, `facts`, `ruleset`.
+1. Declarations in any order: `data`/`error`/`newtype`/`type`, `input`, `output`, `context`, `events`, `internalEvents`, `emitted`, `actions`, `guards`, `actors`, `delays`, `facts`, `ruleset`.
 2. Optional `initial <stateName>` (required whenever the machine has states; must reference a direct child state).
 3. States: `state Name { ... }`, `choice Name { match ctx.amount { _ => Next } }`, `parallel Name { region R { ... } }`, `final Name`.
 
@@ -419,7 +419,60 @@ machine PaymentCheck {
 - List authorized services after `requires` on actors or actions, separated by commas. Omission permits no business services. Only actual dependencies propagate from each implementation and child alias. Newlines do not separate slots. Avoid bare names `failure` and `requires` in the middle of action, guard or delay lists.
 - Guards and delays are pure and synchronous. Neither accepts a failure or service clause. Declare local delay names in `delays`, then write `after retry` or `timeout deadline` without parentheses. Bind each delay to a function of `{ context, event }` returning milliseconds.
 
-## 15. Common Mistakes to Avoid
+## 15. Discount lookup and order checks (v6)
+
+```sc
+error PaymentDeclined(reason: string)
+error Timeout
+type PaymentError = PaymentDeclined | Timeout
+
+machine OrderCheck {
+  input { member: boolean amount: number expired: boolean }
+  context {
+    member: boolean = input.member
+    amount: number = input.amount
+    expired: boolean = input.expired
+    percent: number = 0
+    reason: string = ""
+  }
+  output: Result<number, PaymentError>
+
+  ruleset discount -> Option<number> {
+    | ctx.member => Option.Some(10)
+    | _ => Option.None
+  }
+  ruleset check -> number failure PaymentError {
+    | ctx.expired => Result.Err(Timeout())
+    | ctx.amount > 500 => Result.Err(PaymentDeclined("limit"))
+    | _ => Result.Ok(ctx.percent)
+  }
+
+  initial Lookup
+  choice Lookup {
+    match discount {
+      | Option.Some(rate) => Review assign { percent = rate }
+      | Option.None => Review
+    }
+  }
+  choice Review {
+    match check {
+      | Result.Ok(rate) => Accepted assign { percent = rate }
+      | Result.Err(PaymentDeclined(why)) => Declined assign { reason = why }
+      | Result.Err(Timeout()) => Expired
+    }
+  }
+  final Accepted output Result.Ok(ctx.percent)
+  final Declined output Result.Err(PaymentDeclined(ctx.reason))
+  final Expired output Result.Err(Timeout())
+}
+```
+
+- Use `Option.Some(x)` for a hit (even zero) and `Option.None` for a miss. Keep missing fields and `null` distinct. A missing required payload throws. Only use `Option.Some` with a missing number when the payload permits it, e.g. `Option<number | undefined>`.
+- Only `first` (including the default) permits `-> T failure E`. It means `-> Result<T, E>`. Return a complete Result on every arm. Use explicit Result for `collect`. A returned `Result.Err` is a normal match. A successful actor returning it goes to `onDone`.
+- Qualify built-in constructors. Avoid collisions with existing user declarations named `Option` or `Result`. Put nominal `error` declarations used in public signatures at module scope. Match all cases, including nested payloads. In `Result.Err(Timeout)`, `Timeout` binds any error. Write `Timeout()` to test the zero-field variant.
+- Use v6 for this model. `toReasonerFacts` rejects nested objects such as `Result.Err(PaymentDeclined("limit"))` with a TypeError. Read the original trace for nested values.
+
+## 16. Common Mistakes to Avoid
 
 1. **No floats**: write `intensity: number = 75`, never `0.75`.
 2. **No arithmetic expressions** (`ctx.x + 1` is not in the grammar): use `ruleset strategy sum` for additive scoring.

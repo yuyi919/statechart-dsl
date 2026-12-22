@@ -12,7 +12,7 @@ test("invalid programs cannot add domain coverage", async () => {
 
 test("descriptor corpus covers grammar rules independently of domain features", async () => {
   const report = await analyzeCorpus(exampleCorpus())
-  expect(report.scope).toMatchObject({ valid: 13, total: 13, invalid: [] })
+  expect(report.scope).toMatchObject({ valid: 14, total: 14, invalid: [] })
   expect(report.grammar.missing).toEqual([])
   for (const fragment of [
     "Requirements",
@@ -28,7 +28,11 @@ test("descriptor corpus covers grammar rules independently of domain features", 
   }
   expect(report.grammar.total).toBe(102)
   expect(report.grammar.diversity.entropy).toBeGreaterThan(0)
-  expect(report.domain.totalConstructs).toBe(77)
+  expect(report.domain.totalConstructs).toBe(80)
+  const order = report.domain.perFile.find((f) => f.name.endsWith("order-check.sc"))
+  expect(order?.covered).toEqual(
+    expect.arrayContaining(["OptionType", "ResultType", "ErrorDecl", "RulesetFailure"]),
+  )
   expect(report.domain.missing).toEqual([])
   const check = report.domain.perFile.find((f) => f.name.endsWith("payment-check.sc"))
   expect(check?.covered).toEqual(
@@ -153,5 +157,29 @@ test("legacy slot names and fixed timers do not count as operation clauses or na
     "FinalState",
     "AfterTransition",
     "TimeoutTransition",
+  ])
+})
+
+test("only explicit built-in type references count toward generic syntax coverage", async () => {
+  const report = await analyzeStatechartGrammarCoverage([
+    {
+      name: "legacy",
+      source:
+        "data Result { Ok } data Option { None } machine M { events { GO(r:Result, o:Option) } }",
+    },
+    {
+      name: "sugar",
+      source: 'machine M { ruleset pay -> string failure string { _ => Result.Ok("paid") } }',
+    },
+    {
+      name: "explicit",
+      source:
+        "machine M { ruleset pay -> Result<Option<string>, string> { _ => Result.Ok(Option.None) } }",
+    },
+  ])
+  expect(report.perFile.map((file) => file.covered)).toEqual([
+    ["DataDecl", "EventsSection"],
+    ["RulesetStrategyFirst", "RulesetFailure", "RuleWildcardArm"],
+    ["OptionType", "ResultType", "RulesetStrategyFirst", "RuleWildcardArm"],
   ])
 })

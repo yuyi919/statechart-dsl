@@ -173,11 +173,19 @@ JS
 
 宿主再导出含私有 ADT 品牌的已绑定逻辑时，生成自身的 `.d.ts` 可能报 TS4023，可显式标注类型，如 `const primary: ReturnType<typeof implementPaymentFlow> = ...`。
 
+## 折扣查询与订单失败
+
+将 [order-check.sc](../packages/statechart-compiler/examples/order-check.sc) 放进一个空目录，按上面的命令对该目录执行 `emit-pkg`，使用 v6 生成包。`implementOrderCheck({})` 创建机器逻辑，输入与结果见[语法手册](dsl-syntax.md#折扣查询与订单校验v6)。`rulesOrderCheck.evalRule_check` 的返回类型是 `Result<number, PaymentError>`，也就是 `number failure PaymentError` 的展开形式。
+
+生成器按需导出 `Option` 和 `Result`。两者使用 `_adt` 和 `_tag` 区分变体，`Some` 和 `Ok` 的载荷在 `value`，`Err` 的载荷在 `error`。先按标签窄化再读载荷。不同生成包的 `Option<number>` 或 `Result<number, string>` 可以互传。两份包独立声明的 `PaymentDeclined` 各有编译期品牌，包含它们的 Result 不能直接互传。顶层错误的 `PaymentDeclined.is(value)` 检查运行时形状，无法证明来源。
+
+Actor 成功返回 `Result.Err(...)` 时走 `onDone`。在 Effect 实现中，可用 `Effect.fail(PaymentDeclined("limit"))` 发出业务失败，用 `Effect.catchTag` 按标签处理。未处理的失败走 `onError`，由 `EffectFailure` 保留原始 Cause，以区分业务错误、缺陷和中断。纯 Promise 的拒绝值仍为 `unknown`。
+
 ## 支持范围与验收
 
 支持顶层 `type` 别名、普通状态、终态、嵌套状态、并行区域、entry、exit、事件和定时转移。相同触发器按源码顺序尝试，守卫通过后才将动作入队。全部拒绝时事件可继续冒泡。参数支持字面量、事件与上下文字段。每个 Actor 独立初始化上下文，支持机器输入、字面量和构造器作为初值。省略默认值时，直接声明的 `string`、`number`、`boolean` 分别初始化为空字符串、0、false。允许 `undefined` 的类型及其别名（如 `type Maybe = string | undefined`）初始化为 `undefined`。其他类型须显式给出默认值，例如 `newtype OrderId = string` 对应 `context { id: OrderId = OrderId("pending") }`。缺失时生成失败，不会自动切换目标。
 
-支持共享与机内声明的 `type`、`data`、`newtype`，以及 `first`、`collect`、`sum`、`max` 四种规则策略。[支付路由](dsl-syntax.md#纯路由与容器完成)的 `choice` 可用模式绑定传参和赋值，不能执行动作。事件 `match` 对每次决策求值一次，按声明顺序匹配并将绑定值传给动作。以 `RiskOrderFlow` 为例，`rulesRiskOrderFlow.evalRule_evaluateOrderWithTrace({ context, event })` 返回结果、派生事实与命中分支，`evalRule_evaluateOrder` 只返回结果。上下文可从 Actor 的 `getSnapshot().context` 取得。
+支持共享与机内声明的 `type`、`data`、`newtype`、`error`，以及 `first`、`collect`、`sum`、`max` 四种规则策略。[支付路由](dsl-syntax.md#纯路由与容器完成)的 `choice` 可用模式绑定传参和赋值，不能执行动作。事件 `match` 对每次决策求值一次，按声明顺序匹配并将绑定值传给动作。以 `RiskOrderFlow` 为例，`rulesRiskOrderFlow.evalRule_evaluateOrderWithTrace({ context, event })` 返回结果、派生事实与命中分支，`evalRule_evaluateOrder` 只返回结果。上下文可从 Actor 的 `getSnapshot().context` 取得。
 
 本机异步 Actor 通过工厂参数中的 `actors` 绑定。实现接收声明的位置参数，最后一个参数是 `AbortSignal`，返回 Promise。退出调用状态时应监听取消信号，释放外部资源。完成值可通过 `event.output` 传递，拒绝值 `event.error` 为 `unknown`，宿主需先检查类型。普通自转移不会重新进入状态。例如 `OrderFlow` 选中 `canRetry` 分支时只执行转移动作，仍停留在 `charging`，不会再次发起扣款。
 

@@ -35,6 +35,7 @@ import {
   isLiteralType,
   isMatchTransitionBody,
   isNamedPatternArg,
+  isNamedTypeRef,
   isNewtypeDecl,
   isNullValue,
   isOutputSection,
@@ -64,6 +65,8 @@ export const TRACKED_GRAMMAR_CONSTRUCTS = [
   "NewtypeDecl",
   "TypeAliasDecl",
   "MachineScopedTypeDecl",
+  "OptionType",
+  "ResultType",
   "UnionType",
   "ArrayType",
   "RecordType",
@@ -93,6 +96,7 @@ export const TRACKED_GRAMMAR_CONSTRUCTS = [
   "RulesetStrategyCollect",
   "RulesetStrategySum",
   "RulesetStrategyMax",
+  "RulesetFailure",
   "RuleWildcardArm",
   "RuleBinaryAndOr",
   "RuleUnaryBang",
@@ -180,6 +184,10 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
     if (isDataDecl(node)) hits.add("DataDecl")
     if (isNewtypeDecl(node)) hits.add("NewtypeDecl")
     if (isTypeAliasDecl(node)) hits.add("TypeAliasDecl")
+    if (isNamedTypeRef(node) && node.typeArgs.length) {
+      if (node.name === "Option") hits.add("OptionType")
+      if (node.name === "Result") hits.add("ResultType")
+    }
     if (isUnionType(node) && node.members.length > 1) hits.add("UnionType")
     if (isPostfixType(node) && node.arrayDims.length > 0) hits.add("ArrayType")
     if (isRecordType(node)) hits.add("RecordType")
@@ -208,6 +216,7 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
     if (isFactsSection(node)) hits.add("FactsSection")
 
     if (isRulesetDecl(node)) {
+      if (node.failure) hits.add("RulesetFailure")
       const strat = node.strategy ?? "first"
       if (strat === "first") hits.add("RulesetStrategyFirst")
       else if (strat === "collect") hits.add("RulesetStrategyCollect")

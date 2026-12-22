@@ -97,17 +97,25 @@ machine Greeting {
 | `type Payload = { score: number, note?: string }`     | 对象结构类型（`?` 表示可选）。**禁止在 `{ ... }` 内使用 `_tag` 或 `_adt`**（与上面两种类型的内部标签冲突） |
 | `type Mixed = Decision \| UserId \| "bypass" \| null` | 自由混用多种类型、字符串/数字字面量与 `null`                                                               |
 
-命名类型可以前向引用。CLI 与语言服务器把同一目录中的 `.sc` 文件视为一个模块。顶层 `data`、`newtype`、`type`、`services` 中的服务和 `machine` 共用名称，重名时在两处声明上报错。类型可以单独放在同目录的 `types.sc` 中，机内声明只在该机内可见。不同机器可以声明同名私有类型。单台机器的私有类型不能重名，也不能与同一生成文件中的顶层类型重名，包括经其他类型间接引入的声明。子目录和相邻目录各自独立。浏览器和 MCP 接收独立源码时只使用该文本中的声明。
+命名类型可以前向引用。CLI 与语言服务器把同一目录中的 `.sc` 文件视为一个模块。顶层 `data`、`error`、`newtype`、`type`、`services` 中的服务和 `machine` 共用名称，重名时在两处声明上报错。类型可以单独放在同目录的 `types.sc` 中，机内声明只在该机内可见。不同机器可以声明同名私有类型。单台机器的私有类型不能重名，也不能与同一生成文件中的顶层类型重名，包括经其他类型间接引入的声明。子目录和相邻目录各自独立。浏览器和 MCP 接收独立源码时只使用该文本中的声明。
 
 例如，`types.sc` 声明 `newtype OrderId = string`，同目录的 `orders.sc` 可直接写 `machine Orders { events { LOAD(id: OrderId) } }`。CLI 检查单个文件时会验证它引用的共享类型。检查目录时会报告所有文件的错误。`invoke` 可引用本机的 Actor 或[同目录子机](#同目录子机调用)。
 
 自定义类型不接收类型参数。内置类型按参数个数分组如下。
 
 - 无参数的类型包括 `string`、`number`、`boolean`、`undefined`、`void`、`unknown`、`never`、`any`、`object`、`bigint`、`symbol`、`Date`、`Error`、`RegExp`。另可直接写字面量类型 `null`。
-- 接收一个参数的类型包括 `Promise`、`PromiseLike`、`Array`、`ReadonlyArray`、`Set`、`ReadonlySet`、`Partial`、`Required`、`Readonly`、`NonNullable`、`Awaited`。
-- 接收两个参数的类型包括 `Record`、`Map`、`ReadonlyMap`、`Pick`、`Omit`、`Exclude`、`Extract`。
+- 接收一个参数的类型包括 `Option`、`Promise`、`PromiseLike`、`Array`、`ReadonlyArray`、`Set`、`ReadonlySet`、`Partial`、`Required`、`Readonly`、`NonNullable`、`Awaited`。
+- 接收两个参数的类型包括 `Result`、`Record`、`Map`、`ReadonlyMap`、`Pick`、`Omit`、`Exclude`、`Extract`。
 
 旧脚本中未声明的类型名（如 `string2`）和外部限定名（如 `SDK.User`）现在会报错。请修正拼写或在模块中声明对应类型，如 `type User = { id: string }`。嵌套类型如 `Promise<Record<string, User[]>>` 会逐层检查名称与参数个数。类型兼容性和泛型约束仍由 TypeScript 检查。
+
+### 查询结果与名义错误
+
+内建 `Option`、`Result`、名义 `error` 和规则集的 `failure` 子句需要 v6。使用 CLI 时选择默认目标或显式传入 `--target v6`。
+
+- `Option<T>` 用 `Option.Some(x)` 表示查到值，`Option.None` 表示查无记录。`Option.Some(0)` 仍是命中。可省字段 `note?: string`、必填可空字段 `note: string | null` 和 `Option<string>` 含义不同，不能自动互转。
+- `Result<T, E>` 用 `Result.Ok(value)` 或 `Result.Err(error)` 返回业务结果。可嵌套为 `Promise<Result<Option<number>, PaymentError>>`。内建构造器需写全名。已有 `data Result` 等声明保留原义，同作用域再用对应内建泛型或借 `failure` 引入同名内建类型会报冲突。
+- `error PaymentDeclined(reason: string)` 声明名义错误。`PaymentDeclined("limit")` 产生 `{ _tag: "PaymentDeclined", reason: "limit" }`，没有 `_adt`。可用 `type PaymentError = PaymentDeclined | Timeout` 合并多个错误。机内声明仅供内部使用，公开的 Actor 失败类型和机器输出所涉及的错误都应放在文件顶层，包括经别名或容器引用的错误。
 
 ## 4. `machine` 内部声明块
 
@@ -228,7 +236,7 @@ facts {
 ## 6. `ruleset`：规则表与 4 种命中策略
 
 ```text
-ruleset <规则名> [strategy first | collect | sum | max] -> <返回类型> {
+ruleset <规则名> [strategy first | collect | sum | max] -> <返回类型> [failure <错误类型>] {
   | <条件表达式> => <返回值>
   ...
   | _ => <兜底返回值>
@@ -243,6 +251,8 @@ ruleset <规则名> [strategy first | collect | sum | max] -> <返回类型> {
 | `collect`       | 收集**所有**命中分支的结果为数组 | 打标签（如 `tags -> string[]`）  | 无命中默认值为 `[]`，写 `_ => "neutral"` 则为 `["neutral"]`                                             |
 | `sum`           | 对所有命中分支求和               | 累加增量（如 `scoreDelta`）      | 返回类型必须是 `number`，无命中时默认返回 `0`                                                           |
 | `max`           | 取所有命中分支最大值             | 取情绪峰值（如 `peakIntensity`） | 返回类型必须是 `number`；0 条命中且无 `_` 时返回 `0`                                                    |
+
+仅 `first`（含默认策略）支持 `-> T failure E`，等价于 `-> Result<T, E>`。每一臂都要返回完整的 Result，编译器不会自动补 `Ok`。`collect` 可显式写 `-> Result<T, E>`，按顺序收集各次命中的结果并保留重复值。规则返回 `Err` 仍算命中，不触发 `onError`。零命中的 `first` 和耗尽求值预算仍会报错。
 
 `sum` 省略冗余的 `_ => 0`。多命中策略只在没有条件命中时使用显式兜底。无命中默认值不参与比较，例如 `max` 命中 -20、-10 时，写了 `_ => 10` 仍返回 -10。显式兜底保留 wildcard 轨迹，省略时命中列表为空，两者都不导出贡献。规则集名称不能重复或占用 `rule_contribution`、`fact_` 前缀。
 
@@ -260,7 +270,9 @@ ruleset maybeCount -> number | undefined { _ => event.n }
 
 若改写成 `ruleset count -> number { _ => event.n }`，收到 B 时会抛出 `TypeError: Missing required value: count#0 event.n`。`#0` 指第一条分支。直接读取、经 facts 转取和嵌套路径都适用。条件中读取缺失字段仍得到 `undefined`。
 
-检查依据是命中分支的结果类型、`collect` 的元素类型，或 `data`、`newtype` 构造参数各自的类型。类型别名会展开。允许 `undefined` 的类型包括包含它的联合类型，以及 `unknown`、`any`、`void`。外层结果可选不会放宽构造参数的要求。升级现有脚本时，请检查直接返回某个事件特有字段的分支。
+检查依据是命中分支的结果类型、`collect` 的元素类型，或 `data`、`newtype`、`error`、`Option`、`Result` 构造参数各自的类型。类型别名会展开。允许 `undefined` 的类型包括包含它的联合类型，以及 `unknown`、`any`、`void`。外层结果可选不会放宽构造参数的要求。升级现有脚本时，请检查直接返回某个事件特有字段的分支。
+
+例如收到 B 时，`Option.Some(event.n)` 在 `Option<number>` 下抛出 `TypeError`，在 `Option<number | undefined>` 下保留自有字段 `value: undefined`，两者都不会变成 `Option.None`。
 
 条件表达式支持：
 
@@ -588,6 +600,64 @@ machine PaymentCheck {
   }
 }
 ```
+
+### 折扣查询与订单校验（v6）
+
+```sc
+error PaymentDeclined(reason: string)
+error Timeout
+type PaymentError = PaymentDeclined | Timeout
+
+machine OrderCheck {
+  input { member: boolean amount: number expired: boolean }
+  context {
+    member: boolean = input.member
+    amount: number = input.amount
+    expired: boolean = input.expired
+    percent: number = 0
+    reason: string = ""
+  }
+  output: Result<number, PaymentError>
+
+  ruleset discount -> Option<number> {
+    | ctx.member => Option.Some(10)
+    | _ => Option.None
+  }
+  ruleset check -> number failure PaymentError {
+    | ctx.expired => Result.Err(Timeout())
+    | ctx.amount > 500 => Result.Err(PaymentDeclined("limit"))
+    | _ => Result.Ok(ctx.percent)
+  }
+
+  initial Lookup
+  choice Lookup {
+    match discount {
+      | Option.Some(rate) => Review assign { percent = rate }
+      | Option.None => Review
+    }
+  }
+  choice Review {
+    match check {
+      | Result.Ok(rate) => Accepted assign { percent = rate }
+      | Result.Err(PaymentDeclined(why)) => Declined assign { reason = why }
+      | Result.Err(Timeout()) => Expired
+    }
+  }
+  final Accepted output Result.Ok(ctx.percent)
+  final Declined output Result.Err(PaymentDeclined(ctx.reason))
+  final Expired output Result.Err(Timeout())
+}
+```
+
+把[完整示例](../packages/statechart-compiler/examples/order-check.sc)保存到独立目录。未过期且金额为 500 时，会员得到 `Result.Ok(10)`，非会员查无折扣，沿用初值并得到 `Result.Ok(0)`。金额为 501 时返回 `Result.Err(PaymentDeclined("limit"))`。过期优先返回 `Result.Err(Timeout())`。
+
+`match` 与 `choice` 每次决策只求值一次。`Result.Err(PaymentDeclined(why))` 把原因绑定给当前分支。写成 `PaymentDeclined("limit")` 只能覆盖该原因。无参错误的构造与位置模式都要写 `Timeout()`，`Result.Err(Timeout)` 会把任意错误绑定给名为 `Timeout` 的变量。Actor 成功交付 `Result.Err(...)` 时仍走 `onDone`。
+
+### 导出推理事实
+
+`toReasonerFacts` 将标量结果或派生字段导出为 `[subject, 标量]`，扁平的带标签值导出为 `[subject, 标签, ...标量载荷]`。默认主体为 `"user"`，例如 `Option.Some(10)` 导出 `["user", "Some", 10]`，`Option.None` 导出 `["user", "None"]`。派生字段本身为 `undefined` 时省略对应的 `fact_` 事实。
+
+`null`、非有限数、载荷中的 `undefined` 或嵌套对象无法无损表示。`Result.Err(PaymentDeclined("limit"))` 和 `Result.Err(Timeout())` 的 `error` 均为对象，整个导出抛出 `TypeError`。原始轨迹仍保留完整结果、派生事实和命中分支。
 
 ## 8. 模式匹配写法速查
 
