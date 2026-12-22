@@ -30,6 +30,8 @@ Complete human- and LLM-facing reference: see [docs/dsl-syntax.md](../../../docs
 
 9. **Control flow (v6)**. Use one `timeout` per state alongside `after`. Omit the arrow for a targetless action or assignment. Put `reenter` after the destination and supply all required state inputs again. A history node needs a non-history sibling fallback. Shallow history restores a direct child, deep history restores the previous descendants. Restored nodes cannot require saved inputs. Use quoted `tags` on states and parallel states. See [DocumentEditor](../../../packages/statechart-compiler/examples/document-editor.sc).
 
+10. **Event direction (v6)**. Use `events` for external input, `internalEvents` for `raise`, and `emitted` for `emit`. Only the first two can trigger `on`. Event names must be unique across all three sections. Supply positional payloads, reserve `type` and avoid unbounded internal loops. See [ReceiptNotice](../../../packages/statechart-compiler/examples/receipt-notice.sc).
+
 ## Workspace Commands
 
 - Compile all web statecharts: `vp run compile:statecharts`.

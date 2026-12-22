@@ -1,7 +1,10 @@
 import { normalizeDiagnostics } from "./diagnostics.js"
 import { AstUtils, EmptyFileSystem, URI, type LangiumDocument } from "langium"
 import {
+  isActionCall,
   isActionsSection,
+  isInternalEventsSection,
+  isEmittedSection,
   isActorsSection,
   isAfterTransition,
   isAssignment,
@@ -64,6 +67,10 @@ export const TRACKED_GRAMMAR_CONSTRUCTS = [
   "OutputSection",
   "ContextSection",
   "EventsSection",
+  "InternalEventsSection",
+  "EmittedSection",
+  "RaiseEvent",
+  "EmitEvent",
   "ActionsSection",
   "GuardsSection",
   "ActorsSection",
@@ -169,6 +176,10 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
     if (isOutputSection(node)) hits.add("OutputSection")
     if (isContextSection(node)) hits.add("ContextSection")
     if (isEventsSection(node)) hits.add("EventsSection")
+    if (isInternalEventsSection(node)) hits.add("InternalEventsSection")
+    if (isEmittedSection(node)) hits.add("EmittedSection")
+    if (isActionCall(node) && node.kind)
+      hits.add(node.kind === "raise" ? "RaiseEvent" : "EmitEvent")
     if (isActionsSection(node)) hits.add("ActionsSection")
     if (isGuardsSection(node)) hits.add("GuardsSection")
     if (isActorsSection(node)) hits.add("ActorsSection")

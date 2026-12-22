@@ -1,6 +1,6 @@
 # StateClause 与 XState v6 能力对照表
 
-基线为 TASK-32 的声明式控制流。[工作区版本配置](../pnpm-workspace.yaml)和[锁文件](../pnpm-lock.yaml)固定 **xstate@6.0.0-beta.14**。`generate`、Web 与 [`emit-pkg`](emit-pkg.md) 共用 [v6 生成器](../packages/statechart-compiler/src/v6/emit.ts)。[显式 v5 回退](../README.md#从-v5-迁移与回退)和 [Phase 0 手写 IR 实验](adr/0006-checkout-generation.md)另行验证。
+基线为 TASK-33 的事件协议。[工作区版本配置](../pnpm-workspace.yaml)和[锁文件](../pnpm-lock.yaml)固定 **xstate@6.0.0-beta.14**。`generate`、Web 与 [`emit-pkg`](emit-pkg.md) 共用 [v6 生成器](../packages/statechart-compiler/src/v6/emit.ts)。[显式 v5 回退](../README.md#从-v5-迁移与回退)和 [Phase 0 手写 IR 实验](adr/0006-checkout-generation.md)另行验证。
 
 本表从 [`.sc` 语法](dsl-syntax.md)出发。**支持**表示语法和生成器均有实现，**部分**只覆盖列出的形式，**缺口**表示缺少专用声明，**宿主**表示由消费项目负责。表中的缺口仅描述 StateClause，不能据此判断上游 beta 的支持范围。
 
@@ -34,9 +34,9 @@
 | 参数化守卫、动作   | 支持 | `implement<Name>` 接收同步 boolean 守卫和 void 动作。按声明顺序传参，有上下文字段时末尾追加含只读 context 和 event 的作用域                                          | [订单产物](../apps/web/src/generated/order-flow.machine.ts)                   |
 | 守卫组合与状态判断 | 缺口 | 每个直接转移只能引用一个守卫。规则里的布尔运算只用于规则表达式                                                                                                       | `GuardCall`、`RuleExpr`                                                       |
 | 上下文更新         | 支持 | 事件、定时、match、容器完成和 invoke 分支支持 `assign` 浅补丁。所有右值和转移动作读旧快照，entry 和终态输出读新快照                                                  | [运行测试](../packages/statechart-compiler/tests/assignment-actor.test.ts)    |
-| 内部事件与取消     | 缺口 | 无内建 raise 或 cancel。同名自定义动作只调用宿主实现                                                                                                                 | `ActionCall`                                                                  |
+| 内部事件与取消     | 部分 | internalEvents 只能由 raise 触发，按入队顺序处理。无显式 cancel                                                                                                      | [事件消费者](../packages/statechart-compiler/tests/event-consumer.mts.txt)    |
 | 消息与动态子 Actor | 缺口 | 无消息转发、动态 spawn 或显式 stopChild。invoke 随调用状态启停                                                                                                       | `ActionCall`                                                                  |
-| 动作编排和对外事件 | 缺口 | 生成器内部用 enqueue 保序。DSL 无专用编排、emit、log 或对外事件类型                                                                                                  | `actions`、`renderEdge`                                                       |
+| 动作编排和对外事件 | 部分 | emitted 声明通知类型，emit 交给 actor.on 监听器，不触发本机转移。无专用 log                                                                                          | [付款通知](../packages/statechart-compiler/examples/receipt-notice.sc)        |
 | 标签与元数据       | 部分 | state 和 parallel 可声明 tags，由快照 hasTag 查询。无 meta 或 description                                                                                            | [控制流测试](../packages/statechart-compiler/tests/control-consumer.mts.txt)  |
 
 ## Actor 与运行环境
@@ -52,6 +52,6 @@
 ## StateClause 扩展与验证边界
 
 - [订单风控](../apps/web/statecharts/risk-order.sc)和[情绪输入](../apps/web/statecharts/emotion-intake.sc)使用 facts、ruleset 及模式匹配。[规则生成器](../packages/statechart-compiler/src/v6/rules.ts)支持 first、collect、sum、max。每次进入 `match` 决策只求值一次，分支判断和动作绑定复用同一结果。不同决策各自求值。
-- [静态诊断](../packages/statechart-compiler/tests/machine-values.test.ts)检查机器输入、赋值与终态结果，重复写键报错，转移动作读取同一补丁写入的字段时警告。显式 v5 拒绝这些新增语法以及[状态输入与约束](dsl-syntax.md#状态输入与-typestate-约束)、[纯路由与容器完成](dsl-syntax.md#纯路由与容器完成)及[声明式控制流](dsl-syntax.md#超时无目标转移重入与历史)。
+- [静态诊断](../packages/statechart-compiler/tests/machine-values.test.ts)检查机器输入、赋值与终态结果，重复写键报错，转移动作读取同一补丁写入的字段时警告。显式 v5 拒绝这些新增语法以及[状态输入与约束](dsl-syntax.md#状态输入与-typestate-约束)、[纯路由与容器完成](dsl-syntax.md#纯路由与容器完成)、[声明式控制流](dsl-syntax.md#超时无目标转移重入与历史)及[内部事件与对外通知](dsl-syntax.md#公开事件内部事件与对外通知)。
 - [规则差分测试](../packages/statechart-compiler/tests/rule-differential.test.ts)对照 AOT 与[浏览器解释器](../packages/statechart-compiler/src/runtime/live-rules.ts)。函数式机器导出含 `@code` 的 JSON 后，XState CLI 返回 `EVALUATOR_REQUIRED`。复现纯数据对照、类型正负例与 Actor 轨迹见[四层验证](../CONTRIBUTING.md#xstate-v6-四层验证)。
 - 升级 XState 或修改[语法](../packages/statechart-compiler/src/language/statechart.langium)、[校验器](../packages/statechart-compiler/src/language/statechart-validator.ts)或生成器时同步复核基线。新增支持附可编译样例或产物，涉及时序、退出和取消时附运行断言。

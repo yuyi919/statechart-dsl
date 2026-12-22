@@ -12,7 +12,7 @@ test("invalid programs cannot add domain coverage", async () => {
 
 test("descriptor corpus covers grammar rules independently of domain features", async () => {
   const report = await analyzeCorpus(exampleCorpus())
-  expect(report.scope).toMatchObject({ valid: 11, total: 11, invalid: [] })
+  expect(report.scope).toMatchObject({ valid: 12, total: 12, invalid: [] })
   expect(report.grammar.missing).toEqual([])
   for (const fragment of [
     "EdgeTarget",
@@ -24,10 +24,14 @@ test("descriptor corpus covers grammar rules independently of domain features", 
     expect(report.scope.excluded).toContain(fragment)
     expect(report.grammar.usage).not.toHaveProperty(fragment)
   }
-  expect(report.grammar.total).toBe(93)
+  expect(report.grammar.total).toBe(95)
   expect(report.grammar.diversity.entropy).toBeGreaterThan(0)
-  expect(report.domain.totalConstructs).toBe(65)
+  expect(report.domain.totalConstructs).toBe(69)
   expect(report.domain.missing).toEqual([])
+  const notice = report.domain.perFile.find((f) => f.name.endsWith("receipt-notice.sc"))
+  expect(notice?.covered).toEqual(
+    expect.arrayContaining(["InternalEventsSection", "EmittedSection", "RaiseEvent", "EmitEvent"]),
+  )
   const editor = report.domain.perFile.find((f) => f.name.endsWith("document-editor.sc"))
   expect(editor?.covered).toEqual(
     expect.arrayContaining([
@@ -98,4 +102,18 @@ test("a guarded timeout is distinct from after and control keywords used as name
     "FinalState",
     "TimeoutTransition",
   ])
+})
+
+test("ordinary action names do not count as event operations", async () => {
+  const report = await analyzeStatechartGrammarCoverage([
+    {
+      name: "legacy",
+      source: `machine emitted {
+      actions { raise emit }
+      initial internalEvents
+      state internalEvents { entry raise, emit }
+    }`,
+    },
+  ])
+  expect(report.covered).toEqual(["ActionsSection", "CompoundState", "EntryHook"])
 })

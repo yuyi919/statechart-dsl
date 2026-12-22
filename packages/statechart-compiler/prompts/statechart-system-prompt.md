@@ -37,7 +37,7 @@ data Decision {
 
 Inside `machine Name { ... }`, sections MUST come **before** `initial` and states:
 
-1. Declarations in any order: `data`/`newtype`/`type`, `input`, `output`, `context`, `events`, `actions`, `guards`, `actors`, `facts`, `ruleset`.
+1. Declarations in any order: `data`/`newtype`/`type`, `input`, `output`, `context`, `events`, `internalEvents`, `emitted`, `actions`, `guards`, `actors`, `facts`, `ruleset`.
 2. Optional `initial <stateName>` (required whenever the machine has states; must reference a direct child state).
 3. States: `state Name { ... }`, `choice Name { match ctx.amount { _ => Next } }`, `parallel Name { region R { ... } }`, `final Name`.
 
@@ -65,7 +65,7 @@ actors {
 
 - For v6 generation, give context fields explicit initializers using machine input, literals or constructors unless they are directly typed as `string`, `number`, `boolean` or allow `undefined` (including through aliases).
 - Reference context fields via `ctx.<field>`, event fields via `event.<param>`, and derived facts via `facts.<factName>`.
-- No commas between lines in `context`, `events`, `actions`, `guards`, `actors`, `facts`, or `ruleset` arms.
+- No commas between lines in `context`, `events`, `internalEvents`, `emitted`, `actions`, `guards`, `actors`, `facts`, or `ruleset` arms.
 
 ## 5. `facts` (Single-Pass Acyclic Derived Booleans)
 
@@ -360,7 +360,31 @@ machine DocumentEditor {
 - Declare history in a compound state or region. Give a direct non-history sibling as fallback. Shallow history restores a direct child and follows its initial path. Deep history restores the previous active descendants. Neither restores state inputs or rolls back context. Keep direct children parameterless for shallow history and all descendants parameterless for deep history. Respect ancestor inputs and all possible restored states' `where` constraints.
 - Declare quoted tags on `state` or `parallel`. The host can query `actor.getSnapshot().hasTag("open")`. Explicit v5 generation rejects these new constructs.
 
-## 13. Common Mistakes to Avoid
+## 13. Public events, internal events and notifications (v6)
+
+```sc
+machine ReceiptNotice {
+  events { PAY(id: string) }
+  internalEvents { CONFIRM(id: string) }
+  emitted { Paid(id: string) }
+
+  initial Ready
+  state Ready {
+    on PAY -> Checking / raise CONFIRM(event.id)
+  }
+  state Checking {
+    on CONFIRM -> Done / emit Paid(event.id)
+  }
+  final Done
+}
+```
+
+- Declare externally sendable events in `events`. Declare internal events in `internalEvents` and queue them with `raise`. Handle either kind with `on`. Here the current transition finishes before `Checking` handles `CONFIRM`. Raised events run in FIFO order before the next external event. Avoid unbounded raise loops.
+- Declare outgoing notifications in `emitted`. Use `emit` for subscribers such as `actor.on("Paid", listener)`. Never handle a notification with `on` or send it to the actor.
+- Use distinct names across all three event sections. Reserve the payload field `type`. Match argument count, order and types. Hook payload fields may be absent. Timers and container completions lack business event fields.
+- Mix `raise NEXT`, `emit Saved(event.id)` and host actions in comma-separated action lists on transitions or entry and exit hooks. Keep choice arms pure. Explicit v5 generation rejects internal events and notifications.
+
+## 14. Common Mistakes to Avoid
 
 1. **No floats**: write `intensity: number = 75`, never `0.75`.
 2. **No arithmetic expressions** (`ctx.x + 1` is not in the grammar): use `ruleset strategy sum` for additive scoring.

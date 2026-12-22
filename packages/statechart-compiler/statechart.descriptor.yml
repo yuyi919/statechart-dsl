@@ -10,7 +10,7 @@ languages:
       StateClause (.sc) is a typed statechart language with nominal ADTs (data), newtypes, structural TS type aliases,
       acyclic derived facts, multi-hit rulesets (first / collect / sum / max), pattern matching with where guards,
       hierarchical/parallel states, timers (after and timeout), state tags, shallow and deep history,
-      targetless transitions, explicit reentry, async actor invocations, child machines with named inputs, typed machine input and output,
+      targetless transitions, explicit reentry, internal events (raise), typed notifications (emit), async actor invocations, child machines with named inputs, typed machine input and output,
       transient choices, container completion, state inputs, context refinements and explicit context assignments. It compiles to XState v6 TypeScript.
     caseInsensitive: false
     grammar: ./src/language/statechart.langium
@@ -74,6 +74,10 @@ examples:
     description: Warn before pausing, mark edits without resetting the timeout, reenter the review step and resume from shallow or deep history.
     file: ./examples/document-editor.sc
     tags: [intermediate, timeout, history, tags, targetless, reenter]
+  - name: Receipt Notice
+    description: A public PAY triggers internal confirmation and a typed Paid notification for subscribers.
+    file: ./examples/receipt-notice.sc
+    tags: [intermediate, events, internalEvents, emitted, raise, emit]
 
 documentation:
   - src: ../../docs/dsl-syntax.md

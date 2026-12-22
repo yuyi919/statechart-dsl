@@ -36,10 +36,23 @@ async function valid(source: string) {
 
 test("MCP system prompt sections compose into a working machine", async () => {
   const parts = await guide("system-prompt", "prompts/statechart-system-prompt.md")
-  expect(parts).toHaveLength(11)
-  const [types, sections, facts, sum, state, nested, payment, status, routing, child, editor] =
-    parts
+  expect(parts).toHaveLength(12)
+  const [
+    types,
+    sections,
+    facts,
+    sum,
+    state,
+    nested,
+    payment,
+    status,
+    routing,
+    child,
+    editor,
+    notice,
+  ] = parts
   await checkChildExample(child!)
+  await checkExample(notice!, "receipt-notice.sc", "implementReceiptNotice")
   await checkExample(editor!, "document-editor.sc", "implementDocumentEditor")
   await checkExample(payment!, "payment-receipt.sc", "implementPaymentReceipt")
   await checkExample(routing!, "payment-routing.sc", "implementPaymentRouting")
@@ -52,9 +65,23 @@ test("MCP system prompt sections compose into a working machine", async () => {
 
 test("MCP manual complete program and contextual fragments validate", async () => {
   const parts = await guide("full-manual", "../../docs/dsl-syntax.md")
-  expect(parts).toHaveLength(11)
-  const [full, payment, status, facts, counts, arm, match, parallel, routing, child, editor] = parts
+  expect(parts).toHaveLength(12)
+  const [
+    full,
+    payment,
+    status,
+    facts,
+    counts,
+    arm,
+    match,
+    parallel,
+    routing,
+    child,
+    editor,
+    notice,
+  ] = parts
   await checkChildExample(child!)
+  await checkExample(notice!, "receipt-notice.sc", "implementReceiptNotice")
   await checkExample(editor!, "document-editor.sc", "implementDocumentEditor")
   await checkExample(payment!, "payment-receipt.sc", "implementPaymentReceipt")
   await checkExample(routing!, "payment-routing.sc", "implementPaymentRouting")

@@ -111,10 +111,12 @@ machine Greeting {
 
 ## 4. `machine` 内部声明块
 
-所有声明区块（`input`、`output`、`context`、`events`、`actions`、`guards`、`actors`、`facts`、`ruleset` 和机内类型声明）必须放在 `initial` 和所有状态（`state`、`choice`、`parallel`、`final`）之前。脚本中的 `ctx.*` 对应 CLI `eval -i` 输入的 `context` 对象，顶层键不能写成 `ctx`。
+所有声明区块（`input`、`output`、`context`、`events`、`internalEvents`、`emitted`、`actions`、`guards`、`actors`、`facts`、`ruleset` 和机内类型声明）必须放在 `initial` 和所有状态（`state`、`choice`、`parallel`、`final`）之前。脚本中的 `ctx.*` 对应 CLI `eval -i` 输入的 `context` 对象，顶层键不能写成 `ctx`。
 
 - `context { name: type = defaultValue }`：每个 Actor 独立初始化。v6 对直接声明的 `string`、`number`、`boolean` 分别补 `""`、`0`、`false`。允许 `undefined` 的类型（包括多层 `type` 别名）可省略并初始化为 `undefined`。其他类型须显式给出初值，可以用机器输入、字面量或构造器，例如 `tone: Tone = Tone.Harsh(1)`。缺少默认值可能通过语法校验，但会导致 v6 生成失败。
 - `events { EVENT_NAME(param: type, ...) }`：外部输入事件及载荷字段。
+- `internalEvents { EVENT_NAME(param: type) }`：由本机 `raise` 触发、用 `on` 处理的内部事件。
+- `emitted { EventName(param: type) }`：由 `emit` 发给宿主订阅者的通知。
 - `actions { actionName(param: type, ...) }`：转移或进入/退出时触发的动作（只能传声明过的参数个数）。
 - `guards { guardName(param: type, ...) }`：用于直连转移 `[guard(arg)]` 的守卫函数（真实实现在宿主 TypeScript 中提供）。
 - `actors { actorName(param: type): returnType }`：用于 `invoke` 异步调用的声明。
@@ -494,6 +496,47 @@ machine DocumentEditor {
 - **标签与图示**。`state` 和 `parallel` 可用 `tags` 声明逗号分隔的字符串。宿主用 `actor.getSnapshot().hasTag("open")` 查询，编辑期间为真，暂停时为假。Mermaid 把标签和无目标效果（`targetless`）写在状态说明中，箭头标出 `timeout`、`reenter` 和历史回退（`fallback`）。
 
 本节新增语法仅支持 v6，显式 `--target v5` 会拒绝生成。
+
+### 公开事件、内部事件与对外通知
+
+[付款通知](../packages/statechart-compiler/examples/receipt-notice.sc)把一次付款分成两个步骤。宿主发送 `PAY`，机器进入 `Checking` 后处理内部事件 `CONFIRM`，再通知订阅者 `Paid`。宿主只需发送一次事件。
+
+```sc
+machine ReceiptNotice {
+  events { PAY(id: string) }
+  internalEvents { CONFIRM(id: string) }
+  emitted { Paid(id: string) }
+
+  initial Ready
+  state Ready {
+    on PAY -> Checking / raise CONFIRM(event.id)
+  }
+  state Checking {
+    on CONFIRM -> Done / emit Paid(event.id)
+  }
+  final Done
+}
+```
+
+在宿主中先注册监听器，再启动 Actor。下面假定已导入 XState 的 `createActor` 和生成的工厂。
+
+```ts
+const actor = createActor(implementReceiptNotice({}))
+actor.on("Paid", (event) => console.log(event.id))
+actor.start()
+actor.send({ type: "PAY", id: "42" })
+```
+
+| 声明             | 谁触发                             | 谁接收                                        |
+| ---------------- | ---------------------------------- | --------------------------------------------- |
+| `events`         | 宿主调用 `actor.send`              | 本机 `on PAY`                                 |
+| `internalEvents` | 本机执行 `raise CONFIRM(event.id)` | 本机 `on CONFIRM`                             |
+| `emitted`        | 本机执行 `emit Paid(event.id)`     | 宿主通过 `actor.on("Paid", ...)` 注册的监听器 |
+
+- **处理顺序**。当前转移完成后，机器按入队顺序处理 `raise` 的内部事件，再处理下一条外部事件。示例中的 `CONFIRM` 由新状态 `Checking` 处理。`emit` 不触发本机转移。避免无条件地再次触发同一内部事件，这类循环可能让当前处理无法结束。
+- **调用位置**。可在 `entry`、`exit` 和允许动作的转移中混写宿主动作、`raise` 和 `emit`，用逗号分隔。纯 `choice` 分支禁止动作。无载荷时直接写 `raise NEXT` 或 `emit Saved`。单独写 `emit(id)` 表示调用名为 `emit` 的宿主动作。
+- **载荷**。同一机器的三类事件不能重名。字段名不可重复，`type` 留给事件名。按声明顺序传入数量、类型匹配的实参。在 `on` 中可直接读取当前事件的字段。钩子里的业务字段可能为 `undefined`，定时和容器完成转移不能读取业务事件载荷。转移动作读取赋值前的上下文。
+- **边界**。生成的 TypeScript 类型拒绝从外部发送 `CONFIRM` 或 `Paid`。宿主仍需校验来自网络等外部来源的数据。Mermaid 用 `internal` 标出内部触发器，并区分 `raise`、`emit` 和宿主动作。显式 `--target v5` 不支持内部事件与对外通知。
 
 ## 8. 模式匹配写法速查
 
