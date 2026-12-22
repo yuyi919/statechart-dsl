@@ -41,6 +41,7 @@ type Edge =
 
 export function compileMachineToMermaid(machine: Machine): string {
   const lines: string[] = ["stateDiagram-v2"]
+  const crossEdges: string[] = []
 
   // Mermaid uses one namespace, even across parallel regions.
   const states = collectQualifiedStates(machine)
@@ -63,8 +64,15 @@ export function compileMachineToMermaid(machine: Machine): string {
     const emitEdge = (edge: Edge, label: string) => {
       const guard = "guard" in edge && edge.guard ? ` [${edge.guard.guard.$refText}]` : ""
       const caption = label + guard + edgeLabel(edge)
-      if (edge.target) lines.push(`${indent}${from} --> ${id(edge.target.ref)} : ${caption}`)
-      else details.push(`targetless ${caption}`)
+      if (!edge.target) {
+        details.push(`targetless ${caption}`)
+        return
+      }
+      const target = edge.target.ref
+      const connection = `${from} --> ${id(target)} : ${caption}`
+      // Mermaid treats both endpoints of a nested edge as children of that block.
+      if (target && target.$container !== state.$container) crossEdges.push(`    ${connection}`)
+      else lines.push(indent + connection)
     }
     if (isHistoryState(state)) {
       lines.push(`${indent}${from} : ${from} (history ${state.mode})`)
@@ -152,13 +160,15 @@ export function compileMachineToMermaid(machine: Machine): string {
     if (state.tags.length) details.unshift(`tags ${state.tags.map(tagLabel).join(", ")}`)
     if (details.length)
       lines.splice(start, 0, `${indent}${from} : ${from} (${details.join(" / ")})`)
+    // A leaf with only cross-boundary edges still belongs to its original block.
+    if (lines.length === start && state.$container !== machine) lines.push(indent + from)
   }
 
   for (const s of machine.states) {
     emitState(s, "    ")
   }
 
-  return lines.join("\n") + "\n"
+  return lines.concat(crossEdges).join("\n") + "\n"
 }
 
 function inputLabel(args: ValueExpr[], separator: string): string {

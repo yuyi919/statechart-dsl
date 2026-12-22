@@ -85,6 +85,38 @@ describe("@stateclause/compiler", () => {
     expect(mmd).toContain("idle --> review")
   })
 
+  test("Mermaid keeps nested states inside their parent when transitions cross its boundary", async () => {
+    const doc = await parse(`
+      machine Review {
+        context { required: boolean = false }
+        events { RETRY DECLINE }
+        initial Check
+        state Check {
+          initial Route
+          choice Route {
+            match ctx.required {
+              | true => Pending
+              | false => Rejected
+            }
+          }
+          state Pending { on DECLINE -> Rejected }
+          state Manual { on DECLINE -> Rejected }
+        }
+        state Rejected { on RETRY -> Check.Manual }
+      }
+    `)
+    expect(doc.diagnostics?.filter((d) => d.severity === 1)).toEqual([])
+    const diagram = compileMachineToMermaid(doc.parseResult.value.machines[0]!)
+    const [check, outside] = diagram.split("    }\n")
+    expect(check).toContain("Route --> Pending")
+    expect(check).toMatch(/^ +Manual$/m)
+    expect(check).not.toContain("Rejected")
+    expect(outside).toContain("Route --> Rejected : choice Route [ctx.required => false]")
+    expect(outside).toContain("Pending --> Rejected : DECLINE")
+    expect(outside).toContain("Manual --> Rejected : DECLINE")
+    expect(outside).toContain("Rejected --> Manual : RETRY")
+  })
+
   test("validator catches reserved _tag, unreachable rule arm, and non-exhaustive match", async () => {
     const bad = `
       data Decision { Approve Reject(reason: string) }
