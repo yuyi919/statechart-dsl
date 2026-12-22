@@ -1,0 +1,145 @@
+import { Diagnostic } from "vscode-languageserver"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { EmptyFileSystem, URI } from "langium"
+import { NodeFileSystem } from "langium/node"
+import { parseHelper } from "langium/test"
+import { expect, test } from "vite-plus/test"
+import { createStatechartServices, type Model } from "../src/index.js"
+
+const payment = `machine PaymentFlow {
+  input { orderId: OrderId attempts: number }
+  output: Result
+  initial done
+  final done output Result.Paid
+}`
+const shared = "newtype OrderId = string data Result { Paid Declined }"
+function checkout(
+  args = "attempts: input.count, orderId: ctx.input",
+  branch = "onDone -> done assign { receipt = event.output }",
+  extra = "",
+) {
+  return `machine Checkout {
+    context { input: OrderId = OrderId("1") receipt: Result = Result.Declined }
+    actions { save(value: Result) }
+    actors { primary: string }
+    initial active(2)
+    state active(count: number) {
+      invoke primary: PaymentFlow(${args}) { ${branch} }
+      ${extra}
+    }
+    final done
+  }`
+}
+
+async function errors(parent: string, child = payment, other = "") {
+  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+  for (const [file, source] of [
+    ["shared", shared],
+    ["child", child],
+    ["other", other],
+  ] as const) {
+    const doc = await parse(source, { documentUri: `file:///a/${file}.sc` })
+    expect(doc.parseResult.parserErrors).toEqual([])
+  }
+  await parse(payment, { documentUri: "file:///b/other.sc" })
+  const doc = await parse(parent, { documentUri: "file:///a/parent.sc", validation: true })
+  expect(doc.parseResult.parserErrors).toEqual([])
+  return doc.diagnostics?.filter((d) => d.severity === 1).map((d) => Diagnostic.getMessageString(d))
+}
+
+test("child input is named and local actor names are independent", async () => {
+  expect(
+    await errors(
+      checkout(
+        undefined,
+        undefined,
+        `
+    invoke primary { onDone -> done }
+    invoke backup: PaymentFlow(orderId: ctx.input, attempts: 2) { onDone -> done / save(event.output) }
+    invoke primary: PaymentFlow(attempts: 1, orderId: ctx.input) {}
+  `,
+      ),
+    ),
+  ).toEqual([])
+  expect(await errors(checkout('orderId: "1", orderId: ctx.input, extra: 1'))).toEqual(
+    expect.arrayContaining([
+      expect.stringMatching(/not assignable.*OrderId.*child.sc/),
+      expect.stringMatching(/Duplicate.*orderId/),
+      expect.stringMatching(/Unknown.*extra/),
+      expect.stringMatching(/Missing.*attempts/),
+    ]),
+  )
+})
+
+test("child branch values are checked in assignments, calls and targets", async () => {
+  for (const branch of [
+    "onError -> done assign { receipt = event.error }",
+    "onError -> done / save(event.error)",
+    "onDone -> done assign { input = event.output }",
+    "onDone -> done / save(event.error)",
+  ]) {
+    expect((await errors(checkout(undefined, branch)))?.join()).toMatch(
+      /event\.(error|output).*child.sc/,
+    )
+  }
+  expect(
+    (
+      await errors(
+        checkout(undefined, "onDone -> done / save(event.output)"),
+        payment.replace("output: Result", "").replace("output Result.Paid", ""),
+      )
+    )?.join(),
+  ).toMatch(/event.output.*child.sc/)
+})
+
+test("child names must resolve uniquely in this directory and aliases stay local to the caller", async () => {
+  expect((await errors(checkout(), ""))?.join()).toMatch(/Unknown child.*PaymentFlow/)
+  expect((await errors(checkout(), payment, payment))?.join()).toMatch(/Ambiguous.*PaymentFlow/)
+  expect(
+    (
+      await errors(
+        checkout(undefined, undefined, "invoke primary: Other {}"),
+        payment,
+        "machine Other {}",
+      )
+    )?.join(),
+  ).toMatch(/alias.*primary.*PaymentFlow.*Other/)
+})
+
+function invoke(name: string, child: string) {
+  return `machine ${name} { initial active state active { invoke worker: ${child} {} } }`
+}
+
+test("self and transitive cycles have source paths", async () => {
+  expect((await errors(invoke("A", "A"), ""))?.join()).toMatch(/cycle.*A -> A.*parent.sc/i)
+  expect((await errors(invoke("A", "B"), invoke("B", "C"), invoke("C", "A")))?.join()).toMatch(
+    /cycle.*A -> B -> C -> A.*parent.sc.*child.sc.*other.sc/i,
+  )
+})
+
+test("editor updates refresh child signatures in a previously loaded parent", async ({
+  onTestFinished,
+}) => {
+  const dir = mkdtempSync(join(tmpdir(), "sc-invoke-"))
+  onTestFinished(() => rmSync(dir, { force: true, recursive: true }))
+  const { DocumentBuilder, LangiumDocuments } =
+    createStatechartServices(NodeFileSystem).shared.workspace
+  const parent = URI.file(join(dir, "parent.sc"))
+  const child = URI.file(join(dir, "child.sc"))
+  writeFileSync(parent.fsPath, invoke("A", "B"))
+  writeFileSync(child.fsPath, "machine B {}")
+  await DocumentBuilder.update([parent], [])
+  const doc = LangiumDocuments.getDocument(parent)!
+  expect(doc.diagnostics?.filter((d) => d.severity === 1)).toEqual([])
+  writeFileSync(child.fsPath, "machine B { input { id: string } }")
+  await DocumentBuilder.update([child], [])
+  expect(doc.diagnostics?.map((d) => Diagnostic.getMessageString(d)).join()).toMatch(
+    /Missing.*id.*child.sc/,
+  )
+  await DocumentBuilder.update([], [child])
+  expect(doc.diagnostics?.map((d) => Diagnostic.getMessageString(d)).join()).toMatch(
+    /Unknown child/,
+  )
+})

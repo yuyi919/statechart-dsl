@@ -40,6 +40,12 @@ import {
   type TypeExpr,
   type ValueExpr,
 } from "./generated/ast.js"
+import {
+  childInvoke,
+  childDiagnostics,
+  resolveChildren,
+  checkChildInputs,
+} from "./child-invokes.js"
 import { checkChoice, checkChoiceCycles } from "./choice.js"
 import { StateEntry } from "./state-entry.js"
 import { collectMachineFacts } from "./facts-utils.js"
@@ -142,6 +148,7 @@ export function checksInitializers(machine: Machine): boolean {
     machine.sections.some((s) => isInputSection(s) || isOutputSection(s)) ||
     AstUtils.streamAllContents(machine).some(
       (n) =>
+        (isInvoke(n) && !!n.child) ||
         isAssignment(n) ||
         isChoiceState(n) ||
         isCompletionTransition(n) ||
@@ -153,6 +160,8 @@ export function checksInitializers(machine: Machine): boolean {
 export function checkMachineValues(machine: Machine, accept: ValidationAcceptor) {
   // Incomplete editor buffers may contain recovery nodes without their value or pattern.
   if (AstUtils.getDocument(machine).parseResult.parserErrors.length) return
+  const children = resolveChildren(machine, accept)
+  if (children.size) accept = childDiagnostics(children, accept)
   const checkInit = checksInitializers(machine)
   const inputs = machine.sections.filter(isInputSection)
   const outputs = machine.sections.filter(isOutputSection)
@@ -243,8 +252,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
   const contextOf = (owner: StateNode): ValueType => [
     { fields: [...entry.contextAt(owner).values()] },
   ]
-  function checkEdge(edge: Assignment["$container"]) {
-    const owner = AstUtils.getContainerOfType(edge, isStateNode)!
+  function stateScope(owner: StateNode) {
     const localCtx = contextOf(owner)
     const scope: Scope = new Map([
       ["ctx", localCtx],
@@ -252,15 +260,28 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     ])
     if (isCompoundState(owner) && owner.params.length)
       scope.set("input", [{ fields: owner.params }])
+    return scope
+  }
+  for (const [call, child] of children) {
+    const scope = stateScope(call.$container)
+    checkChildInputs(call, child, accept, (expr, expected) => check(expr, expected, scope))
+  }
+  function checkEdge(edge: Assignment["$container"]) {
+    const owner = AstUtils.getContainerOfType(edge, isStateNode)!
+    const scope = stateScope(owner)
+    const localCtx = scope.get("ctx")!
     const event = AstUtils.getContainerOfType(edge, isEventTransition)?.event.ref
     const fields: { name: string; type: TypeExpr | ValueType }[] = [
       { name: "type", type: [event ? JSON.stringify(event.name) : "string"] },
       ...(event?.params ?? []),
     ]
     if (isInvokeBranch(edge)) {
-      const type = edge.$container.actor.ref?.returnType
+      const child = children.get(edge.$container)
+      const type = child
+        ? child.sections.find(isOutputSection)?.type
+        : edge.$container.actor?.ref?.returnType
       if (edge.kind === "onDone" && type)
-        fields.push({ name: "output", type: types.resolve(type, true) })
+        fields.push({ name: "output", type: types.resolve(type, !child) })
       if (edge.kind === "onError") fields.push({ name: "error", type: ["unknown"] })
     }
     scope.set("event", [{ fields }])
@@ -276,7 +297,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       bind(edge.pattern, type ? types.resolve(type) : ["any"], scope, types)
     }
     if (isChoiceArm(edge)) bind(edge.pattern, subjects.get(edge.$container)!, scope, types, accept)
-    if (isCompletionTransition(edge)) {
+    if (isCompletionTransition(edge) || (isInvokeBranch(edge) && edge.$container.child)) {
       if (edge.guard) {
         const params = edge.guard.guard.ref?.params
         edge.guard.args.forEach((arg, i) => check(arg, params?.[i]?.type, scope))
@@ -354,6 +375,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       !node.isCall &&
       (node.path === "input" || node.path?.startsWith("input.")) &&
       referencedTypeName(node) === "input" &&
+      !childInvoke(node) &&
       !AstUtils.getContainerOfType(node, isCompletionTransition)
     ) {
       if (AstUtils.getContainerOfType(node, isFieldDecl)) {
@@ -372,7 +394,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
             ? call.action.ref
             : isGuardCall(call)
               ? call.guard.ref
-              : call.actor.ref
+              : call.actor?.ref
           check(node, node === arg ? decl?.params[arg.$containerIndex!]?.type : undefined, scope)
         } else if (!isStateArgument(arg) && !isAssignment(call) && !isFinalState(call)) {
           infer(node, runtime)

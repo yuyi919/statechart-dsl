@@ -1,3 +1,4 @@
+import { childInvoke } from "./child-invokes.js"
 import { builtinTypeArity } from "./value-types.js"
 import { checkMachineValues, checksInitializers, isStateArgument } from "./machine-values.js"
 import {
@@ -233,6 +234,7 @@ export class StatechartValidator {
     for (const node of AstUtils.streamAllContents(machine)) {
       if (!isCallOrPathValue(node) || !node.path?.startsWith("event.")) continue
       if (
+        childInvoke(node) ||
         isStateArgument(node) ||
         AstUtils.getContainerOfType(node, isCompletionTransition) ||
         (checkInit && AstUtils.getContainerOfType(node, isFieldDecl)) ||
