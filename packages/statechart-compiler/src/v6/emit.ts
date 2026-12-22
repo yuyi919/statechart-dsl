@@ -1,112 +1,110 @@
-import type {
-  CallIR,
-  MachineIR,
-  ModuleIR,
-  ParamIR,
-  SourceSpan,
-  StateIR,
-  TypeIR,
-} from "../ir/model.js"
+import type { CallIR, EdgeIR, MachineIR, ModuleIR, StateIR, TransitionIR } from "../ir/model.js"
+import { emitType, fields, unsupported, value } from "./types.js"
 
-function unsupported(node: { source: SourceSpan }, feature: string): never {
-  throw new Error(`${node.source.uri}:${node.source.line}: emit-pkg does not support ${feature}`)
+function args(machine: MachineIR, call: CallIR) {
+  const params = call.args.map((arg) => value(arg, call))
+  if (machine.context.length) params.push("{ context, event }")
+  return params
 }
 
-function emitType(type: TypeIR, owner: { source: SourceSpan }): string {
-  switch (type.kind) {
-    case "named":
-      if (type.args.length) unsupported(owner, "generic types")
-      return type.name
-    case "literal":
-      return JSON.stringify(type.value)
-    case "array":
-      return `(${emitType(type.element, owner)})[]`
-    case "union":
-      return type.members.map((t) => emitType(t, owner)).join(" | ")
-    case "record":
-      return fields(type.fields)
-  }
+function actions(machine: MachineIR, calls: CallIR[]) {
+  return calls.map(
+    (call) => `enqueue(${["impl.actions." + call.name, ...args(machine, call)].join(", ")})`,
+  )
 }
 
-function fields(params: (ParamIR & { optional?: boolean })[]) {
-  if (!params.length) return "{}"
-  return `{ ${params.map((p) => `${p.name}${p.optional ? "?" : ""}: ${emitType(p.type, p)}`).join(", ")} }`
+function renderEdge(machine: MachineIR, edge: EdgeIR) {
+  const body = [
+    ...actions(machine, edge.actions),
+    `return { target: "#${machine.name}.${edge.target}" }`,
+  ].join("\n")
+  if (!edge.guard) return body
+  return `if (impl.guards.${edge.guard.name}(${args(machine, edge.guard).join(", ")})) {\n${body}\n}`
 }
 
-function args(call: CallIR, event: boolean) {
-  return call.args.map((arg) => {
-    if (arg.kind === "literal") return JSON.stringify(arg.value)
-    if (event && arg.kind === "path" && arg.path.startsWith("event.")) return arg.path
-    return unsupported(call, "arguments other than literals and event fields")
-  })
+function params(machine: MachineIR, key?: string) {
+  const event = machine.events.find((e) => e.name === key)
+  const type = event ? `{ type: "${event.name}" } & ${fields(event.params)}` : "{ type: string }"
+  return `{ context, event }: { context: $${machine.name}Context, event: ${type} }, enqueue: $Enqueue`
 }
 
-function stateConfig(machine: MachineIR, state: StateIR) {
-  if (state.children.length || state.kind === "parallel" || state.kind === "region")
-    unsupported(state, "nested states")
-  if (state.invokes.length || state.entry.length || state.exit.length)
-    unsupported(state, "invoke, entry or exit")
-  if (state.kind === "final") return `${state.name}: { type: "final" }`
-  const on = new Map<string, string>()
-  const after = new Map<string, string>()
-  for (const edge of state.transitions) {
-    if (edge.kind === "match") unsupported(edge, "match")
-    const event =
-      edge.kind === "event" ? machine.events.find((e) => e.name === edge.event) : undefined
-    const table = edge.kind === "event" ? on : after
-    const key = edge.kind === "event" ? edge.event : String(edge.delayMs)
-    if (table.has(key)) unsupported(edge, "multiple branches on the same trigger")
-    const body = []
-    if (edge.guard)
-      body.push(
-        `if (!impl.guards.${edge.guard.name}(${args(edge.guard, !!event).join(", ")})) return`,
+function block(parts: string[]): string {
+  if (!parts.length) return "{}"
+  return "{\n" + parts.join(",\n").replace(/^/gm, "  ") + "\n}"
+}
+
+function stateConfig(machine: MachineIR, state: StateIR): string {
+  if (Object.hasOwn(Object.prototype, state.name)) unsupported(state, state.name)
+  if (state.invokes.length) unsupported(state, "invoke")
+  const sections: string[] = []
+  if (state.kind === "final" || state.kind === "parallel") sections.push(`type: "${state.kind}"`)
+  if (state.initial) sections.push(`initial: "${state.initial}"`)
+  if (state.children.length)
+    sections.push("states: " + block(state.children.map((child) => stateConfig(machine, child))))
+  for (const hook of ["entry", "exit"] as const) {
+    if (state[hook].length)
+      sections.push(
+        `${hook}: (${params(machine)}) => {\n${actions(machine, state[hook]).join("\n")}\n}`,
       )
-    for (const action of edge.actions) {
-      body.push(`enqueue(${["impl.actions." + action.name, ...args(action, !!event)].join(", ")})`)
-    }
-    body.push(`return { target: ${JSON.stringify(edge.target)} }`)
-    const param = event
-      ? `{ event }: { event: { type: "${event.name}" } & ${fields(event.params)} }`
-      : "_: unknown"
-    table.set(
-      key,
-      `${key}: (${param}, enqueue: $Enqueue) => {
-            ${body.join("\n            ")}
-          }`,
-    )
   }
-  const sections = []
+  // Calling enqueue selects a transition, so declining every branch must queue nothing.
+  const on = new Map<string, TransitionIR[]>()
+  const after = new Map<string, TransitionIR[]>()
+  for (const edge of state.transitions) {
+    const table = edge.kind === "after" ? after : on
+    const key = edge.kind === "after" ? String(edge.delayMs) : edge.event
+    const group = table.get(key) ?? []
+    group.push(edge)
+    table.set(key, group)
+  }
   for (const [trigger, table] of [
     ["on", on],
     ["after", after],
   ] as const) {
-    if (table.size)
-      sections.push(`${trigger}: {
-          ${[...table.values()].join(",\n          ")}
-        }`)
+    if (!table.size) continue
+    const handlers = Array.from(table, ([key, group]) => {
+      const body = group.map((edge) => {
+        if (edge.kind === "match") unsupported(edge, "match")
+        return renderEdge(machine, edge)
+      })
+      return `${key}: (${params(machine, trigger === "on" ? key : undefined)}) => {\n${body.join("\n")}\n}`
+    })
+    sections.push(trigger + ": " + block(handlers))
   }
-  return sections.length
-    ? `${state.name}: {
-        ${sections.join(",\n        ")}
-      }`
-    : `${state.name}: {}`
+  return state.name + ": " + block(sections)
+}
+
+function contextConfig(machine: MachineIR) {
+  const entries = machine.context.map((field) => {
+    if (field.name === "__proto__") unsupported(field, field.name)
+    if (field.defaultValue) {
+      if (field.defaultValue.kind !== "literal") unsupported(field, "non-literal defaults")
+      return field.name + ": " + value(field.defaultValue, field)
+    }
+    switch (emitType(field.type, field)) {
+      case "string":
+        return field.name + ': ""'
+      case "number":
+        return field.name + ": 0"
+      case "boolean":
+        return field.name + ": false"
+      default:
+        return unsupported(field, "missing context default for " + field.name)
+    }
+  })
+  return `context: (): $${machine.name}Context => (${block(entries)}),`
 }
 
 function emitMachine(machine: MachineIR) {
-  if (
-    machine.context.length ||
-    machine.facts.length ||
-    machine.rulesets.length ||
-    machine.types.length
-  )
-    unsupported(machine, "context, facts, rulesets or machine-local types")
+  if (machine.facts.length || machine.rulesets.length || machine.types.length)
+    unsupported(machine, "facts, rulesets or machine-local types")
   if (!machine.initial) unsupported(machine, "missing initial")
   const actions = machine.slots.filter((slot) => slot.kind === "action")
   const guards = machine.slots.filter((slot) => slot.kind === "guard")
   const actor = machine.slots.find((slot) => slot.kind === "actor")
   if (actor) unsupported(actor, "actor slots")
   const { name } = machine
-  for (const key of [...machine.events, ...machine.slots, ...machine.states]) {
+  for (const key of [...machine.events, ...machine.slots]) {
     if (Object.hasOwn(Object.prototype, key.name)) unsupported(key, key.name)
   }
   // The DSL excludes $ in identifiers. Keep helper and generic names distinct
@@ -121,6 +119,8 @@ function emitMachine(machine: MachineIR) {
     if (!slots.length) continue
     const callbacks = slots.map((slot, i) => {
       const params = slot.params.map((p, index) => `arg${index}: ${emitType(p.type, p)}`)
+      if (machine.context.length)
+        params.push(`scope: { context: Readonly<$${name}Context>, event: { type: string } }`)
       const result =
         slot.kind === "guard" ? "boolean" : `$R${i} & ([$R${i}] extends [void] ? void : never)`
       return `${slot.name}: (${params.join(", ")}) => ${result}`
@@ -133,6 +133,7 @@ function emitMachine(machine: MachineIR) {
   })
   const events = machine.events.map((event) => `${event.name}: $types<${fields(event.params)}>()`)
   return `
+type $${name}Context = ${fields(machine.context)}
 type $${name}Implementations${generic} = {
   ${groups.join("\n  ")}
 }
@@ -140,6 +141,7 @@ type $${name}Implementations${generic} = {
 function config${name}${generic}(impl: $${name}Implementations${generic}) {
   return {
     id: "${name}",
+    ${contextConfig(machine)}
     initial: "${machine.initial}",
     states: {
       ${machine.states.map((state) => stateConfig(machine, state)).join(",\n      ")}
@@ -150,7 +152,7 @@ function config${name}${generic}(impl: $${name}Implementations${generic}) {
 export function implement${name}${generic}(impl: $${name}Implementations${generic}) {
   ${checks.join("\n  ")}
   return $setup({
-    schemas: { events: { ${events.join(", ")} } },
+    schemas: { context: $types<$${name}Context>(), events: { ${events.join(", ")} } },
   }).createMachine(config${name}(impl))
 }
 `

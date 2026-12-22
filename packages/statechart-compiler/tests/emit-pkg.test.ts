@@ -113,10 +113,10 @@ test("unsupported syntax never falls back or emits a partial package", async ({
   onTestFinished,
 }) => {
   const { root, source, dest } = fixture(onTestFinished)
-  writeFileSync(source, `machine Gate { initial outer state outer { initial inner final inner } }`)
+  writeFileSync(source, `machine Gate { initial outer state outer { initial constructor final constructor } }`)
   const [doc] = await loadDocuments([source])
   const ir = compileModuleIR(doc!.parseResult.value)
-  expect(() => writePackage(ir, dest, "example")).toThrow(/gate.sc:1: .*nested states/)
+  expect(() => writePackage(ir, dest, "example")).toThrow(/gate.sc:1: .*constructor/)
   expect(readdirSync(root)).not.toContain("generated")
 })
 
