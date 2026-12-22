@@ -86,10 +86,10 @@ export function emitMatch(
   machine: MachineIR,
   edge: Extract<TransitionIR, { kind: "match" }>,
   types: TypeDeclIR[],
-  renderEdge: (machine: MachineIR, edge: EdgeIR, bindings: Bindings) => string,
+  renderEdge: (edge: EdgeIR, bindings: Bindings) => string,
 ) {
   const arms = edge.arms.map((arm) =>
-    pattern(machine, types, "$decision", arm.pattern, (b) => renderEdge(machine, arm, b)),
+    pattern(machine, types, "$decision", arm.pattern, (b) => renderEdge(arm, b)),
   )
   return `{
 const { value: $decision, facts } = rules${machine.name}.evalRule_${edge.ruleset}WithTrace({ context, event })

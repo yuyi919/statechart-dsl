@@ -1,3 +1,4 @@
+import type { stateScope } from "./state.js"
 import type { EdgeIR, InvokeIR, MachineIR, SlotIR, TypeDeclIR } from "../ir/model.js"
 import { emitType, unsupported, typedValue } from "./types.js"
 
@@ -65,7 +66,8 @@ export function emitInvokes(
   machine: MachineIR,
   invokes: InvokeIR[],
   types: TypeDeclIR[],
-  renderEdge: (edge: EdgeIR, bindings: ReadonlyMap<string, string>) => string,
+  state: ReturnType<typeof stateScope>,
+  renderEdge: (edge: EdgeIR) => string,
 ) {
   const sources = actors(machine)
   const visibleTypes = [...machine.types, ...types]
@@ -79,22 +81,20 @@ export function emitInvokes(
         visibleTypes,
         actor.params[i]!.type,
         machine.name + "." + actor.name,
+        state.bindings,
       ),
     )
-    const scope = (payload = "") =>
-      `{ context: $${machine.name}Context, event: { type: string${payload} } }`
+    const scope = (payload = "") => state.params(`{ type: string${payload} }`)
     const parts = [
       `src: "${actor.name}"`,
-      `input: ({ context, event }: ${scope(eventPayload(machine))}): ${input(actor, machine)} => [${args.join(", ")}]`,
+      `input: (${scope(eventPayload(machine))}): ${input(actor, machine)} => [${args.join(", ")}]`,
     ]
     for (const kind of ["onDone", "onError"] as const) {
       const branches = invoke.branches.filter((edge) => edge.kind === kind)
       if (!branches.length) continue
       const result = kind === "onDone" ? "output: " + output(actor, machine) : "error: unknown"
-      const body = branches.map((edge) => renderEdge(edge, new Map())).join("\n")
-      parts.push(
-        `${kind}: ({ context, event }: ${scope(", " + result)}, enqueue: $Enqueue) => {\n${body}\n}`,
-      )
+      const body = branches.map((edge) => renderEdge(edge)).join("\n")
+      parts.push(`${kind}: (${scope(", " + result)}, enqueue: $Enqueue) => {\n${body}\n}`)
     }
     return "{\n" + parts.join(",\n") + "\n}"
   })

@@ -1,3 +1,4 @@
+import { type Contracts, stateContracts, stateScope } from "./state.js"
 import { actorCallbacks, actorSources, emitInvokes, eventPayload } from "./invoke.js"
 import { emitRules, emitMatch } from "./rules.js"
 import type { CallIR, EdgeIR, MachineIR, ModuleIR, StateIR, TransitionIR } from "../ir/model.js"
@@ -20,7 +21,14 @@ function args(
   const slot = hookTypes && machine.slots.find((s) => s.kind === "action" && s.name === call.name)
   const params = call.args.map((arg, i) =>
     hookTypes && slot
-      ? typedValue(arg, machine, hookTypes, slot.params[i]?.type, machine.name + "." + call.name)
+      ? typedValue(
+          arg,
+          machine,
+          hookTypes,
+          slot.params[i]?.type,
+          machine.name + "." + call.name,
+          bindings,
+        )
       : value(arg, call, machine, bindings),
   )
   if (machine.context.length) params.push("{ context, event }")
@@ -39,29 +47,45 @@ function actions(
   )
 }
 
-function renderEdge(machine: MachineIR, edge: EdgeIR, bindings?: Bindings) {
+function renderEdge(
+  machine: MachineIR,
+  contracts: Contracts,
+  path: string,
+  edge: EdgeIR,
+  bindings: Bindings,
+) {
   // XState merges a single patch after the transition callback. Both the
   // enqueued arguments and every RHS capture the original context.
   const updates = edge.assignments?.map(
     (field) => field.name + ": " + value(field.value, field, machine, bindings),
   )
-  const patch = updates?.length
-    ? `, context: ${block(updates)} satisfies globalThis.Partial<$${machine.name}Context>`
-    : ""
+  const parts = []
+  // In beta.14 an absolute transition to a parent restarts it. A targetless
+  // result selects this handler (even when empty) and keeps active inputs.
+  const active = edge.target === path || path.startsWith(edge.target + ".")
+  if (!(active && contracts.nodes.get(edge.target)?.params)) {
+    parts.push(`target: "#${machine.name}.${edge.target}"${contracts.setup ? " as const" : ""}`)
+  }
+  if (edge.targetArgs)
+    parts.push("input: " + contracts.input(edge.target, edge.targetArgs, bindings))
+  if (updates?.length)
+    parts.push(
+      `context: ${block(updates)}${contracts.setup ? " as const" : ""} satisfies globalThis.Partial<$${machine.name}Context>`,
+    )
   const body = [
     ...actions(machine, edge.actions, bindings),
-    `return { target: "#${machine.name}.${edge.target}"${patch} }`,
+    parts.length ? `return { ${parts.join(", ")} }` : "return {}",
   ].join("\n")
   if (!edge.guard) return body
   return `if (impl.guards.${edge.guard.name}(${args(machine, edge.guard, bindings).join(", ")})) {\n${body}\n}`
 }
 
-function params(machine: MachineIR, key?: string) {
+function params(machine: MachineIR, scope: ReturnType<typeof stateScope>, key?: string) {
   const event = machine.events.find((e) => e.name === key)
   const type = event
     ? `{ type: "${event.name}" } & ${fields(event.params, machine)}`
     : "{ type: string }"
-  return `{ context, ${event ? "event" : "event: $raw"} }: { context: $${machine.name}Context, event: ${type} }, enqueue: $Enqueue`
+  return scope.params(type, !event) + ", enqueue: $Enqueue"
 }
 
 function block(parts: string[]): string {
@@ -69,15 +93,27 @@ function block(parts: string[]): string {
   return "{\n" + parts.join(",\n").replace(/^/gm, "  ") + "\n}"
 }
 
-function stateConfig(machine: MachineIR, state: StateIR, types: ModuleIR["types"]): string {
+function stateConfig(
+  machine: MachineIR,
+  state: StateIR,
+  types: ModuleIR["types"],
+  contracts: Contracts,
+  prefix = "",
+  parentContext = `$${machine.name}Context`,
+): string {
+  const path = prefix + state.name
+  const scope = stateScope(machine, state, parentContext)
+  const render = (edge: EdgeIR, bindings?: Bindings) =>
+    renderEdge(
+      machine,
+      contracts,
+      path,
+      edge,
+      bindings ? new Map([...scope.bindings, ...bindings]) : scope.bindings,
+    )
   if (Object.hasOwn(Object.prototype, state.name)) unsupported(state, state.name)
   const sections: string[] = []
-  if (state.invokes.length)
-    sections.push(
-      emitInvokes(machine, state.invokes, types, (edge, bindings) =>
-        renderEdge(machine, edge, bindings),
-      ),
-    )
+  if (state.invokes.length) sections.push(emitInvokes(machine, state.invokes, types, scope, render))
   if (state.kind === "final" || state.kind === "parallel") sections.push(`type: "${state.kind}"`)
   if (state.output) {
     if (!machine.output) unsupported(state, "final output without machine output type")
@@ -85,17 +121,24 @@ function stateConfig(machine: MachineIR, state: StateIR, types: ModuleIR["types"
       `output: ({ context }: { context: $${machine.name}Context }): ${emitType(machine.output, machine, machine)} => ${value(state.output, state, machine)}`,
     )
   }
-  if (state.initial) sections.push(`initial: "${state.initial}"`)
+  if (state.initial) sections.push(contracts.initial(state, path + "."))
   if (state.children.length)
     sections.push(
-      "states: " + block(state.children.map((child) => stateConfig(machine, child, types))),
+      "states: " +
+        block(
+          state.children.map((child) =>
+            stateConfig(machine, child, types, contracts, path + ".", scope.context),
+          ),
+        ),
     )
   const normalizeEvent = `const event: { type: string${eventPayload(machine)} } = $event($raw)`
   for (const hook of ["entry", "exit"] as const) {
     if (!state[hook].length) continue
     // Hooks can observe any incoming event, including timers without payloads.
-    const body = actions(machine, state[hook], undefined, [...machine.types, ...types])
-    sections.push(`${hook}: (${params(machine)}) => {\n${normalizeEvent}\n${body.join("\n")}\n}`)
+    const body = actions(machine, state[hook], scope.bindings, [...machine.types, ...types])
+    sections.push(
+      `${hook}: (${params(machine, scope)}) => {\n${normalizeEvent}\n${body.join("\n")}\n}`,
+    )
   }
   // Calling enqueue selects a transition, so declining every branch must queue nothing.
   const on = new Map<string, TransitionIR[]>()
@@ -114,10 +157,10 @@ function stateConfig(machine: MachineIR, state: StateIR, types: ModuleIR["types"
     if (!table.size) continue
     const handlers = Array.from(table, ([key, group]) => {
       const body = group.map((edge) => {
-        if (edge.kind === "match") return emitMatch(machine, edge, types, renderEdge)
-        return renderEdge(machine, edge)
+        if (edge.kind === "match") return emitMatch(machine, edge, types, render)
+        return render(edge)
       })
-      return `${key}: (${params(machine, trigger === "on" ? key : undefined)}) => {\n${trigger === "after" ? normalizeEvent + "\n" : ""}${body.join("\n")}\n}`
+      return `${key}: (${params(machine, scope, trigger === "on" ? key : undefined)}) => {\n${trigger === "after" ? normalizeEvent + "\n" : ""}${body.join("\n")}\n}`
     })
     sections.push(trigger + ": " + block(handlers))
   }
@@ -153,6 +196,7 @@ function emitMachine(machine: MachineIR, types: ModuleIR["types"]) {
   const actions = machine.slots.filter((slot) => slot.kind === "action")
   const guards = machine.slots.filter((slot) => slot.kind === "guard")
   const actors = actorCallbacks(machine)
+  const contracts = stateContracts(machine)
   const { name } = machine
   for (const key of [...machine.events, ...machine.slots]) {
     if (Object.hasOwn(Object.prototype, key.name)) unsupported(key, key.name)
@@ -200,9 +244,9 @@ function $config${name}${generic}(impl: $${name}Implementations${generic}) {
   return {
     id: "${name}",
     ${contextConfig(machine, types)}
-    ${machine.initial ? `initial: "${machine.initial}",` : ""}
+    ${machine.initial ? contracts.initial(machine) + "," : ""}
     states: {
-      ${machine.states.map((state) => stateConfig(machine, state, types)).join(",\n      ")}
+      ${machine.states.map((state) => stateConfig(machine, state, types, contracts)).join(",\n      ")}
     }
   } as const
 }
@@ -211,7 +255,7 @@ export function implement${name}${generic}(impl: $${name}Implementations${generi
   ${checks.join("\n  ")}
   return $setup({
     ${actors.length ? `actors: { ${actorSources(machine).join(", ")} },` : ""}
-    schemas: { ${schemas.join(", ")} },
+    ${contracts.setup ? contracts.setup + "\n    " : ""}schemas: { ${schemas.join(", ")} },
   }).createMachine($config${name}(impl))
 }
 `

@@ -1,0 +1,115 @@
+import assert from "node:assert/strict"
+import { setImmediate } from "node:timers/promises"
+import { createActor, SimulatedClock } from "xstate"
+import { implementDemo, implementBranch, implementLiteral } from "./machines.mjs"
+
+const seen: string[] = []
+const log = (value: string) => {
+  seen.push(value)
+}
+const watcher = Promise.withResolvers<string>()
+const signals: AbortSignal[] = []
+const logic = implementDemo({
+  actions: { log },
+  guards: {
+    valid(reason) {
+      return reason === "parent"
+    },
+  },
+  actors: {
+    watch(reason, signal) {
+      log(reason)
+      signals.push(signal)
+      return watcher.promise
+    },
+  },
+})
+const literal = createActor(implementLiteral({})).start()
+literal.send({ type: "FIRE" })
+const ready = literal.getSnapshot()
+if (ready.matches("Another")) {
+  const value: "ready" = ready.context.value
+  assert.equal(value, "ready")
+} else assert.fail("expected Another")
+literal.stop()
+
+const clock = new SimulatedClock()
+const actor = createActor(logic, { input: { name: "machine" }, clock }).start()
+const idle = actor.getSnapshot()
+// @ts-expect-error the receipt can be null before settlement
+const missing: string = idle.context.receipt
+actor.send({ type: "FAIL", reason: "parent" })
+const failed = actor.getSnapshot()
+const parent = failed.getInputs()["Demo.Failed"]
+const child = failed.getInputs()["Demo.Failed.Child"]
+// @ts-expect-error state input retains its declared type
+const badReason: number = parent!.reason
+assert.equal(parent?.reason, "parent")
+assert.equal(child?.reason, "child")
+if (failed.matches({ Failed: "Child" })) {
+  const receipt: string = failed.context.receipt
+  assert.equal(receipt, "machine")
+}
+actor.send({ type: "SELF" })
+assert.equal(actor.getSnapshot().context.saved, "parent")
+actor.send({ type: "UP" })
+actor.send({ type: "SILENT" })
+assert.equal(actor.getSnapshot().context.saved, "child")
+assert.equal(actor.getSnapshot().getInputs()["Demo.Failed"], parent)
+assert.equal(actor.getSnapshot().getInputs()["Demo.Failed.Child"], child)
+assert.deepEqual(seen, ["parent", "machine", "parent", "parent", "child"])
+assert.equal(signals.length, 1)
+assert.equal(signals[0].aborted, false)
+watcher.resolve("paid")
+await setImmediate()
+const settled = actor.getSnapshot()
+assert.equal(settled.getInputs()["Demo.Failed"], undefined)
+assert.equal(settled.getInputs()["Demo.Failed.Child"], undefined)
+if (settled.matches("Settled")) {
+  const receipt: string = settled.context.receipt
+  assert.equal(receipt, "paid")
+  // @ts-expect-error the refined receipt is a string
+  const bad: number = settled.context.receipt
+  // @ts-expect-error state input is outside shared context
+  settled.context.reason
+} else assert.fail("expected Settled")
+assert.deepEqual(seen.slice(-3), ["parent", "parent", "paid"])
+clock.increment(1000)
+assert.equal(seen.at(-1), "parent")
+assert.equal(actor.getSnapshot().getInputs()["Demo.Settled"], undefined)
+actor.stop()
+
+const rejected = createActor(
+  implementDemo({
+    actions: { log },
+    guards: {
+      valid() {
+        return true
+      },
+    },
+    actors: {
+      async watch() {
+        throw new Error("rejected")
+      },
+    },
+  }),
+  { input: { name: "machine" } },
+).start()
+rejected.send({ type: "FAIL", reason: "error" })
+await setImmediate()
+assert.equal(rejected.getSnapshot().value, "Idle")
+assert.equal(rejected.getSnapshot().getInputs()["Demo.Failed"], undefined)
+assert.deepEqual(seen.slice(-2), ["error", "error"])
+rejected.stop()
+
+const branch = createActor(implementBranch({ actions: { log } }), { clock }).start()
+branch.send({ type: "SHADOW" })
+assert.equal(seen.at(-1), "bound")
+branch.send({ type: "NEXT" })
+assert.deepEqual(branch.getSnapshot().getInputs(), {
+  "Branch.Pending": { original: "first", second: "bound" },
+})
+clock.increment(1000)
+assert.deepEqual(branch.getSnapshot().getInputs(), { "Branch.Waiting": { reason: "bound" } })
+assert.deepEqual(seen.slice(-2), ["first", "first"])
+branch.stop()
