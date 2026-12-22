@@ -1,8 +1,12 @@
 import { createHash } from "node:crypto"
-import { lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { lstatSync, readdirSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join, resolve, dirname } from "node:path"
 import { emitSource } from "../v6/emit.js"
 import type { ModuleIR } from "../ir/model.js"
+
+// Only these two build outputs belong to pack. Never clean a host directory.
+const outputs = ["dist/index.mjs", "dist/index.d.mts"]
+const packedExports = { ".": "./" + outputs[0], "./package.json": "./package.json" }
 
 const xstate = "6.0.0-beta.14"
 const json = (value: unknown) => JSON.stringify(value, null, 2) + "\n"
@@ -14,12 +18,16 @@ function checkDirectory(path: string) {
   if (stat && !stat.isDirectory()) throw new Error("Expected a real directory: " + path)
 }
 
-function read(path: string) {
+function checkFile(path: string) {
   const stat = lstatSync(path, { throwIfNoEntry: false })
   if (!stat) return undefined
   if (!stat.isFile() || stat.nlink !== 1)
     throw new Error("Expected an unlinked regular file: " + path)
-  return readFileSync(path, "utf8")
+  return stat
+}
+
+function read(path: string) {
+  return checkFile(path) ? readFileSync(path, "utf8") : undefined
 }
 
 export function writePackage(ir: ModuleIR, destination: string, name: string) {
@@ -28,11 +36,13 @@ export function writePackage(ir: ModuleIR, destination: string, name: string) {
   const source = emitSource(ir)
   const root = resolve(destination)
   checkDirectory(join(root, "src"))
+  const dist = join(root, "dist")
+  checkDirectory(dist)
   const manifest = {
     name,
     version: "0.0.0",
     private: true,
-    files: ["dist"],
+    files: outputs,
     type: "module",
     scripts: { build: "tsc --noEmit && vp pack" },
     peerDependencies: { xstate },
@@ -44,8 +54,24 @@ export function writePackage(ir: ModuleIR, destination: string, name: string) {
       compilerOptions: { target: "ES2024", module: "NodeNext", strict: true, noEmit: true },
       include: ["src/index.ts"],
     }),
-    "vite.config.ts": `export default {
+    "vite.config.ts": `import { lstatSync, readFileSync } from "node:fs"
+
+const pkg = JSON.parse(readFileSync("package.json", "utf8"))
+if (pkg.exports && JSON.stringify(pkg.exports) !== JSON.stringify(${JSON.stringify(packedExports)})) {
+  throw new Error("Unexpected package exports")
+}
+const dist = lstatSync("dist", { throwIfNoEntry: false })
+if (dist && !dist.isDirectory()) throw new Error("Expected a real dist directory")
+for (const path of ${JSON.stringify(outputs)}) {
+  const file = lstatSync(path, { throwIfNoEntry: false })
+  if (file && (!pkg.exports || !file.isFile() || file.nlink !== 1)) {
+    throw new Error("Refusing to overwrite " + path)
+  }
+}
+
+export default {
   pack: {
+    clean: false,
     entry: ["src/index.ts"],
     platform: "neutral",
     target: "es2023",
@@ -71,6 +97,7 @@ export function writePackage(ir: ModuleIR, destination: string, name: string) {
   )
     throw new Error("Invalid " + stamp)
   // Validate every destination before writing anything. Only vp pack manages exports.
+  let built = false
   const pending = []
   for (const [file, text] of Object.entries(files)) {
     const path = join(root, file)
@@ -79,6 +106,8 @@ export function writePackage(ir: ModuleIR, destination: string, name: string) {
       if (file === "package.json" && owned[file]) {
         const { exports, ...rest } = JSON.parse(current)
         if (exports) {
+          if (json(exports) !== json(packedExports)) throw new Error("Unexpected package exports")
+          built = true
           current = json(rest)
           files[file] = json({ ...manifest, exports })
         }
@@ -88,6 +117,9 @@ export function writePackage(ir: ModuleIR, destination: string, name: string) {
     }
     pending.push(file)
   }
+  if (!built && lstatSync(dist, { throwIfNoEntry: false }) && readdirSync(dist).length)
+    throw new Error("Refusing to adopt nonempty dist directory: " + dist)
+  for (const path of outputs) checkFile(join(root, path))
   files[stamp] = json(hashes)
   if (previous !== files[stamp]) pending.push(stamp)
   mkdirSync(join(root, "src"), { recursive: true })

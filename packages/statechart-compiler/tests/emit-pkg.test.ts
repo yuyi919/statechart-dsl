@@ -119,3 +119,26 @@ test("unsupported syntax never falls back or emits a partial package", async ({
   expect(() => writePackage(ir, dest, "example")).toThrow(/gate.sc:1: .*nested states/)
   expect(readdirSync(root)).not.toContain("generated")
 })
+
+test("generated packages reject unowned dist contents and unexpected exports", async ({
+  onTestFinished,
+}) => {
+  const { source, dest } = fixture(onTestFinished)
+  const [doc] = await loadDocuments([source])
+  const ir = compileModuleIR(doc!.parseResult.value)
+  const emit = () => writePackage(ir, dest, "example")
+  mkdirSync(join(dest, "dist"), { recursive: true })
+  const host = join(dest, "dist/host.ts")
+  writeFileSync(host, "host")
+  expect(emit).toThrow(/nonempty dist/)
+  expect(readFileSync(host, "utf8")).toBe("host")
+  rmSync(host)
+  emit()
+  const path = join(dest, "package.json")
+  const pkg = JSON.parse(readFileSync(path, "utf8"))
+  expect(pkg.files).toEqual(["dist/index.mjs", "dist/index.d.mts"])
+  const custom = JSON.stringify({ ...pkg, exports: { "./custom": "./dist/custom.mjs" } })
+  writeFileSync(path, custom)
+  expect(emit).toThrow(/exports/)
+  expect(readFileSync(path, "utf8")).toBe(custom)
+})
