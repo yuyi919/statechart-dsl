@@ -1,13 +1,12 @@
 services { PaymentGateway Standby Audit NotUsed }
 error PaymentDeclined(reason: string)
-type Declined = { reason: string }
 
 machine PaymentFlow {
   input { id: string }
   context { receipt: string = input.id }
   output: string
   actions { record(error: unknown) }
-  actors { charge(id: string): Promise<string> failure Declined requires PaymentGateway, Standby, NotUsed }
+  actors { charge(id: string): Promise<string> failure PaymentDeclined requires PaymentGateway, Standby, NotUsed }
   initial charging
   state charging {
     invoke charge(ctx.receipt) {

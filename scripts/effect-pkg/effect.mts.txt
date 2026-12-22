@@ -17,10 +17,17 @@ assert.equal(BoundAudit, Audit)
 assert.equal(BoundStandby, Standby)
 
 const declined = PaymentDeclined("rejected")
-const recovered: Effect.Effect<string> = Effect.fail(declined).pipe(
-  Effect.catchTag("PaymentDeclined", (error) => Effect.succeed(error.reason)),
+const asPaymentDeclined = Effect.mapError((error: { reason: string }) =>
+  PaymentDeclined.is(error) ? error : PaymentDeclined(error.reason),
 )
-assert.equal(await Effect.runPromise(recovered), "rejected")
+for (const failure of [declined, { reason: "limit" }]) {
+  const recovered: Effect.Effect<string> = PaymentGateway.use((charge) => charge("one")).pipe(
+    asPaymentDeclined,
+    Effect.provideService(Gateway, () => Effect.fail(failure)),
+    Effect.catchTag("PaymentDeclined", (error) => Effect.succeed(error.reason)),
+  )
+  assert.equal(await Effect.runPromise(recovered), failure.reason)
+}
 
 const errors: unknown[] = []
 const actions = {
@@ -33,13 +40,13 @@ const actors = {
   charge: (id: string) => Effect.gen(function* () {
     yield* Effect.addFinalizer(() => Effect.sync(() => { finalized++ }))
     const charge = yield* PaymentGateway
-    return yield* charge(id)
+    return yield* charge(id).pipe(asPaymentDeclined)
   }),
 }
 const primary = implementPaymentFlowEffect({ actions, actors })
 const backup = implementPaymentFlowEffect({
   actions,
-  actors: { charge: (id) => Standby.use((charge) => charge(id)) },
+  actors: { charge: (id) => Standby.use((charge) => charge(id)).pipe(asPaymentDeclined) },
 })
 const children = { primary, backup }
 const audit = { log: () => Audit.use((write) => write()) }
@@ -73,6 +80,9 @@ export function invalidBindings() {
   void Effect.runPromise(missingBackup)
   // @ts-expect-error neither child alias supplies the other one
   implementCheckoutEffect({ actions: audit, children: { primary } })
+  const unbranded = { _tag: "PaymentDeclined", reason: "rejected" } as const
+  // @ts-expect-error the actor failure requires the private PaymentDeclined brand
+  implementPaymentFlowEffect({ actions, actors: { charge: () => Effect.fail(unbranded) } })
   // @ts-expect-error wrong typed failure
   implementPaymentFlowEffect({ actions, actors: { charge: () => Effect.fail(42) } })
   // @ts-expect-error wrong successful result
