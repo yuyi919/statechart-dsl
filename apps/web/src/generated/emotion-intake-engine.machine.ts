@@ -52,7 +52,11 @@ export const SpeakerId = globalThis.Object.assign(
   (value: string): SpeakerId => ({ _tag: "SpeakerId", value }) as SpeakerId,
   {
     is: (v: unknown): v is SpeakerId =>
-      typeof v === "object" && v !== null && "_tag" in v && v._tag === "SpeakerId",
+      typeof v === "object" &&
+      v !== null &&
+      !("_adt" in v) &&
+      "_tag" in v &&
+      v._tag === "SpeakerId",
   },
 )
 const $new$SpeakerId = SpeakerId

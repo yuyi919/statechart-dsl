@@ -52,7 +52,7 @@ export const OrderId = globalThis.Object.assign(
   (value: string): OrderId => ({ _tag: "OrderId", value }) as OrderId,
   {
     is: (v: unknown): v is OrderId =>
-      typeof v === "object" && v !== null && "_tag" in v && v._tag === "OrderId",
+      typeof v === "object" && v !== null && !("_adt" in v) && "_tag" in v && v._tag === "OrderId",
   },
 )
 const $new$OrderId = OrderId
