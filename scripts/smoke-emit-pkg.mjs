@@ -20,6 +20,7 @@ const pnpm = process.env.npm_execpath ?? "pnpm"
 const store = execFileSync(pnpm, ["store", "path"], { cwd: root, encoding: "utf8" }).trim()
 const stage = mkdtempSync(join(realpathSync(tmpdir()), "stateclause emit-pkg-"))
 const source = join(stage, "module")
+const legacySource = join(stage, "legacy-module")
 const output = join(stage, "lights")
 const consumer = join(stage, "consumer")
 const name = "@example/lights"
@@ -130,6 +131,12 @@ machine Session {
 }
 `,
   )
+  // Freeze the seven comparable fixtures before adding v6-only syntax.
+  cpSync(source, legacySource, { recursive: true })
+  copyFileSync(
+    join(root, "packages/statechart-compiler/examples/payment-receipt.sc"),
+    join(source, "payment-receipt.sc"),
+  )
   emit()
   const host = join(output, "host.ts")
   writeFileSync(host, "// host-owned\n")
@@ -194,12 +201,30 @@ function checkConsumer() {
   writeFileSync(
     join(consumer, "types.mts"),
     `
-import { createActor } from "xstate"
+import { createActor, type OutputFrom } from "xstate"
 import {
-  implementTrafficLight, implementGate, implementSession, implementCheckoutFlow,
+  implementPaymentReceipt, implementTrafficLight, implementGate, implementSession, implementCheckoutFlow,
   implementOrderFlow, implementRiskOrderFlow, implementEmotionIntakeEngine,
   rulesEmotionIntakeEngine, type Money, type EmotionTrigger
 } from "@example/lights"
+const payment = implementPaymentReceipt({
+  actions: { audit(receipt) { receipt.toUpperCase() } },
+  actors: { async charge(id) { return id.toUpperCase() } },
+})
+createActor(payment, { input: { orderId: "example" } })
+// @ts-expect-error input is required
+createActor(payment)
+// @ts-expect-error orderId must be a string
+createActor(payment, { input: { orderId: 1 } })
+type Result = OutputFrom<typeof payment>
+const paid: Result = "receipt"
+const failed: Result = null
+declare const result: Result
+const receipt: string | null = result
+// @ts-expect-error a failure has no receipt
+const guaranteedReceipt: string = result
+// @ts-expect-error only string and null are valid
+const invalid: Result = false
 const order = {
   actions: { logStart() {}, incRetry() {}, recordError(reason: unknown) {}, notifyUser(msg: string) {} },
   guards: { canRetry: () => false, isHighValue: (amount: number) => amount >= 10000 }
@@ -269,7 +294,7 @@ import * as api from "@example/lights"
 assert.deepEqual(Object.keys(api).sort(), [
   "Decision", "EmotionTrigger", "OrderId", "RiskLevel", "SpeakerId", "StimulusTone",
   "implementCheckoutFlow", "implementEmotionIntakeEngine", "implementGate", "implementOrderFlow",
-  "implementRiskOrderFlow", "implementSession", "implementTrafficLight",
+  "implementPaymentReceipt", "implementRiskOrderFlow", "implementSession", "implementTrafficLight",
   "rulesEmotionIntakeEngine", "rulesRiskOrderFlow"
 ])
 assert.throws(() => api.implementTrafficLight({ actions: {} }), { name: "TypeError", message: /logTransition/ })
@@ -303,10 +328,44 @@ try {
   execFileSync(process.execPath, ["runtime.mjs"], { cwd: consumer, stdio: "inherit" })
 }
 
+function writePaymentProbe() {
+  writeFileSync(
+    join(consumer, "payment.mjs"),
+    `
+import assert from "node:assert/strict"
+import { setImmediate } from "node:timers/promises"
+import { createActor } from "xstate"
+const { implementPaymentReceipt } = await import(process.argv[2])
+const audit = []
+const payment = implementPaymentReceipt({
+  actions: { audit(receipt) { audit.push(receipt) } },
+  actors: {
+    async charge(id) {
+      if (id === "declined") throw new Error("declined")
+      return "receipt-" + id
+    },
+  },
+})
+for (const [orderId, state, receipt] of [["one", "paid", "receipt-one"], ["declined", "failed", null]]) {
+  const actor = createActor(payment, { input: { orderId } }).start()
+  const initial = actor.getSnapshot()
+  await setImmediate()
+  const done = actor.getSnapshot()
+  assert.deepEqual(initial.context, { id: orderId, receipt: null })
+  assert.equal(done.status, "done")
+  assert.equal(done.value, state)
+  assert.deepEqual(done.context, { id: orderId, receipt })
+  assert.equal(done.output, receipt)
+}
+assert.deepEqual(audit, ["receipt-one"])
+`,
+  )
+}
+
 function checkTrajectories() {
   // Keep the v5 oracle and its dependency outside the packed v6 consumer.
   const legacy = join(stage, "legacy")
-  execFileSync(process.execPath, [cli, "generate", source, "--target", "v5", "-d", legacy], {
+  execFileSync(process.execPath, [cli, "generate", legacySource, "--target", "v5", "-d", legacy], {
     cwd: stage,
     stdio: "inherit",
   })
@@ -324,7 +383,7 @@ function checkTrajectories() {
     stdio: "inherit",
   })
   const files = readdirSync(generated).filter((file) => file.endsWith(".machine.ts"))
-  assert.equal(files.length, 7)
+  assert.equal(files.length, 8)
   writeFileSync(
     join(generated, "index.mts"),
     files.map((file) => `export * from "./${file}"`).join("\n"),
@@ -336,7 +395,9 @@ function checkTrajectories() {
     read(join(consumer, "types.mts")).replace(name, entrypoint),
   )
   checkTypes("generated-types.mts")
+  writePaymentProbe()
   for (const entry of [name, entrypoint]) {
+    execFileSync(process.execPath, ["payment.mjs", entry], { cwd: consumer, stdio: "inherit" })
     execFileSync(process.execPath, [script, entry], { cwd: consumer, stdio: "inherit" })
   }
 }
