@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { execFileSync, spawnSync } from "node:child_process"
 import {
   copyFileSync,
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -81,6 +82,62 @@ machine Gate {
 }
 `,
   )
+  copyFileSync(
+    join(root, "apps/web/statecharts/checkout-parallel.sc"),
+    join(source, "checkout-parallel.sc"),
+  )
+  writeFileSync(
+    join(source, "session.sc"),
+    `
+machine Session {
+  context { label: string = "trial" limit: number = 7 }
+  events { OPEN(level: number) MOVE RESET PAUSE RESUME }
+  actions { trace(note: string) }
+  guards { allowed(level: number, limit: number) }
+  initial lobby
+  state lobby {
+    initial ready
+    exit trace("exit lobby")
+    on OPEN -> denied / trace("parent")
+    state ready {
+      exit trace("exit ready")
+      on OPEN [allowed(event.level, ctx.limit)] -> running / trace(ctx.label)
+    }
+  }
+  state denied {
+    entry trace("enter denied")
+    on RESUME -> lobby
+  }
+  state running {
+    initial lanes
+    entry trace("enter running")
+    on PAUSE -> paused
+    parallel lanes {
+      region left {
+        initial waiting
+        state waiting {
+          entry trace("enter left")
+          exit trace("exit left")
+          on MOVE -> moved / trace("left")
+          after 10ms -> moved / trace("timeout")
+        }
+        state moved { entry trace("moved left") on RESET -> waiting }
+      }
+      region right {
+        initial waiting
+        state waiting {
+          entry trace("enter right")
+          exit trace("exit right")
+          on MOVE -> moved / trace("right")
+        }
+        state moved { entry trace("moved right") on RESET -> waiting }
+      }
+    }
+  }
+  state paused { on RESUME -> running }
+}
+`,
+  )
   emit()
   const host = join(output, "host.ts")
   writeFileSync(host, "// host-owned\n")
@@ -128,7 +185,15 @@ function checkConsumer() {
     join(consumer, "types.mts"),
     `
 import { createActor } from "xstate"
-import { implementTrafficLight, implementGate } from "@example/lights"
+import { implementTrafficLight, implementGate, implementSession, implementCheckoutFlow } from "@example/lights"
+createActor(implementCheckoutFlow({})).send({ type: "PAY_OK" })
+const session = createActor(implementSession({
+  actions: { trace(note: string) { note.toUpperCase() } },
+  guards: { allowed: (level: number, limit: number) => level >= limit },
+}))
+session.send({ type: "OPEN", level: 9 })
+// @ts-expect-error nested transition payload
+session.send({ type: "OPEN", level: "9" })
 const actions = { logTransition: (note: string) => { note.toUpperCase() } }
 const guards = { canPass: (note: string) => note === "ok" }
 const light = createActor(implementTrafficLight({ actions }))
@@ -173,7 +238,7 @@ light.send({ type: "OPEN", note: "ok" })
 import assert from "node:assert/strict"
 import { createActor } from "xstate"
 import * as api from "@example/lights"
-assert.deepEqual(Object.keys(api).sort(), ["implementGate", "implementTrafficLight"])
+assert.deepEqual(Object.keys(api).sort(), ["implementCheckoutFlow", "implementGate", "implementSession", "implementTrafficLight"])
 assert.throws(() => api.implementTrafficLight({ actions: {} }), { name: "TypeError", message: /logTransition/ })
 const steps = []
 const actions = { logTransition(note) { steps.push(note) } }
@@ -205,9 +270,28 @@ try {
   execFileSync(process.execPath, ["runtime.mjs"], { cwd: consumer, stdio: "inherit" })
 }
 
+function checkTrajectories() {
+  // Keep the v5 oracle and its dependency outside the packed v6 consumer.
+  const legacy = join(stage, "legacy")
+  execFileSync(process.execPath, [cli, "generate", source, "-d", legacy], {
+    cwd: stage,
+    stdio: "inherit",
+  })
+  cpSync(
+    realpathSync(join(root, "packages/statechart-compiler/node_modules/xstate")),
+    join(legacy, "node_modules/xstate"),
+    { recursive: true },
+  )
+  writeFileSync(join(legacy, "runtime.mjs"), 'export { createActor, SimulatedClock } from "xstate"')
+  const script = "compare-emitted-actors.mjs"
+  copyFileSync(join(import.meta.dirname, script), join(consumer, script))
+  execFileSync(process.execPath, [script], { cwd: consumer, stdio: "inherit" })
+}
+
 try {
   checkGeneration()
   checkConsumer()
+  checkTrajectories()
   console.log("emit-pkg regeneration, installed declarations and XState actors passed")
 } finally {
   rmSync(stage, { recursive: true, force: true })
