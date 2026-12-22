@@ -1,0 +1,214 @@
+import assert from "node:assert/strict"
+import { execFileSync, spawnSync } from "node:child_process"
+import {
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join, resolve, sep } from "node:path"
+
+const root = resolve(import.meta.dirname, "..")
+const cli = join(root, "packages/statechart-compiler/dist/cli/main.mjs")
+const pnpm = process.env.npm_execpath ?? "pnpm"
+const store = execFileSync(pnpm, ["store", "path"], { cwd: root, encoding: "utf8" }).trim()
+const stage = mkdtempSync(join(realpathSync(tmpdir()), "stateclause emit-pkg-"))
+const source = join(stage, "module")
+const output = join(stage, "lights")
+const consumer = join(stage, "consumer")
+const name = "@example/lights"
+const xstate = "6.0.0-beta.14"
+const command = [cli, "emit-pkg", source, "-d", output, "--name", name]
+const read = (path) => readFileSync(path, "utf8")
+const emit = () => execFileSync(process.execPath, command, { cwd: stage, stdio: "inherit" })
+
+function run(cwd, ...args) {
+  execFileSync(pnpm, args, { cwd, stdio: "inherit" })
+}
+
+function install(cwd) {
+  writeFileSync(
+    join(cwd, "pnpm-workspace.yaml"),
+    `packages: []\nminimumReleaseAgeExclude:\n  - xstate@${xstate}\n`,
+  )
+  run(
+    cwd,
+    "install",
+    "--prefer-offline",
+    "--store-dir",
+    store,
+    "--package-import-method=copy",
+    "--strict-peer-dependencies",
+    "--ignore-scripts",
+    "--no-frozen-lockfile",
+  )
+}
+
+function snapshot() {
+  return Object.fromEntries(
+    readdirSync(output, { recursive: true, withFileTypes: true })
+      .filter((entry) => entry.isFile())
+      .map((entry) => [
+        join(entry.parentPath, entry.name),
+        read(join(entry.parentPath, entry.name)),
+      ]),
+  )
+}
+
+function checkGeneration() {
+  mkdirSync(source)
+  copyFileSync(
+    join(root, "apps/web/statecharts/traffic-light.sc"),
+    join(source, "traffic-light.sc"),
+  )
+  writeFileSync(
+    join(source, "gate.sc"),
+    `
+machine Gate {
+  events { OPEN(note: string) }
+  actions { logTransition(note: string) }
+  guards { canPass(note: string) }
+  initial locked
+  state locked {
+    on OPEN [canPass(event.note)] -> unlocked / logTransition(event.note)
+  }
+  final unlocked
+}
+`,
+  )
+  emit()
+  const host = join(output, "host.ts")
+  writeFileSync(host, "// host-owned\n")
+  const before = snapshot()
+  emit()
+  assert.deepEqual(snapshot(), before)
+  const entry = join(output, "src/index.ts")
+  writeFileSync(entry, "// host edit\n")
+  const edited = snapshot()
+  const failure = spawnSync(process.execPath, command, { cwd: stage, encoding: "utf8" })
+  assert.ifError(failure.error)
+  assert.ok(failure.status > 0, "must reject a modified generated entry")
+  assert.match(failure.stderr, /index\.ts/)
+  assert.deepEqual(snapshot(), edited)
+  writeFileSync(entry, before[entry])
+
+  install(output)
+  run(output, "run", "build")
+  const manifest = join(output, "package.json")
+  const built = read(manifest)
+  const pkg = JSON.parse(built)
+  assert.equal(pkg.name, name)
+  assert.equal(pkg.peerDependencies.xstate, xstate)
+  assert.deepEqual(Object.keys(pkg.exports).sort(), [".", "./package.json"])
+  emit()
+  assert.equal(read(manifest), built)
+  assert.equal(read(host), before[host])
+  run(output, "--silent", "pack", "--out", join(stage, "lights.tgz"))
+}
+
+function checkConsumer() {
+  mkdirSync(consumer)
+  const dependencies = { [name]: "file:../lights.tgz", xstate }
+  writeFileSync(join(consumer, "package.json"), JSON.stringify({ type: "module", dependencies }))
+  install(consumer)
+  const installed = realpathSync(join(consumer, "node_modules", name))
+  assert.ok(installed.startsWith(realpathSync(consumer) + sep))
+  assert.deepEqual(
+    readdirSync(installed)
+      .filter((file) => file !== "node_modules")
+      .sort(),
+    ["dist", "package.json"],
+  )
+  writeFileSync(
+    join(consumer, "types.mts"),
+    `
+import { createActor } from "xstate"
+import { implementTrafficLight, implementGate } from "@example/lights"
+const actions = { logTransition: (note: string) => { note.toUpperCase() } }
+const guards = { canPass: (note: string) => note === "ok" }
+const light = createActor(implementTrafficLight({ actions }))
+light.send({ type: "NEXT" })
+const gate = createActor(implementGate({ actions, guards }))
+gate.send({ type: "OPEN", note: "ok" })
+// @ts-expect-error omitted action group
+implementTrafficLight({})
+// @ts-expect-error missing action slot
+implementTrafficLight({ actions: {} })
+// @ts-expect-error wrong action parameter
+implementTrafficLight({ actions: { logTransition: (note: number) => {} } })
+// @ts-expect-error actions must return void
+implementTrafficLight({ actions: { logTransition: async () => {} } })
+// @ts-expect-error missing guard slot
+implementGate({ actions, guards: {} })
+// @ts-expect-error guards must be synchronous
+implementGate({ actions, guards: { canPass: async () => true } })
+// @ts-expect-error event payload is required
+gate.send({ type: "OPEN" })
+// @ts-expect-error events are local to the machine
+light.send({ type: "OPEN", note: "ok" })
+`,
+  )
+  execFileSync(
+    process.execPath,
+    [
+      join(output, "node_modules/typescript/bin/tsc"),
+      "--noEmit",
+      "--strict",
+      "--module",
+      "NodeNext",
+      "--target",
+      "ES2024",
+      "types.mts",
+    ],
+    { cwd: consumer, stdio: "inherit" },
+  )
+  writeFileSync(
+    join(consumer, "runtime.mjs"),
+    `
+import assert from "node:assert/strict"
+import { createActor } from "xstate"
+import * as api from "@example/lights"
+assert.deepEqual(Object.keys(api).sort(), ["implementGate", "implementTrafficLight"])
+assert.throws(() => api.implementTrafficLight({ actions: {} }), { name: "TypeError", message: /logTransition/ })
+const steps = []
+const actions = { logTransition(note) { steps.push(note) } }
+assert.throws(() => api.implementGate({ actions }), { name: "TypeError", message: /canPass/ })
+const gateSteps = []
+const gate = createActor(api.implementGate({
+  actions: { logTransition(note) { gateSteps.push(note) } },
+  guards: { canPass: note => note === "ok" },
+}))
+const light = createActor(api.implementTrafficLight({ actions }))
+try {
+  gate.start()
+  light.start()
+  assert.ok(light.getSnapshot().matches("red"))
+  light.send({ type: "NEXT" })
+  assert.ok(light.getSnapshot().matches("green"))
+  gate.send({ type: "OPEN", note: "no" })
+  assert.ok(gate.getSnapshot().matches("locked"))
+  gate.send({ type: "OPEN", note: "ok" })
+  assert.equal(gate.getSnapshot().status, "done")
+  assert.deepEqual(gateSteps, ["ok"])
+  assert.deepEqual(steps, ["red -> green"])
+} finally {
+  gate.stop()
+  light.stop()
+}
+`,
+  )
+  execFileSync(process.execPath, ["runtime.mjs"], { cwd: consumer, stdio: "inherit" })
+}
+
+try {
+  checkGeneration()
+  checkConsumer()
+  console.log("emit-pkg regeneration, installed declarations and XState actors passed")
+} finally {
+  rmSync(stage, { recursive: true, force: true })
+}
