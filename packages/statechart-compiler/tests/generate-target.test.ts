@@ -72,3 +72,23 @@ test("unsupported v6 context defaults fail without falling back to v5", async ()
     "missing context default",
   )
 })
+
+test("v6 initializes optional context fields without casting through unknown", async () => {
+  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+  const doc = await parse(
+    `type Maybe = string | undefined
+machine Draft {
+  type LocalMaybe = Maybe
+  context {
+    amount: number | undefined
+    label: LocalMaybe
+  }
+}`,
+    { validation: true },
+  )
+  expect(doc.diagnostics).toEqual([])
+  const code = compileMachineToXState(doc.parseResult.value.machines[0]!)
+  expect(code).toContain("amount: undefined")
+  expect(code).toContain("label: undefined")
+  expect(code).not.toContain("as unknown as")
+})

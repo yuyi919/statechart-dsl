@@ -1,7 +1,15 @@
 import { actorCallbacks, actorSources, emitInvokes, eventPayload } from "./invoke.js"
 import { emitRules, emitMatch } from "./rules.js"
 import type { CallIR, EdgeIR, MachineIR, ModuleIR, StateIR, TransitionIR } from "../ir/model.js"
-import { type Bindings, emitType, fields, typedValue, unsupported, value } from "./types.js"
+import {
+  allowsUndefined,
+  type Bindings,
+  emitType,
+  fields,
+  typedValue,
+  unsupported,
+  value,
+} from "./types.js"
 
 function args(
   machine: MachineIR,
@@ -103,7 +111,8 @@ function stateConfig(machine: MachineIR, state: StateIR, types: ModuleIR["types"
   return state.name + ": " + block(sections)
 }
 
-function contextConfig(machine: MachineIR) {
+function contextConfig(machine: MachineIR, types: ModuleIR["types"]) {
+  const visibleTypes = [...machine.types, ...types]
   const entries = machine.context.map((field) => {
     if (field.name === "__proto__") unsupported(field, field.name)
     if (field.defaultValue) {
@@ -117,6 +126,7 @@ function contextConfig(machine: MachineIR) {
       case "boolean":
         return field.name + ": false"
       default:
+        if (allowsUndefined(field.type, visibleTypes)) return field.name + ": undefined"
         return unsupported(field, "missing context default for " + field.name)
     }
   })
@@ -170,7 +180,7 @@ type $${name}Implementations${generic} = {
 function config${name}${generic}(impl: $${name}Implementations${generic}) {
   return {
     id: "${name}",
-    ${contextConfig(machine)}
+    ${contextConfig(machine, types)}
     ${machine.initial ? `initial: "${machine.initial}",` : ""}
     states: {
       ${machine.states.map((state) => stateConfig(machine, state, types)).join(",\n      ")}
