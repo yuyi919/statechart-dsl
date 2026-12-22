@@ -1,3 +1,4 @@
+import { builtinArities, variants, type Variant } from "./builtin-adt.js"
 import { typeDeclaration } from "./module-symbols.js"
 import {
   isDataDecl,
@@ -15,6 +16,7 @@ import {
 
 // null is a LiteralType in the grammar, not a NamedTypeRef.
 export const builtinTypeArity = new Map<string, number>([
+  ...builtinArities,
   ["string", 0],
   ["number", 0],
   ["boolean", 0],
@@ -52,7 +54,13 @@ export const builtinTypeArity = new Map<string, number>([
 // Keep records lazy so that projecting a path through a recursive alias terminates.
 // Built-in utility types outside this subset remain the generated TS checker's job.
 type Field = { name: string; optional?: boolean; type: TypeExpr | ValueType }
-type Atom = string | { fields: Field[] } | { element: ValueType; readonly?: boolean }
+type Instance = { variant: Variant; payload: TypeExpr | ValueType }
+type Atom =
+  | Instance
+  | { generic: string; args: ValueType[] }
+  | string
+  | { fields: Field[] }
+  | { element: ValueType; readonly?: boolean }
 export type ValueType = Atom[]
 
 export function literalType(value: Literal): string {
@@ -85,6 +93,17 @@ export class ValueTypes {
 
   constructor(readonly declarations: Map<string, TopLevelDecl>) {}
 
+  private readonly instances = new Map<TypeExpr, Instance[]>()
+
+  // A union can contain several instantiations of the same constructor.
+  payload(subject: ValueType, variant: Variant): ValueType {
+    return subject.flatMap((atom): ValueType =>
+      typeof atom !== "string" && "variant" in atom && atom.variant === variant
+        ? this.resolve(atom.payload)
+        : [],
+    )
+  }
+
   resolve(type: TypeExpr | ValueType, awaited = false, seen = new Set<TypeExpr>()): ValueType {
     if (Array.isArray(type)) return type
     if (!type || seen.has(type)) return ["any"]
@@ -115,7 +134,29 @@ export class ValueTypes {
           result = visit(typeArgs[0]).map((atom) =>
             typeof atom !== "string" && "element" in atom ? { ...atom, readonly: true } : atom,
           )
-        else result = [typeArgs.length ? "any" : name]
+        else if (builtinArities.has(name)) {
+          // Intern lazy instances to terminate comparisons of recursive aliases.
+          const key = typeArgs[0]!
+          let instances = this.instances.get(key)
+          if (!instances) {
+            instances = variants
+              .filter((v) => v.owner === name)
+              .map((variant) => ({
+                variant,
+                payload: variant.payload ? typeArgs[variant.payload.index]! : [],
+              }))
+            this.instances.set(key, instances)
+          }
+          result = instances
+        } else
+          result = typeArgs.length
+            ? [
+                {
+                  generic: name,
+                  args: typeArgs.map((t) => this.resolve(t, false, new Set(seen).add(type))),
+                },
+              ]
+            : [name]
       }
       for (const _ of arrayDims) result = [{ element: result }]
       return result
@@ -136,6 +177,13 @@ export class ValueTypes {
       return
     }
     if ("element" in atom) return key === "length" ? ["number"] : undefined
+    if ("variant" in atom) {
+      if (key === "_adt") return [JSON.stringify(atom.variant.owner)]
+      if (key === "_tag") return [JSON.stringify(atom.variant.tag)]
+      if (key === atom.variant.payload?.field) return this.resolve(atom.payload)
+      return
+    }
+    if ("generic" in atom) return
     const field = atom.fields.find((f) => f.name === key)
     if (!field) return
     const type = this.resolve(field.type)
@@ -178,6 +226,20 @@ export class ValueTypes {
         if (typeof to === "string") return typeof from === "string" && primitive(from) === to
         if (seen.get(to)?.has(from)) return true
         const pairs = new Map(seen).set(to, new Set(seen.get(to)).add(from))
+        if ("variant" in to)
+          return (
+            typeof from !== "string" &&
+            "variant" in from &&
+            from.variant === to.variant &&
+            this.accepts(this.resolve(to.payload), this.resolve(from.payload), pairs)
+          )
+        if ("generic" in to)
+          return (
+            typeof from !== "string" &&
+            "generic" in from &&
+            from.generic === to.generic &&
+            to.args.every((arg, i) => this.accepts(arg, from.args[i]!, pairs))
+          )
         if ("element" in to)
           return (
             typeof from !== "string" &&

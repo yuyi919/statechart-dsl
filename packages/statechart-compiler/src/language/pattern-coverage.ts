@@ -51,6 +51,15 @@ function alternatives(subject: ValueType, types: ValueTypes, candidate?: Cell): 
       )
       return [{ name: "{}", params }]
     }
+    if (typeof atom !== "string" && "variant" in atom) {
+      const { owner, tag, payload } = atom.variant
+      return [
+        {
+          name: owner + "." + tag,
+          params: payload ? [{ name: payload.field, type: atom.payload }] : [],
+        },
+      ]
+    }
     if (typeof atom !== "string") return [simple("_")]
     const variants = constructors(types.declarations.get(atom))
     if (variants.length) return variants

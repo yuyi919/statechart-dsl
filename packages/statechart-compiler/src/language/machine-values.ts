@@ -1,3 +1,4 @@
+import { builtinVariant } from "./builtin-adt.js"
 import { AstUtils, type ValidationAcceptor } from "langium"
 import { checkCoverage, selectorResult } from "./pattern-coverage.js"
 import { bindingName, resolveConstructor } from "./constructors.js"
@@ -62,7 +63,12 @@ import {
 import { checkChoice, checkChoiceCycles } from "./choice.js"
 import { StateEntry } from "./state-entry.js"
 import { collectMachineFacts, sortFactsTopologically } from "./facts-utils.js"
-import { getModuleSymbols, machineTypes, referencedTypeName } from "./module-symbols.js"
+import {
+  getModuleSymbols,
+  machineTypes,
+  referencedTypeName,
+  usedBuiltins,
+} from "./module-symbols.js"
 import { literalType, ValueTypes, type ValueType } from "./value-types.js"
 
 type Scope = Map<string, ValueType>
@@ -125,8 +131,10 @@ function bind(
       const binding = bindingName(pattern)
       if (binding) return add(binding, subject, pattern)
       const ctor = resolveConstructor(types.declarations, pattern.name)
+      const variant =
+        !types.declarations.has(pattern.name.split(".")[0]!) && builtinVariant(pattern.name)
       const primitive = ["number", "string", "boolean"].includes(pattern.name)
-      if (!ctor && !primitive) {
+      if (!ctor && !primitive && !variant) {
         const model = AstUtils.getContainerOfType(pattern, isMachine)!.$container
         if ((getModuleSymbols(model).byName.get(pattern.name.split(".")[0]!)?.length ?? 0) < 2)
           accept("error", `Unknown constructor pattern '${pattern.name}'.`, {
@@ -135,8 +143,25 @@ function bind(
           })
         return
       }
-      checkPattern(pattern, subject, ctor?.owner ?? pattern.name)
-      const params = ctor?.params ?? []
+      let params: readonly { name: string; type: TypeExpr | ValueType }[] = ctor?.params ?? []
+      if (variant) {
+        if (
+          !subject.some(
+            (atom) => typeof atom !== "string" && "variant" in atom && atom.variant === variant,
+          ) &&
+          !subject.some((atom) => atom === "any" || atom === "unknown" || atom === "object")
+        )
+          accept("error", `Pattern '${pattern.name}' cannot match the selected type.`, {
+            node: pattern,
+          })
+        const type = types.payload(subject, variant)
+        if (variant.payload)
+          params = [{ name: variant.payload.field, type: type.length ? type : ["unknown"] }]
+        if (!!pattern.called !== !!params.length)
+          accept("error", `Pattern '${pattern.name}' expects ${params.length} argument(s).`, {
+            node: pattern,
+          })
+      } else checkPattern(pattern, subject, ctor?.owner ?? pattern.name)
       const seen = new Set<string>()
       if (
         pattern.called &&
@@ -211,12 +236,14 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
   if (AstUtils.getDocument(machine).parseResult.parserErrors.length) return
   const children = resolveChildren(machine, accept)
   if (children.size) accept = childDiagnostics(children, accept)
-  const checkInit = checksInitializers(machine)
+  const declarations = machineTypes(machine)
+  const usesBuiltin = usedBuiltins(declarations, [machine]).length > 0
+  const checkInit = usesBuiltin || checksInitializers(machine)
   for (const section of machine.sections) checkSignatureSection(section, accept)
   const input = machine.sections.find(isInputSection)
   const output = machine.sections.find(isOutputSection)
   const context = machine.sections.filter(isContextSection).flatMap((section) => section.fields)
-  const types = new ValueTypes(new Map(machineTypes(machine).map((d) => [d.name, d])))
+  const types = new ValueTypes(new Map(declarations.map((d) => [d.name, d])))
   const entry = new StateEntry(context, types, accept)
   const initialValues = new Map<string, ValueType>()
   const staticScope: Scope = new Map()
@@ -250,10 +277,31 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
         // a valid subject type to check its constructor and bindings.
         const parent = node.$container
         if (result) return result.filter((t) => t !== "undefined")
-        if (path.length === 1 || !isRuleCompareOrMatch(parent) || !parent.isMatch) return ["any"]
+        // Do not treat an invalid projection through a tagged union as a
+        // missing event path, even if the path continues past that field.
+        const crossesVariant = path.some(
+          (_, i) =>
+            i > 0 &&
+            types
+              .project(source, path.slice(0, i))
+              ?.some((t) => typeof t !== "string" && "variant" in t),
+        )
+        if (
+          !crossesVariant &&
+          (path.length === 1 || !isRuleCompareOrMatch(parent) || !parent.isMatch)
+        )
+          return ["any"]
       }
       if (!result) accept("error", `Unknown field '${node.path}'.`, { node, property: "path" })
       return result
+    }
+    const variant = !types.declarations.has(root!) && builtinVariant(node.path)
+    if (variant) {
+      const count = variant.payload ? 1 : 0
+      if (node.args.length !== count || !!node.isCall !== !!count)
+        accept("error", `Constructor '${node.path}' expects ${count} argument(s).`, { node })
+      const payload = node.args.flatMap((arg) => check(arg, undefined, scope) ?? ["never"])
+      return [{ variant, payload }]
     }
     const ctor = resolveConstructor(types.declarations, node.path)
     const params = ctor?.params
@@ -424,15 +472,15 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       bind(edge.pattern, rule ? selectorResult(rule, types) : ["any"], scope, types, accept)
     }
     if (isChoiceArm(edge)) bind(edge.pattern, subjects.get(edge.$container)!, scope, types, accept)
-    if (isCompletionTransition(edge) || (isInvokeBranch(edge) && edge.$container.child)) {
-      if (edge.guard) {
-        const params = edge.guard.guard.ref?.params
-        edge.guard.args.forEach((arg, i) => check(arg, params?.[i]?.type, scope))
-      }
-      for (const action of edge.actions) checkAction(action, scope)
-    } else if (!isChoiceArm(edge)) {
+    const checkCalls =
+      usesBuiltin || isCompletionTransition(edge) || (isInvokeBranch(edge) && edge.$container.child)
+    if (checkCalls && "guard" in edge && edge.guard) {
+      const params = edge.guard.guard.ref?.params
+      edge.guard.args.forEach((arg, i) => check(arg, params?.[i]?.type, scope))
+    }
+    if (!isChoiceArm(edge)) {
       for (const action of edge.actions)
-        if (action.kind || isMatchArm(edge)) checkAction(action, scope)
+        if (checkCalls || action.kind || isMatchArm(edge)) checkAction(action, scope)
     }
     const written = new Map<string, ValueType>()
     for (const node of edge.assignments) {
@@ -469,10 +517,16 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     if (isChoiceState(node))
       subjects.set(node, checkChoice(node, machine, contextOf(node), types, accept))
     if (isCompoundState(node)) entry.declaration(node)
-    if (isActionCall(node) && node.kind && isLifecycleHook(node.$container)) {
+    if (isActionCall(node) && (usesBuiltin || node.kind) && isLifecycleHook(node.$container)) {
       const scope = stateScope(node.$container.$container)
       scope.set("event", (hookPayload ??= hookEvent()))
       checkAction(node, scope)
+    }
+    if (usesBuiltin && isInvoke(node) && node.actor?.ref) {
+      const scope = stateScope(node.$container)
+      scope.set("event", (hookPayload ??= hookEvent()))
+      const params = node.actor.ref.params
+      node.args.forEach((arg, i) => check(arg, params[i]?.type, scope))
     }
     if (isCompoundState(node) || isRegion(node)) entry.initialArgs(node, checkInitial)
     if (
@@ -525,6 +579,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
         const arg = outerValue(node)
         const call = arg.$container
         if (isActionCall(call) && call.kind) continue
+        if (usesBuiltin && (isActionCall(call) || isGuardCall(call) || isInvoke(call))) continue
         if (isActionCall(call) || isGuardCall(call) || isInvoke(call)) {
           const owner = AstUtils.getContainerOfType(call, isCompoundState)
           const scope = new Map(runtime)

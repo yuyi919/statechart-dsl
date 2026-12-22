@@ -1,3 +1,4 @@
+import { builtinVariant } from "../language/builtin-adt.js"
 import type {
   EdgeIR,
   MachineIR,
@@ -14,6 +15,7 @@ import type {
 import {
   type Bindings,
   constructorName,
+  builtinDeclaration,
   typeName,
   declaration,
   emitType,
@@ -69,10 +71,14 @@ function pattern(
           machine.types.find((t) => t.name === name) ?? types.find((t) => t.name === name)
         const variant =
           decl?.kind === "data" ? decl.variants.find((v) => v.name === tag) : undefined
-        if (!variant && decl?.kind !== "newtype") unsupported(machine, "pattern " + p.name)
+        const builtin = !decl && builtinVariant(p.name)
+        if (!builtin && !variant && decl?.kind !== "newtype")
+          unsupported(machine, "pattern " + p.name)
         checks.push(`${constructorName(name, machine)}.is${tag ?? ""}(${ref})`)
         p.args.forEach((arg, i) => {
-          const key = arg.field ?? (variant ? variant.params[i]?.name : "value")
+          const key =
+            arg.field ??
+            (builtin ? builtin.payload?.field : variant ? variant.params[i]?.name : "value")
           if (!key) unsupported(machine, "pattern argument " + p.name)
           checks.push(`globalThis.Object.hasOwn(${ref}, "${key}")`)
           visit(arg.pattern, ref + "." + key)
@@ -135,6 +141,7 @@ function collectItemType(type: TypeIR, types: TypeDeclIR[]): TypeIR {
     const { name } = current
     seen.add(name)
     const alias = types.find((t) => t.name === name)
+    if (!alias && (name === "Array" || name === "ReadonlyArray")) return current.args[0]!
     if (alias?.kind !== "type") break
     current = alias.type
   }
@@ -319,6 +326,7 @@ type $Arm<T> = { armIndex: number, ruleId: string, wildcard: boolean, bindings: 
   return [
     required,
     helpers,
+    ...(ir.builtins ?? []).map(builtinDeclaration),
     ...ir.types.map((t) => declaration(t)),
     ...ir.machines.map((m) => emitMachineRules(m, ir.types)),
   ].join("\n")
@@ -328,8 +336,8 @@ type $Arm<T> = { armIndex: number, ruleId: string, wildcard: boolean, bindings: 
 // Only the public declarations cross the ./rules boundary. Machine-local types,
 // field helpers and the wider routing signatures stay in a private chunk.
 export function emitPackageRules(ir: ModuleIR) {
-  const visible: string[] = []
-  const internal = ["$field", "$required"]
+  const visible: string[] = [...(ir.builtins ?? [])]
+  const internal = ["$field", "$required", ...visible.map((name) => constructorName(name))]
   const add = (type: TypeDeclIR, machine?: MachineIR) => {
     const name = typeName(type.name, machine)
     const list = machine ? internal : visible

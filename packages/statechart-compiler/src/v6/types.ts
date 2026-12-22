@@ -1,3 +1,4 @@
+import { builtinArities, builtinVariant, variants, type Variant } from "../language/builtin-adt.js"
 import type { MachineIR, TypeDeclIR, ParamIR, SourceSpan, TypeIR, ValueIR } from "../ir/model.js"
 
 export function unsupported(node: { source: SourceSpan }, feature: string): never {
@@ -91,6 +92,47 @@ ${prefix}const ${name} = ${factory}
 const ${constructorName(t.name, machine)} = ${name}`
 }
 
+export function builtinDeclaration(name: string) {
+  const typeParams = ["T", "E"].slice(0, builtinArities.get(name))
+  const shapes: string[] = []
+  const members: string[] = []
+  for (const { tag, payload } of variants.filter((v) => v.owner === name)) {
+    const param = payload && typeParams[payload.index]
+    const base = `readonly _adt: "${name}"; readonly _tag: "${tag}"`
+    shapes.push(`{ ${base}${payload ? `; readonly ${payload.field}: ${param}` : ""} }`)
+    const fn = payload ? `<const ${param},>(${payload.field}: ${param}) => ` : ""
+    members.push(
+      `${tag}: ${fn}({ _adt: "${name}", _tag: "${tag}"${payload ? ", " + payload.field : ""} } as const)`,
+    )
+    const guard = `{ ${base}${payload ? `; readonly ${payload.field}: unknown` : ""} }`
+    members.push(
+      `is${tag}: (v: unknown): v is ${guard} => typeof v === "object" && v !== null && "_adt" in v && v._adt === "${name}" && "_tag" in v && v._tag === "${tag}"${payload ? ` && globalThis.Object.hasOwn(v, "${payload.field}")` : ""}`,
+    )
+  }
+  return `export type ${name}<${typeParams.join(", ")}> = ${shapes.join(" | ")}
+export const ${name} = { ${members.join(",\n")} } as const
+const ${constructorName(name)} = ${name}`
+}
+
+// Resolve only as far as this constructor. The recursive call handles
+// aliases and unions in the payload independently of the outer container.
+function payloadType(
+  type: TypeIR,
+  variant: Variant,
+  types: readonly TypeDeclIR[],
+  seen = new Set<string>(),
+): TypeIR {
+  if (type.kind === "union")
+    return { kind: "union", members: type.members.map((t) => payloadType(t, variant, types, seen)) }
+  if (type.kind === "named" && !seen.has(type.name)) {
+    if (type.name === variant.owner && variant.payload) return type.args[variant.payload.index]!
+    const alias = types.find((t) => t.name === type.name)
+    if (alias?.kind === "type")
+      return payloadType(alias.type, variant, types, new Set(seen).add(type.name))
+  }
+  return { kind: "named", name: "never", args: [] }
+}
+
 export function allowsUndefined(
   type: TypeIR,
   types: readonly TypeDeclIR[],
@@ -168,6 +210,7 @@ export function typedValue(
   if (expr.kind !== "call" || !expected) return value(expr, machine, machine, bindings, pathValue)
   const [type, variant] = expr.path.split(".")
   const decl = visibleTypes.find((t) => t.name === type)
+  const builtin = !decl && builtinVariant(expr.path)
   const params =
     decl?.kind === "data" ? decl.variants.find((v) => v.name === variant)?.params : undefined
   return value(expr, machine, machine, bindings, pathValue, (arg, i) =>
@@ -175,10 +218,15 @@ export function typedValue(
       arg,
       machine,
       visibleTypes,
-      decl?.kind === "newtype" ? decl.type : params?.[i]?.type,
+      builtin
+        ? payloadType(expected, builtin, expectedTypes)
+        : decl?.kind === "newtype"
+          ? decl.type
+          : params?.[i]?.type,
       label,
       bindings,
       buildingFacts,
+      builtin ? expectedTypes : visibleTypes,
     ),
   )
 }

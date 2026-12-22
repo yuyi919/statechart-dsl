@@ -15,6 +15,7 @@ interface Named extends Located {
 }
 
 export interface ModuleIR {
+  builtins?: string[]
   services?: Named[]
   types: TypeDeclIR[]
   machines: MachineIR[]

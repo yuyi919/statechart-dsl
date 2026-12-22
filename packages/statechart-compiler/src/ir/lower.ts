@@ -2,7 +2,12 @@ import { bindingName } from "../language/constructors.js"
 import { AstUtils, type AstNode } from "langium"
 import type * as AST from "../language/generated/ast.js"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
-import { getModuleSymbols, hasModuleValidation, machineTypes } from "../language/module-symbols.js"
+import {
+  getModuleSymbols,
+  hasModuleValidation,
+  machineTypes,
+  usedBuiltins,
+} from "../language/module-symbols.js"
 import { collectQualifiedStates } from "../language/statechart-scope.js"
 import { isNamedDelay, parseDurationToMs } from "../language/duration.js"
 import type {
@@ -36,7 +41,9 @@ export function compileModuleIR(model: AST.Model): ModuleIR {
       throw new Error(`Expected a validated module without errors: ${doc.uri.toString()}`)
     }
   }
+  const builtins = usedBuiltins(declarations, machines)
   return {
+    ...(builtins.length && { builtins }),
     ...(services.length && { services: services.map(named) }),
     types: declarations.map(declaration),
     machines: machines.map((node) => machineIR(node)),
@@ -47,9 +54,12 @@ export function compileModuleIR(model: AST.Model): ModuleIR {
 // Do not lower unrelated sibling machines when compiling one selected file.
 export function compileMachineIR(machine: AST.Machine, model?: AST.Model): ModuleIR {
   const { services } = getModuleSymbols(model ?? machine.$container)
+  const declarations = machineTypes(machine, model)
+  const builtins = usedBuiltins(declarations, [machine])
   return {
+    ...(builtins.length && { builtins }),
     ...(services.length && { services: services.map(named) }),
-    types: machineTypes(machine, model).map(declaration),
+    types: declarations.map(declaration),
     machines: [machineIR(machine, [])],
   }
 }

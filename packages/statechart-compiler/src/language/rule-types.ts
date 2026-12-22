@@ -1,10 +1,9 @@
-import { constructors, type Constructor } from "./constructors.js"
+import { constructors } from "./constructors.js"
+import { variants, builtinVariant } from "./builtin-adt.js"
 import { referencedTypeName } from "./module-symbols.js"
+import { ValueTypes, type ValueType } from "./value-types.js"
 import {
   isCallOrPathValue,
-  isTypeAliasDecl,
-  isNamedTypeRef,
-  isParenType,
   type Machine,
   type TopLevelDecl,
   type TypeExpr,
@@ -12,7 +11,7 @@ import {
 } from "./generated/ast.js"
 
 export interface TypeRegistry {
-  readonly constructors: ReadonlyMap<string, Constructor>
+  readonly constructors: ReadonlyMap<string, { owner: string; params: readonly { name: string }[] }>
   readonly collectArrays: ReadonlySet<TypeExpr>
   readonly requiredPaths: ReadonlyMap<ValueExpr, string>
 }
@@ -20,61 +19,51 @@ export interface TypeRegistry {
 // Index the arm result nodes once. The same spelling in a fact, condition or
 // another arm can have different requirements, so key by expression identity.
 export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): TypeRegistry {
-  const index = new Map<string, Constructor>()
-  const aliases = new Map<string, TypeExpr>()
-  for (const d of decls) {
-    if (isTypeAliasDecl(d)) aliases.set(d.name, d.typeExpr)
-    else for (const ctor of constructors(d)) index.set(ctor.name, ctor)
-  }
-
-  function allowsUndefined(type: TypeExpr, unwrapArray = false, seen = new Set<string>()): boolean {
-    return type.members.some(({ base, arrayDims }) => {
-      if (arrayDims.length !== (unwrapArray ? 1 : 0)) return false
-      if (isParenType(base)) return allowsUndefined(base.inner, false, seen)
-      if (!isNamedTypeRef(base)) return false
-      if (["undefined", "unknown", "any", "void"].includes(base.name)) return true
-      const alias = aliases.get(base.name)
-      if (!alias || seen.has(base.name)) return false
-      seen.add(base.name)
-      return allowsUndefined(alias, false, seen)
-    })
+  const types = new ValueTypes(new Map(decls.map((d) => [d.name, d])))
+  const index = new Map(decls.flatMap(constructors).map((c) => [c.name, c]))
+  const runtime = new Map<string, { owner: string; params: readonly { name: string }[] }>(index)
+  for (const { owner, tag, payload } of variants) {
+    if (!types.declarations.has(owner))
+      runtime.set(owner + "." + tag, { owner, params: payload ? [{ name: payload.field }] : [] })
   }
 
   const requiredPaths = new Map<ValueExpr, string>()
-  function visit(expr: ValueExpr, ruleId: string, optional: boolean) {
+  function visit(expr: ValueExpr, ruleId: string, expected: ValueType) {
     if (!isCallOrPathValue(expr)) return
     if (!expr.isCall) {
-      if (!optional && !referencedTypeName(expr))
+      if (!types.accepts(expected, ["undefined"]) && !referencedTypeName(expr))
         requiredPaths.set(expr, `Missing required value: ${ruleId} ${expr.path}`)
       return
     }
     // Even when the whole result is optional, each constructor parameter
     // has its own declaration, including those in nested calls.
     const ctor = index.get(expr.path)
-    expr.args.forEach((arg, index) => {
-      const type = ctor?.params[index]?.type
-      visit(arg, ruleId, type !== undefined && allowsUndefined(type))
+    const variant = !ctor && builtinVariant(expr.path)
+    expr.args.forEach((arg, i) => {
+      const type = ctor?.params[i]?.type
+      visit(
+        arg,
+        ruleId,
+        type ? types.resolve(type) : variant ? types.payload(expected, variant) : [],
+      )
     })
-  }
-
-  // A collect result can name the array through aliases or parentheses.
-  // Stop at the first array so that an array-valued item stays required.
-  function arrayType(type: TypeExpr, seen = new Set<TypeExpr>()): TypeExpr | undefined {
-    if (type.members.length !== 1 || seen.has(type)) return
-    seen.add(type)
-    const { base, arrayDims } = type.members[0]!
-    if (arrayDims.length) return type
-    if (isParenType(base)) return arrayType(base.inner, seen)
-    const alias = isNamedTypeRef(base) && aliases.get(base.name)
-    return alias ? arrayType(alias, seen) : undefined
   }
 
   const collectArrays = new Set<TypeExpr>()
   for (const rule of machine.rulesets) {
-    const array = rule.strategy === "collect" ? arrayType(rule.returnType) : undefined
-    if (array) collectArrays.add(rule.returnType)
-    const optional = allowsUndefined(array ?? rule.returnType, !!array)
-    rule.arms.forEach((arm, index) => visit(arm.result, `${rule.name}#${index}`, optional))
+    let expected = types.resolve(rule.returnType)
+    const [item] = expected
+    if (
+      rule.strategy === "collect" &&
+      expected.length === 1 &&
+      item &&
+      typeof item !== "string" &&
+      "element" in item
+    ) {
+      collectArrays.add(rule.returnType)
+      expected = item.element
+    }
+    rule.arms.forEach((arm, index) => visit(arm.result, `${rule.name}#${index}`, expected))
   }
-  return { constructors: index, collectArrays, requiredPaths }
+  return { constructors: runtime, collectArrays, requiredPaths }
 }

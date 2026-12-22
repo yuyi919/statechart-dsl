@@ -1,3 +1,4 @@
+import { builtinArities } from "./builtin-adt.js"
 import { childInvoke } from "./child-invokes.js"
 import { builtinTypeArity } from "./value-types.js"
 import {
@@ -235,6 +236,12 @@ export class StatechartValidator {
       const matches = [...names].filter((candidate) => candidate && isOneEditAway(name, candidate))
       const hint = matches.length === 1 ? ` Did you mean '${matches[0]}'?` : ""
       accept("error", `Unknown type '${name}'.${hint}`, { node, property: "name" })
+    } else if (declared && typeArgs.length && builtinArities.has(name)) {
+      accept(
+        "error",
+        `Type '${name}' conflicts with the built-in generic. The user declaration expects 0 type arguments.`,
+        { node, property: "name" },
+      )
     } else if (typeArgs.length !== expected) {
       accept(
         "error",

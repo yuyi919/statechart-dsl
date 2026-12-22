@@ -4,7 +4,7 @@ import { compileMachineIR } from "../ir/lower.js"
 import { emitSource } from "../v6/emit.js"
 import { buildTypeRegistry, type TypeRegistry } from "../language/rule-types.js"
 import { parseDurationToMs } from "../language/duration.js"
-import { machineTypes } from "../language/module-symbols.js"
+import { machineTypes, usedBuiltins } from "../language/module-symbols.js"
 import { expandToNode, joinToNode, toString, type CompositeGeneratorNode } from "langium/generate"
 import * as fs from "node:fs"
 import * as path from "node:path"
@@ -118,6 +118,9 @@ export function assertGenerateCompatible(machines: Machine[], target: GenerateTa
 }
 
 function assertV5Compatible(machine: Machine): void {
+  const builtins = usedBuiltins(machineTypes(machine), [machine])
+  if (builtins.length)
+    throw new Error(`XState v5 does not support built-in ${builtins.join(", ")}. Use --target v6.`)
   for (const node of AstUtils.streamAst(machine)) {
     if (node.$type === "DelaysSection") {
       throw new Error(
