@@ -116,6 +116,7 @@ function bind(
           atom === "unknown" ||
           atom === "object" ||
           (typeof atom !== "string" &&
+            !("variant" in atom) &&
             pattern.fields.every((field) => types.project([atom], [field.name]))),
       )
       if (!variants.length)

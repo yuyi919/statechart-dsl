@@ -1,5 +1,5 @@
 import { rulesetReturnType } from "./ruleset-result.js"
-import { builtinArities } from "./builtin-adt.js"
+import { builtinArities, builtinVariant } from "./builtin-adt.js"
 import { childInvoke } from "./child-invokes.js"
 import { builtinTypeArity } from "./value-types.js"
 import {
@@ -723,7 +723,7 @@ function validateActionValueExpr(
 ): void {
   if (!isCallOrPathValue(expr)) return
   const root = expr.path.split(".")[0] ?? ""
-  if (root && !allowedRoots.has(root)) {
+  if (root && !allowedRoots.has(root) && !builtinVariant(expr.path)) {
     accept(
       "error",
       `Unbound identifier '${root}' in action '${call.action?.ref?.name ?? "action"}' argument.${hint}`,

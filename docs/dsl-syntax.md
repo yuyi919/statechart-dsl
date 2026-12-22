@@ -292,7 +292,7 @@ ruleset maybeCount -> number | undefined { _ => event.n }
 
 - 允许的根对象：`ctx.<field>`（或 `context.<field>`）、`event.<field>`、`facts.<name>`、字面量（`"ok"`、`10`、`true`、`null`）。
 - 构造函数：`Mood.Upset("reason", 80)` 或无参 `Mood.Calm`。
-- 禁止访问 `__proto__`、`constructor`、`prototype` 等原型链键。
+- 通用路径禁止访问 `__proto__`、`constructor`、`prototype` 等原型链键。具名模式和记录模式可以匹配合法声明的同名自有字段，不读取继承属性。
 
 ## 7. 状态、转移、`entry`/`exit` 与 `match` 绑定规则
 

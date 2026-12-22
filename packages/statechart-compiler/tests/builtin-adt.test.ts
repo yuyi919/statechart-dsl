@@ -204,3 +204,33 @@ test.each([
   }`),
   ).toContainEqual(expect.stringContaining("not assignable"))
 })
+
+test("match actions check bindings and payload types inside built-in constructors", async () => {
+  const diagnostics = await errors(`machine M {
+    events { GO }
+    actions { log(item: Option<number>) }
+    ruleset read -> Option<number> { _ => Option.Some(1) }
+    initial A
+    state A { on GO -> match read {
+      Option.Some(x) => B / log(Option.Some("wrong"))
+      Option.None => B / log(Option.Some(missing))
+    } }
+    final B
+  }`)
+  expect(diagnostics).toContainEqual(expect.stringContaining("not assignable"))
+  expect(diagnostics).toContainEqual(expect.stringContaining("Unbound identifier 'missing'"))
+})
+
+test.each(["Option<number>", "Result<number, string>"])(
+  "record patterns cannot destructure %s",
+  async (type) => {
+    expect(
+      await errors(`machine M {
+      events { GO(v: ${type}) }
+      ruleset read -> number { event.v is {value} => value _ => 0 }
+      initial A
+      state A { on GO -> A }
+    }`),
+    ).toContain("Record pattern cannot match the selected type.")
+  },
+)

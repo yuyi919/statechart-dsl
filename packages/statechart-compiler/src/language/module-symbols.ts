@@ -156,6 +156,8 @@ export function referencedTypeName(node: AstNode): string | undefined {
   if (isConstructorPattern(node)) return bindingName(node) ? undefined : node.name?.split(".")[0]
   if (!isCallOrPathValue(node)) return undefined
   const name = node.path?.split(".")[0]
+  // Calls resolve constructors even when a pattern binding shadows the value path.
+  if (node.isCall) return name
   if (!name || valueRoots.has(name) || isBoundValue(node, name)) return undefined
   return name
 }

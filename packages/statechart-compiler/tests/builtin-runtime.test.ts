@@ -108,6 +108,7 @@ type Reply = Result<Lookup, string>
 machine Route {
   context { selected: string = "T" }
   events { START NEXT CHECK(reply: Reply) }
+  actions { log(item: Option<string>, reply: Result<string, string>) }
   ruleset decide -> Reply {
     | ctx.selected == "" => Result.Err("declined")
     | ctx.selected == "missing" => Result.Ok(Option.None)
@@ -125,6 +126,7 @@ machine Route {
       | Result.Err(reason) => Failed(reason)
       | Result.Ok(Option.None) => Idle
       | Result.Ok(Option.Some(Ticket(id))) => Ready(id) assign { selected = "" }
+          / log(Option.Some(id), Result.Ok(id)), log(Option.None, Result.Err("missing"))
     }
   }
   state Ready(ticket: string) { on NEXT -> Choose }
@@ -178,10 +180,17 @@ rulesRoute.evalRule_decideWithTrace = (input) => {
   calls++
   return decide(input)
 }
-const actor = createActor(implementRoute({})).start()
+const seen: unknown[] = []
+const actor = createActor(implementRoute({
+  actions: { log: (item, reply) => { seen.push([item, reply]) } },
+})).start()
 assert.equal(calls, 0)
 actor.send({ type: "START" })
 assert.equal(calls, 1)
+assert.deepEqual(seen, [
+  [{ _adt: "Option", _tag: "Some", value: "T" }, { _adt: "Result", _tag: "Ok", value: "T" }],
+  [{ _adt: "Option", _tag: "None" }, { _adt: "Result", _tag: "Err", error: "missing" }],
+])
 assert.equal(actor.getSnapshot().value, "Ready")
 assert.equal(actor.getSnapshot().getInputs()["Route.Ready"]?.ticket, "T")
 assert.equal(actor.getSnapshot().context.selected, "")
@@ -247,5 +256,22 @@ test.each([
     expect(trace.matchedArms[0]?.result).toStrictEqual(
       Array.isArray(expected) ? expected[0] : expected,
     )
+  }
+})
+
+test("constructor calls keep their dependencies when a pattern binds the same name", async () => {
+  const source = `data D { X(n: number) }
+  machine M {
+    events { GO(v: D) }
+    ruleset read -> unknown { event.v is D.X(Option) => Option.Some(Option) _ => 0 }
+    initial A
+    state A { on GO -> A }
+  }`
+  for (const run of await evaluators(source)) {
+    const trace = run("read", {
+      context: {},
+      event: { type: "GO", v: { _adt: "D", _tag: "X", n: 7 } },
+    })
+    check(trace, "read", 0, some(7), { Option: 7 })
   }
 })
