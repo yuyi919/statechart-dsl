@@ -93,7 +93,7 @@ export interface GenerateOptions {
   emitMermaid?: boolean
 }
 
-function assertV5Compatible(machine: Machine): void {
+export function assertV5Compatible(machine: Machine): void {
   for (const node of AstUtils.streamAllContents(machine)) {
     if (
       node.$type === "InputSection" ||

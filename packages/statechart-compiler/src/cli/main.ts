@@ -6,7 +6,7 @@ import * as path from "node:path"
 import { checkedDocuments, loadDocuments, readJsonInput } from "./cli-util.js"
 import { compileModuleIR } from "../ir/lower.js"
 import { writePackage } from "./write-package.js"
-import { generateFromModel, type GenerateTarget } from "./generator.js"
+import { assertV5Compatible, generateFromModel, type GenerateTarget } from "./generator.js"
 import { evaluateLoadedRules, outlineModel } from "../runtime/agent-tools.js"
 import { summarizeCoverage } from "../runtime/grammar-coverage.js"
 import { normalizeDiagnostics } from "../runtime/diagnostics.js"
@@ -79,7 +79,11 @@ program
           console.warn(chalk.yellow(`No .sc files found in ${target}`))
           return
         }
-        for (const doc of await checkedDocuments(inputs)) {
+        const documents = await checkedDocuments(inputs)
+        if (opts.target === "v5") {
+          for (const doc of documents) doc.parseResult.value.machines.forEach(assertV5Compatible)
+        }
+        for (const doc of documents) {
           const model = doc.parseResult.value
           const files = generateFromModel(model, {
             destination: opts.destination,
