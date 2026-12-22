@@ -14,7 +14,7 @@ machine OrderFlow {
   actions {
     logStart
     incRetry
-    recordError(reason: string)
+    recordError(reason: unknown)
     notifyUser(msg: string)
   }
 

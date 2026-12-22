@@ -20,7 +20,7 @@ export const orderFlowMachine = setup({
   actions: {
     logStart: () => {},
     incRetry: () => {},
-    recordError: (_args, _params: { reason: string }) => {},
+    recordError: (_args, _params: { reason: unknown }) => {},
     notifyUser: (_args, _params: { msg: string }) => {},
   },
   guards: {
