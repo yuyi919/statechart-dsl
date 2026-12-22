@@ -20,6 +20,7 @@ const pnpm = process.env.npm_execpath ?? "pnpm"
 const store = execFileSync(pnpm, ["store", "path"], { cwd: root, encoding: "utf8" }).trim()
 const stage = mkdtempSync(join(realpathSync(tmpdir()), "stateclause emit-pkg-"))
 const source = join(stage, "module")
+const standaloneSource = join(stage, "standalone-module")
 const legacySource = join(stage, "legacy-module")
 const output = join(stage, "lights")
 const consumer = join(stage, "consumer")
@@ -136,6 +137,55 @@ machine Session {
   for (const file of ["payment-receipt.sc", "payment-status.sc", "payment-routing.sc"]) {
     copyFileSync(join(root, "packages/statechart-compiler/examples", file), join(source, file))
   }
+  // Only emit-pkg accepts a module containing a parent with child invokes.
+  cpSync(source, standaloneSource, { recursive: true })
+  writeFileSync(join(source, "ticket.sc"), "newtype Ticket = string\n")
+  writeFileSync(
+    join(source, "payment-flow.sc"),
+    `
+machine PaymentFlow {
+  input { orderId: Ticket }
+  context { id: Ticket = input.orderId }
+  output: Ticket
+  actions { audit(ticket: Ticket) }
+  actors { charge(orderId: Ticket): Promise<Ticket> }
+  initial charging
+  state charging {
+    entry audit(ctx.id)
+    invoke charge(ctx.id) {
+      onDone -> paid assign { id = event.output }
+    }
+  }
+  final paid output ctx.id
+}
+`,
+  )
+  writeFileSync(
+    join(source, "checkout.sc"),
+    `
+machine Checkout {
+  input { orderId: Ticket }
+  context { id: Ticket = input.orderId }
+  output: Ticket
+  actions { audit(ticket: Ticket) }
+  events { PAY SWITCH }
+  initial ready
+  state ready { on PAY -> charging }
+  state charging {
+    invoke primary: PaymentFlow(orderId: ctx.id) {
+      onDone -> finished assign { id = event.output } / audit(event.output)
+    }
+    on SWITCH -> retry
+  }
+  state retry {
+    invoke backup: PaymentFlow(orderId: ctx.id) {
+      onDone -> finished assign { id = event.output } / audit(event.output)
+    }
+  }
+  final finished output ctx.id
+}
+`,
+  )
   emit()
   const host = join(output, "host.ts")
   writeFileSync(host, "// host-owned\n")
@@ -320,9 +370,9 @@ import assert from "node:assert/strict"
 import { createActor } from "xstate"
 import * as api from "@example/lights"
 assert.deepEqual(Object.keys(api).sort(), [
-  "Decision", "EmotionTrigger", "OrderId", "RiskLevel", "SpeakerId", "StimulusTone",
-  "implementCheckoutFlow", "implementEmotionIntakeEngine", "implementGate", "implementOrderFlow",
-  "implementPaymentReceipt", "implementPaymentRouting", "implementPaymentStatus", "implementRiskOrderFlow", "implementSession", "implementTrafficLight",
+  "Decision", "EmotionTrigger", "OrderId", "RiskLevel", "SpeakerId", "StimulusTone", "Ticket",
+  "implementCheckout", "implementCheckoutFlow", "implementEmotionIntakeEngine", "implementGate", "implementOrderFlow",
+  "implementPaymentFlow", "implementPaymentReceipt", "implementPaymentRouting", "implementPaymentStatus", "implementRiskOrderFlow", "implementSession", "implementTrafficLight",
   "rulesEmotionIntakeEngine", "rulesPaymentRouting", "rulesRiskOrderFlow"
 ])
 assert.throws(() => api.implementTrafficLight({ actions: {} }), { name: "TypeError", message: /logTransition/ })
@@ -354,6 +404,41 @@ try {
 `,
   )
   execFileSync(process.execPath, ["runtime.mjs"], { cwd: consumer, stdio: "inherit" })
+}
+
+function checkChildren() {
+  writeFileSync(
+    join(consumer, "children.mts"),
+    `
+import { createActor, type OutputFrom } from "xstate"
+import { Ticket, implementCheckout, implementPaymentFlow } from "@example/lights"
+
+const actions = { audit(ticket: Ticket) { ticket.value.toUpperCase() } }
+const primary = implementPaymentFlow({ actions, actors: { async charge(id) { return id } } })
+const backup = implementPaymentFlow({ actions, actors: { async charge() { return Ticket("ok") } } })
+const parent = implementCheckout({ actions, children: { primary, backup } })
+const input = { orderId: Ticket("one") }
+const child = createActor(primary, { input })
+createActor(parent, { input }).send({ type: "PAY" })
+declare const paid: OutputFrom<typeof primary>
+const receipt: OutputFrom<typeof parent> = paid
+const ticket: Ticket = receipt
+// @ts-expect-error plain objects lack the shared Ticket brand
+const forged: OutputFrom<typeof parent> = { _tag: "Ticket", value: "one" }
+// @ts-expect-error binding primary does not fill backup
+implementCheckout({ actions, children: { primary } })
+// @ts-expect-error another machine with the same input and output cannot fill primary
+implementCheckout({ actions, children: { primary: parent, backup } })
+// @ts-expect-error invoke needs bound logic, not a running instance
+implementCheckout({ actions, children: { primary: child, backup } })
+// @ts-expect-error the parent's audit slot is independent of the child's
+implementCheckout({ children: { primary, backup } })
+`,
+  )
+  checkTypes("children.mts")
+  const script = "check-emitted-children.mjs"
+  copyFileSync(join(import.meta.dirname, script), join(consumer, script))
+  execFileSync(process.execPath, [script], { cwd: consumer, stdio: "inherit" })
 }
 
 function writePaymentProbe() {
@@ -469,7 +554,7 @@ function checkTrajectories() {
   const script = "compare-emitted-actors.mjs"
   copyFileSync(join(import.meta.dirname, script), join(consumer, script))
   const generated = join(consumer, "generated")
-  execFileSync(process.execPath, [cli, "generate", source, "-d", generated], {
+  execFileSync(process.execPath, [cli, "generate", standaloneSource, "-d", generated], {
     cwd: stage,
     stdio: "inherit",
   })
@@ -496,6 +581,7 @@ function checkTrajectories() {
 try {
   checkGeneration()
   checkConsumer()
+  checkChildren()
   checkTrajectories()
   console.log("emit-pkg regeneration, installed declarations and XState actors passed")
 } finally {
