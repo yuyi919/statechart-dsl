@@ -1,9 +1,11 @@
 ---
 id: TASK-4.7
 title: 修复 Eval 对错误转移和缺失行为断言的误判
-status: To Do
-assignee: []
+status: Done
+assignee:
+  - '@codex'
 created_date: '2026-12-22T03:07:39Z'
+updated_date: '2026-12-22T04:07:23Z'
 labels:
   - eval
   - testing
@@ -24,7 +26,25 @@ DoorLock 将 after 30s 的目标从 locked 改为 unlocked 仍得 1 分。关键
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 错误目标、错误时长和注释伪造关键词均无法通过，五份参考答案保持通过
-- [ ] #2 独立报告解析、链接、静态诊断、结构和行为结果，明确未评测项，缺少必需断言不得计为通过
-- [ ] #3 用 AST 核对关键状态和转移，保留 ruleset 断言，离线输出可定位失败原因
+- [x] #1 错误目标、错误时长和注释伪造关键词均无法通过，五份参考答案保持通过
+- [x] #2 独立报告解析、链接、静态诊断、结构和行为结果，明确未评测项，缺少必需断言不得计为通过
+- [x] #3 用 AST 核对关键状态和转移，保留 ruleset 断言，离线输出可定位失败原因
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+先写错误计时器、伪注释和缺失断言回归；分开诊断阶段，用 AST 核对各案例结构，保留规则行为验证，离线跑参考与 verify。
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+旧版四个反例失败。修复后 eval-harness 12/12，离线 reference JSON 5/5。错误转移、注释、漏断言和行为回归分别拒绝。
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+基于真实链接的 AST 检查结构，分列解析、链接、静态和行为结果。DoorLock 只做结构验收，行为标明未评测，未调用模型。
+<!-- SECTION:FINAL_SUMMARY:END -->

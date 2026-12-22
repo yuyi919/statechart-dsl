@@ -4,6 +4,9 @@ description: Guide for using the langium-ai (LAI) CLI to generate language descr
 user-invocable: false
 ---
 
+> 本仓 LAI 0.5.2 的配置、路径检查和模板重建限制见[兼容说明](../lai/statechart.md)。本仓离线评测有独立入口。
+
+
 # langium-ai CLI (LAI) - Usage Guide
 
 A CLI for bootstrapping AI-powered tooling in Langium projects. It generates language descriptors from your project structure, synthesizes system prompts from those descriptors, and runs evaluations to measure prompt quality — forming a refinement loop where you iteratively improve your descriptor and prompts based on evaluation results.
@@ -113,7 +116,7 @@ A compact overview (see the `lai-gen-descriptor` skill for deep detail):
 version: 1.0  # LAI version that generated this descriptor
 
 # langium project references
-langium_config: ./langium-config.json
+langiumConfig: ./langium-config.json
 
 # registered languages (array; multi-language projects list several)
 languages:

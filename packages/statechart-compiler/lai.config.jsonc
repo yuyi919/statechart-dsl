@@ -1,0 +1,17 @@
+{
+  "version": "0.5.2",
+  "langium": {
+    "configPath": "./langium-config.json",
+    "languages": [
+      {
+        "id": "statechart",
+        "grammarPath": "./src/language/statechart.langium",
+        "caseInsensitive": false
+      }
+    ]
+  },
+  "descriptor": { "path": "statechart.descriptor.yml" },
+  "sysprompt": { "path": "./prompts/statechart-system-prompt.md" },
+  "evaluations": { "directory": "evals" },
+  "project": { "name": "statechart" }
+}

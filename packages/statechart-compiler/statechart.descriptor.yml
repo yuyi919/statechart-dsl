@@ -2,7 +2,7 @@
 # Follows eclipse-langium/langium-ai descriptor schema (v0.5.2)
 version: 0.5.2
 
-langium_config: ./langium-config.json
+langiumConfig: ./langium-config.json
 
 languages:
   - name: statechart

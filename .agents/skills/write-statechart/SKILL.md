@@ -16,7 +16,7 @@ Complete human- and LLM-facing reference: see [docs/dsl-syntax.md](../../../docs
    - Put extra conditions in `where` after `is <Pattern>` rather than top-level `and`/`or` when referencing pattern bindings.
    - Put wildcard `_` last (`first` strategy warns if `_` is missing).
 4. **Transitions & `match`**:
-   - Every `machine`, `region`, and multi-child `state` must declare `initial`; leaf terminal states use `final`.
+   - Every nonempty `region`, `machine` with states, and multi-child `state` must declare `initial`; leaf terminal states use `final`.
    - `match` on `strategy first` rulesets must be exhaustive or include `_`.
    - Identifiers inside `MatchArm` actions (`/ action(arg)`) must be pattern-bound, `ctx`/`context`/`event`/`facts`, or a declared `data`/`newtype` name.
 

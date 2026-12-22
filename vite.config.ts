@@ -71,6 +71,8 @@ export default defineConfig({
   lint: { options: { typeAware: true, typeCheck: true } },
   fmt: {
     semi: false,
+    // LAI 0.5.2 reads this JSONC file with JSON.parse after removing comments.
+    overrides: [{ files: ["**/lai.config.jsonc"], options: { trailingComma: "none" } }],
     singleQuote: false,
     ignorePatterns: [".agents/skills/**", "AGENTS.md", "backlog/**"],
   },

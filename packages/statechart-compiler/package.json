@@ -31,7 +31,9 @@
     "vscode-languageserver": "catalog:"
   },
   "devDependencies": {
+    "langium-ai-tools": "catalog:",
     "langium-cli": "catalog:",
-    "xstate": "catalog:"
+    "xstate": "catalog:",
+    "yaml": "catalog:"
   }
 }

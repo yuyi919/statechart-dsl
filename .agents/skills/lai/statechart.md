@@ -1,0 +1,25 @@
+# Statechart 与 LAI 0.5.2
+
+在仓库根执行以下复现。无需模型或密钥。
+
+```sh
+(cd packages/statechart-compiler && pnpm --silent dlx langium-ai@0.5.2 validate)
+pnpm exec vp test run descriptor.test.ts
+```
+
+配置用严格 JSON（CLI 不接受尾逗号），描述文件必须用 `langiumConfig`。官方 schema 校验通过，随后 CLI 把 `services.validators` 数组作为单个路径，报 `The "path" argument must be of type string. Received an instance of Array` 并退出失败。保留数组及语言信息。本地测试检查配置对应关系、服务工厂、逐个 validator、示例和文档路径，并验证错误路径失败。两项结果分别报告。
+
+`lai init evals` 固定写入 `evals/utils.ts` 与 `evals/basic.eval.ts`，即使配置另一个目录也不能隔离。只在临时副本中重建，按需移植。手写的 `scoring.ts`、`statechart.eval.ts` 与 `run-evals.ts` 独立于模板，使用仓库离线 runner，不要求 LAI 的模型配置。不要用 `lai init --yes` 覆盖现有配置。
+
+## 离线评测
+
+完成工作区构建后，在仓库根运行以下命令。
+
+```sh
+pnpm exec vpx packages/statechart-compiler/evals/run-coverage.ts
+pnpm exec vpx packages/statechart-compiler/evals/run-evals.ts --mode=reference --json
+```
+
+覆盖率只统计描述文件中没有错误的样例。官方分析器统计本地语法规则调用及隐藏注释，排除入口 Model 和空白 WS。当前 83 条含 PathTail。频次合并后计算熵、基尼系数和 Simpson 指数。另列的 46 项领域特性取自 AST，统计口径不同。分析器只在开发评测中加载，生产 MCP 是仓库自建的 stdio 服务。
+
+评测分别报告解析、链接、静态检查、结构断言和规则行为。要求单机器，结构失败为零分。DoorLock 只检查 AST 中的初态、事件和计时转移，未模拟时钟，行为标为 not-evaluated 且行为分为 null。其余案例结构占 40%，规则断言占 60%，缺少必需断言不能通过。相似度只供参考。

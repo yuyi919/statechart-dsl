@@ -4,7 +4,7 @@ import {
   loadSystemPrompt,
   scoreStatechartCandidate,
   type StatechartEvalOutcome,
-} from "./utils.js"
+} from "./scoring.js"
 
 function parseArgs(argv: readonly string[]): { mode: "reference" | "llm"; json: boolean } {
   let mode: "reference" | "llm" = "reference"
@@ -57,12 +57,12 @@ async function main(): Promise<void> {
     for (const o of outcomes) {
       const status = o.passed ? "PASS" : "FAIL"
       console.log(
-        `  [${status}] (${o.category}) ${o.id}: score=${o.score} syntax=${o.syntaxValid} kw=${o.keywordScore} beh=${o.behavioralScore}`,
+        `  [${status}] (${o.category}) ${o.id}: score=${o.score} syntax=${o.syntaxValid} linking=${o.linkingValid} static=${o.staticValid} structure=${o.structure} behavior=${o.behavior}`,
       )
-      for (const f of o.behavioralFailures) {
+      for (const f of [...o.structuralFailures, ...o.behavioralFailures]) {
         console.log(`      - ${f}`)
       }
-      if (!o.syntaxValid) {
+      if (!o.validation.ok) {
         for (const d of o.validation.diagnostics) {
           console.log(`      - [${d.severity}] L${d.line}:${d.column} ${d.message}`)
         }

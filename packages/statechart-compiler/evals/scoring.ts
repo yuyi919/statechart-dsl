@@ -1,11 +1,13 @@
+import { DocumentValidator, EmptyFileSystem } from "langium"
+import { parseHelper } from "langium/test"
+import type { Model } from "../src/language/generated/ast.js"
+import { createStatechartServices } from "../src/language/statechart-module.js"
+import { normalizeDiagnostics } from "../src/runtime/diagnostics.js"
+import type { StructureCheck } from "./structure.js"
 import * as fs from "node:fs"
 import * as path from "node:path"
 import { fileURLToPath } from "node:url"
-import {
-  evalStatechartSource,
-  validateStatechartSource,
-  type ValidateSourceReport,
-} from "../src/runtime/agent-tools.js"
+import { evalStatechartSource, type ValidateSourceReport } from "../src/runtime/agent-tools.js"
 import type { LiveEvalInput } from "../src/runtime/live-rules.js"
 
 export interface GenerateOptions {
@@ -29,7 +31,8 @@ export interface StatechartEvalCase {
   readonly category: "syntactic" | "semantic" | "intent" | "edge-cases" | "behavioral"
   readonly title: string
   readonly prompt: string
-  readonly requiredKeywords: readonly string[]
+  readonly structure: StructureCheck
+  readonly requiredAssertions: number
   readonly referenceCode: string
   readonly behavioralChecks?: readonly BehavioralAssertion[]
 }
@@ -41,8 +44,12 @@ export interface StatechartEvalOutcome {
   readonly passed: boolean
   readonly score: number
   readonly syntaxValid: boolean
-  readonly keywordScore: number
-  readonly behavioralScore: number
+  readonly linkingValid: boolean
+  readonly staticValid: boolean
+  readonly structuralFailures: readonly string[]
+  readonly structure: "passed" | "failed" | "not-evaluated"
+  readonly behavior: "passed" | "failed" | "not-evaluated"
+  readonly behavioralScore: number | null
   readonly similarity: number
   readonly validation: ValidateSourceReport
   readonly behavioralFailures: readonly string[]
@@ -92,23 +99,54 @@ export async function scoreStatechartCandidate(
   candidateSource: string,
 ): Promise<StatechartEvalOutcome> {
   const code = extractCodeBlock(candidateSource)
-  const validation = await validateStatechartSource(code)
-  const syntaxValid = validation.ok && validation.errorCount === 0
-
-  const lower = code.toLowerCase()
-  let keywordHits = 0
-  for (const kw of evalCase.requiredKeywords) {
-    if (lower.includes(kw.toLowerCase())) {
-      keywordHits++
+  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+  const doc = await parse(code, { validation: true })
+  const diagnostics = normalizeDiagnostics(doc)
+  const machine = doc.parseResult.value.machines[0]
+  const errorCount = diagnostics.filter((d) => d.severity === "error").length
+  const syntaxValid = !doc.parseResult.lexerErrors.length && !doc.parseResult.parserErrors.length
+  const errors = doc.diagnostics?.filter((d) => d.severity === 1) ?? []
+  const linkingValid = !errors.some((d) => d.data?.code === DocumentValidator.LinkingError)
+  const staticValid = !errors.some(
+    (d) =>
+      ![
+        DocumentValidator.LexingError,
+        DocumentValidator.ParsingError,
+        DocumentValidator.LinkingError,
+      ].includes(d.data?.code),
+  )
+  const validation = {
+    ok: errorCount === 0,
+    machineName: machine?.name ?? null,
+    errorCount,
+    warningCount: diagnostics.filter((d) => d.severity === "warning").length,
+    diagnostics,
+  }
+  const structuralFailures: string[] = []
+  if (validation.ok) {
+    if (!machine || doc.parseResult.value.machines.length !== 1)
+      structuralFailures.push("Expected exactly one machine")
+    else {
+      const assertions = Object.entries(evalCase.structure(machine))
+      if (!assertions.length) structuralFailures.push("Missing structural assertions")
+      for (const [description, passed] of assertions)
+        if (!passed) structuralFailures.push(description)
     }
   }
-  const keywordScore =
-    evalCase.requiredKeywords.length > 0 ? keywordHits / evalCase.requiredKeywords.length : 1
+  const structure = !validation.ok
+    ? "not-evaluated"
+    : structuralFailures.length
+      ? "failed"
+      : "passed"
 
   const behavioralFailures: string[] = []
   let behavioralPassed = 0
   const checks = evalCase.behavioralChecks ?? []
-  if (syntaxValid && checks.length > 0) {
+  if (checks.length < evalCase.requiredAssertions)
+    behavioralFailures.push(
+      `Expected ${evalCase.requiredAssertions} required behavioral assertions, got ${checks.length}`,
+    )
+  if (validation.ok && machine && checks.length > 0) {
     for (const check of checks) {
       const ev = await evalStatechartSource(code, check.input, { ruleset: check.ruleset })
       if (!ev.ok) {
@@ -124,16 +162,18 @@ export async function scoreStatechartCandidate(
         )
       }
     }
-  } else if (!syntaxValid && checks.length > 0) {
+  } else if (checks.length > 0) {
     behavioralFailures.push("Skipped behavioral assertions because validation failed.")
   }
 
-  const behavioralScore = checks.length > 0 ? behavioralPassed / checks.length : 1
+  const required = Math.max(checks.length, evalCase.requiredAssertions)
+  const behavioralScore = required && validation.ok && machine ? behavioralPassed / required : null
+  const behavior =
+    behavioralScore === null ? "not-evaluated" : behavioralScore === 1 ? "passed" : "failed"
   const similarity = calculateSimilarity(code, evalCase.referenceCode)
-  const score = syntaxValid
-    ? Math.round((keywordScore * 0.4 + behavioralScore * 0.6) * 1000) / 1000
-    : 0
-  const passed = syntaxValid && keywordScore === 1 && behavioralScore === 1
+  const score =
+    structure === "passed" ? (required === 0 ? 1 : 0.4 + 0.6 * (behavioralScore ?? 0)) : 0
+  const passed = structure === "passed" && (required === 0 || behavior === "passed")
 
   return Object.freeze({
     id: evalCase.id,
@@ -142,7 +182,11 @@ export async function scoreStatechartCandidate(
     passed,
     score,
     syntaxValid,
-    keywordScore,
+    linkingValid,
+    staticValid,
+    structure,
+    structuralFailures,
+    behavior,
     behavioralScore,
     similarity,
     validation,

@@ -1,5 +1,5 @@
 import { normalizeDiagnostics } from "./diagnostics.js"
-import { AstUtils, EmptyFileSystem, URI } from "langium"
+import { AstUtils, EmptyFileSystem, URI, type LangiumDocument } from "langium"
 import {
   isActionsSection,
   isActorsSection,
@@ -202,7 +202,14 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
 export async function analyzeStatechartGrammarCoverage(
   sources: readonly { readonly name: string; readonly source: string }[],
 ): Promise<GrammarCoverageReport> {
-  const services = getCoverageServices()
+  return collectCoverage(sources, getCoverageServices())
+}
+
+export async function collectCoverage(
+  sources: readonly { readonly name: string; readonly source: string }[],
+  services: StatechartServices,
+  onValid?: (doc: LangiumDocument<Model>) => void,
+): Promise<GrammarCoverageReport> {
   const shared = services.shared
   const totalHits = new Set<GrammarConstructName>()
   const perFile: FileCoverageEntry[] = []
@@ -214,9 +221,11 @@ export async function analyzeStatechartGrammarCoverage(
     try {
       await shared.workspace.DocumentBuilder.build([doc], { validation: true })
       const errorCount = normalizeDiagnostics(doc).filter((d) => d.severity === "error").length
-      const fileHits = doc.parseResult.value
-        ? collectModelConstructs(doc.parseResult.value)
-        : new Set<GrammarConstructName>()
+      if (errorCount === 0) onValid?.(doc)
+      const fileHits =
+        errorCount === 0
+          ? collectModelConstructs(doc.parseResult.value)
+          : new Set<GrammarConstructName>()
       for (const h of fileHits) {
         totalHits.add(h)
       }

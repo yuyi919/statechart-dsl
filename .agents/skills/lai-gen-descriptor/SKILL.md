@@ -4,6 +4,9 @@ description: Generate or refine a language descriptor for a Langium DSL project.
 user-invocable: true
 ---
 
+> 本仓 LAI 0.5.2 的配置、路径检查和模板重建限制见[兼容说明](../lai/statechart.md)。本仓离线评测有独立入口。
+
+
 # Generate or Refine a Language Descriptor
 
 This skill covers the full lifecycle of a `language.descriptor.yml` — from initial generation to iterative refinement. If no descriptor exists yet, it bootstraps one using `lai gen descriptor`. If one already exists, it guides you through reviewing and improving it so that downstream artifacts (system prompts, evaluations, MCP servers) are as accurate as possible.
@@ -54,7 +57,7 @@ The descriptor is the single source of truth that drives all prompt generation. 
 version: 0.3.0
 
 # path to the project's Langium config file
-langium_config: ./langium-config.json
+langiumConfig: ./langium-config.json
 
 # one entry per registered Langium language (multi-language projects have several)
 languages:
@@ -112,7 +115,7 @@ The `services` section mirrors Langium's own service groups. Only include what y
 The auto-detector looks for common patterns (`*-validator.ts`, `**/scoping/**`, etc.) but may miss non-standard naming or directory structures. Verify every path in the descriptor actually exists:
 
 - `languages[].grammar` — must point to the `.langium` file
-- `langium_config` — must point to `langium-config.json`
+- `langiumConfig` — must point to `langium-config.json`
 - `services.*` — each should point to the actual TypeScript file implementing that service
 - `services.validators[].path` — each should point to a real validator source file
 - `examples[].file` — each should point to a valid DSL source file
@@ -240,7 +243,7 @@ This checks required fields, path existence, and schema conformance.
 The descriptor is validated against a schema when saved. Required fields:
 
 - `version` — non-empty string (the LAI CLI version; auto-injected)
-- `langium_config` — non-empty path
+- `langiumConfig` — non-empty path
 - `languages` — array with at least one entry, and each entry requires:
   - `name` — non-empty string
   - `description` — non-empty string

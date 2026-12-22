@@ -127,7 +127,7 @@ facts {
 
 ## 6. `ruleset`：规则表与 4 种命中策略
 
-```sc
+```text
 ruleset <规则名> [strategy first | collect | sum | max] -> <返回类型> {
   | <条件表达式> => <返回值>
   ...
@@ -137,12 +137,12 @@ ruleset <规则名> [strategy first | collect | sum | max] -> <返回类型> {
 
 注意：`strategy` 后面是**空格**加策略名（如 `strategy sum`），不要加括号；不写时默认 `first`。
 
-| 策略            | 行为                             | 典型用途                         | 注意点                                                                                              |
-| --------------- | -------------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------- |
-| `first`（默认） | 按顺序返回**第一条**命中分支     | 最终状态分类（如 `Mood`）        | 编写时始终以 `\| _ => ...` 结尾，否则全不命中时运行期会抛错（Validator 会警告）；`_` 后不能再写分支 |
-| `collect`       | 收集**所有**命中分支的结果为数组 | 打标签（如 `tags -> string[]`）  | 无命中默认值为 `[]`，写 `_ => "neutral"` 则为 `["neutral"]`                                         |
-| `sum`           | 对所有命中分支求和               | 累加增量（如 `scoreDelta`）      | 返回类型必须是 `number`，无命中时默认返回 `0`                                                       |
-| `max`           | 取所有命中分支最大值             | 取情绪峰值（如 `peakIntensity`） | 返回类型必须是 `number`；0 条命中且无 `_` 时返回 `0`                                                |
+| 策略            | 行为                             | 典型用途                         | 注意点                                                                                                  |
+| --------------- | -------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `first`（默认） | 按顺序返回**第一条**命中分支     | 最终状态分类（如 `Mood`）        | 建议以 `\| _ => ...` 结尾，否则全不命中时运行期会抛错（Validator 会警告）；`_` 后的分支不可达并触发警告 |
+| `collect`       | 收集**所有**命中分支的结果为数组 | 打标签（如 `tags -> string[]`）  | 无命中默认值为 `[]`，写 `_ => "neutral"` 则为 `["neutral"]`                                             |
+| `sum`           | 对所有命中分支求和               | 累加增量（如 `scoreDelta`）      | 返回类型必须是 `number`，无命中时默认返回 `0`                                                           |
+| `max`           | 取所有命中分支最大值             | 取情绪峰值（如 `peakIntensity`） | 返回类型必须是 `number`；0 条命中且无 `_` 时返回 `0`                                                    |
 
 `sum` 省略冗余的 `_ => 0`。多命中策略只在没有条件命中时使用显式兜底。无命中默认值不参与比较，例如 `max` 命中 -20、-10 时，写了 `_ => 10` 仍返回 -10。显式兜底保留 wildcard 轨迹，省略时命中列表为空，两者都不导出贡献。规则集名称不能重复或占用 `rule_contribution`、`fact_` 前缀。
 
@@ -158,8 +158,8 @@ ruleset <规则名> [strategy first | collect | sum | max] -> <返回类型> {
     // ✅ 正确：is 作为顶层条件，额外条件放 where 里
     | ctx.tone is Tone.Harsh(sev) where sev >= 85 and facts.isLowTrust => sev
 
-    // ❌ 避免：顶层混写 and/or，会导致 sev 变量无法绑定到右侧返回值
-    | ctx.tone is Tone.Harsh(sev) and facts.isLowTrust => sev
+    // 避免：顶层混写 and/or，会导致 sev 变量无法绑定到右侧返回值
+    // | ctx.tone is Tone.Harsh(sev) and facts.isLowTrust => sev
     ```
 
 值与路径引用：
@@ -170,7 +170,7 @@ ruleset <规则名> [strategy first | collect | sum | max] -> <返回类型> {
 
 ## 7. 状态、转移、`entry`/`exit` 与 `match` 绑定规则
 
-- 有状态的 `machine`、有子状态的 `region` 和含多个子状态的复合 `state` 必须声明 `initial <stateName>`。
+- 有状态的 `machine`、有子状态的 `region` 和含多个子状态的复合 `state` 必须声明 `initial <stateName>`。纯规则机器不需要 initial。只有一个子状态的复合 state 可以省略 initial，建议显式指定。initial 写在子状态和钩子之前，末尾不加分号。
 - 没有任何出边的终态应写成 `final <name>`（不要写成空的 `state <name>`）；`final` 上不能挂 `entry`/`exit`。
 - 普通 `state` 内部可用生命周期钩子：`entry action1, action2("note")` 和 `exit cleanup`。
 - `on` 每次只能写**一个事件名**（不支持 `on A | B`）；4 种转移写法：

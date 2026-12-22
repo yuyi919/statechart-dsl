@@ -1,4 +1,5 @@
-import type { StatechartEvalCase } from "./utils.js"
+import { doorLock, accessGate, signalRouter, sessionGuard, fridayPlan } from "./structure.js"
+import type { StatechartEvalCase } from "./scoring.js"
 
 export const STATECHART_EVAL_CASES: readonly StatechartEvalCase[] = Object.freeze([
   {
@@ -7,7 +8,8 @@ export const STATECHART_EVAL_CASES: readonly StatechartEvalCase[] = Object.freez
     title: "Minimal valid finite state machine with timer",
     prompt:
       "Write a minimal valid Statechart DSL (.sc) machine named DoorLock with states locked and unlocked, events UNLOCK and LOCK, and an automatic 30s re-lock timer from unlocked to locked.",
-    requiredKeywords: ["machine DoorLock", "initial locked", "after 30s", "UNLOCK", "LOCK"],
+    structure: doorLock,
+    requiredAssertions: 0,
     referenceCode: `
 machine DoorLock {
   events {
@@ -34,7 +36,8 @@ machine DoorLock {
     title: "Exhaustive ADT match with bound action argument",
     prompt:
       "Write a Statechart DSL (.sc) file with a data Verdict { Allow, Deny(reason: string) }, a ruleset decide -> Verdict, and a state idle that handles CHECK via `on CHECK -> match decide` covering every variant and passing `reason` to action `logDeny(reason)`.",
-    requiredKeywords: ["data Verdict", "ruleset decide", "on CHECK -> match decide", "logDeny"],
+    structure: accessGate,
+    requiredAssertions: 2,
     referenceCode: `
 data Verdict {
   Allow
@@ -94,7 +97,8 @@ machine AccessGate {
     title: "Out-of-order facts with sum, max, and collect rulesets",
     prompt:
       "Write a Statechart DSL (.sc) machine named SignalRouter with context `fatigue: number = 40`, event `PING(intensity: number, kind: string)`, derived facts `highLoad` (referencing `isIntense` and `isTired`), a `sum` ruleset `scoreDelta`, a `max` ruleset `peak`, and a `collect` ruleset `tags`.",
-    requiredKeywords: ["facts", "strategy sum", "strategy max", "strategy collect"],
+    structure: signalRouter,
+    requiredAssertions: 3,
     referenceCode: `
 machine SignalRouter {
   context {
@@ -165,7 +169,8 @@ machine SignalRouter {
     title: "Null literal pattern, `not` negation, and nested state with exit hook",
     prompt:
       "Write a Statechart DSL (.sc) machine named SessionGuard that uses a nullable context field `token: string | null = null`, checks `ctx.token is null` and `not ctx.revoked` in facts, and has a nested compound state with both `entry` and `exit` hooks.",
-    requiredKeywords: ["null", "not ", "entry ", "exit ", "initial "],
+    structure: sessionGuard,
+    requiredAssertions: 2,
     referenceCode: `
 machine SessionGuard {
   context {
@@ -232,7 +237,8 @@ machine SessionGuard {
     title: "Friday evening movie date decision (integer-scaled realistic scenario)",
     prompt:
       "Model the Friday evening movie date scenario in Statechart DSL (.sc): a machine named FridayMoviePlan where a late message (`lateMinutes >= 20`) with no prior notice (`not event.notified`) lowers mood or cancels if already fatigued (`ctx.fatigue >= 70`), while an early apology with notice keeps the plan warm. Use integer scales only (no floats) and expose a `decidePlan` ruleset returning `PlanOutcome`.",
-    requiredKeywords: ["data PlanOutcome", "ruleset decidePlan", "facts", "match decidePlan"],
+    structure: fridayPlan,
+    requiredAssertions: 2,
     referenceCode: `
 data PlanOutcome {
   GoTogether(note: string)
