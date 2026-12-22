@@ -71,12 +71,14 @@ machine Route {
   context { selected: string = "" }
   events { START NEXT }
   actions { log(text: string) }
+  facts { known = ctx.selected is _ }
+  ruleset inspect -> string { ctx.selected is _ => ctx.selected _ => "miss" }
   ruleset decide -> Envelope { _ => Envelope.Wrap(Decision.Pick(Ticket("T"), 1)) }
   initial Idle
   state Idle {
     on START -> match decide {
       | Envelope.Wrap(Decision.Pick(Ticket(other), 0)) => Idle
-      | Envelope.Wrap(Decision.Pick(Ticket(id), _)) => Ready(id) assign { selected = id } / log(id)
+      | Envelope.Wrap(Decision.Pick(priority: _, ticket: Ticket(id))) => Ready(id) assign { selected = id } / log(id)
       | _ => Idle
     }
   }
@@ -84,7 +86,7 @@ machine Route {
   choice Choose {
     match decide {
       | Envelope.Wrap(decision: Decision.Pick(Ticket(other), 0)) => Idle
-      | Envelope.Wrap(decision: Decision.Pick(Ticket(id), _)) => End(id) assign { selected = id }
+      | Envelope.Wrap(decision: Decision.Pick(priority: _, ticket: Ticket(id))) => End(id) assign { selected = id }
       | _ => Idle
     }
   }
@@ -93,7 +95,12 @@ machine Route {
   )
   const [doc] = await loadDocuments([source])
   expect(doc!.diagnostics?.filter((d) => d.severity === 1)).toEqual([])
-  writeFileSync(join(stage, "route.mts"), emitSource(compileModuleIR(doc!.parseResult.value)))
+  const code = emitSource(compileModuleIR(doc!.parseResult.value))
+  expect(code).not.toMatch(/if\s*\(true\)/)
+  expect(code).not.toMatch(/return true\s*}\s*}\s*return false/)
+  expect(code).not.toContain("Non-exhaustive choice: Choose")
+  expect(code).not.toContain("Non-exhaustive ruleset: inspect")
+  writeFileSync(join(stage, "route.mts"), code)
   writeFileSync(
     join(stage, "consumer.mts"),
     `
@@ -101,6 +108,10 @@ import assert from "node:assert/strict"
 import { createActor } from "xstate"
 import { implementRoute, rulesRoute } from "./route.mjs"
 
+const trace = rulesRoute.evalRule_inspectWithTrace({ context: { selected: "A" }, event: { type: "START" } })
+assert.equal(trace.facts.known, true)
+assert.equal(trace.value, "A")
+assert.equal(trace.matchedArms[0]?.armIndex, 0)
 let calls = 0
 const decide = rulesRoute.evalRule_decideWithTrace
 rulesRoute.evalRule_decideWithTrace = (input) => {

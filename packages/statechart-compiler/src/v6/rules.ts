@@ -159,7 +159,9 @@ const ${id} = $read(${ref}, "${key}")`)
     }
   }
   visit(pat, subject)
-  const hit = `if (${checks.join(" && ") || "true"}) {
+  // Earlier steps may already guard every read. Keep the arm's lexical scope.
+  const guard = checks.length ? `if (${checks.join(" && ")}) ` : ""
+  const hit = `${guard}{
 ${locals.join("\n")}
 ${body(bindings)}
 }`
@@ -202,9 +204,9 @@ export function emitChoice(
     if (arm.guard || arm.actions.length) unsupported(arm, "choice guards or actions")
     return pattern(machine, types, "$decision", arm.pattern, (b) => renderEdge(arm, b))
   })
-  return `${select}
-${branches.join("\n")}
-throw new globalThis.Error("Non-exhaustive choice: ${state.name}")`
+  if (arms.at(-1)?.pattern.kind !== "wildcard")
+    branches.push(`throw new globalThis.Error("Non-exhaustive choice: ${state.name}")`)
+  return [select, ...branches].join("\n")
 }
 
 function routesByRule(state: StateIR): boolean {
@@ -276,6 +278,10 @@ ${check}
 }`
   }
 
+  function alwaysMatches(expr: RuleExprIR | undefined) {
+    return expr?.kind === "is" && expr.pattern.kind === "wildcard" && !expr.where
+  }
+
   function condition(expr: RuleExprIR, b: Bindings): string {
     switch (expr.kind) {
       case "and":
@@ -286,7 +292,7 @@ ${check}
       case "value":
         return `globalThis.Boolean(${read(expr.subject, b)})`
       case "is":
-        return `(() => { ${match(expr, b, () => "return true")} return false })()`
+        return `(() => { ${match(expr, b, () => "return true")} ${alwaysMatches(expr) ? "" : "return false"} })()`
       case "compare": {
         const left = read(expr.subject, b),
           right = read(expr.right, b),
@@ -333,9 +339,13 @@ ${first ? `return { ...$base, value: $result, matchedArms: [${trace}] }` : `$mat
       if (!when) return `${first ? "" : "if (!$matched.length) "}{ ${hit(empty)} }`
       return `if (${condition(when, empty)}) { ${hit(empty)} }`
     }
-    const checks = arms.flatMap((a, i) => (first || a.condition ? [arm(i)] : []))
+    const stop = first ? arms.findIndex((a) => alwaysMatches(a.condition)) : -1
+    const reachable = stop < 0 ? arms : arms.slice(0, stop + 1)
+    const checks = reachable.flatMap((a, i) => (first || a.condition ? [arm(i)] : []))
     const fallback = arms.findIndex((a) => !a.condition)
     if (!first && fallback >= 0) checks.push(arm(fallback))
+    if (first && stop < 0)
+      checks.push(`throw new globalThis.Error("Non-exhaustive ruleset: ${rule.name}")`)
     const aggregate =
       strategy === "collect"
         ? "$matched.map(m => m.result)"
@@ -346,8 +356,7 @@ ${first ? `return { ...$base, value: $result, matchedArms: [${trace}] }` : `$mat
 const facts = computeFacts({context,event})
 const $base = { ruleset: "${rule.name}", strategy: "${strategy}", facts } as const
 ${first ? "" : `const $matched: $Arm<${item}>[] = []`}
-${checks.join("\n")}
-${first ? `throw new globalThis.Error("Non-exhaustive ruleset: ${rule.name}")` : `return { ...$base, value: ${aggregate}, matchedArms: $matched }`}
+${checks.join("\n")}${first ? "" : `\nreturn { ...$base, value: ${aggregate}, matchedArms: $matched }`}
 }
 function ${fn}(input: ${input}): ${resultType} { return ${fn}WithTrace(input).value }`
   }
