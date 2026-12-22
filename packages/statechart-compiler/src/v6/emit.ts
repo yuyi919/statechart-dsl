@@ -216,7 +216,7 @@ ${state.onDone.map((edge) => render(edge)).join("\n")}
   for (const edge of state.transitions) {
     if (edge.kind === "timeout") {
       sections.push(
-        `timeout: ${edge.delayMs}`,
+        `timeout: ${edge.delay ? "impl.delays." + edge.delay : edge.delayMs}`,
         `onTimeout: (${params(machine, scope)}) => {
 ${normalizeEvent}
 ${render(edge)}
@@ -225,7 +225,7 @@ ${render(edge)}
       continue
     }
     const table = edge.kind === "after" ? after : on
-    const key = edge.kind === "after" ? String(edge.delayMs) : edge.event
+    const key = edge.kind === "after" ? (edge.delay ?? String(edge.delayMs)) : edge.event
     const group = table.get(key) ?? []
     group.push(edge)
     table.set(key, group)
@@ -281,6 +281,7 @@ function emitMachine(
   if (machine.states.length && !machine.initial) unsupported(machine, "missing initial")
   const actions = machine.slots.filter((slot) => slot.kind === "action")
   const guards = machine.slots.filter((slot) => slot.kind === "guard")
+  const delays = machine.slots.filter((slot) => slot.kind === "delay")
   const actors = actorCallbacks(machine)
   const children = childBindings(aliases, machine)
   const sources = [...actorSources(machine), ...children.sources]
@@ -315,6 +316,10 @@ function emitMachine(
     })
     groups.push(`${kind}: { ${callbacks.join("; ")} }`)
   }
+  if (delays.length) {
+    const scope = `{ context: globalThis.Readonly<$${name}Context>, event: { type: string } }`
+    groups.push(`delays: { ${delays.map((delay) => delay.name + ": (scope: " + scope + ") => number").join("; ")} }`)
+  }
   if (actors.length) groups.push(`actors: { ${actors.join("; ")} }`)
   if (children.callbacks.length) groups.push(`children: { ${children.callbacks.join("; ")} }`)
   const checks = machine.slots.map((slot) => {
@@ -342,6 +347,7 @@ function emitMachine(
   if (machine.output)
     schemas.push(`output: $types<${emitType(machine.output, machine, machine)}>()`)
   const logic = `$setup({
+    ${delays.length ? "delays: impl.delays," : ""}
     ${sources.length ? `actors: { ${sources.join(", ")} },` : ""}
     ${contracts.setup ? contracts.setup + "\n    " : ""}schemas: { ${schemas.join(", ")} },
   }).createMachine($config${name}(impl))`

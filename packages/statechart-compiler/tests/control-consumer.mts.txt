@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { createActor, SimulatedClock } from "xstate"
 import {
   implementCountdown,
+  implementNamedTimers,
   implementImplicit,
   implementRestore,
   implementSplit,
@@ -133,3 +134,26 @@ assert(split.getSnapshot().hasTag("active"))
 assert(split.getSnapshot().hasTag("on"))
 assert.equal(split.getSnapshot().getInputs()["Split.Both.Right.On"]?.label, "right")
 split.stop()
+
+const namedTimers = implementNamedTimers({
+  delays: {
+    retry: ({ context }) => context.tick,
+    deadline: ({ context }) => 2 * context.tick,
+  },
+})
+const timer = createActor(namedTimers, { clock }).start()
+clock.increment(11)
+assert.equal(timer.getSnapshot().value, "Waiting")
+clock.increment(1)
+assert.equal(timer.getSnapshot().value, "Retrying")
+clock.increment(23)
+assert.equal(timer.getSnapshot().value, "Retrying")
+clock.increment(1)
+assert.equal(timer.getSnapshot().value, "Failed")
+
+if (false) {
+  // @ts-expect-error The host must supply every named delay.
+  implementNamedTimers({ delays: { retry: () => 1 } })
+  // @ts-expect-error A delay must synchronously return milliseconds.
+  implementNamedTimers({ delays: { retry: async () => 1, deadline: () => 1 } })
+}

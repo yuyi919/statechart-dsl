@@ -13,6 +13,21 @@ test("generated v6 actors honor timers, history, tags and reentry", async ({ onT
   writeFileSync(
     source,
     `
+machine NamedTimers {
+  context { tick: number = 12 }
+  events { CANCEL }
+  delays { retry deadline }
+  initial Waiting
+  state Waiting {
+    after retry -> Retrying
+    timeout deadline -> Failed
+    on CANCEL -> Stopped
+  }
+  state Retrying { timeout deadline -> Failed }
+  final Failed
+  final Stopped
+}
+
 machine Countdown {
   events { CANCEL START SELF UP NEXT RESET(value: string) PICK }
   data Decision { Replace(value: string) }
