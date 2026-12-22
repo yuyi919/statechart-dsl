@@ -1,3 +1,4 @@
+import { AstUtils } from "langium"
 import { compileMachineIR } from "../ir/lower.js"
 import { emitSource } from "../v6/emit.js"
 import { buildTypeRegistry, type TypeRegistry } from "../language/rule-types.js"
@@ -92,7 +93,23 @@ export interface GenerateOptions {
   emitMermaid?: boolean
 }
 
+function assertV5Compatible(machine: Machine): void {
+  for (const node of AstUtils.streamAllContents(machine)) {
+    if (
+      node.$type === "InputSection" ||
+      node.$type === "OutputSection" ||
+      node.$type === "Assignment" ||
+      (isFinalState(node) && node.output)
+    ) {
+      throw new Error(
+        `XState v5 does not support input, output or assign in machine ${machine.name}. Use --target v6.`,
+      )
+    }
+  }
+}
+
 export function generateFromModel(model: Model, options: GenerateOptions): string[] {
+  if (options.target === "v5") model.machines.forEach(assertV5Compatible)
   fs.mkdirSync(options.destination, { recursive: true })
   const writtenFiles: string[] = []
 
@@ -135,6 +152,7 @@ export function compileMachineToXState(
 ${emitSource(compileMachineIR(machine, model))}`
   }
   if (target !== "v5") throw new Error(`Unknown XState target: ${String(target)}`)
+  assertV5Compatible(machine)
 
   const allTypeDecls: TopLevelDecl[] = machineTypes(machine, model)
   const registry = buildTypeRegistry(machine, allTypeDecls)
@@ -294,6 +312,7 @@ ${groups.join("\n")}
 `
   }
   if (target !== "v5") throw new Error(`Unknown XState target: ${String(target)}`)
+  assertV5Compatible(machine)
 
   const fileNode = expandToNode`
         ${hasActors ? "import { fromPromise } from 'xstate';\n" : ""}import { ${varName} } from './${kebab}.machine.js';
