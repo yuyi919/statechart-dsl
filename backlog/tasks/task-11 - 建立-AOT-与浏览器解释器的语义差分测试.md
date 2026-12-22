@@ -1,10 +1,11 @@
 ---
 id: TASK-11
 title: 建立 AOT 与浏览器解释器的语义差分测试
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-22T02:56:54Z'
-updated_date: '2026-12-22T03:07:01Z'
+updated_date: '2026-12-22T03:48:17Z'
 labels:
   - compiler
   - runtime
@@ -30,8 +31,16 @@ priority: high
 - [ ] #3 固定种子和输入可离线复现，故意变更一端的顺序或兜底会失败，记录常规与扩展测试耗时
 <!-- AC:END -->
 
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+阶段 1A 用最小 .sc 实际运行生成的 WithTrace 与浏览器解释器，以 ADR 0004 手写预期校验四策略、空聚合与兜底轨迹。后续扩展两份样例和固定种子差分。
+<!-- SECTION:PLAN:END -->
+
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
 由 DRAFT-9 转入。首批只对照已决规则语义，不依赖推理桥接或 TASK-10 的证明裁定。
+
+阶段 1A 已加入 rule-differential.test.ts，执行 Node 加载的生成模块和 loadLiveRules，按手写预期比较四策略共 10 例，含 collect 重复值、负数 max、空 sum 与显式零兜底。临时反转生成端 wildcard 测试失败，还原后单测通过（581 ms）。vp check 通过，pnpm run verify 49 通过、仅 TASK-6 五项失败。两份样例、非空绑定、失败类别和固定种子扩展仍待完成。
 <!-- SECTION:NOTES:END -->

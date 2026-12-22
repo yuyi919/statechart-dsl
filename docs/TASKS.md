@@ -23,18 +23,17 @@ build:workspace  ──> check:workspace ──┐
 
 `vp run --json` 列静态任务，`--dry-run --json` 列具体计划和依赖边。仓库的测试会断言直接目标只包含相应的三个任务，以及全量验收的等待关系。固定版本 Vite+ 1.10.0 没有 Turbo 的 `--affected` / `[ref]` Git 选择；CI 不因本地可以指定包而减少覆盖。
 
-## 为什么默认不启用任务输出缓存
+## Web 本地任务缓存
 
-先用真实构建确认任务边界。模板的 Web 构建很轻，默认保持双平台冷验，不归档、不启用远程缓存。依赖安装的 pnpm 缓存不是制品缓存。
+根配置默认缓存配置任务。Web 的 `compile:statecharts`、`build:unit` 和编译器的 `langium:generate` 只使用本地缓存。pack、watch 和验收步骤仍显式关闭缓存。可用以下命令对比缓存和无缓存结果。
 
-Web 的任务提供了限定工作区 lockfile、Node pin 和 `dist` 的本地候选策略。支持 Vite Task 文件追踪的环境可以显式运行：
-
-```text
-pnpm exec vp run --cache --remote-cache off '@starter/web#build:unit'
+```sh
+pnpm exec vp run -v --cache --remote-cache off '@starter/web#build:unit'
+pnpm exec vp run -v --no-cache '@starter/web#build:unit'
 ```
 
-在模板固定版本上实测 Ubuntu 与 Windows：冷跑 miss、再次运行 hit、删除 Web 的 dist 后逐文件哈希恢复一致；分别改变 Vite 环境变量、共享库构建结果和锁文件，都令 Web 重新构建。两次单轮样本的整个目标命令（包括仍会重跑的库）冷跑约 2.16–2.29 秒，热跑约 1.39–1.46 秒；这不是长期基准，也没测跨机器共享。
+Web 的两个任务都显式列出输入，避免受限 Linux 上依赖自动文件追踪。生成任务读取 `.sc` 和刚打包的编译器，两个子命令共享输入，防止格式化步骤重放旧代码。构建任务还读取 Web 源码、静态文件、环境文件以及共享包制品。新增输入时同步修改 `apps/web/vite.config.ts`。
 
-缓存选项不会强制重放标为 `cache: false` 的 pack、watch 和验证步骤。尤其不能让缓存掩盖 pack 自动更新清单的验证。第一次把同样策略用于真实应用时，按 [仓内 Skill 的实验清单](../.agents/skills/vite-plus-workflow/references/task-orchestration.md) 验证删除产物后的恢复、源文件/依赖/环境/锁文件失效和实际收益，再决定是否启用。运行环境无法启用文件追踪时，使用默认无缓存工作流，而不是放松沙箱隔离。
+验证时先连续运行两次缓存命令，移走 Web 的 `dist` 再运行，比较恢复内容。分别改动一份 `.sc` 和生成器输出，确认生成、格式化和 Web 构建均重新执行，未改动的 Langium 步骤仍命中。还原后对照无缓存构建。
 
 参考：[Vite Task Run](https://viteplus.dev/guide/run)、[任务缓存](https://viteplus.dev/guide/cache)、[自动追踪](https://viteplus.dev/guide/automatic-data-tracking)。
