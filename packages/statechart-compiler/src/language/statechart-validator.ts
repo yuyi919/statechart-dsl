@@ -37,6 +37,8 @@ import {
   isHistoryState,
   isEventsSection,
   isInternalEventsSection,
+  isEmittedSection,
+  isActionCall,
   isInvokeBranch,
   isSection,
   isFinalState,
@@ -254,15 +256,37 @@ export class StatechartValidator {
   checkEventFields = (machine: Machine, accept: ValidationAcceptor): void => {
     const checkInit = checksInitializers(machine)
     const fields = new Set(["type"])
+    const names = new Set<string>()
     for (const section of machine.sections) {
-      if (!isEventsSection(section) && !isInternalEventsSection(section)) continue
+      if (
+        !isEventsSection(section) &&
+        !isInternalEventsSection(section) &&
+        !isEmittedSection(section)
+      )
+        continue
       for (const event of section.events) {
-        for (const param of event.params) fields.add(param.name)
+        if (names.has(event.name))
+          accept("error", `Duplicate event '${event.name}' in machine '${machine.name}'.`, {
+            node: event,
+            property: "name",
+          })
+        names.add(event.name)
+        const params = new Set<string>()
+        for (const param of event.params) {
+          if (params.has(param.name))
+            accept("error", `Duplicate parameter '${param.name}' in event '${event.name}'.`, {
+              node: param,
+              property: "name",
+            })
+          params.add(param.name)
+          if (!isEmittedSection(section)) fields.add(param.name)
+        }
       }
     }
     for (const node of AstUtils.streamAllContents(machine)) {
       if (!isCallOrPathValue(node) || !node.path?.startsWith("event.")) continue
       if (
+        AstUtils.getContainerOfType(node, isActionCall)?.kind ||
         childInvoke(node) ||
         isStateArgument(node) ||
         AstUtils.getContainerOfType(node, isCompletionTransition) ||
@@ -519,6 +543,7 @@ export class StatechartValidator {
       bindings.size > 0 ? ` Pattern-bound variable(s): ${Array.from(bindings).join(", ")}.` : ""
 
     for (const call of arm.actions) {
+      if (call.kind) continue
       for (const arg of call.args) {
         validateActionValueExpr(arg, allowedRoots, hint, call, accept)
       }
@@ -672,7 +697,7 @@ export class StatechartValidator {
   }
 
   checkActionArgCount = (call: ActionCall, accept: ValidationAcceptor): void => {
-    checkArgCount("Action", call.action?.ref, call.args, call, accept)
+    checkArgCount(call.kind ? "Event" : "Action", call.action?.ref, call.args, call, accept)
   }
 
   checkGuardArgCount = (call: GuardCall, accept: ValidationAcceptor): void => {
@@ -685,7 +710,7 @@ export class StatechartValidator {
 }
 
 function checkArgCount(
-  kind: "Action" | "Guard" | "Actor",
+  kind: "Action" | "Guard" | "Actor" | "Event",
   decl: { name: string; params: readonly unknown[] } | undefined,
   args: readonly unknown[],
   node: ActionCall | GuardCall | Invoke,

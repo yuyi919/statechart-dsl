@@ -19,6 +19,11 @@ import {
   isContextSection,
   isDataDecl,
   isEventTransition,
+  isEventsSection,
+  isInternalEventsSection,
+  isEmittedSection,
+  isLifecycleHook,
+  type ActionCall,
   isFieldDecl,
   isFinalState,
   isInputSection,
@@ -146,7 +151,13 @@ function bind(
 // feature must initialize context before the event and context scopes exist.
 export function checksInitializers(machine: Machine): boolean {
   return (
-    machine.sections.some((s) => isInputSection(s) || isOutputSection(s)) ||
+    machine.sections.some(
+      (s) =>
+        isInputSection(s) ||
+        isOutputSection(s) ||
+        isInternalEventsSection(s) ||
+        isEmittedSection(s),
+    ) ||
     AstUtils.streamAllContents(machine).some(
       (n) =>
         (isInvoke(n) && !!n.child) ||
@@ -275,6 +286,36 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     const scope = stateScope(call.$container)
     checkChildInputs(call, child, accept, (expr, expected) => check(expr, expected, scope))
   }
+  function checkAction(action: ActionCall, scope: Scope) {
+    const params = action.action.ref?.params
+    action.args.forEach((arg, i) => check(arg, params?.[i]?.type, scope))
+  }
+
+  // Hooks can run during startup or timers, so even a field shared by every
+  // public and internal event may be absent.
+  function hookEvent(): ValueType {
+    const payload = new Map<string, ValueType>()
+    for (const section of machine.sections) {
+      if (!isEventsSection(section) && !isInternalEventsSection(section)) continue
+      for (const event of section.events) {
+        for (const param of event.params) {
+          const values = payload.get(param.name) ?? []
+          values.push(...types.resolve(param.type))
+          payload.set(param.name, values)
+        }
+      }
+    }
+    return [
+      {
+        fields: [
+          { name: "type", type: ["string"] },
+          ...Array.from(payload, ([name, type]) => ({ name, type, optional: true })),
+        ],
+      },
+    ]
+  }
+  let hookPayload: ValueType | undefined
+
   function checkEdge(edge: Assignment["$container"]) {
     const owner = AstUtils.getContainerOfType(edge, isStateNode)!
     const scope = stateScope(owner)
@@ -315,8 +356,9 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
         const params = edge.guard.guard.ref?.params
         edge.guard.args.forEach((arg, i) => check(arg, params?.[i]?.type, scope))
       }
-      for (const action of edge.actions)
-        action.args.forEach((arg, i) => check(arg, action.action.ref?.params[i]?.type, scope))
+      for (const action of edge.actions) checkAction(action, scope)
+    } else if (!isChoiceArm(edge)) {
+      for (const action of edge.actions) if (action.kind) checkAction(action, scope)
     }
     const written = new Map<string, ValueType>()
     for (const node of edge.assignments) {
@@ -351,6 +393,11 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     if (isChoiceState(node))
       subjects.set(node, checkChoice(node, machine, contextOf(node), types, accept))
     if (isCompoundState(node)) entry.declaration(node)
+    if (isActionCall(node) && node.kind && isLifecycleHook(node.$container)) {
+      const scope = stateScope(node.$container.$container)
+      scope.set("event", (hookPayload ??= hookEvent()))
+      checkAction(node, scope)
+    }
     if (isCompoundState(node) || isRegion(node)) entry.initialArgs(node, checkInitial)
     if (
       isDirectTransitionBody(node) ||
@@ -399,6 +446,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
         // with their enclosing expression. Other reads occur in calls or rules.
         const arg = outerValue(node)
         const call = arg.$container
+        if (isActionCall(call) && call.kind) continue
         if (isActionCall(call) || isGuardCall(call) || isInvoke(call)) {
           const owner = AstUtils.getContainerOfType(call, isCompoundState)
           const scope = new Map(runtime)

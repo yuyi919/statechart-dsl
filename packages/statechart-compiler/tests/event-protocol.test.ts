@@ -89,3 +89,99 @@ test.each([
   const { errors } = await inspect(sample.replace(before, after))
   expect(errors?.join()).toMatch(/Could not resolve/)
 })
+
+const scoped = `
+data Decision { Approved(amount: number) }
+machine Checkout {
+  context { id: string = "ok" }
+  events { GO(n: number) }
+  internalEvents { TICK(count: number) }
+  emitted { Paid(id: string, count: number) Seen(count: number | undefined) Failed(reason: unknown) }
+  actors { pay: Promise<number> }
+  ruleset decide -> Decision { _ => Decision.Approved(event.n) }
+  initial A(1)
+  state A(start: number) {
+    entry raise TICK(input.start), emit Seen(event.count)
+    exit emit Paid(ctx.id, input.start)
+    after 5s / raise TICK(0)
+    on GO -> match decide {
+      Decision.Approved(amount) => A / emit Paid(ctx.id, amount), raise TICK(event.n)
+    }
+    on TICK / emit Paid(ctx.id, event.count)
+    invoke pay {
+      onDone / emit Paid(ctx.id, event.output)
+      onError / emit Failed(event.error)
+    }
+  }
+}`
+
+test("protocol calls use local input, match bindings, optional hook fields and awaited outputs", async () => {
+  expect((await inspect(scoped)).errors).toEqual([])
+})
+
+test.each([
+  ["TICK(count: number)", "GO(count: number)", /Duplicate event 'GO'/],
+  ["Paid(id: string", "TICK(id: string", /Duplicate event 'TICK'/],
+  ["Seen(count: number", "Paid(count: number", /Duplicate event 'Paid'/],
+  ["Paid(id: string, count: number)", "Paid(id: string, id: number)", /Duplicate.*'id'/],
+  ["raise TICK(input.start)", "raise TICK", /TICK.*expects 1/],
+  ["emit Seen(event.count)", "emit Seen(1,2)", /Seen.*expects 1/],
+  ["raise TICK(input.start)", "raise TICK(event.n)", /not assignable/],
+  ["emit Paid(ctx.id, input.start)", "emit Paid(ctx.id, ctx.id)", /not assignable/],
+  ["raise TICK(0)", "raise TICK(event.n)", /Unknown field 'event.n'/],
+  ["raise TICK(event.n)", "raise TICK(event.count)", /Unknown field 'event.count'/],
+  ["emit Paid(ctx.id, amount)", "emit Paid(amount, event.n)", /not assignable/],
+  ["emit Paid(ctx.id, event.count)", "emit Paid(ctx.id, event.n)", /Unknown field 'event.n'/],
+  ["emit Paid(ctx.id, event.count)", "emit Paid(ctx.id, amount)", /unavailable value 'amount'/],
+  ["emit Paid(ctx.id, event.output)", "emit Paid(event.output, 1)", /not assignable/],
+  ["emit Failed(event.error)", "raise TICK(event.error)", /not assignable/],
+  ["emit Failed(event.error)", "raise TICK(event.output)", /Unknown field 'event.output'/],
+] as const)("checks %s replaced by %s", async (before, after, diagnostic) => {
+  expect((await inspect(scoped.replace(before, after))).errors?.join()).toMatch(diagnostic)
+})
+
+test("choice branches stay pure", async () => {
+  const { errors } = await inspect(
+    `machine M { internalEvents { T } context { n: number = 0 } initial A choice A { match ctx.n { _ => B / raise T } } final B }`,
+  )
+  expect(errors?.join()).toMatch(/Choice branches cannot run actions/)
+})
+
+test.each(["events", "internalEvents", "emitted"])(
+  "%s cannot overwrite the event discriminator",
+  async (section) => {
+    const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+    const doc = await parse(`machine M { ${section} { BAD(type: string) } }`, { validation: true })
+    expect(doc.diagnostics?.some((d) => d.severity === 1)).toBe(true)
+  },
+)
+
+test.each([
+  "timeout 1s -> B",
+  'tags "x"',
+  "choice C { match ctx.n { _ => B } }",
+  "history shallow last -> C state C",
+])("legacy zero-argument action before %s", async (body) => {
+  const { errors } = await inspect(
+    `machine M { context {n:number=1} actions { raise } initial A state A { entry raise ${body} } final B }`,
+  )
+  expect(errors).toEqual([])
+})
+
+test("resolution is local to one machine and one kind of call", async () => {
+  const { errors } = await inspect(`
+ machine A {
+  internalEvents { S }
+  emitted { E }
+  actions { S E }
+  initial X
+  state X { entry S, raise S, E, emit E }
+ }
+ machine B {
+  emitted { S }
+  initial X
+  state X { entry raise S }
+ }`)
+  expect(errors).toHaveLength(1)
+  expect(errors?.[0]).toMatch(/Could not resolve.*'S'/)
+})
