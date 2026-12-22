@@ -555,7 +555,7 @@ export class StatechartValidator {
   checkDeadEndLeafState = (state: CompoundState, accept: ValidationAcceptor): void => {
     const isLeaf = state.children.length === 0
     const hasOutgoing = state.transitions.length > 0 || state.invokes.length > 0
-    if (isLeaf && !hasOutgoing) {
+    if (state.name && isLeaf && !hasOutgoing) {
       accept(
         "warning",
         `State '${state.name}' has no outgoing transitions. Consider marking it as 'final ${state.name}' or adding transitions.`,
@@ -593,7 +593,7 @@ export class StatechartValidator {
     }
 
     for (const state of machine.states) {
-      if (!reachable.has(state)) {
+      if (state.name && !reachable.has(state)) {
         accept(
           "warning",
           `State '${state.name}' is unreachable from initial state '${initialRef.name}'.`,

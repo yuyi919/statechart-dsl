@@ -92,7 +92,7 @@ export class StatechartScopeProvider extends DefaultScopeProvider {
     const seenNames = new Set<string>()
 
     const addDesc = (name: string, node: StateNode) => {
-      if (!seenNames.has(name)) {
+      if (node.name && !seenNames.has(name)) {
         seenNames.add(name)
         descriptions.push(this.descriptions.createDescription(node, name))
       }
