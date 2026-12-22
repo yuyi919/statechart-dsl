@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { Cause, Effect } from "effect"
 import { createEffectActor, EffectFailure, join, send, type RequirementsFrom } from "@xstate/effect"
 import { Gateway, Standby, Audit } from "@example/services"
-import { implementCheckout, implementPaymentFlow } from "@example/checkout"
+import { implementCheckout, implementPaymentFlow, PaymentDeclined } from "@example/checkout"
 import {
   PaymentGateway,
   Audit as BoundAudit,
@@ -15,6 +15,12 @@ import {
 assert.equal(PaymentGateway, Gateway)
 assert.equal(BoundAudit, Audit)
 assert.equal(BoundStandby, Standby)
+
+const declined = PaymentDeclined("rejected")
+const recovered: Effect.Effect<string> = Effect.fail(declined).pipe(
+  Effect.catchTag("PaymentDeclined", (error) => Effect.succeed(error.reason)),
+)
+assert.equal(await Effect.runPromise(recovered), "rejected")
 
 const errors: unknown[] = []
 const actions = {
@@ -111,7 +117,6 @@ for (const expire of [false, true]) {
 }
 
 for (const scenario of ["paid", "declined", "defect", "interrupt", "cancel", "switch", "close"]) {
-  const declined = { reason: "rejected" }
   const started = Promise.withResolvers<void>()
   const pending = Promise.withResolvers<string>()
   let releases = 0

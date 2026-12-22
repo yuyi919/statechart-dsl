@@ -1,4 +1,5 @@
 services { PaymentGateway Standby Audit NotUsed }
+error PaymentDeclined(reason: string)
 type Declined = { reason: string }
 
 machine PaymentFlow {

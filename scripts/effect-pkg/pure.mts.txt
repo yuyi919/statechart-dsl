@@ -1,11 +1,18 @@
 import assert from "node:assert/strict"
 import { createActor, toPromise } from "xstate"
-import { implementCheckout, implementPaymentFlow } from "@example/checkout"
+import { implementCheckout, implementPaymentFlow, PaymentDeclined } from "@example/checkout"
 import { rulesCheckout } from "@example/checkout/rules"
 
 for (const name of ["effect", "@xstate/effect", "@example/services"]) {
   assert.throws(() => import.meta.resolve(name), { code: "ERR_MODULE_NOT_FOUND" })
 }
+const declined: PaymentDeclined = PaymentDeclined("limit")
+assert.deepEqual(declined, { _tag: "PaymentDeclined", reason: "limit" })
+assert.ok(PaymentDeclined.is(declined))
+// @ts-expect-error a matching object literal lacks the private brand
+const forged: PaymentDeclined = { _tag: "PaymentDeclined", reason: "limit" }
+assert.ok(PaymentDeclined.is(forged))
+
 assert.equal(
   rulesCheckout.evalRule_pending({ context: { result: "pending" }, event: { type: "PAY" } }),
   true,
