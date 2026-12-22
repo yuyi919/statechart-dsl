@@ -1,10 +1,11 @@
 ---
 id: TASK-29
 title: 支持参数化状态与 Typestate 约束
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-22T07:34:40Z'
-updated_date: '2026-12-22T08:49:48Z'
+updated_date: '2026-12-22T08:51:06Z'
 labels:
   - xstate-v6
   - phase-3
