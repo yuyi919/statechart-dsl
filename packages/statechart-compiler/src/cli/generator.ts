@@ -1,3 +1,4 @@
+import { parseDurationToMs } from "../language/duration.js"
 import { machineTypes } from "../language/module-symbols.js"
 import { expandToNode, joinToNode, toString, type CompositeGeneratorNode } from "langium/generate"
 import * as fs from "node:fs"
@@ -79,7 +80,7 @@ import { collectMachineFacts, sortFactsTopologically } from "../language/facts-u
 import { compileMachineToMermaid } from "../language/mermaid.js"
 import { collectQualifiedStates } from "../language/statechart-scope.js"
 
-export { compileMachineToMermaid }
+export { compileMachineToMermaid, parseDurationToMs }
 
 export interface GenerateOptions {
   destination: string
@@ -1266,26 +1267,6 @@ function renderDefaultValue(field: FieldDecl, registry: TypeRegistry): string {
 
 function rulesetFnName(name: string): string {
   return `evalRule_${name}`
-}
-
-export function parseDurationToMs(raw: string): number {
-  const match = /^([0-9]+)(ms|s|m|h)$/.exec(raw)
-  if (!match) {
-    throw new Error(`Invalid duration literal: ${raw}`)
-  }
-  const value = Number(match[1])
-  switch (match[2]) {
-    case "ms":
-      return value
-    case "s":
-      return value * 1000
-    case "m":
-      return value * 60 * 1000
-    case "h":
-      return value * 60 * 60 * 1000
-    default:
-      return value
-  }
 }
 
 function toCamelCase(name: string): string {

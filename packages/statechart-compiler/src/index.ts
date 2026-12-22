@@ -43,3 +43,5 @@ export {
   type GenerateOptions,
 } from "./cli/generator.js"
 export type * from "./language/generated/ast.js"
+export { compileModuleIR } from "./ir/lower.js"
+export type * from "./ir/model.js"

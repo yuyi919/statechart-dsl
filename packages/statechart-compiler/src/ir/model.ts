@@ -1,0 +1,116 @@
+// Source offsets count UTF-16 code units, [start, end). Trace lines are one-based.
+export interface SourceSpan {
+  uri: string
+  start: number
+  end: number
+  line: number
+}
+
+interface Located {
+  source: SourceSpan
+}
+
+interface Named extends Located {
+  name: string
+}
+
+export interface ModuleIR {
+  types: TypeDeclIR[]
+  machines: MachineIR[]
+}
+
+export interface MachineIR extends Named {
+  types: TypeDeclIR[]
+  context: (ParamIR & { defaultValue?: ValueIR })[]
+  events: SignatureIR[]
+  slots: SlotIR[]
+  facts: (Named & { expr: RuleExprIR })[]
+  rulesets: RulesetIR[]
+  initial?: string
+  states: StateIR[]
+}
+
+export type TypeDeclIR = Named &
+  ({ kind: "data"; variants: SignatureIR[] } | { kind: "newtype" | "type"; type: TypeIR })
+
+type LiteralIR = { kind: "literal"; value: string | number | boolean | null }
+
+export type TypeIR =
+  | LiteralIR
+  | { kind: "named"; name: string; args: TypeIR[] }
+  | { kind: "array"; element: TypeIR }
+  | { kind: "union"; members: TypeIR[] }
+  | { kind: "record"; fields: (ParamIR & { optional: boolean })[] }
+
+export interface ParamIR extends Named {
+  type: TypeIR
+}
+
+export interface SignatureIR extends Named {
+  params: ParamIR[]
+}
+
+export type SlotIR = SignatureIR &
+  ({ kind: "action" } | { kind: "guard" } | { kind: "actor"; returnType: TypeIR })
+
+export type ValueIR =
+  | LiteralIR
+  | { kind: "path"; path: string }
+  | { kind: "call"; path: string; args: ValueIR[] }
+
+export type PatternIR =
+  | LiteralIR
+  | { kind: "wildcard" }
+  | { kind: "binding"; name: string }
+  | { kind: "record"; fields: { name: string; pattern: PatternIR }[] }
+  | { kind: "constructor"; name: string; args: { field?: string; pattern: PatternIR }[] }
+
+export type RuleExprIR =
+  | { kind: "and" | "or"; left: RuleExprIR; right: RuleExprIR }
+  | { kind: "not"; operand: RuleExprIR }
+  | { kind: "is"; subject: ValueIR; pattern: PatternIR; where?: RuleExprIR }
+  | { kind: "compare"; subject: ValueIR; op: "==" | "!=" | "<" | ">" | "<=" | ">="; right: ValueIR }
+  | { kind: "value"; subject: ValueIR }
+
+export interface RulesetIR extends Named {
+  strategy: "first" | "collect" | "sum" | "max"
+  returnType: TypeIR
+  arms: (Located & { condition?: RuleExprIR; result: ValueIR })[]
+}
+
+export interface CallIR extends Named {
+  args: ValueIR[]
+}
+
+export interface EdgeIR extends Located {
+  // Canonical machine-relative path, including any enclosing regions.
+  target: string
+  actions: CallIR[]
+  guard?: CallIR
+}
+
+export type TransitionIR =
+  | (EdgeIR & { kind: "event"; event: string })
+  | (EdgeIR & { kind: "after"; delayMs: number })
+  | (Located & {
+      kind: "match"
+      event: string
+      ruleset: string
+      arms: (EdgeIR & { pattern: PatternIR })[]
+    })
+
+export interface InvokeIR extends Located {
+  actor: string
+  args: ValueIR[]
+  branches: (EdgeIR & { kind: "onDone" | "onError" })[]
+}
+
+export interface StateIR extends Named {
+  kind: "state" | "parallel" | "region" | "final"
+  initial?: string
+  children: StateIR[]
+  entry: CallIR[]
+  exit: CallIR[]
+  transitions: TransitionIR[]
+  invokes: InvokeIR[]
+}

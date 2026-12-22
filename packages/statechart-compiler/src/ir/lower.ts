@@ -1,0 +1,301 @@
+import { AstUtils, DocumentState, type AstNode } from "langium"
+import type * as AST from "../language/generated/ast.js"
+import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
+import { getModuleSymbols } from "../language/module-symbols.js"
+import { collectQualifiedStates } from "../language/statechart-scope.js"
+import { parseDurationToMs } from "../language/duration.js"
+import type {
+  ModuleIR,
+  MachineIR,
+  SourceSpan,
+  SignatureIR,
+  TypeIR,
+  TypeDeclIR,
+  ParamIR,
+  ValueIR,
+  PatternIR,
+  RuleExprIR,
+  CallIR,
+  StateIR,
+  TransitionIR,
+  EdgeIR,
+} from "./model.js"
+
+/** Lower the entire validated module containing this model. */
+export function compileModuleIR(model: AST.Model): ModuleIR {
+  const { models, declarations, machines } = getModuleSymbols(model)
+  for (const member of models) {
+    const doc = AstUtils.getDocument(member)
+    if (
+      doc.state !== DocumentState.Validated ||
+      doc.parseResult.value !== member ||
+      doc.diagnostics?.some((d) => d.severity === 1)
+    ) {
+      throw new Error(`Expected a validated module without errors: ${doc.uri.toString()}`)
+    }
+  }
+  return { types: declarations.map(declaration), machines: machines.map(machineIR) }
+}
+
+function source(node: AstNode): SourceSpan {
+  const cst = node.$cstNode
+  if (!cst) throw new Error(`Missing source for ${node.$type}`)
+  return {
+    uri: AstUtils.getDocument(node).uri.toString(),
+    start: cst.offset,
+    end: cst.end,
+    line: cst.range.start.line + 1,
+  }
+}
+
+function named(node: AstNode & { name: string }) {
+  return { name: node.name, source: source(node) }
+}
+
+function param(node: AST.Param | AST.FieldDecl | AST.RecordField): ParamIR {
+  return { ...named(node), type: typeIR(node.type) }
+}
+
+function signature(
+  node: AST.EventDecl | AST.ActionDecl | AST.GuardDecl | AST.ActorDecl | AST.VariantDecl,
+): SignatureIR {
+  return { ...named(node), params: node.params.map(param) }
+}
+
+function declaration(node: AST.TopLevelDecl): TypeDeclIR {
+  switch (node.$type) {
+    case "DataDecl":
+      return { ...named(node), kind: "data", variants: node.variants.map(signature) }
+    case "NewtypeDecl":
+      return { ...named(node), kind: "newtype", type: typeIR(node.wrappedType) }
+    case "TypeAliasDecl":
+      return { ...named(node), kind: "type", type: typeIR(node.typeExpr) }
+  }
+}
+
+function typeIR(node: AST.TypeExpr): TypeIR {
+  const members = node.members.map((member) => {
+    let type = primary(member.base)
+    for (const _ of member.arrayDims) type = { kind: "array", element: type }
+    return type
+  })
+  return members.length === 1 ? members[0]! : { kind: "union", members }
+}
+
+function primary(node: AST.PrimaryType): TypeIR {
+  switch (node.$type) {
+    case "NamedTypeRef":
+      return { kind: "named", name: node.name, args: node.typeArgs.map(typeIR) }
+    case "ParenType":
+      return typeIR(node.inner)
+    case "RecordType":
+      return {
+        kind: "record",
+        fields: node.fields.map((f) => ({ ...param(f), optional: f.optional })),
+      }
+    case "LiteralType":
+      return literal(node.value)
+  }
+}
+
+function literal(node?: AST.Literal): Extract<ValueIR, { kind: "literal" }> {
+  switch (node?.$type) {
+    case "NumberLiteral":
+      return { kind: "literal", value: node.negative ? -node.value : node.value }
+    case "StringLiteral":
+      return { kind: "literal", value: node.value }
+    case "BooleanLiteral":
+      return { kind: "literal", value: node.value === "true" }
+    case undefined:
+      return { kind: "literal", value: null }
+  }
+}
+
+function value(node: AST.ValueExpr): ValueIR {
+  switch (node.$type) {
+    case "LiteralValue":
+      return literal(node.value)
+    case "NullValue":
+      return literal()
+    case "CallOrPathValue":
+      return node.isCall
+        ? { kind: "call", path: node.path, args: node.args.map(value) }
+        : { kind: "path", path: node.path }
+  }
+}
+
+function pattern(node: AST.Pattern | AST.PositionalPatternArg): PatternIR {
+  switch (node.$type) {
+    case "WildcardPattern":
+      return { kind: "wildcard" }
+    case "LiteralPattern":
+      return literal(node.value)
+    case "PositionalPatternArg":
+      if (node.literal) return literal(node.literal)
+      return node.binding ? { kind: "binding", name: node.binding } : { kind: "wildcard" }
+    case "RecordPattern":
+      return {
+        kind: "record",
+        fields: node.fields.map((f) => ({
+          name: f.name,
+          pattern: f.pattern ? pattern(f.pattern) : { kind: "binding", name: f.name },
+        })),
+      }
+    case "ConstructorPattern":
+      return {
+        kind: "constructor",
+        name: node.name,
+        args: node.args.map((a) =>
+          a.$type === "NamedPatternArg"
+            ? { field: a.fieldName, pattern: pattern(a.pattern) }
+            : { pattern: pattern(a) },
+        ),
+      }
+  }
+}
+
+function rule(node: AST.RuleExpr): RuleExprIR {
+  switch (node.$type) {
+    case "RuleBinaryExpr":
+      return { kind: node.op, left: rule(node.left), right: rule(node.right) }
+    case "RuleUnaryNot":
+      return { kind: "not", operand: rule(node.operand) }
+    case "RuleCompareOrMatch": {
+      const subject = value(node.subject)
+      if (node.pattern)
+        return {
+          kind: "is",
+          subject,
+          pattern: pattern(node.pattern),
+          ...(node.whereClause && { where: rule(node.whereClause) }),
+        }
+      if (node.compOp && node.right)
+        return { kind: "compare", subject, op: node.compOp, right: value(node.right) }
+      return { kind: "value", subject }
+    }
+  }
+}
+
+function machineIR(node: AST.Machine): MachineIR {
+  const facts = sortFactsTopologically(collectMachineFacts(node)).ordered
+  const machine: MachineIR = {
+    ...named(node),
+    types: node.typeDecls.map(declaration),
+    context: [],
+    events: [],
+    slots: [],
+    facts: facts.map((f) => ({ ...named(f), expr: rule(f.expr) })),
+    rulesets: node.rulesets.map((rs) => ({
+      ...named(rs),
+      strategy: rs.strategy ?? "first",
+      returnType: typeIR(rs.returnType),
+      arms: rs.arms.map((a) => ({
+        source: source(a),
+        ...(a.condition && { condition: rule(a.condition) }),
+        result: value(a.result),
+      })),
+    })),
+    ...(node.initial && { initial: node.initial.$refText }),
+    states: states(node),
+  }
+  for (const section of node.sections) {
+    switch (section.$type) {
+      case "ContextSection":
+        for (const f of section.fields)
+          machine.context.push({
+            ...param(f),
+            ...(f.defaultValue && { defaultValue: value(f.defaultValue) }),
+          })
+        break
+      case "EventsSection":
+        machine.events.push(...section.events.map(signature))
+        break
+      case "ActionsSection":
+        for (const a of section.actions) machine.slots.push({ ...signature(a), kind: "action" })
+        break
+      case "GuardsSection":
+        for (const g of section.guards) machine.slots.push({ ...signature(g), kind: "guard" })
+        break
+      case "ActorsSection":
+        for (const a of section.actors)
+          machine.slots.push({ ...signature(a), kind: "actor", returnType: typeIR(a.returnType) })
+        break
+    }
+  }
+  return machine
+}
+
+function call(node: AST.ActionCall | AST.GuardCall): CallIR {
+  const ref = node.$type === "ActionCall" ? node.action : node.guard
+  return { name: ref.$refText, args: node.args.map(value), source: source(node) }
+}
+
+function states(machine: AST.Machine): StateIR[] {
+  const paths = new Map(collectQualifiedStates(machine).map(([path, state]) => [state, path]))
+
+  function edge(
+    node: AST.DirectTransitionBody | AST.AfterTransition | AST.MatchArm | AST.InvokeBranch,
+  ): EdgeIR {
+    const target = node.target.ref && paths.get(node.target.ref)
+    if (!target) throw new Error(`Unresolved target ${node.target.$refText}`)
+    return {
+      source: source(node),
+      target,
+      actions: node.actions.map(call),
+      ...("guard" in node && node.guard && { guard: call(node.guard) }),
+    }
+  }
+
+  function transition(node: AST.Transition): TransitionIR {
+    if (node.$type === "AfterTransition")
+      return { ...edge(node), kind: "after", delayMs: parseDurationToMs(node.delay) }
+    const event = node.event.$refText
+    const body = node.body
+    if (body.$type === "DirectTransitionBody")
+      return { ...edge(body), source: source(node), kind: "event", event }
+    return {
+      source: source(node),
+      kind: "match",
+      event,
+      ruleset: body.ruleset.$refText,
+      arms: body.arms.map((a) => ({ ...edge(a), pattern: pattern(a.pattern) })),
+    }
+  }
+
+  function visit(node: AST.StateNode | AST.Region): StateIR {
+    const base = {
+      ...named(node),
+      children: [],
+      entry: [],
+      exit: [],
+      transitions: [],
+      invokes: [],
+      ...("initial" in node && node.initial && { initial: node.initial.$refText }),
+    }
+    switch (node.$type) {
+      case "FinalState":
+        return { ...base, kind: "final" }
+      case "ParallelState":
+        return { ...base, kind: "parallel", children: node.regions.map(visit) }
+      case "Region":
+        return { ...base, kind: "region", children: node.children.map(visit) }
+      case "CompoundState": {
+        const state: StateIR = {
+          ...base,
+          kind: "state",
+          children: node.children.map(visit),
+          transitions: node.transitions.map(transition),
+          invokes: node.invokes.map((i) => ({
+            source: source(i),
+            actor: i.actor.$refText,
+            args: i.args.map(value),
+            branches: i.branches.map((b) => ({ ...edge(b), kind: b.kind })),
+          })),
+        }
+        for (const hook of node.entryExit) state[hook.kind].push(...hook.actions.map(call))
+        return state
+      }
+    }
+  }
+  return machine.states.map(visit)
+}

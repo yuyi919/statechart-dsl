@@ -1,0 +1,133 @@
+import { join } from "node:path"
+import { EmptyFileSystem } from "langium"
+import { parseHelper } from "langium/test"
+import { expect, test } from "vite-plus/test"
+import { loadDocuments } from "../src/cli/cli-util.js"
+import {
+  compileModuleIR,
+  createStatechartServices,
+  type Model,
+  type SourceSpan,
+} from "../src/index.js"
+
+test("CLI models lower to one serializable module with traceable declarations and edges", async () => {
+  const files = ["checkout-parallel", "emotion-intake", "order-flow", "risk-order", "traffic-light"]
+  const docs = await loadDocuments(
+    files.map((name) => join(import.meta.dirname, "../../../apps/web/statecharts", name + ".sc")),
+  )
+  const ir = compileModuleIR(docs[0]!.parseResult.value)
+  expect(ir).toStrictEqual(JSON.parse(JSON.stringify(ir)))
+  expect(compileModuleIR(docs[4]!.parseResult.value)).toStrictEqual(ir)
+
+  function excerpt({ source: { uri, start, end, line } }: { source: SourceSpan }) {
+    const doc = docs.find((d) => d.uri.toString() === uri)!.textDocument
+    expect(doc.positionAt(start).line + 1).toBe(line)
+    return doc.getText().slice(start, end)
+  }
+
+  expect(ir.machines.map((m) => m.name)).toEqual([
+    "CheckoutFlow",
+    "EmotionIntakeEngine",
+    "OrderFlow",
+    "RiskOrderFlow",
+    "TrafficLight",
+  ])
+  const [checkout, emotion, order, risk, traffic] = ir.machines
+  for (const node of [...ir.types, ...ir.machines]) expect(excerpt(node)).toContain(node.name)
+  expect(checkout!.states[0]!.children[0]!.children[0]!.transitions[0]).toMatchObject({
+    kind: "event",
+    event: "PAY_OK",
+    target: "active.payment.paid",
+  })
+  expect(emotion!.rulesets.map((r) => r.strategy)).toEqual(
+    expect.arrayContaining(["sum", "max", "collect"]),
+  )
+  expect(traffic!.states[0]!.transitions[1]).toMatchObject({
+    kind: "after",
+    delayMs: 4000,
+    target: "green",
+  })
+
+  for (const slot of order!.slots) expect(excerpt(slot).startsWith(slot.name)).toBe(true)
+  expect(order!.slots).toContainEqual(
+    expect.objectContaining({
+      kind: "actor",
+      name: "chargeCard",
+      returnType: {
+        kind: "named",
+        name: "Promise",
+        args: [{ kind: "named", name: "string", args: [] }],
+      },
+    }),
+  )
+  expect(order!.slots.map((s) => s.kind)).toEqual(
+    expect.arrayContaining(["action", "guard", "actor"]),
+  )
+  const rejected = order!.states[2]!.invokes[0]!.branches[1]!
+  expect(excerpt(rejected)).toBe(
+    "onError [canRetry] -> charging / incRetry, recordError(event.error)",
+  )
+  expect(rejected.guard?.name).toBe("canRetry")
+  expect(rejected.actions.map((a) => a.name)).toEqual(["incRetry", "recordError"])
+
+  const rule = risk!.rulesets[0]!
+  expect(excerpt(rule)).toContain("ruleset evaluateOrder -> Decision")
+  expect(excerpt(rule.arms[3]!)).toContain("where score > 80")
+  expect(rule.arms[3]!.condition).toMatchObject({
+    kind: "is",
+    where: { kind: "compare", op: ">", right: { kind: "literal", value: 80 } },
+  })
+  const match = risk!.states[0]!.transitions[0]!
+  expect(excerpt(match)).toContain("on SUBMIT -> match evaluateOrder")
+  if (match.kind !== "match") throw new Error("Expected match")
+  expect(match.arms[1]).toMatchObject({
+    pattern: {
+      kind: "constructor",
+      name: "Decision.Review",
+      args: [{ pattern: { kind: "binding", name: "reason" } }],
+    },
+    target: "awaitingApproval",
+    actions: [{ name: "notifyReviewer", args: [{ kind: "path", path: "reason" }] }],
+  })
+})
+
+test("machine types stay local and facts are in dependency order", async () => {
+  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+  await parse("// 🧭\ntype Shared = string", {
+    documentUri: "file:///m/types.sc",
+    validation: true,
+  })
+  const doc = await parse(
+    `machine A {
+    type Local = (Shared | null)[]
+    facts { later = facts.earlier earlier = true }
+  }
+  machine B { type Local = number }`,
+    { documentUri: "file:///m/main.sc", validation: true },
+  )
+  const ir = compileModuleIR(doc.parseResult.value)
+  expect(ir.types.map((t) => t.name)).toEqual(["Shared"])
+  expect(ir.types[0]!.source).toEqual({ uri: "file:///m/types.sc", line: 2, start: 6, end: 26 })
+  expect(ir.machines.map((m) => m.types)).toMatchObject([
+    [
+      {
+        name: "Local",
+        type: {
+          kind: "array",
+          element: { kind: "union", members: [{ name: "Shared" }, { value: null }] },
+        },
+      },
+    ],
+    [{ name: "Local", type: { kind: "named", name: "number" } }],
+  ])
+  expect(ir.machines[0]!.facts.map((f) => f.name)).toEqual(["earlier", "later"])
+})
+
+test("rejects unvalidated and erroneous inputs without modifying diagnostics", async () => {
+  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+  const raw = await parse("machine A {}")
+  expect(() => compileModuleIR(raw.parseResult.value)).toThrow(/validated/)
+  const bad = await parse("type T = Missing", { validation: true })
+  expect(() => compileModuleIR(bad.parseResult.value)).toThrow(/validated/)
+  expect(bad.diagnostics?.map((d) => d.message)).toEqual(["Unknown type 'Missing'."])
+})
