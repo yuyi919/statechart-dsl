@@ -1,0 +1,30 @@
+---
+id: TASK-37
+title: 评估机器版本化、快照恢复与 Durable 可靠性
+status: To Do
+assignee: []
+created_date: '2026-12-22T07:34:43Z'
+labels:
+  - xstate-v6
+  - phase-5
+dependencies:
+  - TASK-36
+documentation:
+  - docs/adr/0005-module-binding.md
+  - docs/discussions/2026-12-22-xstate-v6-effect.md
+priority: low
+type: spike
+ordinal: 53000
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+独立研究恢复保证，暂不承诺生产持久化。
+<!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 用父子完成竞态、挂起任务中断和版本不匹配重放验证恢复边界
+- [ ] #2 记录可支持范围、失败复现与复审条件，未通过时不公开可靠恢复保证
+<!-- AC:END -->

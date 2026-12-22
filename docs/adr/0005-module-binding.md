@@ -1,0 +1,27 @@
+# ADR 0005 · 模块编译与机器绑定边界
+
+状态：采纳。适用于下一代生成目标。v6 默认切换与生成策略仍待实验验收。
+
+## 背景与约束
+
+[讨论记录](../discussions/2026-12-22-xstate-v6-effect.md)中的父子机需要共享类型、隔离同名实现、传播服务依赖，并能在未安装 Effect 的项目中使用纯入口。保留现有单文件 CLI 与 Web 工作流。
+
+## 候选与取舍
+
+选择按机器组合绑定。模块级总工厂便于一次装配，但增加局部测试和替换成本，暂缓。优先验证共享配置工厂，以同一语义 IR 分别生成两个目标作为备选。两者须通过相同的公开类型与行为测试。
+
+## 决策与非目标
+
+- **Module** 对应同目录 .sc 文件集合。顶层 data、newtype、type 与 Machine 共用命名空间，无隐式遮蔽，默认公开。跨机 invoke 构成有向无环图。首版不跨目录。显式 emit-pkg 才输出独立包，遵循 [ADR 0002](0002-packed-shared-packages.md)。
+- **Machine** 描述未绑定行为。公开定义只能提供不可执行的描述或构建器，禁止导出带占位实现的可运行机器。根入口 implement<Name> 和 ./effect 的 implement<Name>Effect 返回已绑定逻辑，运行实例由宿主或 invoke 创建。
+- **Implementation** 只要求本机必填槽位和 children 中按调用别名提供的已绑定子机逻辑。保留具体泛型，首版父子使用同一目标。Guard 和 Delay 同步纯计算。Action 返回 void 或后台 Effect<void, never, R>。需要等待或处理业务失败的工作使用 Actor，其 OperationContract 记录 input、success、failure、requirements。纯目标 Promise 拒绝值为 unknown，Effect 目标保留 Cause 并区分失败、缺陷和中断。
+- **Service** 在模型中使用逻辑名，绑定表显式映射宿主模块、导出及值身份。生成 Effect 目标缺失映射时报错，禁止伪造 Service。仅 ./effect 可依赖 Effect 生态和宿主服务，根入口与 ./rules 的 JS 和 DTS 都遵守隔离。仅 Effect 目标拒绝超过实测安全推导深度的依赖链。
+- 最小 IR 保留领域语义。事件 match 允许动作、单次决策单次求值，choice 纯路由。先验证机器数据契约与显式上下文更新，再扩展状态约束。浏览器保留零 eval 边界。
+
+## 可重复证据
+
+现有对照基线为 c2e88da，可在 Node 26.15 与 pnpm 12.29.0 下运行 `pnpm run verify`。该命令目前只覆盖已有能力。Phase 0 须另存隔离环境的精确版本、复现命令、成功轨迹、缺实现与缺服务的负例、安装后声明检查和双方案比较结果。上游 beta 的 JSON CLI 不能替代函数式机器的运行测试。
+
+## 回滚与复查条件
+
+在隔离验收和现有样例差分通过前保留 v5 默认目标。升级预发布依赖时重测类型深度、取消、时钟和序列化边界。任一目标泄漏宿主依赖或丢失类型约束时停止切换，保留最小复现并复审本决策。
