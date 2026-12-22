@@ -1,11 +1,10 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { createRequire } from "node:module"
+import { readFileSync } from "node:fs"
 import { join } from "node:path"
-import { EmptyFileSystem } from "langium"
-import { parseHelper } from "langium/test"
 import { assert, expect, test } from "vite-plus/test"
 import { loadLiveRules, type LiveEvalInput, type LiveRuleEvaluation } from "../src/browser.js"
-import { compileMachineToXState, createStatechartServices, type Model } from "../src/index.js"
+import { compileFixture } from "./compile-fixture.js"
+
+type RuleModule = Record<string, (input: LiveEvalInput) => unknown>
 
 const source = `machine Probe {
   context { threshold: number = 70 }
@@ -38,23 +37,6 @@ const source = `machine Probe {
   state idle { on CHECK -> idle }
 }`
 
-async function compile(sourceText: string) {
-  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
-  const doc = await parse(sourceText, { validation: true })
-  expect(doc.diagnostics?.filter((d) => d.severity === 1)).toEqual([])
-  const model = doc.parseResult.value
-  const code = compileMachineToXState(model.machines[0]!, model)
-  // Load the emitted module with Node's TypeScript support beside the package's xstate dependency.
-  const dir = mkdtempSync(join(import.meta.dirname, ".aot-"))
-  try {
-    const file = join(dir, "probe.mts")
-    writeFileSync(file, code)
-    return createRequire(import.meta.url)(file) as Record<string, (input: LiveEvalInput) => unknown>
-  } finally {
-    rmSync(dir, { recursive: true, force: true })
-  }
-}
-
 // Only the interpreter reports machine, source lines and execution step counts.
 function comparable({ ruleset, strategy, value, facts, matchedArms }: LiveRuleEvaluation) {
   return {
@@ -73,7 +55,7 @@ function comparable({ ruleset, strategy, value, facts, matchedArms }: LiveRuleEv
 }
 
 test("generated traces and live rules agree on ADR 0004 results and fallback arms", async () => {
-  const aot = await compile(source)
+  const aot = await compileFixture<RuleModule>(source)
   const live = await loadLiveRules(source)
   assert(live.ok)
   const check = (
@@ -147,7 +129,7 @@ async function sample(name: "emotion-intake" | "risk-order") {
     join(import.meta.dirname, "../../../apps/web/statecharts", name + ".sc"),
     "utf8",
   )
-  const aot = await compile(text)
+  const aot = await compileFixture<RuleModule>(text)
   const live = await loadLiveRules(text)
   assert(live.ok)
   return (input: LiveEvalInput, ruleset: string, seed: number, expected?: unknown) => {
