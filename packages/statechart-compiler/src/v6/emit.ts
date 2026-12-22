@@ -70,18 +70,21 @@ function renderEdge(
   // In beta.14 an absolute transition to a parent restarts it. A targetless
   // result selects this handler (even when empty) and keeps active inputs.
   // A compound self-transition can also restart children without their input.
-  const target = contracts.nodes.get(edge.target)
-  const retain =
-    contracts.nodes.get(path)?.kind !== "choice" &&
-    target &&
-    (edge.target === path
-      ? contracts.contracted.has(target)
-      : target.params && path.startsWith(edge.target + "."))
-  if (!retain) {
-    parts.push(`target: "#${machine.name}.${edge.target}"${contracts.setup ? " as const" : ""}`)
+  if (edge.target) {
+    const target = contracts.nodes.get(edge.target)
+    const retain =
+      !edge.reenter &&
+      contracts.nodes.get(path)?.kind !== "choice" &&
+      target &&
+      (edge.target === path
+        ? contracts.contracted.has(target)
+        : target.params && path.startsWith(edge.target + "."))
+    if (!retain)
+      parts.push(`target: "#${machine.name}.${edge.target}"${contracts.setup ? " as const" : ""}`)
+    if (edge.reenter) parts.push("reenter: true as const")
+    if (edge.targetArgs)
+      parts.push("input: " + contracts.input(edge.target, edge.targetArgs, bindings))
   }
-  if (edge.targetArgs)
-    parts.push("input: " + contracts.input(edge.target, edge.targetArgs, bindings))
   if (updates?.length)
     parts.push(
       `context: ${block(updates)}${contracts.setup ? " as const" : ""} satisfies globalThis.Partial<$${machine.name}Context>`,
@@ -131,6 +134,15 @@ function stateConfig(
   if (state.invokes.length)
     sections.push(emitInvokes(machine, state.invokes, types, aliases, scope, render))
   if (state.kind === "final" || state.kind === "parallel") sections.push(`type: "${state.kind}"`)
+  if (state.history) {
+    const sibling = state.history.target.slice(prefix.length)
+    sections.push(
+      'type: "history"',
+      `history: "${state.history.mode}"`,
+      `target: ${JSON.stringify(sibling)}`,
+    )
+  }
+  if (state.tags) sections.push(`tags: ${JSON.stringify(state.tags)} satisfies string[]`)
   if (state.output) {
     if (!machine.output) unsupported(state, "final output without machine output type")
     sections.push(
@@ -175,6 +187,16 @@ ${state.onDone.map((edge) => render(edge)).join("\n")}
   const on = new Map<string, TransitionIR[]>()
   const after = new Map<string, TransitionIR[]>()
   for (const edge of state.transitions) {
+    if (edge.kind === "timeout") {
+      sections.push(
+        `timeout: ${edge.delayMs}`,
+        `onTimeout: (${params(machine, scope)}) => {
+${normalizeEvent}
+${render(edge)}
+}`,
+      )
+      continue
+    }
     const table = edge.kind === "after" ? after : on
     const key = edge.kind === "after" ? String(edge.delayMs) : edge.event
     const group = table.get(key) ?? []

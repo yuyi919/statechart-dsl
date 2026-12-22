@@ -28,6 +28,8 @@ import {
   isGuardDecl,
   isGuardsSection,
   isInvoke,
+  isInvokeBranch,
+  isMatchArm,
   isLiteralPattern,
   isLiteralType,
   isLiteralValue,
@@ -116,6 +118,12 @@ export function assertGenerateCompatible(machines: Machine[], target: GenerateTa
 function assertV5Compatible(machine: Machine): void {
   for (const node of AstUtils.streamAst(machine)) {
     if (
+      ((isCompoundState(node) || isParallelState(node)) && node.tags.length > 0) ||
+      node.$type === "HistoryState" ||
+      (isAfterTransition(node) && node.timeout) ||
+      ((isDirectTransitionBody(node) || isAfterTransition(node) || isInvokeBranch(node)) &&
+        (!node.target || node.reenter)) ||
+      (isMatchArm(node) && node.reenter) ||
       (isCompoundState(node) && (node.params.length > 0 || node.refinements.length > 0)) ||
       ("initialArgs" in node && Array.isArray(node.initialArgs) && node.initialArgs.length > 0) ||
       ("targetArgs" in node && Array.isArray(node.targetArgs) && node.targetArgs.length > 0) ||
@@ -127,7 +135,7 @@ function assertV5Compatible(machine: Machine): void {
       (isFinalState(node) && node.output)
     ) {
       throw new Error(
-        `XState v5 does not support input, output, assign, state arguments, state where clauses, choice or container onDone in machine ${machine.name}. Use --target v6.`,
+        `XState v5 does not support input, output, assign, state arguments, state where clauses, choice, container onDone, timeout, history, tags, targetless transitions or reenter in machine ${machine.name}. Use --target v6.`,
       )
     }
   }
@@ -869,7 +877,7 @@ function renderStateNode(
   if (isParallelState(state)) {
     return renderParallelState(state, machine, qualifiedMap, registry)
   }
-  if (isChoiceState(state)) throw new Error("Choice requires --target v6.")
+  if (!isCompoundState(state)) throw new Error(`${state.$type} requires --target v6.`)
   return renderCompoundState(state, machine, qualifiedMap, registry)
 }
 
@@ -1158,7 +1166,7 @@ function renderDirectTransitionConfig(
   qualifiedMap: Map<StateNode, string>,
   registry: TypeRegistry,
 ): string {
-  const targetStr = resolveTargetPath(tr.target.ref, ownerState, machine, qualifiedMap)
+  const targetStr = resolveTargetPath(tr.target?.ref, ownerState, machine, qualifiedMap)
   const parts: string[] = [`target: '${targetStr}'`]
 
   if (tr.guard) {

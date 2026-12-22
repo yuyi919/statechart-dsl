@@ -1,7 +1,7 @@
 import { EmptyFileSystem } from "langium"
 import { parseHelper } from "langium/test"
 import { expect, test } from "vite-plus/test"
-import { createStatechartServices, type Model } from "../src/index.js"
+import { compileMachineToXState, createStatechartServices, type Model } from "../src/index.js"
 import { compileMachineIR } from "../src/ir/lower.js"
 
 const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
@@ -43,4 +43,19 @@ test("control flow preserves timed edges, absent targets and canonical history p
   ])
   expect(edges[0]).not.toHaveProperty("target")
   expect(edges[2]).not.toHaveProperty("target")
+})
+
+test.each([
+  'tags "busy"',
+  "timeout 1m -> B",
+  "on T / log",
+  "on T -> A reenter",
+  "initial X state X history shallow h -> X",
+])("v5 rejects %s before rendering an incomplete chart", async (body) => {
+  const doc = await parse(
+    `machine Clock { events { T } actions { log } initial A state A { ${body} } final B }`,
+  )
+  expect(doc.parseResult.parserErrors).toEqual([])
+  const model = doc.parseResult.value
+  expect(() => compileMachineToXState(model.machines[0]!, model, "v5")).toThrow(/--target v6/)
 })

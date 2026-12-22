@@ -12,7 +12,8 @@ export function stateContracts(machine: MachineIR) {
         const path = parent + state.name
         nodes.set(path, state)
         const entries = [`id: "${machine.name}.${path}"`]
-        if (state.kind === "choice") entries.push('type: "choice"')
+        if (state.kind === "choice" || state.kind === "history")
+          entries.push(`type: "${state.kind}"`)
         const schemas = []
         if (state.params) schemas.push(`input: $types<${fields(state.params, machine)}>()`)
         if (state.refinements)
