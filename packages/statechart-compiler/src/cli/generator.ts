@@ -21,6 +21,7 @@ import {
   isConstructorPattern,
   isContextSection,
   isDataDecl,
+  isDelaysSection,
   isDirectTransitionBody,
   isEventDecl,
   isEventsSection,
@@ -337,17 +338,22 @@ export function generateImplStub(machine: Machine, target: GenerateTarget = "v6"
   if (target === "v6") {
     const factory = "implement" + machine.name
     const results = actions.length ? "<" + actions.map(() => "void").join(", ") + ">" : ""
+    const delays = machine.sections.filter(isDelaysSection).flatMap((s) => s.delays)
     const groups: string[] = []
     for (const [key, slots] of [
       ["actions", actions],
       ["guards", guards],
       ["actors", actors],
+      ["delays", delays],
     ] as const) {
       if (!slots.length) continue
       const callbacks = slots.map((slot) => {
-        const args = slot.params.map((_, i) => "_arg" + i)
+        const args = "params" in slot ? slot.params.map((_, i) => "_arg" + i) : []
         if (key === "actors") args.push("_signal")
-        else if (machine.sections.some((s) => isContextSection(s) && s.fields.length))
+        else if (
+          key === "delays" ||
+          machine.sections.some((s) => isContextSection(s) && s.fields.length)
+        )
           args.push("_scope")
         const prefix = key === "actors" ? "async " : ""
         return `    ${slot.name}: ${prefix}(${args.join(", ")}) => { throw new Error("Implement ${key}.${slot.name}") },`

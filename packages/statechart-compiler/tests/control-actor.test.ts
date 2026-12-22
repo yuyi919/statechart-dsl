@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process"
 import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "vite-plus/test"
+import { generateFromModel } from "../src/cli/generator.js"
 import { loadDocuments } from "../src/cli/cli-util.js"
 import { compileModuleIR } from "../src/ir/lower.js"
 import { emitSource } from "../src/v6/emit.js"
@@ -130,6 +131,8 @@ machine Split {
   const [doc] = await loadDocuments([source])
   expect(doc!.diagnostics?.filter((d) => d.severity === 1)).toEqual([])
   writeFileSync(join(stage, "machines.mts"), emitSource(compileModuleIR(doc!.parseResult.value)))
+  const [example] = await loadDocuments([join(import.meta.dirname, "../examples/payment-check.sc")])
+  generateFromModel(example!.parseResult.value, { destination: stage, emitImplStub: true })
   copyFileSync(join(import.meta.dirname, "control-consumer.mts.txt"), join(stage, "consumer.mts"))
   execFileSync(
     process.execPath,
@@ -145,6 +148,7 @@ machine Split {
       "ES2024",
       "--declaration",
       "consumer.mts",
+      "payment-check.impl.ts",
     ],
     { cwd: stage, stdio: "inherit" },
   )

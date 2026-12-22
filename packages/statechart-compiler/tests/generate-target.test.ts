@@ -116,3 +116,17 @@ test("generate reports the failing file and line via Commander", async ({ onTest
     parse.mockRestore()
   }
 })
+
+test("named delay stubs receive a scope even without declared context", async () => {
+  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+  const doc = await parse(
+    "machine Timer { delays { retry } initial A state A { after retry -> B } final B }",
+    { validation: true },
+  )
+  expect(doc.diagnostics).toEqual([])
+  const timer = doc.parseResult.value.machines[0]!
+  expect(generateImplStub(timer)).toContain(
+    'retry: (_scope) => { throw new Error("Implement delays.retry") }',
+  )
+  expect(() => generateImplStub(timer, "v5")).toThrow(/named delays/)
+})
