@@ -116,8 +116,8 @@ export function value(
   if (expr.kind === "literal") return JSON.stringify(expr.value)
   const [root, ...path] = expr.path.split(".")
   if (!root) return unsupported(owner, "empty expression")
-  const suffix = path.length ? "." + path.join(".") : ""
   if (expr.kind === "call") {
+    const suffix = path.length ? "." + path.join(".") : ""
     const args = expr.args.map(
       renderArgument ?? ((a) => value(a, owner, machine, bindings, resolvePath)),
     )
@@ -125,11 +125,13 @@ export function value(
   }
   const resolved = resolvePath?.(expr.path)
   if (resolved) return resolved
+  // Transition arguments retain TypeScript property checks. A matched binding
+  // can itself be absent, while the event, context and facts roots always exist.
   const local = bindings?.get(root)
-  if (local) return local + suffix
+  if (local) return [local, ...path].join("?.")
+  const suffix = path.length ? "." + path.join("?.") : ""
   if (root === "ctx" || root === "context") return "context" + suffix
-  if (root === "event") return expr.path
-  if (root === "facts") return "facts" + suffix
+  if (root === "event" || root === "facts") return root + suffix
   if (path.length === 1) return constructorName(root, machine) + suffix
   return unsupported(owner, "expression " + expr.path)
 }

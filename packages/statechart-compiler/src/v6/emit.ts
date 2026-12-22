@@ -76,13 +76,12 @@ function stateConfig(machine: MachineIR, state: StateIR, types: ModuleIR["types"
     sections.push(
       "states: " + block(state.children.map((child) => stateConfig(machine, child, types))),
     )
+  const normalizeEvent = `const event: { type: string${eventPayload(machine)} } = $event($raw)`
   for (const hook of ["entry", "exit"] as const) {
     if (!state[hook].length) continue
     // Hooks can observe any incoming event, including timers without payloads.
     const body = actions(machine, state[hook], undefined, [...machine.types, ...types])
-    sections.push(
-      `${hook}: (${params(machine)}) => {\nconst event: { type: string${eventPayload(machine)} } = $event($raw)\n${body.join("\n")}\n}`,
-    )
+    sections.push(`${hook}: (${params(machine)}) => {\n${normalizeEvent}\n${body.join("\n")}\n}`)
   }
   // Calling enqueue selects a transition, so declining every branch must queue nothing.
   const on = new Map<string, TransitionIR[]>()
@@ -104,7 +103,7 @@ function stateConfig(machine: MachineIR, state: StateIR, types: ModuleIR["types"
         if (edge.kind === "match") return emitMatch(machine, edge, types, renderEdge)
         return renderEdge(machine, edge)
       })
-      return `${key}: (${params(machine, trigger === "on" ? key : undefined)}) => {\n${trigger === "after" ? "const event = $event($raw)\n" : ""}${body.join("\n")}\n}`
+      return `${key}: (${params(machine, trigger === "on" ? key : undefined)}) => {\n${trigger === "after" ? normalizeEvent + "\n" : ""}${body.join("\n")}\n}`
     })
     sections.push(trigger + ": " + block(handlers))
   }
