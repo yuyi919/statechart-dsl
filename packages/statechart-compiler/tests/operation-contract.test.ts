@@ -78,3 +78,72 @@ test("existing identifiers remain available", async () => {
   expect(errors).toEqual([])
   expect(compileModuleIR(model)).not.toHaveProperty("services")
 })
+
+test.each([
+  ["services { Audit }", /Duplicate module symbol 'Audit'/],
+  ["type Audit = string", /Duplicate module symbol 'Audit'/],
+  ["machine PaymentGateway {}", /Duplicate module symbol 'PaymentGateway'/],
+  ["machine M { actors { run: string requires Missing } }", /Unknown service 'Missing'/],
+  ["machine M { actors { run: string requires Declined } }", /Unknown service 'Declined'/],
+  ["machine M { actions { log requires Unknown } }", /Unknown service 'Unknown'/],
+  ["machine M { actors { run: string requires Audit, Audit } }", /Duplicate.*'Audit'/],
+  ["machine M { actions { log requires Audit, Audit } }", /Duplicate.*'Audit'/],
+  ["machine M { actors { run: string failure Audit } }", /Unknown type 'Audit'/],
+  ["machine M { actors { run: string failure Bad } }", /Unknown type 'Bad'/],
+  ["machine M { guards { ready requires Audit } }", /Guard.*requires/],
+  ["machine M { delays { retry requires Audit } }", /Delay.*requires/],
+  ["machine M { actions { log failure Declined } }", /Action.*failure/],
+  ["machine M { delays { retry } delays { retry } }", /Duplicate delay 'retry'/],
+  ["machine M { actors { run: number run: string requires Audit } }", /Duplicate actor 'run'/],
+  ["machine M { actions { log log requires Audit } }", /Duplicate action 'log'/],
+  [
+    "machine M { initial A state A { after retry -> A } } machine N { delays { retry } }",
+    /Unknown delay 'retry'/,
+  ],
+  ["machine M { initial A state A { timeout retry -> A } }", /Unknown delay 'retry'/],
+] as const)("rejects invalid operations in %s", async (source, issue) => {
+  const { errors } = await inspect(source, declarations)
+  expect(errors?.join()).toMatch(issue)
+})
+
+test("service references reject ambiguous siblings", async () => {
+  const { errors } = await inspect(
+    "machine M { actions { record requires Audit } }",
+    "services { Audit Audit }",
+  )
+  expect(errors?.join()).toMatch(/Ambiguous service 'Audit'/)
+})
+
+test("a rejected promise cannot be treated as the declared business failure", async () => {
+  const { errors } = await inspect(
+    `machine M {
+  actors { run: Promise<string> failure Declined }
+  emitted { Failed(reason: Declined) }
+  initial A
+  state A { invoke run { onError / emit Failed(event.error) } }
+ }`,
+    declarations,
+  )
+  expect(errors?.join()).toMatch(/not assignable/)
+})
+
+test("clauses belong to one slot, including an action named failure", async () => {
+  const { model, errors } = await inspect(
+    `machine M {
+  actions { prepare(id: string) requires PaymentGateway, Audit failure requires Audit commit }
+  actors { send: string requires Audit retry: number failure Declined }
+ }`,
+    declarations,
+  )
+  expect(errors).toEqual([])
+  const slots = compileModuleIR(model).machines[0]!.slots
+  expect(slots).toMatchObject([
+    { name: "prepare", requirements: ["PaymentGateway", "Audit"] },
+    { name: "failure", requirements: ["Audit"] },
+    { name: "commit" },
+    { name: "send", requirements: ["Audit"] },
+    { name: "retry", failure: { name: "Declined" } },
+  ])
+  expect(slots[2]).not.toHaveProperty("requirements")
+  expect(slots[4]).not.toHaveProperty("requirements")
+})

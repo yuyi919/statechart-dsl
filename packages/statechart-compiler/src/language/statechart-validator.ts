@@ -79,6 +79,7 @@ import {
   type ValueExpr,
 } from "./generated/ast.js"
 import { checkHistory } from "./state-entry.js"
+import { checkOperations } from "./operations.js"
 import type { StatechartServices } from "./statechart-module.js"
 
 export function registerValidationChecks(services: StatechartServices): void {
@@ -97,6 +98,7 @@ export function registerValidationChecks(services: StatechartServices): void {
     Machine: [
       validator.checkPrivateTypes,
       checkMachineValues,
+      checkOperations,
       validator.checkMachineHasInitial,
       validator.checkEventFields,
       validator.checkRulesetNames,
@@ -133,7 +135,7 @@ function isOneEditAway(a: string, b: string): boolean {
 export class StatechartValidator {
   checkModuleNames = (model: Model, accept: ValidationAcceptor): void => {
     const { byName } = getModuleSymbols(model)
-    for (const node of [...model.declarations, ...model.machines]) {
+    for (const node of [...model.declarations, ...model.services, ...model.machines]) {
       const other = byName.get(node.name)?.find((d) => d !== node)
       if (!other) continue
       const range = GrammarUtils.findNodeForProperty(other.$cstNode, "name")?.range
