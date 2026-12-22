@@ -1,0 +1,25 @@
+{
+  "name": "@stateclause/npm-example",
+  "version": "0.0.0",
+  "private": true,
+  "files": [
+    "dist/index.mjs",
+    "dist/index.d.mts"
+  ],
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vp pack"
+  },
+  "peerDependencies": {
+    "xstate": "6.0.0-beta.14"
+  },
+  "devDependencies": {
+    "xstate": "6.0.0-beta.14",
+    "vite-plus": "1.10.0",
+    "typescript": "7.1.2"
+  },
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./package.json": "./package.json"
+  }
+}
