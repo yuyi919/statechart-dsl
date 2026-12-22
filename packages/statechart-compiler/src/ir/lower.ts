@@ -265,6 +265,12 @@ function call(node: AST.ActionCall | AST.GuardCall): CallIR {
 function states(machine: AST.Machine): StateIR[] {
   const paths = new Map(collectQualifiedStates(machine).map(([path, state]) => [state, path]))
 
+  function resolveTarget(ref: AST.HistoryState["target"]): string {
+    const target = ref.ref && paths.get(ref.ref)
+    if (!target) throw new Error(`Unresolved target ${ref.$refText}`)
+    return target
+  }
+
   function edge(
     node:
       | AST.DirectTransitionBody
@@ -274,11 +280,10 @@ function states(machine: AST.Machine): StateIR[] {
       | AST.ChoiceArm
       | AST.CompletionTransition,
   ): EdgeIR {
-    const target = node.target.ref && paths.get(node.target.ref)
-    if (!target) throw new Error(`Unresolved target ${node.target.$refText}`)
     return {
       source: source(node),
-      target,
+      ...(node.target && { target: resolveTarget(node.target) }),
+      ...("reenter" in node && node.reenter && { reenter: true }),
       ...(node.targetArgs.length > 0 && { targetArgs: node.targetArgs.map(value) }),
       ...(node.assignments.length > 0 && {
         assignments: node.assignments.map((a) => ({ ...named(a), value: value(a.value) })),
@@ -290,7 +295,11 @@ function states(machine: AST.Machine): StateIR[] {
 
   function transition(node: AST.Transition): TransitionIR {
     if (node.$type === "AfterTransition")
-      return { ...edge(node), kind: "after", delayMs: finite(node, parseDurationToMs(node.delay)) }
+      return {
+        ...edge(node),
+        kind: node.timeout ? "timeout" : "after",
+        delayMs: finite(node, parseDurationToMs(node.delay)),
+      }
     const event = node.event.$refText
     const body = node.body
     if (body.$type === "DirectTransitionBody")
@@ -327,11 +336,18 @@ function states(machine: AST.Machine): StateIR[] {
       exit: [],
       transitions: [],
       invokes: [],
+      ...("tags" in node && node.tags.length && { tags: [...node.tags] }),
       ...("initialArgs" in node && initialState(node)),
       ...("completions" in node &&
         node.completions.length > 0 && { onDone: node.completions.map(edge) }),
     }
     switch (node.$type) {
+      case "HistoryState":
+        return {
+          ...base,
+          kind: "history",
+          history: { mode: node.mode, target: resolveTarget(node.target) },
+        }
       case "ChoiceState":
         return {
           ...base,
@@ -357,7 +373,8 @@ function states(machine: AST.Machine): StateIR[] {
           transitions: node.transitions.map(transition),
           invokes: node.invokes.map(invoke),
         }
-        if (!state.initial && state.children.length === 1) state.initial = state.children[0]!.name
+        const concrete = state.children.filter((child) => child.kind !== "history")
+        if (!state.initial && concrete.length === 1) state.initial = concrete[0]!.name
         for (const hook of node.entryExit) state[hook.kind].push(...hook.actions.map(call))
         return state
       }

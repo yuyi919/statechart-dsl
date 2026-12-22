@@ -49,6 +49,7 @@ export type StatechartKeywordNames =
   | "collect"
   | "context"
   | "data"
+  | "deep"
   | "entry"
   | "events"
   | "exit"
@@ -57,6 +58,7 @@ export type StatechartKeywordNames =
   | "final"
   | "first"
   | "guards"
+  | "history"
   | "initial"
   | "input"
   | "invoke"
@@ -73,11 +75,15 @@ export type StatechartKeywordNames =
   | "or"
   | "output"
   | "parallel"
+  | "reenter"
   | "region"
   | "ruleset"
+  | "shallow"
   | "state"
   | "strategy"
   | "sum"
+  | "tags"
+  | "timeout"
   | "true"
   | "type"
   | "where"
@@ -184,8 +190,10 @@ export interface AfterTransition extends langium.AstNode {
   assignments: Array<Assignment>
   delay: string
   guard?: GuardCall
-  target: langium.Reference<StateNode>
+  reenter: boolean
+  target?: langium.Reference<StateNode>
   targetArgs: Array<ValueExpr>
+  timeout: boolean
 }
 
 export const AfterTransition = {
@@ -194,8 +202,10 @@ export const AfterTransition = {
   assignments: "assignments",
   delay: "delay",
   guard: "guard",
+  reenter: "reenter",
   target: "target",
   targetArgs: "targetArgs",
+  timeout: "timeout",
 } as const
 
 export function isAfterTransition(item: unknown): item is AfterTransition {
@@ -349,7 +359,8 @@ export interface CompletionTransition extends langium.AstNode {
   actions: Array<ActionCall>
   assignments: Array<Assignment>
   guard?: GuardCall
-  target: langium.Reference<StateNode>
+  reenter: boolean
+  target?: langium.Reference<StateNode>
   targetArgs: Array<ValueExpr>
 }
 
@@ -358,6 +369,7 @@ export const CompletionTransition = {
   actions: "actions",
   assignments: "assignments",
   guard: "guard",
+  reenter: "reenter",
   target: "target",
   targetArgs: "targetArgs",
 } as const
@@ -378,6 +390,7 @@ export interface CompoundState extends langium.AstNode {
   name: Identifier
   params: Array<Param>
   refinements: Array<Param>
+  tags: Array<string>
   transitions: Array<Transition>
 }
 
@@ -392,6 +405,7 @@ export const CompoundState = {
   name: "name",
   params: "params",
   refinements: "refinements",
+  tags: "tags",
   transitions: "transitions",
 } as const
 
@@ -459,7 +473,8 @@ export interface DirectTransitionBody extends langium.AstNode {
   actions: Array<ActionCall>
   assignments: Array<Assignment>
   guard?: GuardCall
-  target: langium.Reference<StateNode>
+  reenter: boolean
+  target?: langium.Reference<StateNode>
   targetArgs: Array<ValueExpr>
 }
 
@@ -468,6 +483,7 @@ export const DirectTransitionBody = {
   actions: "actions",
   assignments: "assignments",
   guard: "guard",
+  reenter: "reenter",
   target: "target",
   targetArgs: "targetArgs",
 } as const
@@ -652,7 +668,37 @@ export function isGuardsSection(item: unknown): item is GuardsSection {
   return reflection.isInstance(item, GuardsSection.$type)
 }
 
-export type Identifier = "assign" | "choice" | "input" | "output" | string
+export interface HistoryState extends langium.AstNode {
+  readonly $container: CompoundState | Region
+  readonly $type: "HistoryState"
+  mode: "deep" | "shallow"
+  name: Identifier
+  target: langium.Reference<StateNode>
+}
+
+export const HistoryState = {
+  $type: "HistoryState",
+  mode: "mode",
+  name: "name",
+  target: "target",
+} as const
+
+export function isHistoryState(item: unknown): item is HistoryState {
+  return reflection.isInstance(item, HistoryState.$type)
+}
+
+export type Identifier =
+  | "assign"
+  | "choice"
+  | "deep"
+  | "history"
+  | "input"
+  | "output"
+  | "reenter"
+  | "shallow"
+  | "tags"
+  | "timeout"
+  | string
 
 export function isIdentifier(item: unknown): item is Identifier {
   return (
@@ -660,6 +706,12 @@ export function isIdentifier(item: unknown): item is Identifier {
     item === "output" ||
     item === "assign" ||
     item === "choice" ||
+    item === "tags" ||
+    item === "timeout" ||
+    item === "history" ||
+    item === "deep" ||
+    item === "shallow" ||
+    item === "reenter" ||
     (typeof item === "string" && /[_a-zA-Z][\w_]*/.test(item))
   )
 }
@@ -711,7 +763,8 @@ export interface InvokeBranch extends langium.AstNode {
   assignments: Array<Assignment>
   guard?: GuardCall
   kind: "onDone" | "onError"
-  target: langium.Reference<StateNode>
+  reenter: boolean
+  target?: langium.Reference<StateNode>
   targetArgs: Array<ValueExpr>
 }
 
@@ -721,6 +774,7 @@ export const InvokeBranch = {
   assignments: "assignments",
   guard: "guard",
   kind: "kind",
+  reenter: "reenter",
   target: "target",
   targetArgs: "targetArgs",
 } as const
@@ -838,7 +892,7 @@ export interface Machine extends langium.AstNode {
   name: Identifier
   rulesets: Array<RulesetDecl>
   sections: Array<Section>
-  states: Array<StateNode>
+  states: Array<RootState>
   typeDecls: Array<TopLevelDecl>
 }
 
@@ -864,6 +918,7 @@ export interface MatchArm extends langium.AstNode {
   actions: Array<ActionCall>
   assignments: Array<Assignment>
   pattern: Pattern
+  reenter: boolean
   target: langium.Reference<StateNode>
   targetArgs: Array<ValueExpr>
 }
@@ -873,6 +928,7 @@ export const MatchArm = {
   actions: "actions",
   assignments: "assignments",
   pattern: "pattern",
+  reenter: "reenter",
   target: "target",
   targetArgs: "targetArgs",
 } as const
@@ -1037,6 +1093,7 @@ export interface ParallelState extends langium.AstNode {
   completions: Array<CompletionTransition>
   name: Identifier
   regions: Array<Region>
+  tags: Array<string>
 }
 
 export const ParallelState = {
@@ -1044,6 +1101,7 @@ export const ParallelState = {
   completions: "completions",
   name: "name",
   regions: "regions",
+  tags: "tags",
 } as const
 
 export function isParallelState(item: unknown): item is ParallelState {
@@ -1273,6 +1331,16 @@ export function isRegion(item: unknown): item is Region {
   return reflection.isInstance(item, Region.$type)
 }
 
+export type RootState = ChoiceState | CompoundState | FinalState | ParallelState
+
+export const RootState = {
+  $type: "RootState",
+} as const
+
+export function isRootState(item: unknown): item is RootState {
+  return reflection.isInstance(item, RootState.$type)
+}
+
 export interface RuleArm extends langium.AstNode {
   readonly $container: RulesetDecl
   readonly $type: "RuleArm"
@@ -1407,7 +1475,7 @@ export function isSection(item: unknown): item is Section {
   return reflection.isInstance(item, Section.$type)
 }
 
-export type StateNode = ChoiceState | CompoundState | FinalState | ParallelState
+export type StateNode = HistoryState | RootState
 
 export const StateNode = {
   $type: "StateNode",
@@ -1581,6 +1649,7 @@ export type StatechartAstType = {
   GuardCall: GuardCall
   GuardDecl: GuardDecl
   GuardsSection: GuardsSection
+  HistoryState: HistoryState
   InputSection: InputSection
   Invoke: Invoke
   InvokeBranch: InvokeBranch
@@ -1612,6 +1681,7 @@ export type StatechartAstType = {
   RecordPatternField: RecordPatternField
   RecordType: RecordType
   Region: Region
+  RootState: RootState
   RuleArm: RuleArm
   RuleBinaryExpr: RuleBinaryExpr
   RuleCompareOrMatch: RuleCompareOrMatch
@@ -1721,13 +1791,24 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           name: AfterTransition.guard,
           optional: true,
         },
+        reenter: {
+          name: AfterTransition.reenter,
+          defaultValue: false,
+          optional: true,
+        },
         target: {
           name: AfterTransition.target,
           referenceType: StateNode.$type,
+          optional: true,
         },
         targetArgs: {
           name: AfterTransition.targetArgs,
           defaultValue: [],
+          optional: true,
+        },
+        timeout: {
+          name: AfterTransition.timeout,
+          defaultValue: false,
           optional: true,
         },
       },
@@ -1827,7 +1908,7 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           name: ChoiceState.selector,
         },
       },
-      superTypes: [StateNode.$type],
+      superTypes: [RootState.$type],
     },
     CompletionTransition: {
       name: CompletionTransition.$type,
@@ -1846,9 +1927,15 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           name: CompletionTransition.guard,
           optional: true,
         },
+        reenter: {
+          name: CompletionTransition.reenter,
+          defaultValue: false,
+          optional: true,
+        },
         target: {
           name: CompletionTransition.target,
           referenceType: StateNode.$type,
+          optional: true,
         },
         targetArgs: {
           name: CompletionTransition.targetArgs,
@@ -1904,13 +1991,18 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           defaultValue: [],
           optional: true,
         },
+        tags: {
+          name: CompoundState.tags,
+          defaultValue: [],
+          optional: true,
+        },
         transitions: {
           name: CompoundState.transitions,
           defaultValue: [],
           optional: true,
         },
       },
-      superTypes: [StateNode.$type],
+      superTypes: [RootState.$type],
     },
     ConstructorPattern: {
       name: ConstructorPattern.$type,
@@ -1967,9 +2059,15 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           name: DirectTransitionBody.guard,
           optional: true,
         },
+        reenter: {
+          name: DirectTransitionBody.reenter,
+          defaultValue: false,
+          optional: true,
+        },
         target: {
           name: DirectTransitionBody.target,
           referenceType: StateNode.$type,
+          optional: true,
         },
         targetArgs: {
           name: DirectTransitionBody.targetArgs,
@@ -2072,7 +2170,7 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           optional: true,
         },
       },
-      superTypes: [StateNode.$type],
+      superTypes: [RootState.$type],
     },
     GuardCall: {
       name: GuardCall.$type,
@@ -2113,6 +2211,22 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         },
       },
       superTypes: [Section.$type],
+    },
+    HistoryState: {
+      name: HistoryState.$type,
+      properties: {
+        mode: {
+          name: HistoryState.mode,
+        },
+        name: {
+          name: HistoryState.name,
+        },
+        target: {
+          name: HistoryState.target,
+          referenceType: StateNode.$type,
+        },
+      },
+      superTypes: [StateNode.$type],
     },
     InputSection: {
       name: InputSection.$type,
@@ -2179,9 +2293,15 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         kind: {
           name: InvokeBranch.kind,
         },
+        reenter: {
+          name: InvokeBranch.reenter,
+          defaultValue: false,
+          optional: true,
+        },
         target: {
           name: InvokeBranch.target,
           referenceType: StateNode.$type,
+          optional: true,
         },
         targetArgs: {
           name: InvokeBranch.targetArgs,
@@ -2307,6 +2427,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         },
         pattern: {
           name: MatchArm.pattern,
+        },
+        reenter: {
+          name: MatchArm.reenter,
+          defaultValue: false,
+          optional: true,
         },
         target: {
           name: MatchArm.target,
@@ -2435,8 +2560,13 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           name: ParallelState.regions,
           defaultValue: [],
         },
+        tags: {
+          name: ParallelState.tags,
+          defaultValue: [],
+          optional: true,
+        },
       },
-      superTypes: [StateNode.$type],
+      superTypes: [RootState.$type],
     },
     Param: {
       name: Param.$type,
@@ -2582,6 +2712,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         },
       },
       superTypes: [],
+    },
+    RootState: {
+      name: RootState.$type,
+      properties: {},
+      superTypes: [StateNode.$type],
     },
     RuleArm: {
       name: RuleArm.$type,

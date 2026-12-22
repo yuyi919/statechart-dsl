@@ -62,7 +62,7 @@ Machine:
             | rulesets+=RulesetDecl
         )*
         InitialState?
-        states+=StateNode*
+        states+=RootState*
     '}';
 
 Section:
@@ -198,6 +198,12 @@ CallOrPathValue:
 
 // States & Transitions
 StateNode:
+    RootState | HistoryState;
+
+HistoryState:
+    'history' mode=('shallow' | 'deep') name=Identifier '->' target=[StateNode:QualifiedName];
+
+RootState:
     CompoundState | ParallelState | FinalState | ChoiceState;
 
 ChoiceState:
@@ -206,7 +212,7 @@ ChoiceState:
     '}';
 
 ChoiceArm:
-    '|'? pattern=Pattern '=>' EdgeTarget;
+    '|'? pattern=Pattern '=>' Destination Assignments? Actions?;
 
 fragment InitialState:
     'initial' initial=[StateNode:QualifiedName]
@@ -219,7 +225,8 @@ CompoundState:
     ('{'
         InitialState?
         (
-            entryExit+=LifecycleHook
+            Tags
+            | entryExit+=LifecycleHook
             | transitions+=Transition
             | completions+=CompletionTransition
             | invokes+=Invoke
@@ -229,10 +236,13 @@ CompoundState:
 
 ParallelState:
     'parallel' name=Identifier '{'
-        completions+=CompletionTransition*
+        (Tags | completions+=CompletionTransition)*
         regions+=Region
-        (regions+=Region | completions+=CompletionTransition)*
+        (Tags | regions+=Region | completions+=CompletionTransition)*
     '}';
+
+fragment Tags:
+    'tags' tags+=STRING (',' tags+=STRING)*;
 
 Region:
     'region' name=Identifier '{'
@@ -262,18 +272,18 @@ MatchTransitionBody:
 
 DirectTransitionBody:
     ('[' guard=GuardCall ']')?
-    '->' EdgeTarget;
+    TransitionEffect;
 
 MatchArm:
     '|'? pattern=Pattern '=>' EdgeTarget;
 
 CompletionTransition:
-    'onDone' ('[' guard=GuardCall ']')? '->' EdgeTarget;
+    'onDone' ('[' guard=GuardCall ']')? TransitionEffect;
 
 AfterTransition:
-    'after' delay=Duration
+    ('after' | timeout?='timeout') delay=Duration
     ('[' guard=GuardCall ']')?
-    '->' EdgeTarget;
+    TransitionEffect;
 
 Invoke:
     'invoke' (
@@ -287,13 +297,23 @@ ChildInput:
 InvokeBranch:
     kind=('onDone' | 'onError')
     ('[' guard=GuardCall ']')?
-    '->' EdgeTarget;
+    TransitionEffect;
+
+fragment TransitionEffect:
+    '->' EdgeTarget | Assignments Actions? | Actions;
 
 fragment EdgeTarget:
+    Destination reenter?='reenter'? Assignments? Actions?;
+
+fragment Destination:
     target=[StateNode:QualifiedName]
-    ('(' targetArgs+=ValueExpr (',' targetArgs+=ValueExpr)* ')')?
-    ('assign' '{' assignments+=Assignment (',' assignments+=Assignment)* '}')?
-    ('/' actions+=ActionCall (',' actions+=ActionCall)*)?;
+    ('(' targetArgs+=ValueExpr (',' targetArgs+=ValueExpr)* ')')?;
+
+fragment Assignments:
+    'assign' '{' assignments+=Assignment (',' assignments+=Assignment)* '}';
+
+fragment Actions:
+    '/' actions+=ActionCall (',' actions+=ActionCall)*;
 
 Assignment:
     name=Identifier '=' value=ValueExpr;
@@ -320,7 +340,7 @@ BOOLEAN returns string:
     'true' | 'false';
 
 Identifier returns string:
-    ID | 'input' | 'output' | 'assign' | 'choice';
+    ID | 'input' | 'output' | 'assign' | 'choice' | 'tags' | 'timeout' | 'history' | 'deep' | 'shallow' | 'reenter';
 
 PathSegment returns string:
     Identifier | 'facts' | 'strategy' | 'first' | 'collect' | 'sum' | 'max';

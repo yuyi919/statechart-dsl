@@ -87,7 +87,8 @@ export interface CallIR extends Named {
 
 export interface EdgeIR extends Located {
   // Canonical machine-relative path, including any enclosing regions.
-  target: string
+  target?: string
+  reenter?: boolean
   targetArgs?: ValueIR[]
   assignments?: (Named & { value: ValueIR })[]
   actions: CallIR[]
@@ -97,6 +98,7 @@ export interface EdgeIR extends Located {
 export type TransitionIR =
   | (EdgeIR & { kind: "event"; event: string })
   | (EdgeIR & { kind: "after"; delayMs: number })
+  | (EdgeIR & { kind: "timeout"; delayMs: number })
   | (Located & {
       kind: "match"
       event: string
@@ -112,7 +114,9 @@ export type InvokeIR = Located & { branches: (EdgeIR & { kind: "onDone" | "onErr
 export interface StateIR extends Named {
   params?: ParamIR[]
   refinements?: ParamIR[]
-  kind: "state" | "parallel" | "region" | "final" | "choice"
+  kind: "state" | "parallel" | "region" | "final" | "choice" | "history"
+  history?: { mode: "shallow" | "deep"; target: string }
+  tags?: string[]
   choice?: { selector: string; arms: (EdgeIR & { pattern: PatternIR })[] }
   onDone?: EdgeIR[]
   initial?: string
