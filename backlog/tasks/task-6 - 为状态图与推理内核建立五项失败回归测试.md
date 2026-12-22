@@ -1,11 +1,11 @@
 ---
 id: TASK-6
 title: 为状态图与推理内核建立五项失败回归测试
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-22T02:38:31Z'
-updated_date: '2026-12-22T03:45:51Z'
+updated_date: '2026-12-22T03:53:35Z'
 labels: []
 dependencies: []
 ordinal: 12000
@@ -34,3 +34,9 @@ ordinal: 12000
 <!-- SECTION:NOTES:BEGIN -->
 Node 26.15.0、pnpm 12.29.0。pnpm exec vp test run 共 53 项，原有 48 项通过，新增 5 项分别在预期断言失败。vp check、包构建、独立 Web 构建、test:packages 和 test:production 通过。pnpm run verify 在 Web 构建阶段因环境不支持 seccomp_unotify 中止，故分项执行。红灯基线已交付，未修改生产逻辑，待子任务完成后关闭父任务。
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+TASK-6.1 至 6.5 均已验证。原五个红灯在不放宽断言的情况下全部转绿。4ca78bd 干净工作树冻结安装，常规及无缓存验证各 14/14，18 个文件 70/70，包及生产冒烟通过，生成文件无漂移。
+<!-- SECTION:FINAL_SUMMARY:END -->

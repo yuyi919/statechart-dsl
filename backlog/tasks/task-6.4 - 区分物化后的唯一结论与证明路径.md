@@ -1,10 +1,10 @@
 ---
 id: TASK-6.4
 title: 区分物化后的唯一结论与证明路径
-status: To Do
+status: Done
 assignee: []
 created_date: '2026-12-22T02:38:50Z'
-updated_date: '2026-12-22T03:45:52Z'
+updated_date: '2026-12-22T03:53:34Z'
 labels: []
 dependencies:
   - TASK-10
@@ -24,10 +24,16 @@ insult 推出 hurt 再推出 withdraw。执行两次 deriveOnce 后，同一对�
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 拟议契约：按查询绑定返回唯一结论，保留不同对象及追溯能力。若采用显式去重模式，同步调整用例。
-- [ ] #2 充分搜索默认两条，none 四条，重复路径不挤占唯一解预算，解数、深度、步数和穷尽原因可辨
-- [ ] #3 三个物化路径回溯到同一基础证据，环与缺失显式标记，共享依赖不误报
+- [x] #1 拟议契约：按查询绑定返回唯一结论，保留不同对象及追溯能力。若采用显式去重模式，同步调整用例。
+- [x] #2 充分搜索默认两条，none 四条，重复路径不挤占唯一解预算，解数、深度、步数和穷尽原因可辨
+- [x] #3 三个物化路径回溯到同一基础证据，环与缺失显式标记，共享依赖不误报
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+以 ADR 0004 为准，验证事实导出和物化路径反例、双端默认值、实际任务图与指南，再运行工作区 verify。TASK-4.5 本阶段仅同步兜底与相关示例。
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
@@ -44,3 +50,9 @@ pnpm exec vp test run packages/reasoner/tests/materialization-regression.test.ts
 
 采纳 ADR 0004，保留 alice、bob 原始断言。默认按 resolvedGoal 唯一结论计数，首条证明为主。
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+4ca78bd 默认唯一结论，none 返回原始路径。query-policy 验证三条路径同源、环、撤回、共享支持和预算，原物化反例通过。
+<!-- SECTION:FINAL_SUMMARY:END -->

@@ -1,14 +1,16 @@
 ---
 id: TASK-10
 title: 裁定规则与证明语义并推进 TASK-6 红灯修复
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-22T02:56:53Z'
-updated_date: '2026-12-22T03:45:09Z'
+updated_date: '2026-12-22T03:49:45Z'
 labels:
   - semantics
   - adr
 dependencies: []
+references:
+  - docs/adr/0004-rule-results-and-evidence.md
 priority: high
 ---
 
@@ -25,9 +27,9 @@ priority: high
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 ADR 用 25 + 15 反例比较独立谓词和显式导出，说明如何查询 40、追溯贡献并兼容已有消费者
-- [ ] #2 ADR 用 alice 三条证明和 bob 独立事实明确默认绑定、证明枚举、截断及来源追溯，记录兼容性与回退条件
-- [ ] #3 将确认的契约和断言调整理由回填 TASK-6.3、TASK-6.4，保留原始反例
+- [x] #1 ADR 用 25 + 15 反例比较独立谓词和显式导出，说明如何查询 40、追溯贡献并兼容已有消费者
+- [x] #2 ADR 用 alice 三条证明和 bob 独立事实明确默认绑定、证明枚举、截断及来源追溯，记录兼容性与回退条件
+- [x] #3 将确认的契约和断言调整理由回填 TASK-6.3、TASK-6.4，保留原始反例
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -41,3 +43,9 @@ priority: high
 <!-- SECTION:NOTES:BEGIN -->
 由 DRAFT-8 转入。本单只交付语义决策和兼容方案。修复及红绿回归仍由 TASK-6.1 至 TASK-6.5 验收，6.1、6.2、6.5 可独立推进。
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+ADR 0004 已采纳并回填 TASK-6.3、6.4。保留原始反例，约定首条证明、预算与递归证据，说明迁移与回退。
+<!-- SECTION:FINAL_SUMMARY:END -->
