@@ -96,8 +96,8 @@ describe("Agent deterministic tools (validate / outline / eval / mermaid / cover
     expect(m.types).toEqual([{ kind: "type", name: "LocalTag" }])
     expect(m.facts).toEqual(["isHostile", "isStrong", "escalated"])
     expect(m.rulesets).toEqual([
-      { name: "delta", strategy: "sum", armCount: 3, hasWildcard: true },
-      { name: "pickMood", strategy: "first", armCount: 2, hasWildcard: true },
+      { name: "delta", strategy: "sum", returnType: "number", armCount: 3, hasWildcard: true },
+      { name: "pickMood", strategy: "first", returnType: "Mood", armCount: 2, hasWildcard: true },
     ])
     expect(m.states).toEqual([
       { name: "idle", kind: "atomic" },

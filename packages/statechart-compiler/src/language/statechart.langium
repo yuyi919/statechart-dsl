@@ -149,7 +149,7 @@ Param:
 
 // Lightweight Pattern-Matching Ruleset with Multi-Hit Strategy
 RulesetDecl:
-    'ruleset' name=Identifier ('strategy' strategy=RuleStrategy)? '->' returnType=TypeExpr '{'
+    'ruleset' name=Identifier ('strategy' strategy=RuleStrategy)? '->' returnType=TypeExpr ('failure' failure=TypeExpr)? '{'
         arms+=RuleArm+
     '}';
 

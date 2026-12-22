@@ -1,3 +1,4 @@
+import { rulesetReturnType } from "./ruleset-result.js"
 import type { ValidationAcceptor } from "langium"
 import {
   isChoiceState,
@@ -16,7 +17,7 @@ import { bindingName, constructors } from "./constructors.js"
 import { literalType, type ValueType, type ValueTypes } from "./value-types.js"
 
 export function selectorResult(rule: RulesetDecl, types: ValueTypes): ValueType {
-  const result = types.resolve(rule.returnType)
+  const result = types.resolve(rulesetReturnType(rule))
   const [item] = result
   if (
     rule.strategy === "collect" &&

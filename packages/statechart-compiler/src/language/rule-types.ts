@@ -1,3 +1,4 @@
+import { rulesetReturnType } from "./ruleset-result.js"
 import { constructors } from "./constructors.js"
 import { variants, builtinVariant } from "./builtin-adt.js"
 import { referencedTypeName } from "./module-symbols.js"
@@ -51,7 +52,7 @@ export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): Type
 
   const collectArrays = new Set<TypeExpr>()
   for (const rule of machine.rulesets) {
-    let expected = types.resolve(rule.returnType)
+    let expected = types.resolve(rulesetReturnType(rule))
     const [item] = expected
     if (
       rule.strategy === "collect" &&

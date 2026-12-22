@@ -21,6 +21,7 @@ import {
   type NamedTypeRef,
   isChoiceArm,
   isRecordPattern,
+  isRulesetDecl,
   isRuleArm,
   isRuleCompareOrMatch,
   type Pattern,
@@ -150,6 +151,7 @@ function isBoundValue(node: AstNode, name: string): boolean {
 const valueRoots = new Set(["ctx", "context", "event", "facts"])
 
 export function referencedTypeName(node: AstNode): string | undefined {
+  if (isRulesetDecl(node) && node.failure) return "Result"
   if (isNamedTypeRef(node)) return node.name
   if (isConstructorPattern(node)) return bindingName(node) ? undefined : node.name?.split(".")[0]
   if (!isCallOrPathValue(node)) return undefined

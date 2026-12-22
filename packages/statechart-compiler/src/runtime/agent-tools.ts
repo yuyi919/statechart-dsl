@@ -1,3 +1,5 @@
+import { rulesetReturnType } from "../language/ruleset-result.js"
+import { renderTypeExpr } from "../language/render-type.js"
 import { inspectStructure, type StructureReport } from "./structure.js"
 import { normalizeDiagnostics } from "./diagnostics.js"
 import { EmptyFileSystem, URI } from "langium"
@@ -53,6 +55,7 @@ export interface TypeDeclOutline {
 export interface RulesetOutline {
   readonly name: string
   readonly strategy: RuleStrategyKind
+  readonly returnType: string
   readonly armCount: number
   readonly hasWildcard: boolean
 }
@@ -221,6 +224,7 @@ function summarizeMachine(machine: Machine, error?: LiveDiagnostic): MachineOutl
     Object.freeze({
       name: rs.name ?? "",
       strategy: (rs.strategy ?? "first") as RuleStrategyKind,
+      returnType: renderTypeExpr(rulesetReturnType(rs)),
       armCount: rs.arms.length,
       hasWildcard: rs.arms.some((a) => Boolean(a.wildcard)),
     }),

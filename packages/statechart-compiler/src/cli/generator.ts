@@ -1,3 +1,5 @@
+import { rulesetReturnType } from "../language/ruleset-result.js"
+import { renderTypeExpr, renderLiteral } from "../language/render-type.js"
 import { bindingName } from "../language/constructors.js"
 import { AstUtils } from "langium"
 import { compileMachineIR } from "../ir/lower.js"
@@ -15,7 +17,6 @@ import {
   isActorDecl,
   isActorsSection,
   isAfterTransition,
-  isBooleanLiteral,
   isCallOrPathValue,
   isChoiceState,
   isCompoundState,
@@ -35,22 +36,17 @@ import {
   isInvokeBranch,
   isMatchArm,
   isLiteralPattern,
-  isLiteralType,
   isLiteralValue,
   isMatchTransitionBody,
   isNamedPatternArg,
   isNamedTypeRef,
   isNewtypeDecl,
   isNullValue,
-  isNumberLiteral,
   isParallelState,
-  isParenType,
   isRecordPattern,
-  isRecordType,
   isRuleBinaryExpr,
   isRuleCompareOrMatch,
   isRuleUnaryNot,
-  isStringLiteral,
   isWildcardPattern,
   type ActionCall,
   type ActionDecl,
@@ -67,7 +63,6 @@ import {
   type GuardDecl,
   type Invoke,
   type InvokeBranch,
-  type Literal,
   type Machine,
   type MatchArm,
   type MatchTransitionBody,
@@ -76,8 +71,6 @@ import {
   type Param,
   type ParallelState,
   type Pattern,
-  type PostfixType,
-  type PrimaryType,
   type Region,
   type RuleExpr,
   type RulesetDecl,
@@ -469,41 +462,6 @@ function renderNewtypeDecl(decl: NewtypeDecl): CompositeGeneratorNode {
     `
 }
 
-function renderTypeExpr(typeExpr: TypeExpr): string {
-  return typeExpr.members.map(renderPostfixType).join(" | ")
-}
-
-function renderPostfixType(pt: PostfixType): string {
-  const base = renderPrimaryType(pt.base)
-  if (pt.arrayDims.length === 0) {
-    return base
-  }
-  return `${base}${"[]".repeat(pt.arrayDims.length)}`
-}
-
-function renderPrimaryType(primary: PrimaryType): string {
-  if (isNamedTypeRef(primary)) {
-    if (primary.typeArgs.length === 0) {
-      return primary.name
-    }
-    return `${primary.name}<${primary.typeArgs.map(renderTypeExpr).join(", ")}>`
-  }
-  if (isRecordType(primary)) {
-    const fields = primary.fields
-      .map((f) => `${f.name}${f.optional ? "?" : ""}: ${renderTypeExpr(f.type)}`)
-      .join("; ")
-    return `{ ${fields} }`
-  }
-  if (isLiteralType(primary)) {
-    if (primary.isNull) return "null"
-    return primary.value ? renderLiteral(primary.value) : "never"
-  }
-  if (isParenType(primary)) {
-    return `(${renderTypeExpr(primary.inner)})`
-  }
-  return "unknown"
-}
-
 // ---------- Ruleset Pattern-Matching Compilation ----------
 
 function renderTraceInterfaces(): CompositeGeneratorNode {
@@ -554,7 +512,7 @@ function renderFactExpr(expr: unknown, locals: Set<string>, registry: TypeRegist
 
 function resolveRulesetReturnType(ruleset: RulesetDecl, registry: TypeRegistry): string {
   const strategy = ruleset.strategy ?? "first"
-  const raw = renderTypeExpr(ruleset.returnType)
+  const raw = renderTypeExpr(rulesetReturnType(ruleset))
   if (strategy === "sum" || strategy === "max") {
     return "number"
   }
@@ -1287,13 +1245,6 @@ function renderValueExpr(
     const message = registry.requiredPaths.get(expr)
     return message ? `$required(${access}, ${JSON.stringify(message)})` : access
   }
-  return "undefined"
-}
-
-function renderLiteral(lit: Literal): string {
-  if (isStringLiteral(lit)) return JSON.stringify(lit.value)
-  if (isNumberLiteral(lit)) return lit.negative ? `-${lit.value}` : String(lit.value)
-  if (isBooleanLiteral(lit)) return lit.value
   return "undefined"
 }
 

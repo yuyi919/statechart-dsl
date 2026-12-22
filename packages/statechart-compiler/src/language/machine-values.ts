@@ -1,3 +1,5 @@
+import { rulesetReturnType } from "./ruleset-result.js"
+import { renderTypeExpr } from "./render-type.js"
 import { builtinVariant } from "./builtin-adt.js"
 import { AstUtils, type ValidationAcceptor } from "langium"
 import { checkCoverage, selectorResult } from "./pattern-coverage.js"
@@ -393,7 +395,8 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     }
   }
   for (const rule of machine.rulesets) {
-    const result = types.resolve(rule.returnType)
+    const returnType = rulesetReturnType(rule)
+    const result = types.resolve(returnType)
     const [array] = result
     const expected =
       rule.strategy === "collect" &&
@@ -409,7 +412,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       if (actual && !types.accepts(expected, actual))
         accept(
           "error",
-          `Value '${arm.result.$cstNode?.text}' is not assignable to ruleset '${rule.name}' result type '${rule.returnType.$cstNode?.text}'.`,
+          `Value '${arm.result.$cstNode?.text}' is not assignable to ruleset '${rule.name}' result type '${renderTypeExpr(returnType)}'.`,
           { node: arm.result },
         )
     }

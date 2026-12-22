@@ -1,3 +1,4 @@
+import { rulesetReturnType } from "../language/ruleset-result.js"
 import { bindingName } from "../language/constructors.js"
 import { AstUtils, type AstNode } from "langium"
 import type * as AST from "../language/generated/ast.js"
@@ -240,7 +241,7 @@ function machineIR(node: AST.Machine, types = node.typeDecls.map(declaration)): 
     rulesets: node.rulesets.map((rs) => ({
       ...named(rs),
       strategy: rs.strategy ?? "first",
-      returnType: typeIR(rs.returnType),
+      returnType: typeIR(rulesetReturnType(rs)),
       arms: rs.arms.map((a) => ({
         source: source(a),
         ...(a.condition && { condition: rule(a.condition) }),

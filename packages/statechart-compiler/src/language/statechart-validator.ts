@@ -1,3 +1,4 @@
+import { rulesetReturnType } from "./ruleset-result.js"
 import { builtinArities } from "./builtin-adt.js"
 import { childInvoke } from "./child-invokes.js"
 import { builtinTypeArity } from "./value-types.js"
@@ -442,6 +443,19 @@ export class StatechartValidator {
 
   checkRulesetWildcardPosition = (ruleset: RulesetDecl, accept: ValidationAcceptor): void => {
     const strategy = ruleset.strategy ?? "first"
+    if (ruleset.failure) {
+      if (strategy !== "first") {
+        accept("error", "A ruleset with 'failure' requires strategy 'first'.", {
+          node: ruleset,
+          property: "failure",
+        })
+      }
+      const result = rulesetReturnType(ruleset).members[0]?.base
+      if (isNamedTypeRef(result))
+        this.checkNamedTypeRef(result, (severity, message) =>
+          accept(severity, message, { node: ruleset, property: "failure" }),
+        )
+    }
     let seenWildcard = false
 
     if ((strategy === "sum" || strategy === "max") && ruleset.returnType) {

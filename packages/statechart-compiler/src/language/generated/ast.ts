@@ -1548,6 +1548,7 @@ export interface RulesetDecl extends langium.AstNode {
   readonly $container: Machine
   readonly $type: "RulesetDecl"
   arms: Array<RuleArm>
+  failure?: TypeExpr
   name: Identifier
   returnType: TypeExpr
   strategy?: RuleStrategy
@@ -1556,6 +1557,7 @@ export interface RulesetDecl extends langium.AstNode {
 export const RulesetDecl = {
   $type: "RulesetDecl",
   arms: "arms",
+  failure: "failure",
   name: "name",
   returnType: "returnType",
   strategy: "strategy",
@@ -3039,6 +3041,10 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         arms: {
           name: RulesetDecl.arms,
           defaultValue: [],
+        },
+        failure: {
+          name: RulesetDecl.failure,
+          optional: true,
         },
         name: {
           name: RulesetDecl.name,
