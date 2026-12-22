@@ -4,9 +4,9 @@ import { join, resolve, dirname } from "node:path"
 import { emitSource } from "../v6/emit.js"
 import type { ModuleIR } from "../ir/model.js"
 
-// Only these two build outputs belong to pack. Never clean a host directory.
-const outputs = ["dist/index.mjs", "dist/index.d.mts"]
-const packedExports = { ".": "./" + outputs[0], "./package.json": "./package.json" }
+import { readServiceBindings } from "./service-bindings.js"
+import { emitPackageRules } from "../v6/rules.js"
+import { effectRequirements } from "../v6/requirements.js"
 
 const xstate = "6.0.0-beta.14"
 const json = (value: unknown) => JSON.stringify(value, null, 2) + "\n"
@@ -30,10 +30,44 @@ function read(path: string) {
   return checkFile(path) ? readFileSync(path, "utf8") : undefined
 }
 
-export function writePackage(ir: ModuleIR, destination: string, name: string) {
+export function writePackage(
+  ir: ModuleIR,
+  destination: string,
+  name: string,
+  effectDirectory?: string,
+) {
   if (!/^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/.test(name) || name.length > 214)
     throw new Error("Invalid package name: " + name)
-  const source = emitSource(ir)
+  // The pure package never reads the bindings file or loads the adapter.
+  const host =
+    effectDirectory !== undefined
+      ? readServiceBindings(effectDirectory, effectRequirements(ir), name)
+      : undefined
+  const sources: Record<string, string> = {}
+  if (host) {
+    const { core, rules, imports } = emitPackageRules(ir)
+    sources["src/index.ts"] = emitSource(ir, { core: imports })
+    sources["src/effect.ts"] = emitSource(ir, { core: imports, services: host.bindings })
+    sources["src/rules.ts"] = rules
+    sources["src/core.ts"] = core
+  } else {
+    sources["src/index.ts"] = emitSource(ir)
+  }
+  // Vite+ emits one private core chunk in unbundle mode. Protect it like every public output.
+  const entries = host ? ["index", "effect", "rules"] : ["index"]
+  const outputs = [...entries, ...(host ? ["core"] : [])].flatMap((entry) => [
+    "dist/" + entry + ".mjs",
+    "dist/" + entry + ".d.mts",
+  ])
+  const packedExports = {
+    ".": "./dist/index.mjs",
+    ...(host ? { "./effect": "./dist/effect.mjs", "./rules": "./dist/rules.mjs" } : {}),
+    "./package.json": "./package.json",
+  }
+  const optionalPeers = host
+    ? { "@xstate/effect": "1.0.0-beta.6", effect: "4.2.1", ...host.peerDependencies }
+    : {}
+  const peerDependencies = { xstate, ...optionalPeers }
   const root = resolve(destination)
   checkDirectory(join(root, "src"))
   const dist = join(root, "dist")
@@ -45,14 +79,21 @@ export function writePackage(ir: ModuleIR, destination: string, name: string) {
     files: outputs,
     type: "module",
     scripts: { build: "tsc --noEmit && vp pack" },
-    peerDependencies: { xstate },
-    devDependencies: { xstate, "vite-plus": "1.10.0", typescript: "7.1.2" },
+    peerDependencies,
+    ...(host
+      ? {
+          peerDependenciesMeta: Object.fromEntries(
+            Object.keys(optionalPeers).map((peer) => [peer, { optional: true }]),
+          ),
+        }
+      : {}),
+    devDependencies: { ...peerDependencies, "vite-plus": "1.10.0", typescript: "7.1.2" },
   }
   const files: Record<string, string> = {
     "package.json": json(manifest),
     "tsconfig.json": json({
       compilerOptions: { target: "ES2024", module: "NodeNext", strict: true, noEmit: true },
-      include: ["src/index.ts"],
+      include: Object.keys(sources),
     }),
     "vite.config.ts": `import { lstatSync, readFileSync } from "node:fs"
 
@@ -72,7 +113,7 @@ for (const path of ${JSON.stringify(outputs)}) {
 export default {
   pack: {
     clean: false,
-    entry: ["src/index.ts"],
+    entry: ${JSON.stringify(entries.map((name) => "src/" + name + ".ts"))},
     platform: "neutral",
     target: "es2023",
     format: "esm",
@@ -83,7 +124,7 @@ export default {
   },
 }
 `,
-    "src/index.ts": source,
+    ...sources,
   }
   const stamp = ".stateclause.json"
   const hashes = Object.fromEntries(Object.entries(files).map(([file, text]) => [file, hash(text)]))

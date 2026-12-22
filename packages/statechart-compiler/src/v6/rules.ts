@@ -14,6 +14,7 @@ import type {
 import {
   type Bindings,
   constructorName,
+  typeName,
   declaration,
   emitType,
   eventUnion,
@@ -317,4 +318,36 @@ type $Arm<T> = { armIndex: number, ruleId: string, wildcard: boolean, bindings: 
     ...ir.types.map((t) => declaration(t)),
     ...ir.machines.map((m) => emitMachineRules(m, ir.types)),
   ].join("\n")
+}
+
+// Both targets must use exactly the same nominal types and rule functions.
+// Only the public declarations cross the ./rules boundary. Machine-local types,
+// field helpers and the wider routing signatures stay in a private chunk.
+export function emitPackageRules(ir: ModuleIR) {
+  const visible: string[] = []
+  const internal = ["$field", "$required"]
+  const add = (type: TypeDeclIR, machine?: MachineIR) => {
+    const name = typeName(type.name, machine)
+    const list = machine ? internal : visible
+    list.push(type.kind === "type" ? "type " + name : name)
+    if (type.kind !== "type") internal.push(constructorName(type.name, machine))
+  }
+  for (const type of ir.types) add(type)
+  for (const machine of ir.machines) {
+    internal.push("type $" + machine.name + "Context")
+    for (const type of machine.types) add(type, machine)
+    if (machine.rulesets.length || machine.facts.length) {
+      visible.push("rules" + machine.name)
+      if (machine.internalEvents || machine.states.some(routesByRule))
+        internal.push("$rules" + machine.name)
+    }
+  }
+  return {
+    core: emitRules(ir, true) + "\nexport { " + internal.join(", ") + " }\n",
+    rules: "export { " + visible.join(", ") + ' } from "./core.js"\n',
+    imports:
+      "import { " +
+      [...internal, ...visible].join(", ") +
+      ' } from "./core.js"\nexport * from "./rules.js"\n',
+  }
 }

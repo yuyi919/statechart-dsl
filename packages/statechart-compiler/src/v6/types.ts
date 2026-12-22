@@ -42,7 +42,7 @@ const reservedTypes = new Set(
   ),
 )
 
-function typeName(name: string, machine?: MachineIR) {
+export function typeName(name: string, machine?: MachineIR) {
   return machine?.types.some((t) => t.name === name) ? `$${machine.name}$${name}` : name
 }
 

@@ -46,19 +46,27 @@ program
   .argument("<directory>", "Module directory containing .sc files")
   .requiredOption("-d, --destination <dir>", "Generated package directory")
   .option("--name <name>", "Package name", "@stateclause/generated")
-  .description("Emit a standalone XState v6 package for a minimal module")
-  .action(async (directory: string, opts: { destination: string; name: string }) => {
-    try {
-      const files = resolveInputFiles(directory)
-      if (!fs.statSync(directory).isDirectory()) throw new Error("Expected a module directory")
-      if (!files.length) throw new Error("No .sc files found in " + directory)
-      const [document] = await checkedDocuments(files)
-      writePackage(compileModuleIR(document!.parseResult.value), opts.destination, opts.name)
-      console.log(chalk.green("Generated package: " + opts.destination))
-    } catch (error) {
-      program.error(error instanceof Error ? error.message : String(error))
-    }
-  })
+  .option("--effect", "Add ./effect and ./rules entries using the module service bindings")
+  .description("Emit a standalone XState v6 module package")
+  .action(
+    async (directory: string, opts: { destination: string; name: string; effect?: boolean }) => {
+      try {
+        const files = resolveInputFiles(directory)
+        if (!fs.statSync(directory).isDirectory()) throw new Error("Expected a module directory")
+        if (!files.length) throw new Error("No .sc files found in " + directory)
+        const [document] = await checkedDocuments(files)
+        writePackage(
+          compileModuleIR(document!.parseResult.value),
+          opts.destination,
+          opts.name,
+          opts.effect ? directory : undefined,
+        )
+        console.log(chalk.green("Generated package: " + opts.destination))
+      } catch (error) {
+        program.error(error instanceof Error ? error.message : String(error))
+      }
+    },
+  )
 
 program
   .command("generate")

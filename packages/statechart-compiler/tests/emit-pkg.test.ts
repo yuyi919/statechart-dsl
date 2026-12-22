@@ -337,3 +337,84 @@ console.log(JSON.stringify(log))
   expect(code).toContain('$required($field(event, "q"), "Search.remember event.q")')
   expect(code).toContain('enqueue(impl.actions.show, $field(event, "q"))')
 }, 15000)
+
+test("only the Effect target needs service identities and owns all additional files", async ({
+  onTestFinished,
+}) => {
+  const { source, root, dest } = fixture(onTestFinished)
+  writeFileSync(
+    source,
+    `services { Billing }
+machine Checkout {
+  actors { charge: Promise<string> requires Billing }
+  initial Waiting
+  state Waiting { invoke charge {} }
+}`,
+  )
+  const [doc] = await loadDocuments([source])
+  expect(doc!.diagnostics?.filter((d) => d.severity === 1)).toEqual([])
+  const ir = compileModuleIR(doc!.parseResult.value)
+  const name = "@demo/payment"
+  writePackage(ir, dest, name)
+  expect(readFileSync(join(dest, "src/index.ts"), "utf8")).not.toContain("Billing")
+  const extended = join(root, "effect")
+  const generate = () => writePackage(ir, extended, name, root)
+  expect(generate).toThrow(/services.Billing/)
+  expect(readdirSync(root)).not.toContain("effect")
+  writeFileSync(
+    join(root, "stateclause.module.json"),
+    JSON.stringify({
+      services: { Billing: { module: "@demo/host", export: "PaymentApi", version: "1.0.0" } },
+    }),
+  )
+  generate()
+  const stamp = join(extended, ".stateclause.json")
+  const original = readFileSync(stamp, "utf8")
+  expect(Object.keys(JSON.parse(original))).toEqual(
+    expect.arrayContaining(["src/core.ts", "src/rules.ts", "src/effect.ts"]),
+  )
+  const manifest = JSON.parse(readFileSync(join(extended, "package.json"), "utf8"))
+  expect(manifest.peerDependenciesMeta).toMatchObject({
+    "@demo/host": { optional: true },
+    effect: { optional: true },
+    "@xstate/effect": { optional: true },
+  })
+  expect(manifest.files).toEqual(
+    expect.arrayContaining(["dist/core.mjs", "dist/effect.d.mts", "dist/rules.mjs"]),
+  )
+  generate()
+  expect(readFileSync(stamp, "utf8")).toBe(original)
+  for (const entry of ["core", "effect", "rules"]) {
+    const path = join(extended, "src", entry + ".ts")
+    const content = readFileSync(path, "utf8")
+    writeFileSync(path, "// edited")
+    expect(generate).toThrow(/Refusing to overwrite/)
+    expect(readFileSync(path, "utf8")).toBe("// edited")
+    writeFileSync(path, content)
+  }
+})
+
+test("the Effect depth cap counts the operation itself and leaves pure emission available", async ({
+  onTestFinished,
+}) => {
+  const { source, root, dest } = fixture(onTestFinished)
+  const leaf = "machine Leaf { actors { work: string } initial Idle state Idle { invoke work {} } }"
+  const chain = (n: number) =>
+    Array.from(
+      { length: n },
+      (_, i) => `machine Parent${i} {
+    initial Running
+    state Running { invoke job: ${i ? "Parent" + (i - 1) : "Leaf"} {} }
+  }`,
+    ).join("\n")
+  for (const parents of [9, 10]) {
+    writeFileSync(source, leaf + "\n" + chain(parents))
+    const [doc] = await loadDocuments([source])
+    expect(doc!.diagnostics?.filter((d) => d.severity === 1)).toEqual([])
+    const ir = compileModuleIR(doc!.parseResult.value)
+    expect(() => emitSource(ir)).not.toThrow()
+    const generate = () => writePackage(ir, dest, "depth", root)
+    if (parents === 9) expect(generate).not.toThrow()
+    else expect(generate).toThrow(/at most 10 invoke edges/)
+  }
+})
