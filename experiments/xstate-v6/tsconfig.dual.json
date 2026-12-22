@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["generate.ts", "tests/pure.ts", "tests/effect.ts"],
+  "compilerOptions": {
+    "paths": {
+      "@spike/checkout": ["./generated/dual/index.ts"],
+      "@spike/checkout/*": ["./generated/dual/*.ts"]
+    }
+  }
+}

@@ -21,6 +21,7 @@ export function ${match.rule}(input: ${parent.input}) {
 }
 `
 
+// beta.6 starts background actions with args.self. Pass it explicitly in named params.
 const common = `
 import { types, type AnyActorRef } from "xstate"
 import { canPay, type PaymentInput, type PaymentResult, type Receipt, type Declined } from "./rules.js"
@@ -153,7 +154,10 @@ function classify(error: unknown): PaymentResult {
 function emit(shared: boolean, useEffect: boolean) {
   const suffix = useEffect ? "Effect" : ""
   const setup = useEffect ? "setupEffect" : "setup"
-  const log = useEffect ? "Effect.Effect<void, never, R>" : "void"
+  // A plain () => void slot would silently accept callbacks returning Effect.
+  const log = useEffect
+    ? "Effect.Effect<void, never, R>"
+    : "R & ([R] extends [void] ? void : never)"
   const charge = useEffect
     ? `(input: ${operation.input}) => Effect.Effect<${operation.success}, ${operation.failure}, ${binding.name}>`
     : `(input: ${operation.input}, signal: AbortSignal) => Promise<${operation.success}>`
@@ -168,7 +172,7 @@ function emit(shared: boolean, useEffect: boolean) {
   return `${
     shared
       ? `import { paymentConfig, checkoutConfig, type Data } from "./config.js"
-import { types, type AnyActorRef } from "xstate"
+import { types } from "xstate"
 import { canPay, type PaymentInput, type PaymentResult, type Receipt, type Declined } from "./rules.js"`
       : common
   }
@@ -180,7 +184,7 @@ function declinedReason(value: unknown) {
       && "reason" in value && typeof value.reason === "string") return value.reason
 }
 
-export function implementPaymentFlow${suffix}${useEffect ? "<R>" : ""}({ actions, actors }: {
+export function implementPaymentFlow${suffix}<R>({ actions, actors }: {
   actions: { ${paymentAudit}: (input: ${child.input}) => ${log} }
   actors: { ${payment.src}: ${charge} }
 }) {
@@ -191,11 +195,11 @@ export function implementPaymentFlow${suffix}${useEffect ? "<R>" : ""}({ actions
       actions: { ${paymentAudit}: { params: types<{ value: ${child.input} }>() } },
     },
     actors: { ${payment.src} },
-    actions: { ${paymentAudit}: ({ value }: { value: ${child.input} }) => actions.${paymentAudit}(value) },
+    actions: { ${paymentAudit}: ({ value }: { value: ${child.input} })${useEffect ? "" : ": void"} => actions.${paymentAudit}(value) },
   }).createMachine(${shared ? "paymentConfig(classify)" : paymentConfig})
 }
 
-export function implementCheckout${suffix}${useEffect ? "<R, ChildR>" : ""}({ actions, children, rules }: {
+export function implementCheckout${suffix}${useEffect ? "<R, ChildR>" : "<R>"}({ actions, children, rules }: {
   actions: { ${checkoutAudit}: (allowed: boolean) => ${log} }
   children: { ${invoke.src}: ReturnType<typeof implement${parent.children[invoke.src]}${suffix}${useEffect ? "<ChildR>" : ""}> }
   rules?: { ${match.rule}: typeof ${match.rule} }
@@ -208,7 +212,7 @@ export function implementCheckout${suffix}${useEffect ? "<R, ChildR>" : ""}({ ac
       actions: { ${checkoutAudit}: { params: types<{ value: boolean }>() } },
     },
     actors: { ${invoke.src}: children.${invoke.src} },
-    actions: { ${checkoutAudit}: ({ value }: { value: boolean }) => actions.${checkoutAudit}(value) },
+    actions: { ${checkoutAudit}: ({ value }: { value: boolean })${useEffect ? "" : ": void"} => actions.${checkoutAudit}(value) },
   }).createMachine(${shared ? "checkoutConfig(decide)" : checkoutConfig})
 }
 `
