@@ -55,6 +55,7 @@ node packages/statechart-compiler/dist/cli/main.mjs eval apps/web/statecharts/em
 node packages/statechart-compiler/dist/cli/main.mjs coverage apps/web/statecharts packages/statechart-compiler/examples --json
 ```
 
+- [`emit-pkg <dir> -d <outDir>`](docs/emit-pkg.md) 将同目录模块生成为需要宿主绑定的 XState v6 独立包。默认 `generate` 和 Web 仍使用 v5。
 - `check <file>` 解析并静态校验，不生成文件。`generate <file> -d <outDir> --mermaid --impl` 输出 XState TypeScript、Mermaid 图和实现骨架，已有的 `.impl.ts` 会保留。
 - `validate` 返回诊断，`outline` 列出顶层状态及类型。普通叶状态为 `atomic`，含子状态的普通状态为 `compound`，并行和终态分别为 `parallel` 和 `final`。
 - `eval -i` 接受 JSON 或 `@input.json`。顶层仅允许 `context`、`event` 两个可选对象。脚本里的 `ctx.trust` 对应输入的 `context.trust`。省略 `-r` 会求值全部规则集。

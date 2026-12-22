@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process"
+import type { StateIR } from "../src/ir/model.js"
 import {
   mkdtempSync,
   mkdirSync,
@@ -113,7 +115,10 @@ test("unsupported syntax never falls back or emits a partial package", async ({
   onTestFinished,
 }) => {
   const { root, source, dest } = fixture(onTestFinished)
-  writeFileSync(source, `machine Gate { initial outer state outer { initial constructor final constructor } }`)
+  writeFileSync(
+    source,
+    `machine Gate { initial outer state outer { initial constructor final constructor } }`,
+  )
   const [doc] = await loadDocuments([source])
   const ir = compileModuleIR(doc!.parseResult.value)
   expect(() => writePackage(ir, dest, "example")).toThrow(/gate.sc:1: .*constructor/)
@@ -141,4 +146,68 @@ test("generated packages reject unowned dist contents and unexpected exports", a
   writeFileSync(path, custom)
   expect(emit).toThrow(/exports/)
   expect(readFileSync(path, "utf8")).toBe(custom)
+})
+
+// TASK-25 checks the complete state trees while TASK-26 adds invokes and rule evaluation.
+// Set STATECLAUSE_V6_DIR to the isolated beta workspace to check actual XState declarations.
+test("all five Web state trees emit with their original hierarchy and direct edges", async () => {
+  const files = ["checkout-parallel", "emotion-intake", "order-flow", "risk-order", "traffic-light"]
+  const docs = await loadDocuments(
+    files.map((name) => join(import.meta.dirname, "../../../apps/web/statecharts", name + ".sc")),
+  )
+  const ir = compileModuleIR(docs[0]!.parseResult.value)
+  expect(ir.machines).toHaveLength(5)
+  expect(() => emitSource(ir)).toThrow(/newtype|data/)
+  function structural(state: StateIR): StateIR {
+    return {
+      ...state,
+      children: state.children.map(structural),
+      invokes: [],
+      transitions: state.transitions.filter((edge) => edge.kind !== "match"),
+    }
+  }
+  const machines = ir.machines.map((machine) => ({
+    ...machine,
+    context: machine.rulesets.length ? [] : machine.context,
+    rulesets: [],
+    facts: [],
+    slots: machine.slots.filter((slot) => slot.kind !== "actor"),
+    states: machine.states.map(structural),
+  }))
+  const source = emitSource({
+    types: ir.types.filter((t) => t.name === "Money" || t.name === "Currency"),
+    machines,
+  })
+  for (const machine of ir.machines) {
+    expect(source).toContain("implement" + machine.name)
+    for (const state of machine.states) expect(source).toContain(state.name + ": {")
+  }
+  expect(source).toContain("#CheckoutFlow.active.payment.paid")
+  expect(source.indexOf("impl.guards.isHighValue(event.amount")).toBeLessThan(
+    source.indexOf("#OrderFlow.charging"),
+  )
+  const dir = process.env.STATECLAUSE_V6_DIR
+  if (dir) {
+    const stage = mkdtempSync(join(dir, ".structures-"))
+    try {
+      writeFileSync(join(stage, "trees.mts"), source)
+      execFileSync(
+        process.execPath,
+        [
+          join(dir, "node_modules/typescript/bin/tsc"),
+          "--ignoreConfig",
+          "--strict",
+          "--module",
+          "NodeNext",
+          "--target",
+          "ES2024",
+          "--noEmit",
+          join(stage, "trees.mts"),
+        ],
+        { stdio: "inherit" },
+      )
+    } finally {
+      rmSync(stage, { recursive: true, force: true })
+    }
+  }
 })
