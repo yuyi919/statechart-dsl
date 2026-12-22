@@ -12,10 +12,46 @@ import {
   type TypeExpr,
 } from "./generated/ast.js"
 
+// null is a LiteralType in the grammar, not a NamedTypeRef.
+export const builtinTypeArity = new Map<string, number>([
+  ["string", 0],
+  ["number", 0],
+  ["boolean", 0],
+  ["undefined", 0],
+  ["void", 0],
+  ["unknown", 0],
+  ["never", 0],
+  ["any", 0],
+  ["object", 0],
+  ["bigint", 0],
+  ["symbol", 0],
+  ["Date", 0],
+  ["Error", 0],
+  ["RegExp", 0],
+  ["Promise", 1],
+  ["PromiseLike", 1],
+  ["Array", 1],
+  ["ReadonlyArray", 1],
+  ["Set", 1],
+  ["ReadonlySet", 1],
+  ["Partial", 1],
+  ["Required", 1],
+  ["Readonly", 1],
+  ["NonNullable", 1],
+  ["Awaited", 1],
+  ["Record", 2],
+  ["Map", 2],
+  ["ReadonlyMap", 2],
+  ["Pick", 2],
+  ["Omit", 2],
+  ["Exclude", 2],
+  ["Extract", 2],
+])
+
 // Keep records lazy so that projecting a path through a recursive alias terminates.
 // Built-in utility types outside this subset remain the generated TS checker's job.
 type Field = { name: string; optional?: boolean; type: TypeExpr | ValueType }
-type Atom = string | { fields: Field[] } | { element: ValueType }
+type Atom = string | { fields: Field[] } | { element: ValueType; readonly?: boolean }
 export type ValueType = Atom[]
 
 export function literalType(value: Literal): string {
@@ -47,12 +83,22 @@ export class ValueTypes {
       else {
         const { name, typeArgs } = base
         const decl = this.declarations.get(name)
-        if (isTypeAliasDecl(decl)) result = visit(decl.typeExpr)
+        // The type validator reports unresolved names and arity errors at their declarations.
+        if (typeArgs.length !== (decl ? 0 : builtinTypeArity.get(name))) result = ["any"]
+        else if (isTypeAliasDecl(decl)) result = visit(decl.typeExpr)
         else if (awaited && (name === "Promise" || name === "PromiseLike") && typeArgs[0])
           result = visit(typeArgs[0])
         else if ((name === "Array" || name === "ReadonlyArray") && typeArgs[0])
-          result = [{ element: this.resolve(typeArgs[0], false, new Set(seen).add(type)) }]
-        else if (name === "Readonly" && typeArgs[0]) result = visit(typeArgs[0])
+          result = [
+            {
+              element: this.resolve(typeArgs[0], false, new Set(seen).add(type)),
+              readonly: name === "ReadonlyArray",
+            },
+          ]
+        else if (name === "Readonly" && typeArgs[0])
+          result = visit(typeArgs[0]).map((atom) =>
+            typeof atom !== "string" && "element" in atom ? { ...atom, readonly: true } : atom,
+          )
         else result = [typeArgs.length ? "any" : name]
       }
       for (const _ of arrayDims) result = [{ element: result }]
@@ -105,6 +151,7 @@ export class ValueTypes {
       target.some((to) => {
         if (from === to || from === "never" || from === "any" || to === "any" || to === "unknown")
           return true
+        if (from === "boolean" && to === "true" && target.includes("false")) return true
         if (to === "void" && from === "undefined") return true
         if (to === "object")
           return (
@@ -119,15 +166,23 @@ export class ValueTypes {
           return (
             typeof from !== "string" &&
             "element" in from &&
+            (!from.readonly || !!to.readonly) &&
             this.accepts(to.element, from.element, pairs)
           )
         if (from === "null" || from === "undefined" || from === "unknown") return false
-        return to.fields.every((field) => {
+        // An all-optional target still needs a common field with a nonempty source.
+        const record = typeof from !== "string" && "fields" in from ? from : undefined
+        let overlap = !to.fields.length || record?.fields.length === 0
+        const compatible = to.fields.every((field) => {
           const actual = this.field(from, field.name)
           if (!actual) return !!field.optional
+          overlap = true
+          if (!field.optional && record?.fields.find((f) => f.name === field.name)?.optional)
+            return false
           const expected = this.resolve(field.type)
           return this.accepts(field.optional ? [...expected, "undefined"] : expected, actual, pairs)
         })
+        return compatible && overlap
       }),
     )
   }

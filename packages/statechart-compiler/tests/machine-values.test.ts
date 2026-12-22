@@ -226,3 +226,78 @@ test("accepts error as unknown and checks both sides of a nullable union", async
     ])
   }
 })
+
+test.each([
+  ["ReadonlyArray<string>", "string[]", false],
+  ["string[]", "ReadonlyArray<string>", true],
+  ["{ id: string }", "{ name?: string }", false],
+  ["{ id: string, name: string }", "{ name?: string }", true],
+  ["{ id?: string }", "{ id: string | undefined }", false],
+  ["boolean", "true | false", true],
+] as const)("checks input %s against %s", async (from, to, valid) => {
+  const source = `machine M { input { x: ${from} } context { value: ${to} = input.x } }`
+  const result = await validateStatechartSource(source)
+  expect(result.diagnostics).toEqual(
+    valid
+      ? []
+      : [expect.objectContaining({ severity: "error", ...location(source, "input.x", "input.x") })],
+  )
+})
+
+test.each(["event.type", "ctx.name", "123"])(
+  "checks context initialization without input for %s",
+  async (value) => {
+    const source = `machine M { output: string context { name: string = ${value} } initial done final done output ctx.name }`
+    expect((await validateStatechartSource(source)).diagnostics).toEqual([
+      expect.objectContaining({ severity: "error", ...location(source, "= " + value, value) }),
+    ])
+  },
+)
+
+test("a type alias called input cannot make machine input available to actions", async () => {
+  const source =
+    "type input = string\n" + checkout.replace("Note(event.output.code)", "Note(input.order.id)")
+  expect((await validateStatechartSource(source)).diagnostics).toEqual([
+    expect.objectContaining({
+      severity: "error",
+      ...location(source, "Note(input.order.id)", "input.order.id"),
+    }),
+  ])
+})
+
+test("an unknown input type reports only the misspelled type", async () => {
+  const source = "machine M { input { x: strng } context { value: string = input.x } }"
+  expect((await validateStatechartSource(source)).diagnostics).toEqual([
+    expect.objectContaining({ severity: "error", ...location(source, "strng", "strng") }),
+  ])
+})
+
+test("assign-only machines also check initializers and report an out-of-scope event once", async () => {
+  const source = swap.replace("other: number = 2", "other: number = event.output")
+  expect((await validateStatechartSource(source)).diagnostics).toEqual([
+    expect.objectContaining({
+      severity: "error",
+      ...location(source, "= event.output", "event.output"),
+    }),
+  ])
+})
+
+test.each([
+  "invoke",
+  "invoke pay { onDone ->",
+  "on",
+  "on GO ->",
+  "on GO -> match",
+  "on GO -> match pick { _ =>",
+  "after 1s ->",
+  "after 1s -> ready assign { input =",
+])("reports incomplete transitions without validation exceptions at %s", async (partial) => {
+  const source =
+    swap.slice(0, swap.indexOf("on GO")).replace("events {", "actors { pay: string } events {") +
+    partial
+  const report = await validateStatechartSource(source)
+  expect(report.ok).toBe(false)
+  expect(report.diagnostics.map((d) => d.message).join("\n")).not.toContain(
+    "An error occurred during validation",
+  )
+})

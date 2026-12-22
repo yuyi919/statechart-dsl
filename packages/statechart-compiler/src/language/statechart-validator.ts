@@ -1,4 +1,5 @@
-import { checkMachineValues } from "./machine-values.js"
+import { builtinTypeArity } from "./value-types.js"
+import { checkMachineValues, checksInitializers } from "./machine-values.js"
 import {
   collectPatternBindings,
   referencedTypeName,
@@ -18,7 +19,6 @@ import {
   isBooleanLiteral,
   isAssignment,
   isFieldDecl,
-  isInputSection,
   isCallOrPathValue,
   isCompoundState,
   isConstructorPattern,
@@ -99,42 +99,6 @@ export function registerValidationChecks(services: StatechartServices): void {
   }
   registry.register(checks, validator)
 }
-
-// null is a LiteralType in the grammar, not a NamedTypeRef.
-const builtinTypeArity = new Map<string, number>([
-  ["string", 0],
-  ["number", 0],
-  ["boolean", 0],
-  ["undefined", 0],
-  ["void", 0],
-  ["unknown", 0],
-  ["never", 0],
-  ["any", 0],
-  ["object", 0],
-  ["bigint", 0],
-  ["symbol", 0],
-  ["Date", 0],
-  ["Error", 0],
-  ["RegExp", 0],
-  ["Promise", 1],
-  ["PromiseLike", 1],
-  ["Array", 1],
-  ["ReadonlyArray", 1],
-  ["Set", 1],
-  ["ReadonlySet", 1],
-  ["Partial", 1],
-  ["Required", 1],
-  ["Readonly", 1],
-  ["NonNullable", 1],
-  ["Awaited", 1],
-  ["Record", 2],
-  ["Map", 2],
-  ["ReadonlyMap", 2],
-  ["Pick", 2],
-  ["Omit", 2],
-  ["Exclude", 2],
-  ["Extract", 2],
-])
 
 // Allow one insertion, deletion or substitution, but avoid guessing between ties.
 function isOneEditAway(a: string, b: string): boolean {
@@ -252,6 +216,7 @@ export class StatechartValidator {
   }
 
   checkEventFields = (machine: Machine, accept: ValidationAcceptor): void => {
+    const checkInit = checksInitializers(machine)
     const fields = new Set(["type"])
     for (const section of machine.sections) {
       if (!isEventsSection(section)) continue
@@ -262,7 +227,7 @@ export class StatechartValidator {
     for (const node of AstUtils.streamAllContents(machine)) {
       if (!isCallOrPathValue(node) || !node.path?.startsWith("event.")) continue
       if (
-        (machine.sections.some(isInputSection) && AstUtils.getContainerOfType(node, isFieldDecl)) ||
+        (checkInit && AstUtils.getContainerOfType(node, isFieldDecl)) ||
         AstUtils.getContainerOfType(node, isAssignment) ||
         AstUtils.getContainerOfType(node, isFinalState)
       )
@@ -453,7 +418,7 @@ export class StatechartValidator {
   }
 
   checkMatchExhaustiveness = (matchBody: MatchTransitionBody, accept: ValidationAcceptor): void => {
-    const ruleset = matchBody.ruleset.ref
+    const ruleset = matchBody.ruleset?.ref
     if (!ruleset) {
       return
     }
@@ -566,7 +531,7 @@ export class StatechartValidator {
     const unguardedEvents = new Set<string>()
     for (const transition of state.transitions) {
       if (isEventTransition(transition)) {
-        const eventName = transition.event.ref?.name
+        const eventName = transition.event?.ref?.name
         if (!eventName) {
           continue
         }
@@ -642,15 +607,15 @@ export class StatechartValidator {
   }
 
   checkActionArgCount = (call: ActionCall, accept: ValidationAcceptor): void => {
-    checkArgCount("Action", call.action.ref, call.args, call, accept)
+    checkArgCount("Action", call.action?.ref, call.args, call, accept)
   }
 
   checkGuardArgCount = (call: GuardCall, accept: ValidationAcceptor): void => {
-    checkArgCount("Guard", call.guard.ref, call.args, call, accept)
+    checkArgCount("Guard", call.guard?.ref, call.args, call, accept)
   }
 
   checkInvokeArgCount = (invoke: Invoke, accept: ValidationAcceptor): void => {
-    checkArgCount("Actor", invoke.actor.ref, invoke.args, invoke, accept)
+    checkArgCount("Actor", invoke.actor?.ref, invoke.args, invoke, accept)
   }
 }
 
@@ -682,7 +647,7 @@ function validateActionValueExpr(
   if (root && !allowedRoots.has(root)) {
     accept(
       "error",
-      `Unbound identifier '${root}' in action '${call.action.ref?.name ?? "action"}' argument.${hint}`,
+      `Unbound identifier '${root}' in action '${call.action?.ref?.name ?? "action"}' argument.${hint}`,
       { node: expr },
     )
   }
@@ -769,22 +734,22 @@ function collectOutgoingTargets(state: StateNode): StateNode[] {
   if (isCompoundState(state)) {
     for (const tr of state.transitions) {
       if (isEventTransition(tr)) {
-        if (isDirectTransitionBody(tr.body) && tr.body.target.ref) {
+        if (isDirectTransitionBody(tr.body) && tr.body.target?.ref) {
           targets.push(tr.body.target.ref)
         } else if (isMatchTransitionBody(tr.body)) {
           for (const arm of tr.body.arms) {
-            if (arm.target.ref) {
+            if (arm.target?.ref) {
               targets.push(arm.target.ref)
             }
           }
         }
-      } else if (tr.target.ref) {
+      } else if (tr.target?.ref) {
         targets.push(tr.target.ref)
       }
     }
     for (const inv of state.invokes) {
       for (const br of inv.branches) {
-        if (br.target.ref) {
+        if (br.target?.ref) {
           targets.push(br.target.ref)
         }
       }

@@ -54,9 +54,19 @@ function bind(pattern: Pattern, subject: ValueType, scope: Scope, types: ValueTy
   }
 }
 
+// Preserve legacy machines' validation boundary. A machine using any new value
+// feature must initialize context before the event and context scopes exist.
+export function checksInitializers(machine: Machine): boolean {
+  return (
+    machine.sections.some((s) => isInputSection(s) || isOutputSection(s)) ||
+    AstUtils.streamAllContents(machine).some(isAssignment)
+  )
+}
+
 export function checkMachineValues(machine: Machine, accept: ValidationAcceptor) {
   // Incomplete editor buffers may contain recovery nodes without their value or pattern.
   if (AstUtils.getDocument(machine).parseResult.parserErrors.length) return
+  const checkInit = checksInitializers(machine)
   const inputs = machine.sections.filter(isInputSection)
   const outputs = machine.sections.filter(isOutputSection)
   const input = inputs[0]
@@ -102,7 +112,9 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     if (!params) {
       const message =
         root === "input"
-          ? "Machine input is only available in context initializers."
+          ? scope === init && !input
+            ? "Declare machine input before reading it."
+            : "Machine input is only available in context initializers."
           : `Unknown or unavailable value '${node.path}'.`
       accept("error", message, { node, property: "path" })
       return
@@ -203,16 +215,17 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
         })
       }
     }
-    if (isFieldDecl(node) && node.defaultValue && input) check(node.defaultValue, node.type, init)
+    if (isFieldDecl(node) && node.defaultValue && checkInit)
+      check(node.defaultValue, node.type, init)
     if (
       isCallOrPathValue(node) &&
       !node.isCall &&
       (node.path === "input" || node.path?.startsWith("input.")) &&
       referencedTypeName(node) === "input" &&
-      !types.declarations.has("input")
+      !isDataDecl(types.declarations.get("input"))
     ) {
       if (AstUtils.getContainerOfType(node, isFieldDecl)) {
-        if (!input)
+        if (!checkInit)
           accept("error", "Declare machine input before reading it.", { node, property: "path" })
       } else if (
         !AstUtils.getContainerOfType(node, isAssignment) &&
