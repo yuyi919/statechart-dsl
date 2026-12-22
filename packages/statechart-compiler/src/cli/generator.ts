@@ -119,7 +119,9 @@ export function assertGenerateCompatible(machines: Machine[], target: GenerateTa
 function assertV5Compatible(machine: Machine): void {
   for (const node of AstUtils.streamAst(machine)) {
     if (node.$type === "DelaysSection") {
-      throw new Error(`XState v5 does not support named delays in machine ${machine.name}. Use --target v6.`)
+      throw new Error(
+        `XState v5 does not support named delays in machine ${machine.name}. Use --target v6.`,
+      )
     }
     if (
       node.$type === "InternalEventsSection" ||

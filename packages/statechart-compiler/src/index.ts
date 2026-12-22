@@ -45,4 +45,5 @@ export {
 } from "./cli/generator.js"
 export type * from "./language/generated/ast.js"
 export { compileModuleIR } from "./ir/lower.js"
+export { operationContract } from "./ir/model.js"
 export type * from "./ir/model.js"

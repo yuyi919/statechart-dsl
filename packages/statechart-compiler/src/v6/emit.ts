@@ -413,7 +413,7 @@ export function implement${name}${effect ? "Effect" : ""}${declaration}(impl: $$
 export function emitSource(ir: ModuleIR, options?: SourceOptions) {
   const effect = options?.services !== undefined
   if (!ir.machines.length) throw new Error("emit-pkg requires at least one machine")
-  // Only exported constructors occupy the same value namespace as the factories and rules.
+  // Constructors and exported service bindings share the factory value namespace.
   const generatedNames = new Set<string>()
   for (const machine of ir.machines) {
     generatedNames.add("implement" + machine.name + (effect ? "Effect" : ""))
@@ -422,6 +422,10 @@ export function emitSource(ir: ModuleIR, options?: SourceOptions) {
   for (const type of ir.types) {
     if (type.kind !== "type" && generatedNames.has(type.name))
       unsupported(type, "constructor conflicting with generated export " + type.name)
+  }
+  for (const service of ir.services ?? []) {
+    if (options?.services?.has(service.name) && generatedNames.has(service.name))
+      unsupported(service, "service conflicting with generated export " + service.name)
   }
   // Only factories referenced by a parent need registration, regardless of declaration order.
   const children = new Set<MachineIR>()

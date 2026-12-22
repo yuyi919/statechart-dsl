@@ -3,7 +3,6 @@ import { lstatSync, readdirSync, mkdirSync, readFileSync, writeFileSync } from "
 import { join, resolve, dirname } from "node:path"
 import { emitSource } from "../v6/emit.js"
 import type { ModuleIR } from "../ir/model.js"
-
 import { readServiceBindings } from "./service-bindings.js"
 import { emitPackageRules } from "../v6/rules.js"
 import { effectRequirements } from "../v6/requirements.js"

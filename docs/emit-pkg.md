@@ -49,7 +49,7 @@ light.stop()
 
 公开入口导出每台机器的 `implement<Name>` 工厂、共享类型与构造器，以及有事实或规则的机器对应的 `rules<Name>`。按声明顺序传递动作与守卫的位置参数。机器声明上下文字段时，最后追加一个包含只读 `context` 和 `event` 的对象，便于无参守卫读取上下文。动作返回 void，守卫同步返回 boolean。没有槽位时传入空对象。
 
-宿主实现应保存在生成目录以外。重复生成会检查 `.stateclause.json` 中记录的文件摘要，保留 pack 管理的 exports。输出路径包含符号链接、同名文件不归生成器所有或生成内容被修改时，命令会报错。首次生成请使用空的构建目录。构建只保留两个专用输出路径 `dist/index.mjs` 和 `dist/index.d.mts`，请勿将宿主代码放在这两个位置。构建不清空整个 dist。更新后重新构建再消费。
+宿主实现应保存在生成目录以外。重复生成会检查 `.stateclause.json` 中记录的文件摘要，保留 pack 管理的 exports。输出路径包含符号链接、同名文件不归生成器所有或生成内容被修改时，命令会报错。首次生成请使用空的构建目录。默认包的构建只保留两个专用输出路径 `dist/index.mjs` 和 `dist/index.d.mts`，请勿将宿主代码放在这两个位置。构建不清空整个 dist。更新后重新构建再消费。
 
 ## 创建带输入的 Actor 并读取结果
 
@@ -189,3 +189,40 @@ node scripts/smoke-emit-pkg.mjs
 ```
 
 第二条命令独立于工作区验收，需要 pnpm 缓存或网络。它检查重复生成与宿主文件保护，在临时目录构建、打包并安装 tarball，再用相同的类型正负例和真实 Actor 轨迹验证安装包及默认 `generate` 输出。对照用的 v5 机器位于单独目录，只覆盖旧语法。函数式机器导出 JSON 后的限制与纯数据对照见[四层验证](../CONTRIBUTING.md#xstate-v6-四层验证)。
+
+## Effect 与服务绑定
+
+在全新的输出目录运行 `emit-pkg --effect`。默认包仍只生成根入口。扩展包另有两个子路径。
+
+| 入口                       | 宿主 API                                         | 运行时依赖                                                         |
+| -------------------------- | ------------------------------------------------ | ------------------------------------------------------------------ |
+| `@example/checkout`        | `implementCheckout` 与 `createActor`             | XState 6.0.0-beta.14                                               |
+| `@example/checkout/rules`  | 共享类型、构造器、公开规则函数                   | 无                                                                 |
+| `@example/checkout/effect` | `implementCheckoutEffect` 与 `createEffectActor` | XState、@xstate/effect 1.0.0-beta.6、effect 4.2.1 和映射的宿主服务 |
+
+以下 Bash 命令从仓库根运行。工作区 Checkout 没有声明业务服务，可以直接生成。
+
+```sh
+stage="$(mktemp -d)"
+node packages/statechart-compiler/dist/cli/main.mjs emit-pkg examples/checkout \
+  --name @example/checkout --effect -d "$stage/checkout"
+(cd "$stage/checkout" && pnpm install && pnpm run build)
+```
+
+业务模型在顶层写 `services { PaymentGateway Audit }`。例如 `actors { charge(id: string): Promise<string> failure Declined requires PaymentGateway, Audit }` 需要同模块声明 `Declined`。在源目录的 `stateclause.module.json` 中映射每个用到的逻辑服务名。宿主包须导出真实的 Effect 服务值。下面的包名与版本需替换为自己的服务包。
+
+```json
+{
+  "services": {
+    "PaymentGateway": { "module": "@business/services", "export": "Gateway", "version": "1.0.0" },
+    "Audit": { "module": "@business/services", "export": "Audit", "version": "1.0.0" }
+  }
+}
+```
+
+`./effect` 按逻辑名重新导出同一服务值。构建生成包时需要安装全部依赖。使用已构建的根入口或规则入口时，宿主可省略 Effect 及服务包。不要在已生成目录中切换目标，生成器会核对文件清单与摘要。扩展包的 `dist` 还包含对应子入口和私有共享模块的 JS 与声明，均由构建管理。
+
+- 纯 Actor 在业务参数后接 `AbortSignal`，返回 Promise，拒绝值按 `unknown` 处理。Effect Actor 只接收业务参数，返回 `Effect<Success, Failure, R>`。省略 `failure` 时失败类型为 `unknown`。在 `onError` 中保留适配器的 `EffectFailure<Failure>` 包装和 Cause，按业务失败、缺陷和中断分别处理。
+- Effect 动作可以同步返回 `void` 或在后台执行 `Effect<void, never, R>`。需要等待结果、处理失败或确保完成的工作用 `invoke`。守卫和延迟都同步求值。
+- `requires` 限制可用业务服务，省略时不允许使用业务服务。上面的 charge 可以只使用 PaymentGateway，此时宿主无需提供 Audit 实例。父机在 `children` 中为每个别名分别绑定同一目标下的子机，递归保留各实现的实际依赖。
+- beta.6 在第十一条嵌套调用边丢失依赖信息。扩展包生成时会拒绝这种图，最末端的 Actor 也计一条边。纯生成不受此限制。详见 [ADR 0005](adr/0005-module-binding.md)。
