@@ -17,7 +17,7 @@ export type Guard =
   | { kind: "array" | "set" | "dictionary"; element: Guard }
   | { kind: "map"; key: Guard; value: Guard }
   | { kind: "nonNullable"; inner: Guard }
-  | { kind: "filter"; inner: Guard; against: Guard; include: boolean }
+  | { kind: "promise"; name: string; inner: Guard }
 
 export function errorGuards(
   shared: TypeDeclIR[],
@@ -42,7 +42,7 @@ export function errorGuards(
   let scope: TypeDeclIR[]
   for (const decl of pending) {
     scope = scopes.get(decl)!
-    guards.set(names.get(decl)!, shape(decl))
+    if (!guards.has(names.get(decl)!)) guards.set(names.get(decl)!, shape(decl))
   }
   return guards
 
@@ -54,10 +54,72 @@ export function errorGuards(
     const previous = scope
     expanding.add(guard.name)
     scope = scopes.get(decl)!
-    const result = members(guards.get(guard.name) ?? shape(decl))
+    const resolved = guards.get(guard.name) ?? shape(decl)
+    guards.set(guard.name, resolved)
+    const result = members(resolved)
     expanding.delete(guard.name)
     scope = previous
     return result
+  }
+
+  function awaited(inner: Guard, resolving = new Set<Guard>()): Guard[] {
+    return members(inner).flatMap((g) => {
+      if (g.kind !== "promise") return [g]
+      if (resolving.has(g)) return []
+      resolving.add(g)
+      const result = awaited(g.inner, resolving)
+      resolving.delete(g)
+      return result
+    })
+  }
+
+  // Exclude and Extract distribute over source types. An individual value
+  // (e.g. "abc" in string) cannot decide whether its entire type extends U.
+  function assignable(from: Guard, to: Guard, seen = new Map<Guard, Set<Guard>>()): boolean {
+    const targets = members(to)
+    return members(from).every((a) =>
+      targets.some((b) => {
+        if (a === b || seen.get(a)?.has(b)) return true
+        if (b.kind === "scalar" && (b.name === "unknown" || b.name === "any")) return true
+        if (a.kind === "scalar" && (a.name === "never" || a.name === "any")) return true
+        if (a.kind === "literal") {
+          return b.kind === "literal"
+            ? a.value === b.value
+            : b.kind === "scalar" && a.value !== null && typeof a.value === b.name
+        }
+        if (b.kind === "scalar" && b.name === "object")
+          return a.kind !== "scalar" || ["Date", "Error", "RegExp", "object"].includes(a.name)
+        if (a.kind === "scalar")
+          return (
+            b.kind === "scalar" &&
+            (a.name === b.name || (a.name === "undefined" && b.name === "void"))
+          )
+        const active = seen.get(a) ?? new Set<Guard>()
+        seen.set(a, active)
+        active.add(b)
+        const result = compare(a, b)
+        active.delete(b)
+        return result
+      }),
+    )
+
+    function compare(a: Guard, b: Guard): boolean {
+      if (a.kind === "object" && b.kind === "object")
+        return b.fields.every((target) => {
+          const source = a.fields.find((f) => f.name === target.name)
+          return source
+            ? (!source.optional || !!target.optional) &&
+                assignable(source.guard, target.guard, seen)
+            : !!target.optional
+        })
+      if ("element" in a && "element" in b && a.kind === b.kind)
+        return assignable(a.element, b.element, seen)
+      if (a.kind === "map" && b.kind === "map")
+        return assignable(a.key, b.key, seen) && assignable(a.value, b.value, seen)
+      if (a.kind === "promise" && b.kind === "promise")
+        return (a.name === b.name || b.name === "PromiseLike") && assignable(a.inner, b.inner, seen)
+      return false
+    }
   }
 
   function field(p: { name: string; type: TypeIR; optional?: boolean }): Field {
@@ -140,17 +202,13 @@ export function errorGuards(
         return { kind: "map", key: inner, value: compile(args[1]!) }
       case "Promise":
       case "PromiseLike":
-        return { kind: "scalar", name }
+        return { kind: "promise", name, inner }
       case "Readonly":
         return inner
       case "NonNullable":
         return { kind: "nonNullable", inner }
       case "Awaited":
-        return args[0]?.kind === "named" &&
-          ["Promise", "PromiseLike"].includes(args[0].name) &&
-          args[0].args[0]
-          ? compile(args[0].args[0])
-          : inner
+        return { kind: "union", members: awaited(inner) }
       case "Record": {
         const element = compile(args[1]!)
         const keys = members(inner)
@@ -162,8 +220,21 @@ export function errorGuards(
         return { kind: "dictionary", element }
       }
       case "Exclude":
-      case "Extract":
-        return { kind: "filter", inner, against: compile(args[1]!), include: name === "Extract" }
+      case "Extract": {
+        const against = compile(args[1]!)
+        const parts = members(inner).flatMap<Guard>((g) =>
+          g.kind === "scalar" && g.name === "boolean"
+            ? [
+                { kind: "literal", value: true },
+                { kind: "literal", value: false },
+              ]
+            : [g],
+        )
+        return {
+          kind: "union",
+          members: parts.filter((g) => assignable(g, against) === (name === "Extract")),
+        }
+      }
       case "Partial":
       case "Required":
       case "Omit":

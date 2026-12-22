@@ -11,46 +11,54 @@ export function liveErrorGuards(machine: Machine, decls: TopLevelDecl[]) {
   const guards = errorGuards(shared, [{ name: machine.name, types }])
   for (const error of errors) {
     const key = error.$container === machine ? "$" + machine.name + "$" + error.name : error.name
-    checks.set(error.name, (v) => check(guards.get(key)!, v))
+    checks.set(error.name, (v) => check(guards.get(key)!, v, new Map()))
   }
   return checks
 
-  function check(g: Guard, v: unknown): boolean {
+  function check(g: Guard, v: unknown, active: Map<string, Set<unknown>>): boolean {
     switch (g.kind) {
       case "literal":
         return v === g.value
-      case "ref":
-        return check(guards.get(g.name)!, v)
+      case "ref": {
+        const path = active.get(g.name) ?? new Set<unknown>()
+        if (path.has(v)) return true
+        active.set(g.name, path)
+        path.add(v)
+        const result = check(guards.get(g.name)!, v, active)
+        path.delete(v)
+        return result
+      }
       case "union":
-        return g.members.some((m) => check(m, v))
-      case "filter":
-        return check(g.inner, v) && check(g.against, v) === g.include
+        return g.members.some((m) => check(m, v, active))
       case "nonNullable":
-        return v != null && check(g.inner, v)
+        return v != null && check(g.inner, v, active)
       case "object":
         return (
           typeof v === "object" &&
           v !== null &&
           (!g.noAdt || !("_adt" in v)) &&
           g.fields.every((f) =>
-            Object.hasOwn(v, f.name) ? check(f.guard, Reflect.get(v, f.name)) : f.optional,
+            Object.hasOwn(v, f.name) ? check(f.guard, Reflect.get(v, f.name), active) : f.optional,
           )
         )
       case "dictionary":
         return (
           typeof v === "object" &&
           v !== null &&
-          Object.values(v).every((item) => check(g.element, item))
+          Object.values(v).every((item) => check(g.element, item, active))
         )
       case "array":
-        return Array.isArray(v) && Array.from(v).every((item) => check(g.element, item))
+        return Array.isArray(v) && Array.from(v).every((item) => check(g.element, item, active))
       case "set":
-        return v instanceof Set && Array.from(v).every((item) => check(g.element, item))
+        return v instanceof Set && Array.from(v).every((item) => check(g.element, item, active))
       case "map":
         return (
           v instanceof Map &&
-          Array.from(v).every(([k, item]) => check(g.key, k) && check(g.value, item))
+          Array.from(v).every(
+            ([k, item]) => check(g.key, k, active) && check(g.value, item, active),
+          )
         )
+      case "promise":
       case "scalar":
         switch (g.name) {
           case "never":

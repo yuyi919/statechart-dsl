@@ -11,6 +11,10 @@ import { compileFixture } from "./compile-fixture.js"
 const source = `
 error PaymentDeclined(reason: string, code: number)
 error Timeout
+type P = Promise<string>
+error Bad(x: Awaited<P>)
+error Wide(x: Exclude<string,"abc">)
+error Impossible(x: Extract<string,"abc">)
 type PaymentError = PaymentDeclined | Timeout
 type Reply = Result<string, PaymentError>
 type Details = { attempts: number[], note?: string }
@@ -61,7 +65,14 @@ test("generated error brands are private and guards validate own fields recursiv
     join(stage, "consumer.mts"),
     `
 import assert from "node:assert/strict"
-import { PaymentDeclined, Timeout, Report, Result, Option, type PaymentError, type Reply } from "./pay.mjs"
+import { Bad, Wide, Impossible, PaymentDeclined, Timeout, Report, Result, Option, type PaymentError, type Reply } from "./pay.mjs"
+
+assert(Bad.is(Bad("ok")))
+// @ts-expect-error Awaited<P> takes the fulfilled string
+assert(!Bad.is(Bad(Promise.resolve(3))))
+assert(Wide.is(Wide("abc")))
+// @ts-expect-error string does not extend "abc"
+assert(!Impossible.is(Impossible("abc")))
 
 const declined: PaymentDeclined = PaymentDeclined("limit", 403)
 const timeout: Timeout = Timeout()

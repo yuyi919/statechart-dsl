@@ -776,7 +776,13 @@ function matchPattern(
       return (
         !!key &&
         Object.hasOwn(rec, key) &&
-        matchPattern(rec[key], arg.pattern, bindings, types, budget)
+        matchPattern(
+          isWildcardPattern(arg.pattern) ? undefined : rec[key],
+          arg.pattern,
+          bindings,
+          types,
+          budget,
+        )
       )
     })
   }

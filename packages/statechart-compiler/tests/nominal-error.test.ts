@@ -182,3 +182,62 @@ test("built-in Error still exposes string fields", async () => {
     expect.stringMatching(/not assignable/),
   )
 })
+
+async function payloadGuards(type: string) {
+  const source = `
+    type Detail = { next?: Detail, code: number }
+    type P = Promise<string>
+    error Bad(x: ${type})
+    machine M {
+      events { GO(error: unknown) }
+      ruleset ok -> boolean {
+        event.error is Bad(_) => true
+        _ => false
+      }
+    }`
+  const live = await loadLiveRules(source)
+  if (!live.ok) throw new Error(JSON.stringify(live.diagnostics))
+  const { Bad, rulesM } = await compileFixture<{
+    Bad: { is: (v: unknown) => boolean }
+    rulesM: { evalRule_ok: (input: unknown) => boolean }
+  }>(source)
+  const input = (error: unknown) => ({ context: {}, event: { type: "GO", error } })
+  return [
+    Bad.is,
+    (error: unknown) => rulesM.evalRule_ok(input(error)),
+    (error: unknown) => live.bundle.evaluateRuleset("ok", input(error)).value,
+  ]
+}
+
+test.each([
+  ["Awaited<P>", "ok", true],
+  ["Awaited<P>", Promise.resolve(3), false],
+  ["Awaited<PromiseLike<P | number>>", "ok", true],
+  ["Awaited<P | number>", 1, true],
+  ['Exclude<string,"abc">', "abc", true],
+  ['Extract<string,"abc">', "abc", false],
+  ['Extract<"abc" | number,string>', "abc", true],
+  ["Exclude<boolean,true>", false, true],
+  ["Exclude<boolean,true>", true, false],
+  ["Detail", { code: 1 }, true],
+  ["Detail", { code: "bad" }, false],
+] as const)("error guards respect %s for %j", async (type, value, expected) => {
+  if (type === "Detail") Object.assign(value, { next: value })
+  for (const guard of await payloadGuards(type))
+    expect(guard({ _tag: "Bad", x: value })).toBe(expected)
+})
+
+test("live and generated guards read a nested payload once", async () => {
+  for (const guard of await payloadGuards("{code:number}")) {
+    let reads = 0
+    expect(
+      guard({
+        _tag: "Bad",
+        get x() {
+          return ++reads === 1 ? { code: 1 } : null
+        },
+      }),
+    ).toBe(true)
+    expect(reads).toBe(1)
+  }
+})

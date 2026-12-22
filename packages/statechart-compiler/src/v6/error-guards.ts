@@ -7,11 +7,11 @@ function predicate(g: Guard, v: string): string {
     case "literal":
       return `${v} === ${JSON.stringify(g.value)}`
     case "ref":
-      return `$is$${g.name}(${v})`
+      return `$is$${g.name}(${v}, active)`
     case "union":
-      return "(" + g.members.map((m) => predicate(m, v)).join(" || ") + ")"
-    case "filter":
-      return `(${predicate(g.inner, v)} && ${g.include ? "" : "!"}(${predicate(g.against, v)}))`
+      return !g.members.length
+        ? "false"
+        : "(" + g.members.map((m) => predicate(m, v)).join(" || ") + ")"
     case "nonNullable":
       return `(${v} != null && ${predicate(g.inner, v)})`
     case "object": {
@@ -20,7 +20,7 @@ function predicate(g: Guard, v: string): string {
       for (const f of g.fields) {
         const key = JSON.stringify(f.name)
         const own = `globalThis.Object.hasOwn(${v}, ${key})`
-        const test = predicate(f.guard, `globalThis.Reflect.get(${v}, ${key})`)
+        const test = `(($field: unknown) => ${predicate(f.guard, "$field")})(globalThis.Reflect.get(${v}, ${key}))`
         checks.push(f.optional ? `(!${own} || ${test})` : `${own} && ${test}`)
       }
       return "(" + checks.join(" && ") + ")"
@@ -33,6 +33,7 @@ function predicate(g: Guard, v: string): string {
       return `(${v} instanceof globalThis.Set && globalThis.Array.from(${v}).every(($item: unknown) => ${predicate(g.element, "$item")}))`
     case "map":
       return `(${v} instanceof globalThis.Map && globalThis.Array.from(${v} as globalThis.Map<unknown,unknown>).every(([$key,$value]) => ${predicate(g.key, "$key")} && ${predicate(g.value, "$value")}))`
+    case "promise":
     case "scalar":
       switch (g.name) {
         case "never":
@@ -61,6 +62,14 @@ export function emitErrorGuards(ir: ModuleIR) {
   return Array.from(
     errorGuards(ir.types, ir.machines),
     ([name, guard]) =>
-      `function $is$${name}(v: unknown): boolean { return ${predicate(guard, "v")} }`,
+      `function $is$${name}(v: unknown, active = new globalThis.Map<string, globalThis.Set<unknown>>()): boolean {
+  const path = active.get("${name}") ?? new globalThis.Set<unknown>()
+  if (path.has(v)) return true
+  active.set("${name}", path)
+  path.add(v)
+  const result = ${predicate(guard, "v")}
+  path.delete(v)
+  return result
+}`,
   )
 }
