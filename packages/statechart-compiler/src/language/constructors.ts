@@ -14,7 +14,9 @@ export function bindingName(pattern: ConstructorPattern) {
   if (
     !pattern.called &&
     !pattern.name?.includes(".") &&
-    (isPositionalPatternArg(pattern.$container) || isNamedPatternArg(pattern.$container))
+    (isPositionalPatternArg(pattern.$container) ||
+      (isNamedPatternArg(pattern.$container) &&
+        !["string", "number", "boolean"].includes(pattern.name)))
   )
     return pattern.name
 }

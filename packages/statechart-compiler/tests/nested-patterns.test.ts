@@ -139,3 +139,16 @@ test("recursive payloads need expansion only to the depth inspected by patterns"
     .replace("=> Reply.Ok", "=> List.Nil")
   expect(await errors(source)).toEqual([])
 })
+
+test.each(["event", "facts"])("is diagnoses invalid nested %s projections", async (root) => {
+  const source = `${declarations}
+  machine M {
+    events { GO(packet: Answer) }
+    facts { packet = event.packet }
+    ruleset read -> string {
+      ${root}.packet.bad is Reply.Err(Problem.Denied(Id(name))) => name
+      _ => ""
+    }
+  }`
+  expect(await errors(source)).toContain(`Unknown field '${root}.packet.bad'.`)
+})

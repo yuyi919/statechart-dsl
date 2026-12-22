@@ -455,7 +455,7 @@ function renderNewtypeDecl(decl: NewtypeDecl): CompositeGeneratorNode {
             (value: ${wrapped}): ${decl.name} => ({ _tag: '${decl.name}', value } as ${decl.name}),
             {
                 is: (v: unknown): v is ${decl.name} =>
-                    typeof v === 'object' && v !== null && (v as any)._tag === '${decl.name}',
+                    typeof v === 'object' && v !== null && !('_adt' in v) && (v as any)._tag === '${decl.name}',
             },
         );
     `
@@ -847,6 +847,7 @@ function compileConstructorPattern(
     const checks: string[] = [
       `typeof ${varName} === 'object'`,
       `${varName} !== null`,
+      `!('_adt' in ${varName})`,
       `${varName}._tag === '${singleName}'`,
     ]
     const firstArg = pattern.args[0]

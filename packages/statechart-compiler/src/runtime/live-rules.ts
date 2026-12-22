@@ -748,13 +748,13 @@ function matchPattern(
     if (["number", "string", "boolean"].includes(name)) return typeof value === name
     if (typeof value !== "object" || value === null) return false
     const rec = value as Record<string, unknown>
-    if (rec._tag !== (tag ?? name) || (tag && rec._adt !== name)) return false
+    if (rec._tag !== (tag ?? name) || (tag ? rec._adt !== name : "_adt" in rec)) return false
     const params = types.constructors.get(pattern.name)?.params
     return pattern.args.every((arg, i) => {
       const key = isNamedPatternArg(arg) ? arg.fieldName : params?.[i]?.name
       return (
         !!key &&
-        !FORBIDDEN_KEYS.has(key) &&
+        Object.hasOwn(rec, key) &&
         matchPattern(rec[key], arg.pattern, bindings, types, budget)
       )
     })

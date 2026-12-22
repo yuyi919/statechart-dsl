@@ -238,8 +238,13 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     const source = scope.get(root!)
     if (source && !node.isCall) {
       const result = types.project(source, path)
-      if ((source === ruleEvent || source === rules.get("facts")) && path.length)
-        return result?.filter((t) => t !== "undefined") ?? ["any"]
+      if ((source === ruleEvent || source === rules.get("facts")) && path.length) {
+        // Ordinary rule conditions allow missing paths. An is pattern needs
+        // a valid subject type to check its constructor and bindings.
+        const parent = node.$container
+        if (result) return result.filter((t) => t !== "undefined")
+        if (path.length === 1 || !isRuleCompareOrMatch(parent) || !parent.isMatch) return ["any"]
+      }
       if (!result) accept("error", `Unknown field '${node.path}'.`, { node, property: "path" })
       return result
     }

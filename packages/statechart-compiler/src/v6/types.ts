@@ -65,7 +65,7 @@ export function declaration(t: TypeDeclIR, machine?: MachineIR) {
     const wrapped = type(t.type)
     shape = `{ ${base}; readonly _tag: "${t.name}"; readonly value: ${wrapped} }`
     factory = `globalThis.Object.assign((value: ${wrapped}): ${name} => ({ _tag: "${t.name}", value } as ${name}), {
-   is: (v: unknown): v is ${name} => typeof v === "object" && v !== null && "_tag" in v && v._tag === "${t.name}"
+   is: (v: unknown): v is ${name} => typeof v === "object" && v !== null && !("_adt" in v) && "_tag" in v && v._tag === "${t.name}"
  })`
   } else {
     shape = t.variants

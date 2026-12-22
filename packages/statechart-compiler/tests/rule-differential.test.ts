@@ -424,3 +424,37 @@ test("v6 diagnoses rule names that would overwrite another trace function", asyn
     /:3: .*conflicting rule export evalRule_checkWithTrace/,
   )
 })
+
+test.each(["browser", "v6", "v5"] as const)(
+  "%s distinguishes nominal tags, named primitive guards and own constructor fields",
+  async (target) => {
+    const src = `newtype Ticket = string
+      data Status { Ticket }
+      data Envelope { Wrap(x: Ticket | Status) Raw(prototype: string | number, constructor: string) }
+      machine Receive {
+        events { GO(packet: Envelope) }
+        ruleset classify -> string {
+          event.packet is Envelope.Wrap(Ticket(_)) => "newtype"
+          event.packet is Envelope.Wrap(Status.Ticket()) => "data"
+          event.packet is Envelope.Raw(prototype: string) => "text"
+          event.packet is Envelope.Raw(_, _) => "number"
+          _ => "none"
+        }
+        initial idle
+        state idle { on GO -> idle }
+      }`
+    const live = await loadLiveRules(src)
+    assert(live.ok)
+    const aot = target === "browser" ? undefined : await compileFixture<RuleModule>(src, target)
+    const { bundle } = live
+    function classify(fields: Record<string, unknown>) {
+      const input = { context: {}, event: { type: "GO", packet: { _adt: "Envelope", ...fields } } }
+      return aot ? aot.evalRule_classify!(input) : bundle.evaluateRuleset("classify", input).value
+    }
+    expect.soft(classify({ _tag: "Wrap", x: { _adt: "Status", _tag: "Ticket" } })).toBe("data")
+    expect.soft(classify({ _tag: "Wrap", x: { _tag: "Ticket", value: "a" } })).toBe("newtype")
+    expect.soft(classify({ _tag: "Raw", prototype: "a", constructor: "b" })).toBe("text")
+    expect.soft(classify({ _tag: "Raw", prototype: 123, constructor: "b" })).toBe("number")
+    if (target === "browser") expect(classify({ _tag: "Raw", prototype: 123 })).toBe("none")
+  },
+)
