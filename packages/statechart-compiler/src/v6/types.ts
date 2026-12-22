@@ -1,35 +1,114 @@
-import type { ParamIR, SourceSpan, TypeIR, ValueIR } from "../ir/model.js"
+import type { MachineIR, TypeDeclIR, ParamIR, SourceSpan, TypeIR, ValueIR } from "../ir/model.js"
 
 export function unsupported(node: { source: SourceSpan }, feature: string): never {
   throw new Error(`${node.source.uri}:${node.source.line}: emit-pkg does not support ${feature}`)
 }
 
-export function emitType(type: TypeIR, owner: { source: SourceSpan }): string {
+export function emitType(type: TypeIR, owner: { source: SourceSpan }, machine?: MachineIR): string {
   switch (type.kind) {
     case "named":
-      if (type.args.length) unsupported(owner, "generic types")
-      return type.name
+      return (
+        typeName(type.name, machine) +
+        (type.args.length
+          ? "<" + type.args.map((t) => emitType(t, owner, machine)).join(", ") + ">"
+          : "")
+      )
     case "literal":
       return JSON.stringify(type.value)
     case "array":
-      return `(${emitType(type.element, owner)})[]`
+      return `(${emitType(type.element, owner, machine)})[]`
     case "union":
-      return type.members.map((t) => emitType(t, owner)).join(" | ")
+      return type.members.map((t) => emitType(t, owner, machine)).join(" | ")
     case "record":
-      return fields(type.fields)
+      return fields(type.fields, machine)
   }
 }
 
-export function fields(params: (ParamIR & { optional?: boolean })[]) {
+export function fields(params: (ParamIR & { optional?: boolean })[], machine?: MachineIR) {
   if (!params.length) return "{}"
-  return `{ ${params.map((p) => `${p.name}${p.optional ? "?" : ""}: ${emitType(p.type, p)}`).join(", ")} }`
+  return `{ ${params.map((p) => `${p.name}${p.optional ? "?" : ""}: ${emitType(p.type, p, machine)}`).join(", ")} }`
 }
 
-export function value(expr: ValueIR, owner: { source: SourceSpan }): string {
-  if (expr.kind === "literal") return JSON.stringify(expr.value)
-  if (expr.kind === "path") {
-    if (/^ctx(\.|$)/.test(expr.path)) return "context" + expr.path.slice(3)
-    if (/^(event|context)(\.|$)/.test(expr.path)) return expr.path
+// Public type aliases become bindings in an ES module.
+const reservedTypes = new Set(
+  `any await bigint boolean break case catch class const continue debugger default delete do
+   else enum export extends false finally for function if implements import in instanceof
+   interface let never new null number object package private protected public return static
+   string super switch symbol this throw true try typeof undefined unknown var void while with yield`.split(
+    /\s+/,
+  ),
+)
+
+function typeName(name: string, machine?: MachineIR) {
+  return machine?.types.some((t) => t.name === name) ? `$${machine.name}$${name}` : name
+}
+
+// Refer to constructors through private aliases so a data type called "event"
+// cannot capture a generated variable. Local brands stay distinct across machines.
+export function constructorName(name: string, machine?: MachineIR) {
+  return "$new$" + typeName(name, machine)
+}
+
+export function declaration(t: TypeDeclIR, machine?: MachineIR) {
+  const name = typeName(t.name, machine)
+  if (reservedTypes.has(name)) unsupported(t, "reserved type name " + name)
+  const prefix = machine ? "" : "export "
+  const type = (arg: TypeIR) => emitType(arg, t, machine)
+  if (t.kind === "type") return `${prefix}type ${name} = ${type(t.type)}`
+  const brand = `$brand$${name}`
+  const base = `readonly [${brand}]: true`
+  let shape: string, factory: string
+  if (t.kind !== "data") {
+    const wrapped = type(t.type)
+    shape = `{ ${base}; readonly _tag: "${t.name}"; readonly value: ${wrapped} }`
+    factory = `Object.assign((value: ${wrapped}): ${name} => ({ _tag: "${t.name}", value } as ${name}), {
+   is: (v: unknown): v is ${name} => typeof v === "object" && v !== null && "_tag" in v && v._tag === "${t.name}"
+ })`
+  } else {
+    shape = t.variants
+      .map(
+        (v) =>
+          `{ ${base}; readonly _adt: "${t.name}"; readonly _tag: "${v.name}"${v.params.map((p) => `; readonly ${p.name}: ${type(p.type)}`).join("")} }`,
+      )
+      .join(" | ")
+    const variants = t.variants.map((v) => {
+      const tag = `"${v.name}"`
+      const variant = `Extract<${name}, { _tag: ${tag} }>`
+      const args = v.params.map((p, i) => `$arg${i}: ${type(p.type)}`)
+      const values = v.params.map((p, i) => `[${JSON.stringify(p.name)}]: $arg${i}`)
+      const fn = args.length ? `(${args.join(", ")}) => ` : ""
+      return `[${tag}]: ${fn}({ _adt: "${t.name}", _tag: ${tag}, ${values.join(", ")} } as ${variant}),
+ is${v.name}: (v: unknown): v is ${variant} => typeof v === "object" && v !== null && "_adt" in v && v._adt === "${t.name}" && "_tag" in v && v._tag === ${tag}`
+    })
+    factory = `{\n${variants.join(",\n")}\n} as const`
   }
+  return `declare const ${brand}: unique symbol
+${prefix}type ${name} = ${shape}
+${prefix}const ${name} = ${factory}
+const ${constructorName(t.name, machine)} = ${name}`
+}
+
+export type Bindings = ReadonlyMap<string, string>
+
+export function value(
+  expr: ValueIR,
+  owner: { source: SourceSpan },
+  machine?: MachineIR,
+  bindings?: Bindings,
+): string {
+  if (expr.kind === "literal") return JSON.stringify(expr.value)
+  const [root, ...path] = expr.path.split(".")
+  if (!root) return unsupported(owner, "empty expression")
+  const suffix = path.length ? "." + path.join(".") : ""
+  if (expr.kind === "call") {
+    const args = expr.args.map((a) => value(a, owner, machine, bindings))
+    return `${constructorName(root, machine)}${suffix}(${args.join(", ")})`
+  }
+  const local = bindings?.get(root)
+  if (local) return local + suffix
+  if (root === "ctx" || root === "context") return "context" + suffix
+  if (root === "event") return expr.path
+  if (root === "facts") return "facts" + suffix
+  if (path.length === 1) return constructorName(root, machine) + suffix
   return unsupported(owner, "expression " + expr.path)
 }
