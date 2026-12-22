@@ -4,7 +4,7 @@ title: 验证 Web 构建缓存并补齐核心包制品验收
 status: Done
 assignee: []
 created_date: '2026-12-22T02:56:52Z'
-updated_date: '2026-12-22T04:13:41Z'
+updated_date: '2026-12-22T04:22:18Z'
 labels:
   - ci
   - build
@@ -36,6 +36,8 @@ priority: high
 
 <!-- SECTION:PLAN:BEGIN -->
 复核 8.1 证据，按 8.2、8.3 补齐隔离制品与 CI 漂移验证，汇总双平台结果。
+
+复查制品中 full-manual 错返 Prompt 的问题；隔离 stdio 对比两种指南原文，分别移除资源并断言显式错误；验证 pack、watch、verify 和生成漂移。
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -44,10 +46,14 @@ priority: high
 由 DRAFT-6 转入。TASK-5、TASK-7 已验证基线，本项专查缓存和制品漏检，TASK-6 已知失败单独报告。
 
 复核 8.1 冷热缓存和输入变更记录，原始 seccomp 报错未重现。Linux pnpm run verify 与生成漂移检查通过，待 8.3 Windows 验证后验收第二项。
+
+制品回归 cbda47f：隔离 stdio 新断言先复现 full-manual 错返 Prompt，修复后两种格式与各自原文逐字一致，分别移走文件仅对应请求返回 isError。Linux verify 14/14（107 项测试），watch:workspace 修改与还原手册均重建并逐字匹配，生成漂移检查通过。本轮 Windows 待 CI。
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
 制品隔离、传递依赖与漂移检查通过。b31520b 的 GitHub Actions Ubuntu 和 Windows 均成功，包含两目录新增、修改、删除对照。https://github.com/yuyi919/statechart-dsl/actions/runs/50969894972
+
+编译器 pack 监听并输出手册，MCP 缺失资源时显式报错，双指南隔离验收通过。
 <!-- SECTION:FINAL_SUMMARY:END -->

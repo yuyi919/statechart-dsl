@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-21T10:22:29Z'
-updated_date: '2026-12-22T04:20:26Z'
+updated_date: '2026-12-22T04:22:17Z'
 labels:
   - langium-ai
   - agent-tooling
@@ -47,6 +47,8 @@ workflow_history:
 依次验证 TASK-4.4 至 4.7，最后执行 pnpm run verify，分列上游 CLI 与本地离线结果。
 
 复核 match 目标、类型及默认值，先写变异反例，改为稳定断言编号并拒绝重复输入，再跑离线参考及全量 verify。
+
+复查制品中 full-manual 错返 Prompt 的问题；隔离 stdio 对比两种指南原文，分别移除资源并断言显式错误；验证 pack、watch、verify 和生成漂移。
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -59,6 +61,8 @@ All three subtasks (TASK-4.1, TASK-4.2, TASK-4.3) are implemented and unit-teste
 Node 26.15.0、pnpm 12.29.0 冻结安装通过。verify 14/14，测试 91/91，离线参考 5/5；MCP 双指南与源文件一致。
 
 合入 8a601db 后复查 TASK-4.7，新增 11 项回归，verify 14/14，107/107，参考 5/5。
+
+制品回归 cbda47f：隔离 stdio 新断言先复现 full-manual 错返 Prompt，修复后两种格式与各自原文逐字一致，分别移走文件仅对应请求返回 isError。Linux verify 14/14（107 项测试），watch:workspace 修改与还原手册均重建并逐字匹配，生成漂移检查通过。本轮 Windows 待 CI。
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
@@ -67,4 +71,6 @@ Node 26.15.0、pnpm 12.29.0 冻结安装通过。verify 14/14，测试 91/91，�
 完成 TASK-4.4 至 4.7。上游 LAI 0.5.2 schema 通过、路径校验仍因数组失败，保留 validators 并用本地测试覆盖。使用官方开发分析器，生产 MCP 仍为自研 stdio 实现，未调用在线模型。
 
 复核通过，覆盖分支目标互换、声明漂移和重复行为断言。
+
+编译器 pack 监听并输出手册，MCP 缺失资源时显式报错，双指南隔离验收通过。
 <!-- SECTION:FINAL_SUMMARY:END -->
