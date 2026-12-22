@@ -358,5 +358,8 @@ function $child<T extends $BoundChildLogic & { id: string }>(logic: T, name: str
 `
       : ""
   }
-${machines.map(({ machine, contracts, aliases }) => emitMachine(machine, ir.types, contracts, aliases, children.has(machine))).join("")}`
+${machines.map(({ machine, contracts, aliases }) => emitMachine(machine, ir.types, contracts, aliases, children.has(machine))).join("")}`.replace(
+    /\n[ \t]+(?=\n)/g,
+    "\n",
+  )
 }
