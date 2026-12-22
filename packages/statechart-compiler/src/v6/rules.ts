@@ -28,6 +28,43 @@ import {
   value,
 } from "./types.js"
 
+// A nested shape can inspect a payload before binding it. Share the
+// per-arm read cache even when there is no nominal error guard.
+function nestedPattern(p: PatternIR): boolean {
+  const children = p.kind === "record" ? p.fields : p.kind === "constructor" ? p.args : []
+  return children.some(({ pattern }) => pattern.kind === "constructor" || pattern.kind === "record")
+}
+
+function hasNestedPatterns(ir: ModuleIR): boolean {
+  function condition(expr: RuleExprIR): boolean {
+    switch (expr.kind) {
+      case "is":
+        return nestedPattern(expr.pattern) || !!(expr.where && condition(expr.where))
+      case "not":
+        return condition(expr.operand)
+      case "and":
+      case "or":
+        return condition(expr.left) || condition(expr.right)
+      default:
+        return false
+    }
+  }
+  const nestedArm = (arm: { pattern: PatternIR }) => nestedPattern(arm.pattern)
+  function state(s: StateIR): boolean {
+    return (
+      !!s.choice?.arms.some(nestedArm) ||
+      s.transitions.some((t) => t.kind === "match" && t.arms.some(nestedArm)) ||
+      s.children.some(state)
+    )
+  }
+  return ir.machines.some(
+    (m) =>
+      m.facts.some((f) => condition(f.expr)) ||
+      m.rulesets.some((r) => r.arms.some((a) => a.condition && condition(a.condition))) ||
+      m.states.some(state),
+  )
+}
+
 // Both rule conditions and transition arms use this matcher. Bind only after
 // the shape checks succeed, in a scope private to this arm.
 function pattern(
@@ -40,14 +77,11 @@ function pattern(
   const checks: string[] = []
   const bindings = new Map<string, string>()
   const locals: string[] = []
-  function hasError(p: PatternIR): boolean {
-    if (p.kind === "record") return p.fields.some((f) => hasError(f.pattern))
-    if (p.kind !== "constructor") return false
-    const decl =
-      machine.types.find((t) => t.name === p.name) ?? types.find((t) => t.name === p.name)
-    return decl?.kind === "error" || p.args.some((arg) => hasError(arg.pattern))
-  }
-  const needsReads = hasError(pat)
+  const needsReads =
+    nestedPattern(pat) ||
+    (pat.kind === "constructor" &&
+      (machine.types.find((t) => t.name === pat.name) ?? types.find((t) => t.name === pat.name))
+        ?.kind === "error")
   const steps: string[] = []
   function child(p: PatternIR, ref: string, key: string): void {
     if (p.kind === "wildcard") return
@@ -369,7 +403,7 @@ type $Arm<T> = { armIndex: number, ruleId: string, wildcard: boolean, bindings: 
     required,
     helpers,
     ...(ir.builtins ?? []).map(builtinDeclaration),
-    ...emitErrorGuards(ir),
+    ...emitErrorGuards(ir, hasNestedPatterns(ir)),
     ...ir.types.map((t) => declaration(t)),
     ...ir.machines.map((m) => emitMachineRules(m, ir.types)),
   ].join("\n")
@@ -413,6 +447,8 @@ export function emitPackageRules(ir: ModuleIR) {
       aliases.push(type.name)
     } else add(type)
   }
+  if (!internal.includes("$patternReads") && hasNestedPatterns(ir))
+    internal.push("$patternReads", "$matchTag")
   return {
     core: emitRules(ir, true) + "\nexport { " + internal.join(", ") + " }\n",
     rules:

@@ -74,9 +74,9 @@ function predicate(g: Guard, v: string): string {
   }
 }
 
-export function emitErrorGuards(ir: ModuleIR) {
+export function emitErrorGuards(ir: ModuleIR, nestedPatterns: boolean) {
   const guards = errorGuards(ir.types, ir.machines)
-  if (!guards.size) return []
+  if (!guards.size && !nestedPatterns) return []
   const fields = `function $matchTag<T>(v: unknown, _guard: (v: unknown) => v is T, read: globalThis.ReturnType<typeof $patternReads>, tag: string, owner?: string): v is T {
   return typeof v === "object" && v !== null && "_tag" in v && read(v,"_tag") === tag &&
     (owner === undefined ? !("_adt" in v) : "_adt" in v && read(v,"_adt") === owner)

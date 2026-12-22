@@ -1,5 +1,6 @@
-import { expect, test } from "vite-plus/test"
-import { validateStatechartSource } from "../src/browser.js"
+import { assert, expect, test } from "vite-plus/test"
+import { loadLiveRules, validateStatechartSource, type LiveEvalInput } from "../src/browser.js"
+import { compileFixture } from "./compile-fixture.js"
 
 async function errors(source: string) {
   return (await validateStatechartSource(source)).diagnostics
@@ -168,3 +169,49 @@ test("repeated record fields cannot establish exhaustive coverage", async () => 
     expect.stringMatching(/Duplicate pattern field 'flag'/),
   )
 })
+
+test.each([
+  ["", "Option<Option<number>>", "Option.Some(Option.Some(x))", "Option", "Some", "Option"],
+  [
+    "newtype Id = number data Box { Wrap(value: Id) }",
+    "Box",
+    "Box.Wrap(Id(x))",
+    "Box",
+    "Wrap",
+    "Id",
+  ],
+])(
+  "%s %s binds the first payload read in live and v6",
+  async (decl, type, pattern, owner, tag, inner) => {
+    const source = `${decl}
+    machine M {
+      events { GO(v: ${type}) }
+      ruleset read -> number { event.v is ${pattern} => x _ => 0 }
+      initial A
+      state A { on GO -> A }
+    }`
+    const live = await loadLiveRules(source)
+    assert(live.ok, JSON.stringify(live.diagnostics))
+    const aot = await compileFixture<{ evalRule_read(input: LiveEvalInput): number }>(source, "v6")
+    for (const run of [
+      (input: LiveEvalInput) => live.bundle.evaluateRuleset("read", input).value,
+      (input: LiveEvalInput) => aot.evalRule_read(input),
+    ]) {
+      let reads = 0
+      const v = {
+        _adt: owner,
+        _tag: tag,
+        get value() {
+          if (++reads > 1) return { _adt: "Option", _tag: "None" }
+          return inner === "Id"
+            ? { _tag: "Id", value: 7 }
+            : { _adt: "Option", _tag: "Some", value: 7 }
+        },
+      }
+      expect({ result: run({ context: {}, event: { type: "GO", v } }), reads }).toEqual({
+        result: 7,
+        reads: 1,
+      })
+    }
+  },
+)
