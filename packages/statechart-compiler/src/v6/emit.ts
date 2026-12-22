@@ -107,7 +107,7 @@ function contextConfig(machine: MachineIR) {
 }
 
 function emitMachine(machine: MachineIR, types: ModuleIR["types"]) {
-  if (!machine.initial) unsupported(machine, "missing initial")
+  if (machine.states.length && !machine.initial) unsupported(machine, "missing initial")
   const actions = machine.slots.filter((slot) => slot.kind === "action")
   const guards = machine.slots.filter((slot) => slot.kind === "guard")
   const actors = actorCallbacks(machine)
@@ -140,7 +140,7 @@ function emitMachine(machine: MachineIR, types: ModuleIR["types"]) {
   if (actors.length) groups.push(`actors: { ${actors.join("; ")} }`)
   const checks = machine.slots.map((slot) => {
     const group = slot.kind + "s"
-    return `if (typeof impl?.${group}?.${slot.name} !== "function") throw new TypeError("${name} requires ${group}.${slot.name}")`
+    return `if (typeof impl?.${group}?.${slot.name} !== "function") throw new globalThis.TypeError("${name} requires ${group}.${slot.name}")`
   })
   const events = machine.events.map(
     (event) => `${event.name}: $types<${fields(event.params, machine)}>()`,
@@ -154,7 +154,7 @@ function config${name}${generic}(impl: $${name}Implementations${generic}) {
   return {
     id: "${name}",
     ${contextConfig(machine)}
-    initial: "${machine.initial}",
+    ${machine.initial ? `initial: "${machine.initial}",` : ""}
     states: {
       ${machine.states.map((state) => stateConfig(machine, state, types)).join(",\n      ")}
     }

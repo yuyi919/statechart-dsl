@@ -244,3 +244,60 @@ console.log(JSON.stringify(log))
   const output = execFileSync(process.execPath, [join(stage, "clock.mts")], { encoding: "utf8" })
   expect(JSON.parse(output)).toEqual(Array(7).fill("xstate.after.5.Clock.top.a"))
 })
+
+test("rule-only machines expose a factory without synthetic states", async ({ onTestFinished }) => {
+  const { source } = fixture(onTestFinished)
+  writeFileSync(
+    source,
+    `machine Policy {
+    context { amount: number = 5 }
+    facts { positive = ctx.amount > 0 }
+    ruleset accept strategy first -> boolean { | facts.positive => true _ => false }
+  }`,
+  )
+  const [doc] = await loadDocuments([source])
+  const code = emitSource(compileModuleIR(doc!.parseResult.value))
+  expect(code).toContain("implementPolicy")
+  expect(code).not.toContain("initial:")
+  const dir = process.env.STATECLAUSE_V6_DIR
+  if (!dir) return
+  const stage = mkdtempSync(join(dir, ".policy-"))
+  onTestFinished(() => rmSync(stage, { recursive: true, force: true }))
+  const file = join(stage, "policy.mts")
+  writeFileSync(
+    file,
+    code +
+      `
+import { createActor } from "xstate"
+const actor = createActor(implementPolicy({})).start()
+const { context } = actor.getSnapshot()
+console.log(rulesPolicy.evalRule_accept({ context, event: { type: "CHECK" } }))
+actor.stop()
+`,
+  )
+  execFileSync(
+    process.execPath,
+    [
+      join(dir, "node_modules/typescript/bin/tsc"),
+      "--ignoreConfig",
+      "--strict",
+      "--module",
+      "NodeNext",
+      "--target",
+      "ES2024",
+      "--noEmit",
+      file,
+    ],
+    { stdio: "inherit" },
+  )
+  expect(execFileSync(process.execPath, [file], { encoding: "utf8" }).trim()).toBe("true")
+})
+
+test("a TypeError ADT cannot shadow required-slot errors", async ({ onTestFinished }) => {
+  const { source } = fixture(onTestFinished)
+  writeFileSync(source, "data TypeError { Bad }\n" + readFileSync(source, "utf8"))
+  const [doc] = await loadDocuments([source])
+  expect(emitSource(compileModuleIR(doc!.parseResult.value))).toContain(
+    'new globalThis.TypeError("Gate requires actions.note")',
+  )
+})
