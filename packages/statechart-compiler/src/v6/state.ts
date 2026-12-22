@@ -5,7 +5,7 @@ import { type Bindings, fields, unsupported, value } from "./types.js"
 // absolute #Machine.path references to nodes with no schema of their own.
 export function stateContracts(machine: MachineIR) {
   const nodes = new Map<string, StateIR>()
-  let enabled = false
+  const contracted = new Set<StateIR>()
   function visit(states: StateIR[], parent = ""): string {
     return states
       .map((state) => {
@@ -17,10 +17,11 @@ export function stateContracts(machine: MachineIR) {
         if (state.refinements)
           schemas.push(`context: $types<${fields(state.refinements, machine)}>()`)
         if (schemas.length) {
-          enabled = true
+          contracted.add(state)
           entries.push(`schemas: { ${schemas.join(", ")} }`)
         }
         if (state.children.length) entries.push(`states: { ${visit(state.children, path + ".")} }`)
+        if (state.children.some((child) => contracted.has(child))) contracted.add(state)
         return `${state.name}: { ${entries.join(", ")} }`
       })
       .join(", ")
@@ -43,7 +44,7 @@ export function stateContracts(machine: MachineIR) {
       ? `initial: { target: ${target}, input: ${input(prefix + owner.initial, owner.initialArgs)} }`
       : "initial: " + target
   }
-  return { nodes, input, initial, setup: enabled ? `states: { ${tree} },` : "" }
+  return { nodes, input, initial, contracted, setup: contracted.size ? `states: { ${tree} },` : "" }
 }
 
 export type Contracts = ReturnType<typeof stateContracts>

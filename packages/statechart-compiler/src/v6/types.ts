@@ -151,6 +151,9 @@ export function typedValue(
     const [root, ...keys] = path.split(".")
     if (!root) return
     let base = bindings?.get(root)
+    // State input has a known shape even in hooks and invoke. Use the same
+    // optional chain as transition arguments, including string.length.
+    if (base === "input") return
     if (!base && (root === "context" || root === "ctx")) base = "context"
     if (!base && root === "event") base = "event"
     if (!base && root === "facts") base = buildingFacts ? "$fact$" + keys.shift() : "facts"

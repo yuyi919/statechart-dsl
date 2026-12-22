@@ -15,6 +15,23 @@ test("state input lifetime, transition scope and snapshot narrowing", async ({
   writeFileSync(
     source,
     `
+machine Nested {
+  actions { log(value: number) }
+  actors { watch(value: number): Promise<string> }
+  events { SELF LEAVE }
+  initial Parent
+  state Parent {
+    initial Child("hello")
+    on SELF -> Parent
+    state Child(text: string) {
+      entry log(input.text.length)
+      exit log(input.text.length)
+      invoke watch(input.text.length) {}
+      on LEAVE -> Outside / log(input.text.length)
+    }
+  }
+  state Outside
+}
 machine Literal {
   context { value: string | null = "ok" }
   events { FIRE }

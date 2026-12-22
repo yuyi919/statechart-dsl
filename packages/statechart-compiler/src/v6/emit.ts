@@ -62,8 +62,14 @@ function renderEdge(
   const parts = []
   // In beta.14 an absolute transition to a parent restarts it. A targetless
   // result selects this handler (even when empty) and keeps active inputs.
-  const active = edge.target === path || path.startsWith(edge.target + ".")
-  if (!(active && contracts.nodes.get(edge.target)?.params)) {
+  // A compound self-transition can also restart children without their input.
+  const target = contracts.nodes.get(edge.target)
+  const retain =
+    target &&
+    (edge.target === path
+      ? contracts.contracted.has(target)
+      : target.params && path.startsWith(edge.target + "."))
+  if (!retain) {
     parts.push(`target: "#${machine.name}.${edge.target}"${contracts.setup ? " as const" : ""}`)
   }
   if (edge.targetArgs)

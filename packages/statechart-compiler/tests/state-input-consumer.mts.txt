@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { setImmediate } from "node:timers/promises"
 import { createActor, SimulatedClock } from "xstate"
-import { implementDemo, implementBranch, implementLiteral } from "./machines.mjs"
+import { implementDemo, implementBranch, implementLiteral, implementNested } from "./machines.mjs"
 
 const seen: string[] = []
 const log = (value: string) => {
@@ -113,3 +113,32 @@ clock.increment(1000)
 assert.deepEqual(branch.getSnapshot().getInputs(), { "Branch.Waiting": { reason: "bound" } })
 assert.deepEqual(seen.slice(-2), ["first", "first"])
 branch.stop()
+
+const lengths: number[] = []
+const watched: number[] = []
+const nested = createActor(
+  implementNested({
+    actions: {
+      log(value) {
+        lengths.push(value)
+      },
+    },
+    actors: {
+      watch(value) {
+        watched.push(value)
+        return new Promise<string>(() => {})
+      },
+    },
+  }),
+).start()
+const initialChild = nested.getSnapshot().getInputs()["Nested.Parent.Child"]
+assert.deepEqual(lengths, [5])
+assert.deepEqual(watched, [5])
+nested.send({ type: "SELF" })
+assert.equal(nested.getSnapshot().getInputs()["Nested.Parent.Child"], initialChild)
+assert.deepEqual(lengths, [5])
+assert.deepEqual(watched, [5])
+nested.send({ type: "LEAVE" })
+assert.deepEqual(lengths, [5, 5, 5])
+assert.deepEqual(nested.getSnapshot().getInputs(), {})
+nested.stop()
