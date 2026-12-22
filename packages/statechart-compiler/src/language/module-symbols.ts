@@ -12,6 +12,13 @@ import {
 } from "langium"
 import {
   isCallOrPathValue,
+  isMatchArm,
+  isNamedPatternArg,
+  isPositionalPatternArg,
+  isRecordPattern,
+  isRuleArm,
+  isRuleCompareOrMatch,
+  type Pattern,
   isConstructorPattern,
   isModel,
   isNamedTypeRef,
@@ -62,6 +69,56 @@ export function machineTypes(machine: Machine, model: Model = machine.$container
   return [...model.declarations, ...machine.typeDecls, ...importedTypes(model, machine).keys()]
 }
 
+export function collectPatternBindings(pattern: Pattern | undefined, out: Set<string>): void {
+  if (!pattern) return
+  if (isRecordPattern(pattern)) {
+    for (const field of pattern.fields) {
+      if (field.pattern) {
+        collectPatternBindings(field.pattern, out)
+      } else {
+        out.add(field.name)
+      }
+    }
+    return
+  }
+  if (isConstructorPattern(pattern)) {
+    for (const arg of pattern.args) {
+      if (isNamedPatternArg(arg)) {
+        collectPatternBindings(arg.pattern, out)
+      } else if (isPositionalPatternArg(arg) && arg.binding) {
+        out.add(arg.binding)
+      }
+    }
+  }
+}
+
+// Only a direct 'is' condition binds variables for its arm's result.
+// Nested patterns still bind inside their own 'where' clauses.
+function isBoundValue(node: AstNode, name: string): boolean {
+  const bindings = new Set<string>()
+  for (let child = node; child.$container; child = child.$container) {
+    const parent = child.$container
+    if (isMatchArm(parent)) collectPatternBindings(parent.pattern, bindings)
+    if (isRuleCompareOrMatch(parent) && parent.whereClause === child)
+      collectPatternBindings(parent.pattern, bindings)
+    if (isRuleArm(parent) && parent.result === child && isRuleCompareOrMatch(parent.condition))
+      collectPatternBindings(parent.condition.pattern, bindings)
+    if (bindings.has(name)) return true
+  }
+  return false
+}
+
+const valueRoots = new Set(["ctx", "context", "event", "facts"])
+
+export function referencedTypeName(node: AstNode): string | undefined {
+  if (isNamedTypeRef(node)) return node.name
+  if (isConstructorPattern(node)) return node.name?.split(".")[0]
+  if (!isCallOrPathValue(node)) return undefined
+  const name = node.path?.split(".")[0]
+  if (!name || valueRoots.has(name) || isBoundValue(node, name)) return undefined
+  return name
+}
+
 // Carry the original use site through the dependency graph so that an error
 // in a shared type is also visible when only its consumer is checked.
 export function importedTypes(model: Model, machine?: Machine): Map<TopLevelDecl, AstNode> {
@@ -74,13 +131,7 @@ export function importedTypes(model: Model, machine?: Machine): Map<TopLevelDecl
   for (const root of pending) {
     const origin = isModel(root) || isMachine(root) ? undefined : imports.get(root)
     for (const node of AstUtils.streamAllContents(root)) {
-      const path =
-        isNamedTypeRef(node) || isConstructorPattern(node)
-          ? node.name
-          : isCallOrPathValue(node)
-            ? node.path
-            : undefined
-      const name = path?.split(".")[0]
+      const name = referencedTypeName(node)
       if (!name) continue
       const entries = byName.get(name)
       const decl = entries?.[0]

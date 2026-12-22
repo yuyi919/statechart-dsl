@@ -1,4 +1,11 @@
-import { getModuleSymbols, sharedTypes, importedTypes } from "./module-symbols.js"
+import {
+  collectPatternBindings,
+  referencedTypeName,
+  machineTypes,
+  getModuleSymbols,
+  sharedTypes,
+  importedTypes,
+} from "./module-symbols.js"
 import { AstUtils, GrammarUtils, type ValidationAcceptor, type ValidationChecks } from "langium"
 import {
   collectMachineFacts,
@@ -22,17 +29,16 @@ import {
   isMachine,
   isMatchTransitionBody,
   isModel,
-  isNamedPatternArg,
   isNamedTypeRef,
   isNewtypeDecl,
   isNumberLiteral,
   isParallelState,
-  isPositionalPatternArg,
-  isRecordPattern,
   isRecordType,
   isStringLiteral,
   isWildcardPattern,
   type ActionCall,
+  type CallOrPathValue,
+  type ConstructorPattern,
   type CompoundState,
   type DataDecl,
   type FactDecl,
@@ -44,7 +50,6 @@ import {
   type MatchTransitionBody,
   type Model,
   type NamedTypeRef,
-  type Pattern,
   type RecordType,
   type Region,
   type RulesetDecl,
@@ -62,11 +67,14 @@ export function registerValidationChecks(services: StatechartServices): void {
     Model: [validator.checkModuleNames, validator.checkImportedTypes],
     DataDecl: [validator.checkUniqueDataVariants],
     NamedTypeRef: [validator.checkNamedTypeRef],
+    CallOrPathValue: [validator.checkConstructorReference],
+    ConstructorPattern: [validator.checkConstructorReference],
     RecordType: [validator.checkRecordNoReservedFields],
     RulesetDecl: [validator.checkRulesetWildcardPosition],
     MatchTransitionBody: [validator.checkMatchExhaustiveness],
     MatchArm: [validator.checkMatchArmActionBindings],
     Machine: [
+      validator.checkPrivateTypes,
       validator.checkMachineHasInitial,
       validator.checkEventFields,
       validator.checkRulesetNames,
@@ -154,6 +162,39 @@ export class StatechartValidator {
     }
   }
 
+  checkPrivateTypes = (machine: Machine, accept: ValidationAcceptor): void => {
+    if (!machine.typeDecls.length) return
+    const types = machineTypes(machine)
+    for (const node of machine.typeDecls) {
+      const other = types.find((d) => d !== node && d.name === node.name)
+      if (!other) continue
+      const range = GrammarUtils.findNodeForProperty(other.$cstNode, "name")?.range
+      if (!range) continue
+      const uri = AstUtils.getDocument(other).uri.toString()
+      accept("error", `Duplicate type '${node.name}' in machine '${machine.name}'.`, {
+        node,
+        property: "name",
+        code: "duplicate-machine-type",
+        relatedInformation: [{ location: { uri, range }, message: "Other declaration" }],
+      })
+    }
+  }
+
+  checkConstructorReference = (
+    node: CallOrPathValue | ConstructorPattern,
+    accept: ValidationAcceptor,
+  ): void => {
+    const name = referencedTypeName(node)
+    if (!name) return
+    const model = AstUtils.getContainerOfType(node, isModel)
+    if (!model || (getModuleSymbols(model).byName.get(name)?.length ?? 0) < 2) return
+    const machine = AstUtils.getContainerOfType(node, isMachine)
+    if (machine?.typeDecls.some((d) => d.name === name)) return
+    const message = `Ambiguous type '${name}'.`
+    if (isCallOrPathValue(node)) accept("error", message, { node, property: "path" })
+    else accept("error", message, { node, property: "name" })
+  }
+
   checkImportedTypes = (model: Model, accept: ValidationAcceptor): void => {
     for (const [decl, origin] of importedTypes(model)) {
       // Use the same checks regardless of the order in which documents validate.
@@ -181,11 +222,12 @@ export class StatechartValidator {
     const model = AstUtils.getContainerOfType(node, isModel)
     const local = machine?.typeDecls ?? []
     const shared = sharedTypes(model)
-    if (model && (getModuleSymbols(model).byName.get(name)?.length ?? 0) > 1) {
+    const privateType = local.some((d) => d.name === name)
+    if (!privateType && model && (getModuleSymbols(model).byName.get(name)?.length ?? 0) > 1) {
       accept("error", `Ambiguous type '${name}'.`, { node, property: "name" })
       return
     }
-    const declared = local.some((d) => d.name === name) || shared.some((d) => d.name === name)
+    const declared = privateType || shared.some((d) => d.name === name)
     const expected = declared ? 0 : builtinTypeArity.get(name)
     if (expected === undefined) {
       const names = new Set([
@@ -614,29 +656,6 @@ function checkArgCount(
       `${kind} '${decl.name}' expects ${decl.params.length} argument(s), but got ${args.length}.`,
       { node },
     )
-  }
-}
-
-function collectPatternBindings(pattern: Pattern | undefined, out: Set<string>): void {
-  if (!pattern) return
-  if (isRecordPattern(pattern)) {
-    for (const field of pattern.fields) {
-      if (field.pattern) {
-        collectPatternBindings(field.pattern, out)
-      } else {
-        out.add(field.name)
-      }
-    }
-    return
-  }
-  if (isConstructorPattern(pattern)) {
-    for (const arg of pattern.args) {
-      if (isNamedPatternArg(arg)) {
-        collectPatternBindings(arg.pattern, out)
-      } else if (isPositionalPatternArg(arg) && arg.binding) {
-        out.add(arg.binding)
-      }
-    }
   }
 }
 

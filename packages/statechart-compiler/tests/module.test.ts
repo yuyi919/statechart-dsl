@@ -103,3 +103,64 @@ test("an invalid transitive type fails at its use without poisoning unrelated co
   })
   expect(ok.diagnostics).toEqual([])
 })
+
+test("private type names must be unique within each generated machine", async () => {
+  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+  await parse("type Token = string", { documentUri: "file:///a/base.sc" })
+  await parse("type Box = { payload: Token }", { documentUri: "file:///a/box.sc" })
+  const doc = await parse(
+    `
+    machine A { type Token = number events { E(box: Box) } }
+    machine B { type Token = number events { E(id: Token) } }
+    machine C { type X = number newtype X = string }
+  `,
+    { documentUri: "file:///a/main.sc", validation: true },
+  )
+  const errors = doc.diagnostics ?? []
+  expect(errors.map((d) => doc.textDocument.getText(d.range))).toEqual(["Token", "X", "X"])
+  expect(errors[0]?.relatedInformation?.[0]?.location.uri).toBe("file:///a/base.sc")
+  const single = await validateStatechartSource("type X = number machine D { type X = string }")
+  expect(single.ok).toBe(false)
+})
+
+test("ambiguous constructor values and patterns fail at their use, excluding bound values", async () => {
+  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+  for (const file of ["a", "b"]) {
+    await parse("data Answer { No } data ctx { No } data event { No }", {
+      documentUri: "file:///a/" + file + ".sc",
+    })
+  }
+  const doc = await parse(
+    `machine Main {
+    context { input: unknown }
+    events { Read(x: unknown) }
+    actions { take(x: unknown) }
+    ruleset decide -> unknown {
+      | ctx.input is Answer.No => event.x
+      | ctx.input is { Answer } where Answer == true => Answer
+      _ => false
+    }
+    initial idle state idle { entry take(Answer.No) }
+  }`,
+    { documentUri: "file:///a/main.sc", validation: true },
+  )
+  const errors = doc.diagnostics?.filter((d) => d.severity === 1) ?? []
+  expect(errors.map((d) => d.message)).toEqual(Array(2).fill("Ambiguous type 'Answer'."))
+  expect(errors.map((d) => doc.textDocument.getText(d.range))).toEqual(["Answer.No", "Answer.No"])
+})
+
+test("workspace indexing includes hidden .sc files like the CLI", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "sc-hidden-"))
+  try {
+    const { WorkspaceManager, DocumentBuilder, LangiumDocuments } =
+      createStatechartServices(NodeFileSystem).shared.workspace
+    const main = URI.file(join(dir, "main.sc"))
+    writeFileSync(main.fsPath, "machine Main { context { id: Key } }")
+    writeFileSync(join(dir, ".types.sc"), "type Key = string")
+    await WorkspaceManager.initializeWorkspace([{ name: "test", uri: URI.file(dir).toString() }])
+    await DocumentBuilder.update([main], [])
+    expect(LangiumDocuments.getDocument(main)?.diagnostics).toEqual([])
+  } finally {
+    rmSync(dir, { force: true, recursive: true })
+  }
+})

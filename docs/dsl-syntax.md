@@ -97,7 +97,7 @@ machine Greeting {
 | `type Payload = { score: number, note?: string }`     | 对象结构类型（`?` 表示可选）。**禁止在 `{ ... }` 内使用 `_tag` 或 `_adt`**（与上面两种类型的内部标签冲突） |
 | `type Mixed = Decision \| UserId \| "bypass" \| null` | 自由混用多种类型、字符串/数字字面量与 `null`                                                               |
 
-命名类型可以前向引用。CLI 与语言服务器把同一目录中的 `.sc` 文件视为一个模块。顶层 `data`、`newtype`、`type` 和 `machine` 共用名称，重名时在两处声明上报错。类型可以单独放在同目录的 `types.sc` 中，机内声明只在该机内可见。子目录和相邻目录各自独立。浏览器和 MCP 接收独立源码时只使用该文本中的声明。
+命名类型可以前向引用。CLI 与语言服务器把同一目录中的 `.sc` 文件视为一个模块。顶层 `data`、`newtype`、`type` 和 `machine` 共用名称，重名时在两处声明上报错。类型可以单独放在同目录的 `types.sc` 中，机内声明只在该机内可见。不同机器可以声明同名私有类型。单台机器的私有类型不能重名，也不能与同一生成文件中的顶层类型重名，包括经其他类型间接引入的声明。子目录和相邻目录各自独立。浏览器和 MCP 接收独立源码时只使用该文本中的声明。
 
 例如，`types.sc` 声明 `newtype OrderId = string`，同目录的 `orders.sc` 可直接写 `machine Orders { events { LOAD(id: OrderId) } }`。CLI 检查单个文件时会验证它引用的共享类型。检查目录时会报告所有文件的错误。当前 `invoke` 仍引用本机声明的 actor。
 

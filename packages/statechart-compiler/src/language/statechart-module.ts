@@ -1,5 +1,5 @@
 import { ModuleDocumentBuilder } from "./module-symbols.js"
-import { type Module, inject, URI } from "langium"
+import { type Module, inject, URI, DefaultWorkspaceManager, type FileSystemNode } from "langium"
 import {
   createDefaultModule,
   createDefaultSharedModule,
@@ -32,12 +32,19 @@ export const StatechartModule: Module<
   },
 }
 
+class ModuleWorkspaceManager extends DefaultWorkspaceManager {
+  override shouldIncludeEntry(entry: FileSystemNode): boolean {
+    return (entry.isFile && entry.uri.path.endsWith(".sc")) || super.shouldIncludeEntry(entry)
+  }
+}
+
 export function createStatechartServices(context: DefaultSharedModuleContext): {
   shared: LangiumSharedServices
   Statechart: StatechartServices
 } {
   const shared = inject(createDefaultSharedModule(context), StatechartGeneratedSharedModule, {
     workspace: {
+      WorkspaceManager: (services: LangiumSharedServices) => new ModuleWorkspaceManager(services),
       DocumentBuilder: (services: LangiumSharedServices) => new ModuleDocumentBuilder(services),
     },
   })
