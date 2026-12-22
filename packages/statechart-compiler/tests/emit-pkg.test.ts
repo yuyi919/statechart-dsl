@@ -1,0 +1,121 @@
+import {
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { Command } from "commander"
+import { expect, test, vi } from "vite-plus/test"
+import { generateFromModel } from "../src/cli/generator.js"
+import { writePackage } from "../src/cli/write-package.js"
+import { loadDocuments } from "../src/cli/cli-util.js"
+import { compileModuleIR } from "../src/ir/lower.js"
+import { emitSource } from "../src/v6/emit.js"
+
+vi.mock("../src/cli/generator.js", () => ({
+  generateFromModel: vi.fn(() => {
+    throw new Error("unexpected v5 generator")
+  }),
+  compileMachineToXState: vi.fn(() => {
+    throw new Error("unexpected v5 compiler")
+  }),
+}))
+
+function fixture(cleanup: (fn: () => void) => void) {
+  const root = mkdtempSync(join(tmpdir(), "emit-pkg-"))
+  cleanup(() => rmSync(root, { force: true, recursive: true }))
+  const source = join(root, "gate.sc")
+  const dest = join(root, "generated")
+  writeFileSync(
+    join(root, "types.sc"),
+    `type Code = string
+type R0 = Code
+type GateImplementations = string
+type setup = string
+type Enqueue = number`,
+  )
+  writeFileSync(
+    source,
+    `machine Gate {
+    events { OPEN(code: Code) RESET }
+    actions { note(code: R0, attempt: Enqueue) }
+    initial locked
+    state locked { on OPEN -> unlocked / note(event.code, 1) on RESET -> locked / note(event.type, 2) }
+    final unlocked
+  }`,
+  )
+  return { root, source, dest }
+}
+
+test("emit-pkg command uses the serializable module IR without v5 generation", async ({
+  onTestFinished,
+}) => {
+  const { root, source, dest } = fixture(onTestFinished)
+  const parse = vi.spyOn(Command.prototype, "parse").mockReturnThis()
+  const lower = vi.spyOn(await import("../src/ir/lower.js"), "compileModuleIR")
+  try {
+    await import("../src/cli/main.js")
+    const cli = parse.mock.contexts[0]
+    expect.assert(cli instanceof Command)
+    await cli.parseAsync(["emit-pkg", root, "-d", dest], { from: "user" })
+    expect(lower).toHaveBeenCalledOnce()
+    expect(generateFromModel).not.toHaveBeenCalled()
+    const emitted = readFileSync(join(dest, "src/index.ts"), "utf8")
+    expect(emitted).toBe(emitSource(JSON.parse(JSON.stringify(lower.mock.results[0]!.value))))
+    expect(emitted).toContain("export type Code = string")
+    expect(emitted).toContain("implementGate")
+    expect(emitted).toContain("enqueue(impl.actions.note, event.type, 2)")
+    expect(emitted).toContain("arg0: R0, arg1: Enqueue")
+    expect(emitted).not.toContain("file://")
+    expect(emitted).not.toContain(source)
+  } finally {
+    parse.mockRestore()
+    lower.mockRestore()
+  }
+})
+
+test("preflight protects existing files, directory links and modified generated files", async ({
+  onTestFinished,
+}) => {
+  const { root, source, dest } = fixture(onTestFinished)
+  const [doc] = await loadDocuments([source])
+  const ir = compileModuleIR(doc!.parseResult.value)
+  const emit = () => writePackage(ir, dest, "example")
+  mkdirSync(dest)
+  const src = join(dest, "src")
+  symlinkSync(root, src, "junction")
+  expect(emit).toThrow(/real directory/)
+  expect(readdirSync(dest)).toEqual(["src"])
+  rmSync(src)
+  mkdirSync(src)
+  const entry = join(src, "index.ts")
+  writeFileSync(entry, "host")
+  expect(emit).toThrow(/overwrite/)
+  expect(readFileSync(entry, "utf8")).toBe("host")
+  expect(readdirSync(dest)).toEqual(["src"])
+  rmSync(entry)
+  emit()
+  const before = readFileSync(entry, "utf8")
+  ir.machines[0]!.name = "Other"
+  emit()
+  expect(readFileSync(entry, "utf8")).not.toBe(before)
+  writeFileSync(entry, "host edit")
+  expect(emit).toThrow(/overwrite/)
+  expect(readFileSync(entry, "utf8")).toBe("host edit")
+})
+
+test("unsupported syntax never falls back or emits a partial package", async ({
+  onTestFinished,
+}) => {
+  const { root, source, dest } = fixture(onTestFinished)
+  writeFileSync(source, `machine Gate { initial outer state outer { initial inner final inner } }`)
+  const [doc] = await loadDocuments([source])
+  const ir = compileModuleIR(doc!.parseResult.value)
+  expect(() => writePackage(ir, dest, "example")).toThrow(/gate.sc:1: .*nested states/)
+  expect(readdirSync(root)).not.toContain("generated")
+})

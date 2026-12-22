@@ -29,6 +29,7 @@ function emitType(type: TypeIR, owner: { source: SourceSpan }): string {
 }
 
 function fields(params: (ParamIR & { optional?: boolean })[]) {
+  if (!params.length) return "{}"
   return `{ ${params.map((p) => `${p.name}${p.optional ? "?" : ""}: ${emitType(p.type, p)}`).join(", ")} }`
 }
 
@@ -64,18 +65,31 @@ function stateConfig(machine: MachineIR, state: StateIR) {
       body.push(`enqueue(${["impl.actions." + action.name, ...args(action, !!event)].join(", ")})`)
     }
     body.push(`return { target: ${JSON.stringify(edge.target)} }`)
-    const param = event ? `{ event }: { event: ${fields(event.params)} }` : "_: unknown"
+    const param = event
+      ? `{ event }: { event: { type: "${event.name}" } & ${fields(event.params)} }`
+      : "_: unknown"
     table.set(
       key,
-      `${key}: (${param}, enqueue: Enqueue) => {
-          ${body.join("\n          ")}
-        }`,
+      `${key}: (${param}, enqueue: $Enqueue) => {
+            ${body.join("\n            ")}
+          }`,
     )
   }
-  return `${state.name}: {
-      on: { ${[...on.values()].join(",\n        ")} },
-      after: { ${[...after.values()].join(",\n        ")} }
-    }`
+  const sections = []
+  for (const [trigger, table] of [
+    ["on", on],
+    ["after", after],
+  ] as const) {
+    if (table.size)
+      sections.push(`${trigger}: {
+          ${[...table.values()].join(",\n          ")}
+        }`)
+  }
+  return sections.length
+    ? `${state.name}: {
+        ${sections.join(",\n        ")}
+      }`
+    : `${state.name}: {}`
 }
 
 function emitMachine(machine: MachineIR) {
@@ -93,11 +107,12 @@ function emitMachine(machine: MachineIR) {
   if (actor) unsupported(actor, "actor slots")
   const { name } = machine
   for (const key of [...machine.events, ...machine.slots, ...machine.states]) {
-    if (key.name === "__proto__" || key.name === "constructor" || key.name === "toString")
-      unsupported(key, key.name)
+    if (Object.hasOwn(Object.prototype, key.name)) unsupported(key, key.name)
   }
+  // The DSL excludes $ in identifiers. Keep helper and generic names distinct
+  // from user aliases even inside the configuration factory.
   const groups = []
-  const results = actions.map((_, i) => "R" + i)
+  const results = actions.map((_, i) => "$R" + i)
   const generic = results.length ? "<" + results.join(", ") + ">" : ""
   for (const [kind, slots] of [
     ["actions", actions],
@@ -107,7 +122,7 @@ function emitMachine(machine: MachineIR) {
     const callbacks = slots.map((slot, i) => {
       const params = slot.params.map((p, index) => `arg${index}: ${emitType(p.type, p)}`)
       const result =
-        slot.kind === "guard" ? "boolean" : `R${i} & ([R${i}] extends [void] ? void : never)`
+        slot.kind === "guard" ? "boolean" : `$R${i} & ([$R${i}] extends [void] ? void : never)`
       return `${slot.name}: (${params.join(", ")}) => ${result}`
     })
     groups.push(`${kind}: { ${callbacks.join("; ")} }`)
@@ -116,13 +131,13 @@ function emitMachine(machine: MachineIR) {
     const group = slot.kind + "s"
     return `if (typeof impl?.${group}?.${slot.name} !== "function") throw new TypeError("${name} requires ${group}.${slot.name}")`
   })
-  const events = machine.events.map((event) => `${event.name}: types<${fields(event.params)}>()`)
+  const events = machine.events.map((event) => `${event.name}: $types<${fields(event.params)}>()`)
   return `
-type ${name}Implementations${generic} = {
+type $${name}Implementations${generic} = {
   ${groups.join("\n  ")}
 }
 
-function config${name}${generic}(impl: ${name}Implementations${generic}) {
+function config${name}${generic}(impl: $${name}Implementations${generic}) {
   return {
     id: "${name}",
     initial: "${machine.initial}",
@@ -132,24 +147,35 @@ function config${name}${generic}(impl: ${name}Implementations${generic}) {
   } as const
 }
 
-export function implement${name}${generic}(impl: ${name}Implementations${generic}) {
+export function implement${name}${generic}(impl: $${name}Implementations${generic}) {
   ${checks.join("\n  ")}
-  return setup({
+  return $setup({
     schemas: { events: { ${events.join(", ")} } },
   }).createMachine(config${name}(impl))
 }
 `
 }
 
+// Public type aliases become bindings in an ES module.
+const reservedTypes = new Set(
+  `any await bigint boolean break case catch class const continue debugger default delete do
+   else enum export extends false finally for function if implements import in instanceof
+   interface let never new null number object package private protected public return static
+   string super switch symbol this throw true try typeof undefined unknown var void while with yield`.split(
+    /\s+/,
+  ),
+)
+
 export function emitSource(ir: ModuleIR) {
   if (!ir.machines.length) throw new Error("emit-pkg requires at least one machine")
   const types = ir.types.map((t) => {
     if (t.kind !== "type") unsupported(t, t.kind)
+    if (reservedTypes.has(t.name)) unsupported(t, "reserved type name " + t.name)
     return `export type ${t.name} = ${emitType(t.type, t)}`
   })
-  return `import { setup, types } from "xstate"
+  return `import { setup as $setup, types as $types } from "xstate"
 
-type Enqueue = <Args extends unknown[]>(action: (...args: Args) => void, ...args: Args) => void
+type $Enqueue = <Args extends unknown[]>(action: (...args: Args) => void, ...args: Args) => void
 ${types.join("\n")}
 ${ir.machines.map(emitMachine).join("")}`
 }
