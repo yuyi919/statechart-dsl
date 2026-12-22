@@ -27,9 +27,10 @@ test("MCP system prompt sections compose into a working machine", async () => {
 
 test("MCP manual complete program and contextual fragments validate", async () => {
   const parts = await guide("full-manual", "../../docs/dsl-syntax.md")
-  expect(parts).toHaveLength(5)
-  const [full, facts, arm, match, parallel] = parts
+  expect(parts).toHaveLength(6)
+  const [full, facts, counts, arm, match, parallel] = parts
   await valid(full!)
+  await valid(`machine Counts { events { A(n: number) B } ${counts} }`)
   await valid(`data Tone { Harsh(level:number) }
  machine Check { events { MSG(kind:string,intensity:number) } context { tone:Tone trust:number }
  ${facts} ruleset severity strategy max -> number { ${arm} } }`)
