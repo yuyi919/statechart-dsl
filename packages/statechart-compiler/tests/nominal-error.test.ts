@@ -158,3 +158,27 @@ test("live and generated matching reject malformed recursive and mapped error pa
   check({ ...valid, detail: { code: 1, next: { code: "bad" } } }, false)
   check(Object.assign(Object.create(valid), { _tag: "Failed", reason: "offline" }), false)
 })
+
+test.each(["message", "name"])("declared Error.%s overrides the built-in field", async (field) => {
+  const source = `error Error(${field}: number)
+  machine M {
+    context { e: Error = Error(1) }
+    ruleset msg -> number { _ => ctx.e.${field} }
+  }`
+  expect((await parse(source.replace("-> number", "-> string"))).errors).toContainEqual(
+    expect.stringMatching(/not assignable/),
+  )
+  expect((await parse(source)).errors).toEqual([])
+})
+
+test("built-in Error still exposes string fields", async () => {
+  const source = `machine M {
+    events { FAIL(e: Error) }
+    ruleset msg -> string { _ => event.e.message }
+    ruleset kind -> string { _ => event.e.name }
+  }`
+  expect((await parse(source)).errors).toEqual([])
+  expect((await parse(source.replace("-> string", "-> number"))).errors).toContainEqual(
+    expect.stringMatching(/not assignable/),
+  )
+})

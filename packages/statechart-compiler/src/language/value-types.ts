@@ -212,8 +212,8 @@ export class ValueTypes {
     if (typeof atom === "string") {
       if (atom === "any") return ["any"]
       if (primitive(atom) === "string" && key === "length") return ["number"]
-      if (atom === "Error" && (key === "name" || key === "message")) return ["string"]
       const decl = this.declarations.get(atom)
+      if (!decl && atom === "Error" && (key === "name" || key === "message")) return ["string"]
       if (isNewtypeDecl(decl) && key === "value") return this.resolve(decl.wrappedType)
       if (isErrorDecl(decl)) {
         if (key === "_tag") return [JSON.stringify(decl.name)]
