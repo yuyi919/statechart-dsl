@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { assert, expect, test } from "vite-plus/test"
-import { loadLiveRules, type LiveEvalInput } from "../src/browser.js"
+import { RuleStepLimitError, loadLiveRules, type LiveEvalInput } from "../src/browser.js"
 import { loadDocuments } from "../src/cli/cli-util.js"
 import { compileModuleIR } from "../src/ir/lower.js"
 import { emitSource } from "../src/v6/emit.js"
@@ -170,4 +170,79 @@ test("live and v6 distinguish Timeout() from a binding in nested error unions", 
   const missing = { context: { error: timeout }, event: check(err(timeout)) }
   expect(() => bundle.evaluateRuleset("decide", missing)).toThrow(TypeError)
   expect(() => aot.evalRule_decideWithTrace!(missing)).toThrow(TypeError)
+})
+
+const getterSource = `
+error Bad(x: number)
+error Wrapped(cause: Bad)
+error Maybe(value: Option<number>)
+error Many(xs: number[])
+machine M {
+  events { GO(error: unknown) }
+  ruleset ok -> number {
+    | event.error is Bad(n) => n
+    | event.error is Wrapped(cause: Bad(x: n)) => n
+    | event.error is Maybe(Option.Some(n)) => n
+    | event.error is Many(_) => 2
+    _ => 0
+  }
+}`
+
+test("error patterns bind the verified value once per arm in live and v6", async () => {
+  const live = await loadLiveRules(getterSource)
+  assert(live.ok, JSON.stringify(live.diagnostics))
+  const aot = await compileFixture<{
+    evalRule_okWithTrace(input: LiveEvalInput): { value: unknown }
+  }>(getterSource, "v6")
+  for (const run of [
+    (input: LiveEvalInput) => live.bundle.evaluateRuleset("ok", input),
+    (input: LiveEvalInput) => aot.evalRule_okWithTrace(input),
+  ]) {
+    let tags = 0
+    const value = {
+      _adt: "Option",
+      get _tag() {
+        return ++tags === 1 ? "Some" : "None"
+      },
+      value: 3,
+    }
+    expect
+      .soft(run({ context: {}, event: { type: "GO", error: { _tag: "Maybe", value } } }).value)
+      .toBe(3)
+    expect.soft(tags).toBe(1)
+    for (const nested of [false, true]) {
+      let reads = 0
+      const bad = {
+        _tag: "Bad",
+        get x() {
+          return ++reads === 1 ? 1 : "wrong"
+        },
+      }
+      const error = nested ? { _tag: "Wrapped", cause: bad } : bad
+      const input = { context: {}, event: { type: "GO", error } }
+      expect.soft(run(input).value).toBe(1)
+      expect.soft(reads).toBe(1)
+      expect.soft(run(input).value).toBe(0)
+    }
+  }
+})
+
+test("live error guards stop reading payload elements at the step limit", async () => {
+  const live = await loadLiveRules(getterSource, { maxSteps: 30 })
+  assert(live.ok)
+  let reads = 0
+  const xs = Array.from({ length: 100 }, () => 1)
+  Object.defineProperty(xs, 99, {
+    get() {
+      reads++
+      return 1
+    },
+  })
+  expect(() =>
+    live.bundle.evaluateRuleset("ok", {
+      context: {},
+      event: { type: "GO", error: { _tag: "Many", xs } },
+    }),
+  ).toThrow(RuleStepLimitError)
+  expect(reads).toBe(0)
 })

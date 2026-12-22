@@ -40,6 +40,23 @@ function pattern(
   const checks: string[] = []
   const bindings = new Map<string, string>()
   const locals: string[] = []
+  function hasError(p: PatternIR): boolean {
+    if (p.kind === "record") return p.fields.some((f) => hasError(f.pattern))
+    if (p.kind !== "constructor") return false
+    const decl =
+      machine.types.find((t) => t.name === p.name) ?? types.find((t) => t.name === p.name)
+    return decl?.kind === "error" || p.args.some((arg) => hasError(arg.pattern))
+  }
+  const needsReads = hasError(pat)
+  const steps: string[] = []
+  function child(p: PatternIR, ref: string, key: string): void {
+    if (p.kind === "wildcard") return
+    if (!needsReads) return visit(p, ref + "." + key)
+    const id = "$child" + steps.length
+    steps.push(`if (${checks.splice(0).join(" && ")}) {
+const ${id} = $read(${ref}, "${key}")`)
+    visit(p, id)
+  }
   function visit(p: PatternIR, ref: string) {
     switch (p.kind) {
       case "wildcard":
@@ -59,7 +76,7 @@ function pattern(
           checks.push(
             `"${field.name}" in ${ref} && globalThis.Object.hasOwn(${ref}, "${field.name}")`,
           )
-          visit(field.pattern, ref + "." + field.name)
+          child(field.pattern, ref, field.name)
         }
         return
       case "constructor": {
@@ -76,7 +93,20 @@ function pattern(
         const builtin = !decl && builtinVariant(p.name)
         if (!builtin && !variant && decl?.kind !== "newtype" && decl?.kind !== "error")
           unsupported(machine, "pattern " + p.name)
-        checks.push(`${constructorName(name, machine)}.is${tag ?? ""}(${ref})`)
+        if (decl?.kind === "error") {
+          checks.push(`$match$${typeName(name, machine)}(${ref}, $read)`)
+        } else {
+          const guard = `${constructorName(name, machine)}.is${tag ?? ""}`
+          // Preserve the generated predicate's narrowing while reusing any
+          // discriminator already validated by the enclosing error guard.
+          if (needsReads) {
+            checks.push(
+              `$matchTag(${ref}, ${guard}, $read, "${tag ?? name}"${tag ? `, "${name}"` : ""})`,
+            )
+            if (builtin && builtin.payload)
+              checks.push(`globalThis.Object.hasOwn(${ref}, "${builtin.payload.field}")`)
+          } else checks.push(`${guard}(${ref})`)
+        }
         p.args.forEach((arg, i) => {
           const key =
             arg.field ??
@@ -89,15 +119,22 @@ function pattern(
                   : "value")
           if (!key) unsupported(machine, "pattern argument " + p.name)
           checks.push(`globalThis.Object.hasOwn(${ref}, "${key}")`)
-          visit(arg.pattern, ref + "." + key)
+          child(arg.pattern, ref, key)
         })
       }
     }
   }
   visit(pat, subject)
-  return `if (${checks.join(" && ") || "true"}) {
+  const hit = `if (${checks.join(" && ") || "true"}) {
 ${locals.join("\n")}
 ${body(bindings)}
+}`
+  if (!needsReads) return hit
+  return `{
+const $read = $patternReads()
+${steps.join("\n")}
+${hit}
+${"}".repeat(steps.length)}
 }`
 }
 
@@ -348,6 +385,10 @@ export function emitPackageRules(ir: ModuleIR) {
     const name = typeName(type.name, machine)
     const list = machine ? internal : visible
     list.push(type.kind === "type" ? "type " + name : name)
+    if (type.kind === "error") {
+      if (!internal.includes("$patternReads")) internal.push("$patternReads", "$matchTag")
+      internal.push("$match$" + name)
+    }
     if (type.kind !== "type") internal.push(constructorName(type.name, machine))
   }
   const factories = new Set<string>()

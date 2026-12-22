@@ -1,4 +1,4 @@
-import { liveErrorGuards } from "./error-guards.js"
+import { liveErrorGuards, patternReads } from "./error-guards.js"
 import { bindingName } from "../language/constructors.js"
 import { buildTypeRegistry, type TypeRegistry } from "../language/rule-types.js"
 import { machineTypes } from "../language/module-symbols.js"
@@ -724,6 +724,7 @@ function matchPattern(
   bindings: Record<string, unknown>,
   types: LiveTypes,
   budget: StepBudget,
+  reads = patternReads(() => tick(budget)),
 ): boolean {
   tick(budget)
   if (isWildcardPattern(pattern)) {
@@ -742,9 +743,9 @@ function matchPattern(
       if (!Object.hasOwn(rec, field.name)) {
         return false
       }
-      const fieldVal = rec[field.name]
+      const fieldVal = reads.read(rec, field.name)
       if (field.pattern) {
-        if (!matchPattern(fieldVal, field.pattern, bindings, types, budget)) {
+        if (!matchPattern(fieldVal, field.pattern, bindings, types, budget, reads)) {
           return false
         }
       } else {
@@ -768,8 +769,12 @@ function matchPattern(
     if (["number", "string", "boolean"].includes(name)) return typeof value === name
     if (typeof value !== "object" || value === null) return false
     const rec = value as Record<string, unknown>
-    if (rec._tag !== (tag ?? name) || (tag ? rec._adt !== name : "_adt" in rec)) return false
-    if (types.errors.get(pattern.name)?.(value) === false) return false
+    if (
+      reads.read(rec, "_tag") !== (tag ?? name) ||
+      (tag ? reads.read(rec, "_adt") !== name : "_adt" in rec)
+    )
+      return false
+    if (types.errors.get(pattern.name)?.(value, reads) === false) return false
     const params = types.constructors.get(pattern.name)?.params
     return pattern.args.every((arg, i) => {
       const key = isNamedPatternArg(arg) ? arg.fieldName : params?.[i]?.name
@@ -777,11 +782,12 @@ function matchPattern(
         !!key &&
         Object.hasOwn(rec, key) &&
         matchPattern(
-          isWildcardPattern(arg.pattern) ? undefined : rec[key],
+          isWildcardPattern(arg.pattern) ? undefined : reads.read(rec, key),
           arg.pattern,
           bindings,
           types,
           budget,
+          reads,
         )
       )
     })

@@ -96,7 +96,14 @@ export function declaration(t: TypeDeclIR, machine?: MachineIR) {
   return `declare const ${brand}: unique symbol
 ${prefix}type ${name} = ${shape}
 ${prefix}const ${name} = ${factory}
-const ${constructorName(t.name, machine)} = ${name}`
+const ${constructorName(t.name, machine)} = ${name}${
+    t.kind === "error"
+      ? `
+function $match$${name}(v: unknown, read: globalThis.ReturnType<typeof $patternReads>): v is ${name} {
+  return $is$${name}(v, read)
+}`
+      : ""
+  }`
 }
 
 export function builtinDeclaration(name: string) {

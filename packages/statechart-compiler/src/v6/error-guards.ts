@@ -7,7 +7,7 @@ function predicate(g: Guard, v: string): string {
     case "literal":
       return `${v} === ${JSON.stringify(g.value)}`
     case "ref":
-      return `$is$${g.name}(${v}, active)`
+      return `$is$${g.name}(${v}, read, active)`
     case "union":
       return !g.members.length
         ? "false"
@@ -20,13 +20,13 @@ function predicate(g: Guard, v: string): string {
       for (const f of g.fields) {
         const key = JSON.stringify(f.name)
         const own = `globalThis.Object.hasOwn(${v}, ${key})`
-        const test = `(($field: unknown) => ${predicate(f.guard, "$field")})(globalThis.Reflect.get(${v}, ${key}))`
+        const test = `(($field: unknown) => ${predicate(f.guard, "$field")})(read(${v}, ${key}))`
         checks.push(f.optional ? `(!${own} || ${test})` : `${own} && ${test}`)
       }
       return "(" + checks.join(" && ") + ")"
     }
     case "dictionary":
-      return `(${object} && globalThis.Object.values(${v}).every(($item: unknown) => ${predicate(g.element, "$item")}))`
+      return `(${object} && globalThis.Object.keys(${v}).map(key => read(${v},key)).every(($item: unknown) => ${predicate(g.element, "$item")}))`
     case "array":
       return `(globalThis.Array.isArray(${v}) && globalThis.Array.from(${v}).every(($item: unknown) => ${predicate(g.element, "$item")}))`
     case "set":
@@ -51,7 +51,7 @@ function predicate(g: Guard, v: string): string {
         case "Promise":
           return `${v} instanceof globalThis.${g.name}`
         case "PromiseLike":
-          return `(${object} && typeof globalThis.Reflect.get(${v}, "then") === "function")`
+          return `(${object} && typeof read(${v}, "then") === "function")`
         default:
           return `typeof ${v} === "${g.name}"`
       }
@@ -59,10 +59,27 @@ function predicate(g: Guard, v: string): string {
 }
 
 export function emitErrorGuards(ir: ModuleIR) {
-  return Array.from(
-    errorGuards(ir.types, ir.machines),
-    ([name, guard]) =>
-      `function $is$${name}(v: unknown, active = new globalThis.Map<string, globalThis.Set<unknown>>()): boolean {
+  const guards = errorGuards(ir.types, ir.machines)
+  if (!guards.size) return []
+  const fields = `function $matchTag<T>(v: unknown, _guard: (v: unknown) => v is T, read: globalThis.ReturnType<typeof $patternReads>, tag: string, owner?: string): v is T {
+  return typeof v === "object" && v !== null && "_tag" in v && read(v,"_tag") === tag &&
+    (owner === undefined ? !("_adt" in v) : "_adt" in v && read(v,"_adt") === owner)
+}
+function $patternReads() {
+  const cache = new globalThis.WeakMap<object, globalThis.Map<string, unknown>>()
+  return function read<T extends object,K extends string>(obj:T,key:K): K extends keyof T ? T[K] : unknown {
+    let fields = cache.get(obj)
+    if (!fields) cache.set(obj, (fields = new globalThis.Map<string, unknown>()))
+    if (!fields.has(key)) fields.set(key, globalThis.Reflect.get(obj,key))
+    return fields.get(key) as K extends keyof T ? T[K] : unknown
+  }
+}`
+  return [
+    fields,
+    ...Array.from(
+      guards,
+      ([name, guard]) =>
+        `function $is$${name}(v: unknown, read = $patternReads(), active = new globalThis.Map<string, globalThis.Set<unknown>>()): boolean {
   const path = active.get("${name}") ?? new globalThis.Set<unknown>()
   if (path.has(v)) return true
   active.set("${name}", path)
@@ -71,5 +88,6 @@ export function emitErrorGuards(ir: ModuleIR) {
   path.delete(v)
   return result
 }`,
-  )
+    ),
+  ]
 }
