@@ -89,6 +89,18 @@ ${prefix}const ${name} = ${factory}
 const ${constructorName(t.name, machine)} = ${name}`
 }
 
+export function allowsUndefined(
+  type: TypeIR,
+  types: readonly TypeDeclIR[],
+  seen = new Set<string>(),
+): boolean {
+  if (type.kind === "union") return type.members.some((t) => allowsUndefined(t, types, seen))
+  if (type.kind !== "named" || seen.has(type.name)) return false
+  if (["undefined", "unknown", "any", "void"].includes(type.name)) return true
+  const alias = types.find((t) => t.name === type.name)
+  return alias?.kind === "type" && allowsUndefined(alias.type, types, new Set(seen).add(type.name))
+}
+
 export type Bindings = ReadonlyMap<string, string>
 
 export function value(
@@ -97,13 +109,16 @@ export function value(
   machine?: MachineIR,
   bindings?: Bindings,
   resolvePath?: (path: string) => string | undefined,
+  renderArgument?: (arg: ValueIR, index: number) => string,
 ): string {
   if (expr.kind === "literal") return JSON.stringify(expr.value)
   const [root, ...path] = expr.path.split(".")
   if (!root) return unsupported(owner, "empty expression")
   const suffix = path.length ? "." + path.join(".") : ""
   if (expr.kind === "call") {
-    const args = expr.args.map((a) => value(a, owner, machine, bindings, resolvePath))
+    const args = expr.args.map(
+      renderArgument ?? ((a) => value(a, owner, machine, bindings, resolvePath)),
+    )
     return `${constructorName(root, machine)}${suffix}(${args.join(", ")})`
   }
   const resolved = resolvePath?.(expr.path)

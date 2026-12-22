@@ -7,10 +7,12 @@ import type {
   RulesetIR,
   TransitionIR,
   TypeDeclIR,
+  TypeIR,
   ValueIR,
 } from "../ir/model.js"
 import {
   type Bindings,
+  allowsUndefined,
   constructorName,
   declaration,
   emitType,
@@ -108,16 +110,31 @@ function emitMachineRules(machine: MachineIR, types: TypeDeclIR[]) {
     `type ${input} = { context: ${context}, event: ${events.join(" | ") || "{ type: string }"} }`,
   )
 
-  function read(expr: ValueIR, bindings: Bindings, result = false): string {
-    return value(expr, machine, machine, bindings, (path) => {
-      if (path.startsWith("facts.") && buildingFacts) return "$fact$" + path.slice(6)
-      if (!path.startsWith("event.")) return
-      const field = path.split(".")[1]!
-      if (field === "type" || machine.events.every((e) => e.params.some((p) => p.name === field)))
-        return
-      const absent = result ? `$missing("${field}")` : "undefined"
-      return `("${field}" in event ? ${path} : ${absent})`
-    })
+  const visibleTypes = [...machine.types, ...types]
+  // Only a selected result (or one of its constructor arguments) has a
+  // required output type. A missing path in a condition stays undefined.
+  function read(expr: ValueIR, bindings: Bindings, expected?: TypeIR, arm?: string): string {
+    function pathValue(path: string) {
+      const [root, ...keys] = path.split(".")
+      if (!root) return
+      let base = bindings.get(root)
+      if (!base && (root === "context" || root === "ctx")) base = "context"
+      if (!base && root === "event") base = "event"
+      if (!base && root === "facts") base = buildingFacts ? "$fact$" + keys.shift() : "facts"
+      if (!base) return
+      const access = keys.reduce((ref, key) => `$field(${ref}, "${key}")`, base)
+      return expected && !allowsUndefined(expected, visibleTypes)
+        ? `$required(${access}, "${arm} ${path}")`
+        : access
+    }
+    if (expr.kind !== "call" || !expected) return value(expr, machine, machine, bindings, pathValue)
+    const [type, variant] = expr.path.split(".")
+    const decl = visibleTypes.find((t) => t.name === type)
+    const params =
+      decl?.kind === "data" ? decl.variants.find((v) => v.name === variant)?.params : undefined
+    return value(expr, machine, machine, bindings, pathValue, (arg, i) =>
+      read(arg, bindings, decl?.kind === "newtype" ? decl.type : params?.[i]?.type, arm),
+    )
   }
 
   function match(
@@ -173,11 +190,8 @@ return { ${factObject} }
     const { strategy, arms } = rule
     const first = strategy === "first"
     const raw = rule.returnType
-    const item = emitType(
-      strategy === "collect" && raw.kind === "array" ? raw.element : raw,
-      rule,
-      machine,
-    )
+    const itemType = strategy === "collect" && raw.kind === "array" ? raw.element : raw
+    const item = emitType(itemType, rule, machine)
     const resultType = strategy === "collect" ? `globalThis.Array<${item}>` : item
     const fn = "evalRule_" + rule.name
     function arm(i: number) {
@@ -185,7 +199,7 @@ return { ${factObject} }
       function hit(b: Bindings) {
         const bound = Array.from(b, ([k, v]) => `${k}: ${v}`).join(", ")
         const trace = `{ armIndex: ${i}, ruleId: "${rule.name}#${i}", wildcard: ${!when}, bindings: { ${bound} }, result: $result }`
-        return `const $result: ${item} = ${read(result, b, true)}
+        return `const $result: ${item} = ${read(result, b, itemType, rule.name + "#" + i)}
 ${first ? `return { ...$base, value: $result, matchedArms: [${trace}] }` : `$matched.push(${trace})`}`
       }
       if (when?.kind === "is") return match(when, empty, hit)
@@ -210,6 +224,10 @@ ${first ? `throw new globalThis.Error("Non-exhaustive ruleset: ${rule.name}")` :
 }
 function ${fn}(input: ${input}): ${resultType} { return ${fn}WithTrace(input).value }`
   }
+  for (const rule of machine.rulesets) {
+    if (machine.rulesets.some((r) => r.name + "WithTrace" === rule.name))
+      unsupported(rule, "conflicting rule export evalRule_" + rule.name)
+  }
   const members = machine.rulesets.flatMap((r) => [
     "evalRule_" + r.name,
     "evalRule_" + r.name + "WithTrace",
@@ -223,14 +241,29 @@ return { computeFacts, ${members.join(", ")} }
 }
 
 export function emitRules(ir: ModuleIR) {
+  const required = ir.machines.some(
+    (m) => m.rulesets.length || m.slots.some((s) => s.kind === "actor"),
+  )
+    ? `
+function $required<T>(value:T|undefined,label:string):T {
+  if(value===undefined) throw new globalThis.TypeError("Missing required value: "+label)
+  return value
+}
+`
+    : ""
   const helpers = ir.machines.some((m) => m.rulesets.length || m.facts.length)
     ? `
 type $Trace<T,A,F> = { ruleset: string, strategy: "first"|"sum"|"max"|"collect", facts: F, value: T, matchedArms: readonly $Arm<A>[] }
 type $Arm<T> = { armIndex: number, ruleId: string, wildcard: boolean, bindings: globalThis.Record<string, unknown>, result: T }
-function $missing(field:string):never { throw new globalThis.Error("Missing event field: "+field) }
+function $field<T,K extends string>(obj:T,key:K): T extends unknown ? K extends keyof T ? T[K] : undefined : never
+function $field(obj:unknown,key:string):unknown {
+  return typeof obj==="object" && obj!==null && globalThis.Object.hasOwn(obj,key)
+    ? globalThis.Reflect.get(obj,key) : undefined
+}
 `
     : ""
   return [
+    required,
     helpers,
     ...ir.types.map((t) => declaration(t)),
     ...ir.machines.map((m) => emitMachineRules(m, ir.types)),
