@@ -160,6 +160,24 @@ machine Session {
   run(output, "--silent", "pack", "--out", join(stage, "lights.tgz"))
 }
 
+function checkTypes(file) {
+  execFileSync(
+    process.execPath,
+    [
+      join(output, "node_modules/typescript/bin/tsc"),
+      "--noEmit",
+      "--strict",
+      "--module",
+      "NodeNext",
+      "--target",
+      "ES2024",
+      "--allowImportingTsExtensions",
+      file,
+    ],
+    { cwd: consumer, stdio: "inherit" },
+  )
+}
+
 function checkConsumer() {
   mkdirSync(consumer)
   const dependencies = { [name]: "file:../lights.tgz", xstate }
@@ -241,20 +259,7 @@ gate.send({ type: "OPEN" })
 light.send({ type: "OPEN", note: "ok" })
 `,
   )
-  execFileSync(
-    process.execPath,
-    [
-      join(output, "node_modules/typescript/bin/tsc"),
-      "--noEmit",
-      "--strict",
-      "--module",
-      "NodeNext",
-      "--target",
-      "ES2024",
-      "types.mts",
-    ],
-    { cwd: consumer, stdio: "inherit" },
-  )
+  checkTypes("types.mts")
   writeFileSync(
     join(consumer, "runtime.mjs"),
     `
@@ -301,19 +306,39 @@ try {
 function checkTrajectories() {
   // Keep the v5 oracle and its dependency outside the packed v6 consumer.
   const legacy = join(stage, "legacy")
-  execFileSync(process.execPath, [cli, "generate", source, "-d", legacy], {
+  execFileSync(process.execPath, [cli, "generate", source, "--target", "v5", "-d", legacy], {
     cwd: stage,
     stdio: "inherit",
   })
   cpSync(
-    realpathSync(join(root, "packages/statechart-compiler/node_modules/xstate")),
+    realpathSync(join(root, "packages/statechart-compiler/node_modules/xstate-v5")),
     join(legacy, "node_modules/xstate"),
     { recursive: true },
   )
   writeFileSync(join(legacy, "runtime.mjs"), 'export { createActor, SimulatedClock } from "xstate"')
   const script = "compare-emitted-actors.mjs"
   copyFileSync(join(import.meta.dirname, script), join(consumer, script))
-  execFileSync(process.execPath, [script], { cwd: consumer, stdio: "inherit" })
+  const generated = join(consumer, "generated")
+  execFileSync(process.execPath, [cli, "generate", source, "-d", generated], {
+    cwd: stage,
+    stdio: "inherit",
+  })
+  const files = readdirSync(generated).filter((file) => file.endsWith(".machine.ts"))
+  assert.equal(files.length, 7)
+  writeFileSync(
+    join(generated, "index.mts"),
+    files.map((file) => `export * from "./${file}"`).join("\n"),
+  )
+  const entrypoint = "./generated/index.mts"
+  // Exercise the same host implementations and negative type cases against both forms.
+  writeFileSync(
+    join(consumer, "generated-types.mts"),
+    read(join(consumer, "types.mts")).replace(name, entrypoint),
+  )
+  checkTypes("generated-types.mts")
+  for (const entry of [name, entrypoint]) {
+    execFileSync(process.execPath, [script, entry], { cwd: consumer, stdio: "inherit" })
+  }
 }
 
 try {

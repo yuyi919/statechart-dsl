@@ -130,9 +130,14 @@ export async function checkCommands(stage, dest, runtime) {
   assert.equal(JSON.parse(run([bin("cli"), "validate", ".", "--json"])).ok, true)
   writeFileSync(join(stage, "unrelated.sc"), "type Score = ")
 
-  run([bin("cli"), "generate", "sample.sc"])
-  assert.match(read(join(stage, "generated/sample.machine.ts")), /createMachine\(/)
-  assert.match(read(join(stage, "generated/sample.machine.ts")), /type Score = number/)
+  run([bin("cli"), "generate", "sample.sc", "--mermaid"])
+  const generated = read(join(stage, "generated/sample.machine.ts"))
+  assert.match(generated, /export function implementSample\(/)
+  assert.match(generated, /export const rulesSample/)
+  assert.match(generated, /type Score = number/)
+  assert.match(read(join(stage, "generated/sample.mmd")), /stateDiagram-v2/)
+  assert.throws(() => run([bin("cli"), "generate", "sample.sc", "--target", "v4"]))
+  assert.equal(read(join(stage, "generated/sample.machine.ts")), generated)
   const report = JSON.parse(
     run([bin("cli"), "eval", "sample.sc", "--input", JSON.stringify(input), "--json"]),
   )

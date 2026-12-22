@@ -1,4 +1,4 @@
-// Copied next to the generated machines in the isolated XState v6 workspace.
+// Copied next to the generated machines for XState v6 type and runtime checks.
 import assert from "node:assert/strict"
 import { setImmediate } from "node:timers/promises"
 import { createActor } from "xstate"

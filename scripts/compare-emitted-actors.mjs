@@ -1,7 +1,19 @@
 // smoke-emit-pkg copies this runner into the isolated consumer after installing the tarball.
 import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
+import { writeFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import * as v6 from "xstate"
-import {
+import pkg from "xstate/package.json" with { type: "json" }
+import * as emotionV5 from "../legacy/emotion-intake-engine.machine.ts"
+import * as riskV5 from "../legacy/risk-order-flow.machine.ts"
+import { orderFlowMachine } from "../legacy/order-flow.machine.ts"
+import * as v5 from "../legacy/runtime.mjs"
+import { checkoutFlowMachine } from "../legacy/checkout-flow.machine.ts"
+import { trafficLightMachine } from "../legacy/traffic-light.machine.ts"
+import { sessionMachine } from "../legacy/session.machine.ts"
+
+const {
   implementCheckoutFlow,
   implementTrafficLight,
   implementSession,
@@ -12,14 +24,7 @@ import {
   rulesRiskOrderFlow,
   StimulusTone,
   RiskLevel,
-} from "@example/lights"
-import * as emotionV5 from "../legacy/emotion-intake-engine.machine.ts"
-import * as riskV5 from "../legacy/risk-order-flow.machine.ts"
-import { orderFlowMachine } from "../legacy/order-flow.machine.ts"
-import * as v5 from "../legacy/runtime.mjs"
-import { checkoutFlowMachine } from "../legacy/checkout-flow.machine.ts"
-import { trafficLightMachine } from "../legacy/traffic-light.machine.ts"
-import { sessionMachine } from "../legacy/session.machine.ts"
+} = await import(process.argv[2])
 
 function trajectory(runtime, bind, steps) {
   const actions = []
@@ -65,6 +70,33 @@ assert.deepEqual(
   light.map((step) => step.value),
   ["red", "red", "flashing", "red", "red", "green", "yellow", "red"],
 )
+
+// Even without host slots, generated context and transition handlers need an evaluator.
+const checkoutJson = JSON.stringify(v6.machineToJSON(implementCheckoutFlow({})))
+assert.ok(checkoutJson.includes('"@code"'))
+writeFileSync("checkout.json", checkoutJson)
+const cli = fileURLToPath(new URL(pkg.bin.xstate, import.meta.resolve("xstate/package.json")))
+const validation = spawnSync(process.execPath, [cli, "validate", "checkout.json"], {
+  encoding: "utf8",
+  timeout: 10000,
+})
+assert.ifError(validation.error)
+assert.equal(validation.status, 1, validation.stderr || validation.stdout)
+assert.partialDeepStrictEqual(JSON.parse(validation.stdout), {
+  command: "validate",
+  xstateVersion: pkg.version,
+  ok: false,
+  error: {
+    code: "EVALUATOR_REQUIRED",
+    details: {
+      paths: [
+        "/context",
+        "/states/active/states/payment/states/unpaid/on/PAY_OK",
+        "/states/active/states/shipping/states/preparing/on/SHIP_OK",
+      ],
+    },
+  },
+})
 
 for (const steps of [
   ["PAY_OK", "SHIP_OK"],
@@ -166,7 +198,7 @@ const risk = trajectory(
     }),
   [submit],
 )
-// Instrument only the packed actor. The legacy emitter may recompute the decision.
+// Instrument only the v6 actor. The legacy emitter may recompute the decision.
 let reads = 0
 const measured = trajectory(
   v6,
@@ -248,4 +280,4 @@ try {
 } finally {
   order.stop()
 }
-console.log("v5 and v6 actor trajectories and rule traces matched")
+console.log(process.argv[2], "v5 and v6 actor trajectories and rule traces matched")

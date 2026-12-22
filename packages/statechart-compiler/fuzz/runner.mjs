@@ -99,8 +99,14 @@ async function callChatCompletion(config, messages) {
   }
 }
 
+let candidate = 0
+
 export async function gradeStatechart(source, campaign, parseFn, checkTsc = true) {
-  const doc = await parseFn(source, { validation: true })
+  // Attempts are independent modules, including retries that reuse the same machine name.
+  const doc = await parseFn(source, {
+    validation: true,
+    documentUri: `memory:///candidate-${++candidate}/source.sc`,
+  })
   const lexerErrors = doc.parseResult.lexerErrors.map((e) => e.message)
   const parserErrors = doc.parseResult.parserErrors.map((e) => e.message)
   const diagnostics = (doc.diagnostics ?? []).map((d) => ({
@@ -159,16 +165,23 @@ export async function gradeStatechart(source, campaign, parseFn, checkTsc = true
     }
   }
 
-  const tsCode = compileMachineToXState(model.machines[0], model)
+  let tsCode
+  try {
+    tsCode = compileMachineToXState(model.machines[0], model)
+  } catch (error) {
+    return { ok: false, stage: "generate", problems: [String(error)] }
+  }
   if (checkTsc) {
-    const tmpDir = path.resolve("out/.fuzz-check")
-    fs.mkdirSync(tmpDir, { recursive: true })
-    const tmpFile = path.join(tmpDir, `${campaign.id}.machine.ts`)
-    fs.writeFileSync(tmpFile, tsCode, "utf-8")
+    // Resolve the emitted bare import against the compiler's pinned XState version.
+    const tmpDir = fs.mkdtempSync(path.join(import.meta.dirname, ".fuzz-check-"))
+    const tmpFile = path.join(tmpDir, "candidate.machine.ts")
     try {
+      fs.writeFileSync(tmpFile, tsCode, "utf-8")
       execFileSync(
-        path.resolve("node_modules/.bin/tsc"),
+        process.execPath,
         [
+          path.join(import.meta.dirname, "../../../node_modules/typescript/bin/tsc"),
+          "--ignoreConfig",
           tmpFile,
           "--noEmit",
           "--target",
@@ -185,6 +198,8 @@ export async function gradeStatechart(source, campaign, parseFn, checkTsc = true
     } catch (err) {
       const out = (err.stdout?.toString() || "") + (err.stderr?.toString() || "")
       return { ok: false, stage: "tsc", problems: [out.trim() || String(err)] }
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true })
     }
   }
 
@@ -200,8 +215,14 @@ export async function runCampaigns({
   checkTsc = true,
 }) {
   const suite = JSON.parse(fs.readFileSync(suitePath, "utf-8"))
-  const grammarText = fs.readFileSync(path.resolve("src/language/statechart.langium"), "utf-8")
-  const skillPath = path.resolve("../../.agents/skills/write-statechart/SKILL.md")
+  const grammarText = fs.readFileSync(
+    path.join(import.meta.dirname, "../src/language/statechart.langium"),
+    "utf-8",
+  )
+  const skillPath = path.join(
+    import.meta.dirname,
+    "../../../.agents/skills/write-statechart/SKILL.md",
+  )
   const skillText = fs.existsSync(skillPath) ? fs.readFileSync(skillPath, "utf-8") : ""
 
   const services = createStatechartServices(EmptyFileSystem).Statechart
@@ -305,7 +326,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     model: getFlag("--model", undefined),
     baseUrl: getFlag("--base-url", undefined),
   })
-  const suitePath = path.resolve(getFlag("--suite", "fuzz/campaigns/statechart-suite.json"))
+  const suitePath = path.resolve(
+    getFlag("--suite", path.join(import.meta.dirname, "campaigns/statechart-suite.json")),
+  )
   const runs = Number(getFlag("--runs", "1"))
   const maxAttempts = Number(getFlag("--max-attempts", "3"))
   const outputDir = path.resolve(getFlag("--out", "out/fuzz-corpus"))

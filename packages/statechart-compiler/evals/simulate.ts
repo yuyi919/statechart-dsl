@@ -17,7 +17,7 @@ export type SimulationStep = (
   | { readonly advanceMs: number }
 ) & { readonly expected: Observation }
 
-// Host code supplies trusted logic with synchronous test doubles via machine.provide.
+// Host code supplies trusted logic with synchronous test doubles via the generated implementation factory.
 // Steps contain data only. Step 0 is startup, subsequent steps are numbered from 1.
 export function simulate(
   fixture: (record: (call: string) => void) => AnyStateMachine,
@@ -74,6 +74,7 @@ function replayClock() {
     return end
   }
   return {
+    now: () => clock.now(),
     setTimeout(run: () => void, ms: number) {
       const end = deadline(ms)
       // Dispatch outside the clock flush to avoid recursive zero-delay chains.

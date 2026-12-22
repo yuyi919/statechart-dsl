@@ -147,7 +147,6 @@ test("generated packages reject unowned dist contents and unexpected exports", a
   expect(readFileSync(path, "utf8")).toBe(custom)
 })
 
-// Set STATECLAUSE_V6_DIR to the isolated beta workspace to check actual XState declarations.
 test("the entire Web module emits all five machines with rules and actors", async () => {
   const files = ["checkout-parallel", "emotion-intake", "order-flow", "risk-order", "traffic-light"]
   const docs = await loadDocuments(
@@ -168,31 +167,28 @@ test("the entire Web module emits all five machines with rules and actors", asyn
   const [tour] = await loadDocuments([join(import.meta.dirname, "../examples/full-syntax-tour.sc")])
   const example = emitSource(compileModuleIR(tour!.parseResult.value))
   expect(example).toContain("implementFullSyntaxTour")
-  const dir = process.env.STATECLAUSE_V6_DIR
-  if (dir) {
-    const stage = mkdtempSync(join(dir, ".structures-"))
-    try {
-      writeFileSync(join(stage, "trees.mts"), source)
-      writeFileSync(join(stage, "example.mts"), example)
-      execFileSync(
-        process.execPath,
-        [
-          join(dir, "node_modules/typescript/bin/tsc"),
-          "--ignoreConfig",
-          "--strict",
-          "--module",
-          "NodeNext",
-          "--target",
-          "ES2024",
-          "--noEmit",
-          join(stage, "trees.mts"),
-          join(stage, "example.mts"),
-        ],
-        { stdio: "inherit" },
-      )
-    } finally {
-      rmSync(stage, { recursive: true, force: true })
-    }
+  const stage = mkdtempSync(join(import.meta.dirname, ".structures-"))
+  try {
+    writeFileSync(join(stage, "trees.mts"), source)
+    writeFileSync(join(stage, "example.mts"), example)
+    execFileSync(
+      process.execPath,
+      [
+        join(import.meta.dirname, "../../../node_modules/typescript/bin/tsc"),
+        "--ignoreConfig",
+        "--strict",
+        "--module",
+        "NodeNext",
+        "--target",
+        "ES2024",
+        "--noEmit",
+        join(stage, "trees.mts"),
+        join(stage, "example.mts"),
+      ],
+      { stdio: "inherit" },
+    )
+  } finally {
+    rmSync(stage, { recursive: true, force: true })
   }
 }, 15000)
 
@@ -221,9 +217,7 @@ machine Clock {
   const [doc] = await loadDocuments([source])
   const code = emitSource(compileModuleIR(doc!.parseResult.value))
   expect(code).not.toContain("Readonly<")
-  const dir = process.env.STATECLAUSE_V6_DIR
-  if (!dir) return
-  const stage = mkdtempSync(join(dir, ".timer-"))
+  const stage = mkdtempSync(join(import.meta.dirname, ".timer-"))
   onTestFinished(() => rmSync(stage, { recursive: true, force: true }))
   writeFileSync(
     join(stage, "clock.mts"),
@@ -259,11 +253,8 @@ test("rule-only machines expose a factory without synthetic states", async ({ on
   const code = emitSource(compileModuleIR(doc!.parseResult.value))
   expect(code).toContain("implementPolicy")
   expect(code).not.toContain("initial:")
-  const dir = process.env.STATECLAUSE_V6_DIR
-  if (!dir) return
   expect(
     runConsumer(
-      dir,
       onTestFinished,
       code +
         `
@@ -286,15 +277,15 @@ test("a TypeError ADT cannot shadow required-slot errors", async ({ onTestFinish
   )
 })
 
-function runConsumer(dir: string, onTestFinished: (fn: () => void) => void, code: string) {
-  const stage = mkdtempSync(join(dir, ".consumer-"))
+function runConsumer(onTestFinished: (fn: () => void) => void, code: string) {
+  const stage = mkdtempSync(join(import.meta.dirname, ".consumer-"))
   onTestFinished(() => rmSync(stage, { recursive: true, force: true }))
   const file = join(stage, "consumer.mts")
   writeFileSync(file, code)
   execFileSync(
     process.execPath,
     [
-      join(dir, "node_modules/typescript/bin/tsc"),
+      join(import.meta.dirname, "../../../node_modules/typescript/bin/tsc"),
       "--ignoreConfig",
       "--strict",
       "--module",
@@ -325,13 +316,10 @@ test("exit and entry actions read optional and required event fields", async ({
   )
   const [doc] = await loadDocuments([source])
   const code = emitSource(compileModuleIR(doc!.parseResult.value))
-  const dir = process.env.STATECLAUSE_V6_DIR
-  if (dir) {
-    const result = runConsumer(
-      dir,
-      onTestFinished,
-      code +
-        `
+  const result = runConsumer(
+    onTestFinished,
+    code +
+      `
 import { createActor } from "xstate"
 const log: string[] = []
 const actor = createActor(implementSearch({actions: {
@@ -343,9 +331,8 @@ actor.send({type:"CLEAR"})
 actor.stop()
 console.log(JSON.stringify(log))
 `,
-    )
-    expect(JSON.parse(result)).toEqual(["abc", "abc", "empty"])
-  }
+  )
+  expect(JSON.parse(result)).toEqual(["abc", "abc", "empty"])
   expect(code).toContain('$required($field(event, "q"), "Search.remember event.q")')
   expect(code).toContain('enqueue(impl.actions.show, $field(event, "q"))')
 }, 15000)

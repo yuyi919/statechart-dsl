@@ -162,6 +162,7 @@ test("a compound state defaults to its only child as in v5", async () => {
     validation: { categories: ["built-in", "fast"] },
   })
   const model = doc.parseResult.value
-  expect(compileMachineToXState(model.machines[0]!)).toContain("initial: 'f'")
+  expect(compileMachineToXState(model.machines[0]!)).toContain('initial: "f"')
+  expect(compileMachineToXState(model.machines[0]!, undefined, "v5")).toContain("initial: 'f'")
   expect(compileModuleIR(model).machines[0]!.states[0]!.initial).toBe("f")
 })

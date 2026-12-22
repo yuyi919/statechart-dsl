@@ -71,10 +71,14 @@ describe("@stateclause/compiler", () => {
 
     const machine = doc.parseResult.value.machines[0]!
     const tsCode = compileMachineToXState(machine, doc.parseResult.value)
-    expect(tsCode).toContain("declare const __OrderIdBrand: unique symbol;")
-    expect(tsCode).toContain("declare const __DecisionBrand: unique symbol;")
-    expect(tsCode).toContain("export function evalRule_evaluate")
-    expect(tsCode).toContain("export const riskFlowMachine = setup")
+    expect(tsCode).toContain("declare const $brand$OrderId: unique symbol")
+    expect(tsCode).toContain("declare const $brand$Decision: unique symbol")
+    expect(tsCode).toContain("export const rulesRiskFlow")
+    expect(tsCode).toContain("export function implementRiskFlow")
+    expect(tsCode).toBe(compileMachineToXState(machine, doc.parseResult.value, "v6"))
+    const rollback = compileMachineToXState(machine, doc.parseResult.value, "v5")
+    expect(rollback).toContain("export function evalRule_evaluate")
+    expect(rollback).toContain("export const riskFlowMachine = setup")
 
     const mmd = compileMachineToMermaid(machine)
     expect(mmd).toContain("stateDiagram-v2")
@@ -157,7 +161,7 @@ describe("@stateclause/compiler", () => {
       const errors = (doc.diagnostics ?? []).filter((d) => d.severity === 1)
       expect(errors).toEqual([])
       const code = compileMachineToXState(doc.parseResult.value.machines[0]!, doc.parseResult.value)
-      expect(code).toContain(`export const fuzz${i}Machine = setup`)
+      expect(code).toContain(`export function implementFuzz${i}`)
     }
   })
 
@@ -231,14 +235,17 @@ describe("@stateclause/compiler", () => {
 
     const machine = doc.parseResult.value.machines[0]!
     const tsCode = compileMachineToXState(machine, doc.parseResult.value)
-    expect(tsCode).toContain("export function computeFacts_EmotionIntake")
-    expect(tsCode).toContain("export function evalRule_arousalDeltaWithTrace")
-    expect(tsCode).toContain("export function evalRule_peakIntensityWithTrace")
-    expect(tsCode).toContain("export function evalRule_tagsWithTrace")
-    expect(tsCode).toContain("export function evalRule_routeWithTrace")
+    expect(tsCode).toContain("export const rulesEmotionIntake")
+    expect(tsCode).toContain("function evalRule_arousalDeltaWithTrace")
+    expect(tsCode).toContain("function evalRule_peakIntensityWithTrace")
+    expect(tsCode).toContain("function evalRule_tagsWithTrace")
+    expect(tsCode).toContain("function evalRule_routeWithTrace")
     // Topological order: isHostile and isIntense must be computed before escalated
-    expect(tsCode.indexOf("facts.isHostile =")).toBeLessThan(tsCode.indexOf("facts.escalated ="))
-    expect(tsCode.indexOf("facts.isIntense =")).toBeLessThan(tsCode.indexOf("facts.escalated ="))
+    for (const name of ["isHostile", "isIntense"]) {
+      const position = tsCode.indexOf("const $fact$" + name + " =")
+      expect(position).toBeGreaterThan(-1)
+      expect(position).toBeLessThan(tsCode.indexOf("const $fact$escalated ="))
+    }
   })
 
   test("validator catches cyclic facts, duplicate facts, and unknown fact references", async () => {

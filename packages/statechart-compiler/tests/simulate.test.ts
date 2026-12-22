@@ -1,12 +1,14 @@
 import { expect, test } from "vite-plus/test"
-import { fromCallback, type AnyStateMachine } from "xstate"
+import type { AnyStateMachine } from "xstate"
 import { simulate, type Observation } from "../evals/simulate.js"
 import { STATECHART_EVAL_CASES } from "../evals/statechart.eval.js"
 import { compileFixture } from "./compile-fixture.js"
 
+type Factory = (impl: Record<string, never>) => AnyStateMachine
+
 test("DoorLock re-locks at 30 seconds and cancels the previous timer on LOCK", async () => {
   const door = STATECHART_EVAL_CASES.find((c) => c.id === "syn-01-minimal-fsm")!
-  const { doorLockMachine } = await compileFixture<{ doorLockMachine: AnyStateMachine }>(
+  const { implementDoorLock } = await compileFixture<{ implementDoorLock: Factory }>(
     door.referenceCode,
   )
   const locked = { state: "locked", calls: [] }
@@ -17,7 +19,7 @@ test("DoorLock re-locks at 30 seconds and cancels the previous timer on LOCK", a
     { advanceMs: 1, expected: locked },
   ]
   const run = () =>
-    simulate(() => doorLockMachine, locked, [
+    simulate(() => implementDoorLock({}), locked, [
       unlock,
       ...boundary,
       unlock,
@@ -32,7 +34,7 @@ test("DoorLock re-locks at 30 seconds and cancels the previous timer on LOCK", a
   expect(result.divergence).toBeUndefined()
   expect(run()).toStrictEqual(result)
   expect(() =>
-    simulate(() => doorLockMachine, locked, [{ advanceMs: -1, expected: locked }]),
+    simulate(() => implementDoorLock({}), locked, [{ advanceMs: -1, expected: locked }]),
   ).toThrow(RangeError)
 })
 
@@ -55,17 +57,26 @@ const gate = `machine Gate {
 }`
 
 test("guard, exit, transition, entry and offline actor calls report the first divergent step", async () => {
-  const { gateMachine } = await compileFixture<{ gateMachine: AnyStateMachine }>(gate)
+  const { implementGate } = await compileFixture<{
+    implementGate(
+      this: void,
+      impl: {
+        guards: { blocked(): boolean; permit(allowed: boolean): boolean }
+        actions: Record<"leave" | "audit" | "notify" | "enter", () => void>
+        actors: { monitor(signal: AbortSignal): Promise<string> }
+      },
+    ): AnyStateMachine
+  }>(gate)
   const fixture = (record: (name: string) => void) =>
-    gateMachine.provide({
+    implementGate({
       guards: {
         blocked: () => {
           record("blocked:false")
           return false
         },
-        permit: (_: unknown, params: { allowed: boolean }) => {
-          record("permit:" + params.allowed)
-          return params.allowed
+        permit: (allowed) => {
+          record("permit:" + allowed)
+          return allowed
         },
       },
       actions: {
@@ -75,10 +86,15 @@ test("guard, exit, transition, entry and offline actor calls report the first di
         enter: () => record("enter"),
       },
       actors: {
-        monitor: fromCallback(() => {
+        monitor(signal) {
           record("monitor")
-          return () => record("stop")
-        }),
+          return new Promise<string>((resolve) => {
+            signal.addEventListener("abort", () => {
+              record("stop")
+              resolve("cancelled")
+            })
+          })
+        },
       },
     })
   const closed = { state: "closed", calls: [] }
@@ -110,7 +126,7 @@ test("guard, exit, transition, entry and offline actor calls report the first di
 })
 
 test("a single clock advance visits intermediate deadlines like split advances", async () => {
-  const { chainMachine } = await compileFixture<{ chainMachine: AnyStateMachine }>(`machine Chain {
+  const { implementChain } = await compileFixture<{ implementChain: Factory }>(`machine Chain {
     initial a
     state a { after 100ms -> b }
     state b { after 100ms -> c }
@@ -119,16 +135,16 @@ test("a single clock advance visits intermediate deadlines like split advances",
   const a = { state: "a", calls: [] }
   const b = { state: "b", calls: [] }
   const c = { state: "c", calls: [] }
-  const split = simulate(() => chainMachine, a, [
+  const split = simulate(() => implementChain({}), a, [
     { advanceMs: 100, expected: b },
     { advanceMs: 100, expected: c },
   ])
-  const single = simulate(() => chainMachine, a, [{ advanceMs: 200, expected: c }])
+  const single = simulate(() => implementChain({}), a, [{ advanceMs: 200, expected: c }])
   expect(split.divergence).toBeUndefined()
   expect(single.divergence).toBeUndefined()
   expect(single.trace.at(-1)).toStrictEqual(split.trace.at(-1))
   expect(() =>
-    simulate(() => chainMachine, a, [
+    simulate(() => implementChain({}), a, [
       { advanceMs: Number.MAX_SAFE_INTEGER, expected: c },
       { advanceMs: 1, expected: c },
     ]),
@@ -136,13 +152,13 @@ test("a single clock advance visits intermediate deadlines like split advances",
 })
 
 test("zero-delay cycles stop at the timer budget", async () => {
-  const { cycleMachine } = await compileFixture<{ cycleMachine: AnyStateMachine }>(`machine Cycle {
+  const { implementCycle } = await compileFixture<{ implementCycle: Factory }>(`machine Cycle {
     initial a
     state a { after 0ms -> b }
     state b { after 0ms -> a }
   }`)
   const initial = { state: "a", calls: [] }
   expect(() =>
-    simulate(() => cycleMachine, initial, [{ advanceMs: 0, expected: initial }]),
+    simulate(() => implementCycle({}), initial, [{ advanceMs: 0, expected: initial }]),
   ).toThrow("Timer limit")
 })

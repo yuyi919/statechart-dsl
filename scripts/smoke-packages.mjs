@@ -64,6 +64,9 @@ try {
     const query:QueryResult=createReasonerEngine([]).query(pred("active"))
     declare const machine:Machine
     const code:string=compileMachineToXState(machine)
+    const rollback:string=compileMachineToXState(machine,undefined,"v5")
+    // @ts-expect-error unsupported generation target
+    compileMachineToXState(machine,undefined,"v4")
     const report:EvalSourceReport=await evalStatechartSource("",{context:{},event:{type:"GO"}})
     const response: GreetingResponse = parseGreetingResponse({ kind: "greeting", message: "Hello" })
     const normalized: string = normalizeLabel(response.message)

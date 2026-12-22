@@ -17,14 +17,16 @@ test("module links shared types transitively and keeps machine internals private
   const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
   await parse("newtype Key = string type Unused = string machine Child { type Local = string }", {
     documentUri: "file:///a/id.sc",
+    validation: true,
   })
   await parse("data Result { Ok(id: Key) Failed } type Answer = Result", {
     documentUri: "file:///a/result.sc",
+    validation: true,
   })
   await parse("machine Child {} type Other = number", { documentUri: "file:///b/id.sc" })
   const doc = await parse(
     `machine Main {
-    context { value: Answer }
+    context { value: Answer = Result.Failed }
     ruleset decide -> Result { _ => Result.Ok(Key("x")) }
   }`,
     { documentUri: "file:///a/main.sc", validation: true },
@@ -33,10 +35,16 @@ test("module links shared types transitively and keeps machine internals private
   const model = doc.parseResult.value
   expect(getModuleSymbols(model).machines.map((m) => m.name)).toEqual(["Child", "Main"])
   const code = compileMachineToXState(model.machines[0]!, model)
-  expect(code).toContain("__KeyBrand")
-  expect(code).toContain("__ResultBrand")
+  expect(code).toContain("$brand$Key")
+  expect(code).toContain("$brand$Result")
   expect(code).toContain("type Answer")
-  expect(code).not.toMatch(/Unused|Local|Other/)
+  expect(code).toContain("implementMain")
+  expect(code).not.toMatch(/Unused|Local|Other|implementChild/)
+  expect(compileMachineToXState(model.machines[0]!)).toBe(code)
+  const rollback = compileMachineToXState(model.machines[0]!, model, "v5")
+  expect(rollback).toContain("__KeyBrand")
+  expect(rollback).toContain("__ResultBrand")
+  expect(rollback).not.toMatch(/Unused|Local|Other|childMachine/)
   const bad = await parse("type A = Local | Other | Child", {
     documentUri: "file:///a/bad.sc",
     validation: true,
