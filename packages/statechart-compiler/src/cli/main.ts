@@ -4,6 +4,8 @@ import chalk from "chalk"
 import * as fs from "node:fs"
 import * as path from "node:path"
 import { checkedDocuments, loadDocuments, readJsonInput } from "./cli-util.js"
+import { compileModuleIR } from "../ir/lower.js"
+import { writePackage } from "./write-package.js"
 import { generateFromModel } from "./generator.js"
 import { evaluateLoadedRules, outlineModel } from "../runtime/agent-tools.js"
 import { summarizeCoverage } from "../runtime/grammar-coverage.js"
@@ -38,6 +40,25 @@ program
   .name("statechart-cli")
   .description("Compile StateClause (.sc) files or directories to XState v5 TypeScript")
   .version("0.3.0")
+
+program
+  .command("emit-pkg")
+  .argument("<directory>", "Module directory containing .sc files")
+  .requiredOption("-d, --destination <dir>", "Generated package directory")
+  .option("--name <name>", "Package name", "@stateclause/generated")
+  .description("Emit a standalone XState v6 package for a minimal module")
+  .action(async (directory: string, opts: { destination: string; name: string }) => {
+    try {
+      const files = resolveInputFiles(directory)
+      if (!fs.statSync(directory).isDirectory()) throw new Error("Expected a module directory")
+      if (!files.length) throw new Error("No .sc files found in " + directory)
+      const [document] = await checkedDocuments(files)
+      writePackage(compileModuleIR(document!.parseResult.value), opts.destination, opts.name)
+      console.log(chalk.green("Generated package: " + opts.destination))
+    } catch (error) {
+      program.error(error instanceof Error ? error.message : String(error))
+    }
+  })
 
 program
   .command("generate")
