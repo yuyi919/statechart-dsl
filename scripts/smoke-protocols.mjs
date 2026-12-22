@@ -8,8 +8,9 @@ function message(method, params, id) {
   return JSON.stringify({ jsonrpc: "2.0", method, params, id })
 }
 
-export function checkMcp(run, bin, guides, missing) {
-  const input =
+export function checkMcp(run, bin, guides, missing, scenario) {
+  const { source, input, lookup, mermaid } = scenario
+  const requests =
     [
       message(
         "initialize",
@@ -24,8 +25,19 @@ export function checkMcp(run, bin, guides, missing) {
       ...Object.keys(guides).map((format, index) =>
         message("tools/call", { name: "get_sc_syntax_guide", arguments: { format } }, index + 2),
       ),
+      ...(missing
+        ? []
+        : [
+            message("tools/call", { name: "validate_sc", arguments: { source } }, "validate"),
+            message(
+              "tools/call",
+              { name: "eval_sc_ruleset", arguments: { source, input, ruleset: "lookup" } },
+              "eval",
+            ),
+            message("tools/call", { name: "compile_mermaid", arguments: { source } }, "diagram"),
+          ]),
     ].join("\n") + "\n"
-  const [hello, ...responses] = run([bin], input)
+  const [hello, ...responses] = run([bin], requests)
     .trim()
     .split(/\r?\n/)
     .map((line) => JSON.parse(line))
@@ -46,6 +58,17 @@ export function checkMcp(run, bin, guides, missing) {
       assert.equal(text, guide, `MCP ${format} differs from source`)
     }
   }
+  if (missing) return
+  function report(id) {
+    const response = responses.find((r) => r.id === id)
+    assert.ok(!response.result.isError)
+    const data = JSON.parse(response.result.content[0].text)
+    assert.equal(data.ok, true)
+    return data
+  }
+  assert.equal(report("validate").machineName, "Order")
+  assert.deepEqual(report("eval").results.lookup, lookup)
+  assert.equal(report("diagram").mermaid, mermaid)
 }
 
 // LSP uses byte lengths and can send notifications before the initialize response.
@@ -65,7 +88,7 @@ async function* frames(stdout) {
   }
 }
 
-export async function checkLsp(cwd, bin, consumer) {
+export async function checkLsp(cwd, bin, consumer, order) {
   const server = spawn(process.execPath, [bin, "--stdio"], {
     cwd,
     timeout: 20000,
@@ -77,7 +100,7 @@ export async function checkLsp(cwd, bin, consumer) {
   }
   try {
     send(message("initialize", { processId: null, rootUri: null, capabilities: {} }, 1))
-    const uri = pathToFileURL(join(cwd, "sample.sc")).href
+    let uri = pathToFileURL(join(cwd, "sample.sc")).href
     const types = pathToFileURL(join(cwd, "types.sc")).href
     let step = 0
     let ready = false
@@ -119,14 +142,31 @@ export async function checkLsp(cwd, bin, consumer) {
         } else if (step === 2) {
           assert.match(errors[0]?.message, /Unknown type 'Unknown'/)
           send(message("textDocument/didClose", { textDocument: { uri: types } }))
-        } else {
+        } else if (step === 3) {
           assert.deepEqual(errors, [])
+          // Keep the unsaved order out of the module refreshed by closing types.sc.
+          uri = pathToFileURL(join(cwd, "editor", "order.sc")).href
+          send(
+            message("textDocument/didOpen", {
+              textDocument: { uri, languageId: "statechart", version: 1, text: order },
+            }),
+          )
+        } else if (step === 4) {
+          assert.deepEqual(errors, [])
+          send(
+            message("textDocument/didChange", {
+              textDocument: { uri, version: 2 },
+              contentChanges: [{ text: order.replace("lookup ->", "lookup strategy sum ->") }],
+            }),
+          )
+        } else {
+          assert.ok(errors.some((error) => /failure.*first/.test(error.message)))
           send(message("shutdown", null, 2))
         }
         step++
       } else if (response.id === 2) {
         assert.ok(ready)
-        assert.equal(step, 4)
+        assert.equal(step, 6)
         assert.equal(response.result, null)
         send(message("exit"))
         assert.equal((await closed)[0], 0)

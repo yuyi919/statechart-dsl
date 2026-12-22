@@ -11,6 +11,7 @@ import {
   type ActionCall,
   isLiteralPattern,
   isMatchTransitionBody,
+  isNamedPatternArg,
   isNumberLiteral,
   isParallelState,
   isRecordPattern,
@@ -199,10 +200,18 @@ function patternLabel(pattern: Pattern): string {
     return pattern.value ? renderLiteralText(pattern.value) : "?"
   }
   if (isRecordPattern(pattern)) {
-    return `{ ${pattern.fields.map((f) => f.name).join(", ")} }`
+    const fields = pattern.fields.map((f) =>
+      f.pattern ? `${f.name}: ${patternLabel(f.pattern)}` : f.name,
+    )
+    return `{ ${fields.join(", ")} }`
   }
   if (isConstructorPattern(pattern)) {
-    return pattern.name
+    if (!pattern.called) return pattern.name
+    const args = pattern.args.map((arg) => {
+      const label = patternLabel(arg.pattern)
+      return isNamedPatternArg(arg) ? `${arg.fieldName}: ${label}` : label
+    })
+    return `${pattern.name}(${args.join(", ")})`
   }
   return "?"
 }

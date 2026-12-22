@@ -47,6 +47,64 @@ export const sample = `machine Sample {
 }`
 const input = { context: {}, event: { type: "GO", amount: 3 } }
 
+const order = `error PaymentDeclined(reason: string)
+machine Order {
+  events { CHECK(amount: number) }
+  ruleset lookup -> Option<number> failure PaymentDeclined {
+    | event.amount < 0 => Result.Err(PaymentDeclined("negative"))
+    | event.amount > 0 => Result.Ok(Option.Some(event.amount))
+    _ => Result.Ok(Option.None)
+  }
+  initial Idle
+  state Idle {
+    on CHECK -> match lookup {
+      | Result.Err(PaymentDeclined(reason)) => Denied
+      | Result.Ok(Option.Some(rate)) => Applied
+      | Result.Ok(Option.None) => FullPrice
+    }
+  }
+  final Denied
+  final Applied
+  final FullPrice
+}`
+const rejected = { context: {}, event: { type: "CHECK", amount: -1 } }
+
+function checkOrder(run, cli, stage) {
+  writeFileSync(join(stage, "order.sc"), order)
+  run([cli, "generate", "order.sc", "--mermaid"])
+  const mermaid = read(join(stage, "generated/order.mmd"))
+  for (const [target, pattern] of [
+    ["Denied", "Result.Err(PaymentDeclined(reason))"],
+    ["Applied", "Result.Ok(Option.Some(rate))"],
+    ["FullPrice", "Result.Ok(Option.None)"],
+  ]) {
+    assert.ok(mermaid.includes(`Idle --> ${target} : CHECK [lookup => ${pattern}]`), mermaid)
+  }
+  const report = JSON.parse(
+    run([cli, "eval", "order.sc", "-i", JSON.stringify(rejected), "--json"]),
+  )
+  const lookup = report.results.lookup
+  assert.deepEqual(lookup.value, {
+    _adt: "Result",
+    _tag: "Err",
+    error: { _tag: "PaymentDeclined", reason: "negative" },
+  })
+  assert.deepEqual(
+    lookup.matchedArms.map((arm) => arm.ruleId),
+    ["lookup#0"],
+  )
+  assert.throws(
+    () => run([cli, "generate", "order.sc", "--target", "v5", "-d", "unsupported"]),
+    (err) => {
+      assert.equal(err.status, 1)
+      assert.match(err.stderr, /v5.*PaymentDeclined.*--target v6/)
+      return true
+    },
+  )
+  assert.ok(!existsSync(join(stage, "unsupported/order.machine.ts")))
+  return { source: order, input: rejected, lookup, mermaid }
+}
+
 // Preserve the real browser resolver and inspect imports before Vite can stub Node modules.
 function rejectNode(stage) {
   const violations = []
@@ -160,6 +218,12 @@ export async function checkCommands(stage, dest, runtime) {
   const outlineReport = JSON.parse(run([bin("cli"), "outline", "sample.sc", "--json"]))
   assert.equal(outlineReport.ok, true)
   assert.equal(outlineReport.files[0].machines[0].structure.definition, null)
+  run([bin("cli"), "generate", "sample.sc", "--target", "v5", "-d", "legacy"])
+  assert.match(
+    read(join(stage, "legacy/sample.machine.ts")),
+    /export const sampleMachine = setup\(/,
+  )
+  const scenario = checkOrder(run, bin("cli"), stage)
   const prompt = join(dest, "prompts/statechart-system-prompt.md")
   const guides = {
     "system-prompt": read(
@@ -170,9 +234,9 @@ export async function checkCommands(stage, dest, runtime) {
     ),
     "full-manual": read(join(import.meta.dirname, "../docs/dsl-syntax.md")),
   }
-  const mcp = (missing) => checkMcp(run, bin("mcp"), guides, missing)
+  const mcp = (missing) => checkMcp(run, bin("mcp"), guides, missing, scenario)
   mcp()
-  await checkLsp(stage, bin("lsp"), consumer)
+  await checkLsp(stage, bin("lsp"), consumer, order)
 
   // Mutate only staged copies. The CLI, MCP and LSP share the bin resolver above.
   for (const name of ["cli", "lsp", "mcp"]) {
