@@ -1,5 +1,5 @@
-import type { EdgeIR, InvokeIR, MachineIR, SlotIR } from "../ir/model.js"
-import { emitType, unsupported, value } from "./types.js"
+import type { EdgeIR, InvokeIR, MachineIR, SlotIR, TypeDeclIR } from "../ir/model.js"
+import { allowsUndefined, emitType, unsupported, value } from "./types.js"
 
 type Actor = Extract<SlotIR, { kind: "actor" }>
 
@@ -36,21 +36,48 @@ export function actorSources(machine: MachineIR): string[] {
   )
 }
 
+// A state can be entered by different events. A payload field may be absent
+// or declared with different types on the events that carry it.
+export function eventPayload(machine: MachineIR): string {
+  const fields = new Map<string, Set<string>>()
+  for (const event of machine.events) {
+    for (const param of event.params) {
+      if (param.name === "type") continue
+      const variants = fields.get(param.name) ?? new Set<string>()
+      variants.add(emitType(param.type, param, machine))
+      fields.set(param.name, variants)
+    }
+  }
+  return Array.from(fields, ([name, variants]) => `, ${name}?: ${[...variants].join(" | ")}`).join(
+    "",
+  )
+}
+
 export function emitInvokes(
   machine: MachineIR,
   invokes: InvokeIR[],
+  types: TypeDeclIR[],
   renderEdge: (edge: EdgeIR, bindings: ReadonlyMap<string, string>) => string,
 ) {
   const sources = actors(machine)
   const calls = invokes.map((invoke) => {
     const actor = sources.find((slot) => slot.name === invoke.actor)
     if (!actor) unsupported(invoke, "unresolved actor " + invoke.actor)
-    const args = invoke.args.map((arg) => value(arg, invoke, machine))
+    const args = invoke.args.map((arg, i) => {
+      const param = actor.params[i]!
+      return value(arg, invoke, machine, undefined, (path) => {
+        if (!path.startsWith("event.") || path === "event.type") return
+        const read = path.replaceAll(".", "?.")
+        if (arg.kind === "path" && allowsUndefined(param.type, [...machine.types, ...types]))
+          return read
+        return `$required(${read}, "${machine.name}.${actor.name} ${path}")`
+      })
+    })
     const scope = (payload = "") =>
       `{ context: $${machine.name}Context, event: { type: string${payload} } }`
     const parts = [
       `src: "${actor.name}"`,
-      `input: ({ context, event }: ${scope()}): ${input(actor, machine)} => [${args.join(", ")}]`,
+      `input: ({ context, event }: ${scope(eventPayload(machine))}): ${input(actor, machine)} => [${args.join(", ")}]`,
     ]
     for (const kind of ["onDone", "onError"] as const) {
       const branches = invoke.branches.filter((edge) => edge.kind === kind)

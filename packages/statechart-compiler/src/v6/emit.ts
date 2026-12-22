@@ -43,7 +43,9 @@ function stateConfig(machine: MachineIR, state: StateIR, types: ModuleIR["types"
   const sections: string[] = []
   if (state.invokes.length)
     sections.push(
-      emitInvokes(machine, state.invokes, (edge, bindings) => renderEdge(machine, edge, bindings)),
+      emitInvokes(machine, state.invokes, types, (edge, bindings) =>
+        renderEdge(machine, edge, bindings),
+      ),
     )
   if (state.kind === "final" || state.kind === "parallel") sections.push(`type: "${state.kind}"`)
   if (state.initial) sections.push(`initial: "${state.initial}"`)

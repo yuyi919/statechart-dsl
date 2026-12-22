@@ -19,6 +19,28 @@ test("invoke emits typed guards, outputs and rejection paths", async ({ onTestFi
   writeFileSync(
     lookup,
     `
+type Query = string | undefined
+machine Search {
+  events { GO(q: string) CANCEL EMPTY }
+  actors { find(q: string): string }
+  initial idle
+  state idle { on GO -> searching on EMPTY -> searching }
+  state searching {
+    invoke find(event.q) { onDone -> done }
+    on CANCEL -> idle
+  }
+  final done
+}
+
+machine OptionalSearch {
+  events { GO(q: string) EMPTY }
+  actors { find(q: Query): string }
+  initial idle
+  state idle { on GO -> searching on EMPTY -> searching }
+  state searching { invoke find(event.q) { onDone -> done } }
+  final done
+}
+
 machine Lookup {
   actions { save(result: string) }
   guards { valid(result: string) }

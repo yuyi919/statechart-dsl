@@ -2,7 +2,12 @@
 import assert from "node:assert/strict"
 import { setImmediate } from "node:timers/promises"
 import { createActor } from "xstate"
-import { implementLookup, implementOrderFlow } from "./machines.mjs"
+import {
+  implementLookup,
+  implementOrderFlow,
+  implementSearch,
+  implementOptionalSearch,
+} from "./machines.mjs"
 
 const saved: string[] = []
 const lookup = {
@@ -88,3 +93,63 @@ for (const outcome of ["success", "failure", "retry", "cancel"] as const) {
   assert.deepEqual(trace, ["ord_001", ...effects])
   actor.stop()
 }
+
+const queries: string[] = []
+const search = createActor(
+  implementSearch({
+    actors: {
+      async find(q) {
+        queries.push(q)
+        return q
+      },
+    },
+  }),
+).start()
+// @ts-expect-error GO requires a query
+if (false) search.send({ type: "GO" })
+search.send({ type: "GO", q: "needle" })
+await setImmediate()
+assert.deepEqual(queries, ["needle"])
+assert.equal(search.getSnapshot().value, "done")
+search.stop()
+
+const missing = createActor(
+  implementSearch({
+    actors: {
+      async find(q) {
+        queries.push(q)
+        return q
+      },
+    },
+  }),
+)
+let failure: unknown
+missing.subscribe({
+  error(error) {
+    failure = error
+  },
+})
+missing.start()
+missing.send({ type: "EMPTY" })
+await setImmediate()
+assert(failure instanceof TypeError)
+assert.match(failure.message, /Search\.find event\.q/)
+assert.deepEqual(queries, ["needle"])
+missing.stop()
+
+const optionalQueries: (string | undefined)[] = []
+const optional = createActor(
+  implementOptionalSearch({
+    actors: {
+      async find(q) {
+        optionalQueries.push(q)
+        return ""
+      },
+    },
+  }),
+).start()
+optional.send({ type: "EMPTY" })
+await setImmediate()
+assert.deepEqual(optionalQueries, [undefined])
+assert.equal(optional.getSnapshot().value, "done")
+optional.stop()
