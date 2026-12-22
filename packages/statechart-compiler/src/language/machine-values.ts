@@ -1,6 +1,13 @@
 import { AstUtils, type ValidationAcceptor } from "langium"
 import {
   isAssignment,
+  isActionCall,
+  isGuardCall,
+  isInvoke,
+  isCompoundState,
+  isRegion,
+  isAfterTransition,
+  isDirectTransitionBody,
   isCallOrPathValue,
   isConstructorPattern,
   isContextSection,
@@ -25,11 +32,22 @@ import {
   type TypeExpr,
   type ValueExpr,
 } from "./generated/ast.js"
+import { StateEntry } from "./state-entry.js"
 import { collectMachineFacts } from "./facts-utils.js"
 import { machineTypes, referencedTypeName } from "./module-symbols.js"
 import { literalType, ValueTypes, type ValueType } from "./value-types.js"
 
 type Scope = Map<string, ValueType>
+
+function outerValue(node: CallOrPathValue) {
+  while (isCallOrPathValue(node.$container)) node = node.$container
+  return node
+}
+
+export function isStateArgument(node: CallOrPathValue) {
+  const property = outerValue(node).$containerProperty
+  return property === "initialArgs" || property === "targetArgs"
+}
 
 function bind(pattern: Pattern, subject: ValueType, scope: Scope, types: ValueTypes) {
   if (isRecordPattern(pattern)) {
@@ -59,7 +77,11 @@ function bind(pattern: Pattern, subject: ValueType, scope: Scope, types: ValueTy
 export function checksInitializers(machine: Machine): boolean {
   return (
     machine.sections.some((s) => isInputSection(s) || isOutputSection(s)) ||
-    AstUtils.streamAllContents(machine).some(isAssignment)
+    AstUtils.streamAllContents(machine).some(
+      (n) =>
+        isAssignment(n) ||
+        (isCompoundState(n) && (n.params.length > 0 || n.refinements.length > 0)),
+    )
   )
 }
 
@@ -73,6 +95,9 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
   const output = outputs[0]
   const context = machine.sections.filter(isContextSection).flatMap((section) => section.fields)
   const types = new ValueTypes(new Map(machineTypes(machine).map((d) => [d.name, d])))
+  const entry = new StateEntry(context, types, accept)
+  const initialValues = new Map<string, ValueType>()
+  const staticScope: Scope = new Map()
   const ctx: ValueType = [{ fields: context }]
   const runtime: Scope = new Map([
     ["ctx", ctx],
@@ -111,11 +136,13 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       isNewtypeDecl(decl) && !path.length ? [decl.wrappedType] : variant?.params.map((p) => p.type)
     if (!params) {
       const message =
-        root === "input"
-          ? scope === init && !input
-            ? "Declare machine input before reading it."
-            : "Machine input is only available in context initializers."
-          : `Unknown or unavailable value '${node.path}'.`
+        scope === staticScope
+          ? "Initial state arguments must be static values."
+          : root === "input"
+            ? scope === init && !input
+              ? "Declare machine input before reading it."
+              : "Machine input is only available in context initializers. Declare parameters on this state to read local input."
+            : `Unknown or unavailable value '${node.path}'.`
       accept("error", message, { node, property: "path" })
       return
     }
@@ -140,10 +167,21 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
         { node },
       )
     }
+    return actual
+  }
+
+  function checkInitial(arg: ValueExpr, type?: TypeExpr) {
+    check(arg, type, staticScope)
   }
 
   function checkEdge(edge: Assignment["$container"]) {
-    const scope = new Map(runtime)
+    const owner = AstUtils.getContainerOfType(edge, isCompoundState)!
+    const localCtx: ValueType = [{ fields: [...entry.contextAt(owner).values()] }]
+    const scope: Scope = new Map([
+      ["ctx", localCtx],
+      ["context", localCtx],
+    ])
+    if (owner.params.length) scope.set("input", [{ fields: owner.params }])
     const event = AstUtils.getContainerOfType(edge, isEventTransition)?.event.ref
     const fields: { name: string; type: TypeExpr | ValueType }[] = [
       { name: "type", type: [event ? JSON.stringify(event.name) : "string"] },
@@ -165,21 +203,21 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       scope.set("facts", [{ fields: facts }])
       bind(edge.pattern, type ? types.resolve(type) : ["any"], scope, types)
     }
-    const written = new Set<string>()
+    const written = new Map<string, ValueType>()
     for (const node of edge.assignments) {
       const field = context.find((f) => f.name === node.name)
       if (!field)
         accept("error", `Unknown context field '${node.name}'.`, { node, property: "name" })
       if (written.has(node.name))
         accept("error", `Duplicate assignment to '${node.name}'.`, { node, property: "name" })
-      written.add(node.name)
-      check(node.value, field?.type, scope)
+      written.set(node.name, check(node.value, field?.type, scope) ?? ["never"])
     }
+    entry.edge(edge, owner, written, (arg, type) => check(arg, type, scope))
     for (const action of edge.actions) {
       for (const node of AstUtils.streamAllContents(action)) {
         if (!isCallOrPathValue(node) || node.isCall || !node.path) continue
         const [root, key] = node.path.split(".")
-        if (scope.get(root!) !== ctx || !key || !written.has(key)) continue
+        if (scope.get(root!) !== localCtx || !key || !written.has(key)) continue
         const hint =
           isInvokeBranch(edge) && edge.kind === "onDone"
             ? "Pass event.output directly or move"
@@ -193,8 +231,17 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     }
   }
 
+  entry.initialArgs(machine, checkInitial)
   for (const node of AstUtils.streamAllContents(machine)) {
-    if (isAssignment(node) && node.$containerIndex === 0) checkEdge(node.$container)
+    if (isCompoundState(node)) entry.declaration(node)
+    if (isCompoundState(node) || isRegion(node)) entry.initialArgs(node, checkInitial)
+    if (
+      isDirectTransitionBody(node) ||
+      isMatchArm(node) ||
+      isAfterTransition(node) ||
+      isInvokeBranch(node)
+    )
+      checkEdge(node)
     if (isFinalState(node)) {
       if (node.output) {
         if (node.$container !== machine)
@@ -216,27 +263,36 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       }
     }
     if (isFieldDecl(node) && node.defaultValue && checkInit)
-      check(node.defaultValue, node.type, init)
+      initialValues.set(node.name, check(node.defaultValue, node.type, init) ?? ["never"])
     if (
       isCallOrPathValue(node) &&
       !node.isCall &&
       (node.path === "input" || node.path?.startsWith("input.")) &&
-      referencedTypeName(node) === "input" &&
-      !isDataDecl(types.declarations.get("input"))
+      referencedTypeName(node) === "input"
     ) {
       if (AstUtils.getContainerOfType(node, isFieldDecl)) {
         if (!checkInit)
           accept("error", "Declare machine input before reading it.", { node, property: "path" })
-      } else if (
-        !AstUtils.getContainerOfType(node, isAssignment) &&
-        !AstUtils.getContainerOfType(node, isFinalState) &&
-        !AstUtils.getContainerOfType(node, isMatchArm)
-      ) {
-        accept("error", "Machine input is only available in context initializers.", {
-          node,
-          property: "path",
-        })
+      } else {
+        // Assignments, target arguments, initials and final outputs are checked
+        // with their enclosing expression. Other reads occur in calls or rules.
+        const arg = outerValue(node)
+        const call = arg.$container
+        if (isActionCall(call) || isGuardCall(call) || isInvoke(call)) {
+          const owner = AstUtils.getContainerOfType(call, isCompoundState)
+          const scope = new Map(runtime)
+          if (owner?.params.length) scope.set("input", [{ fields: owner.params }])
+          const decl = isActionCall(call)
+            ? call.action.ref
+            : isGuardCall(call)
+              ? call.guard.ref
+              : call.actor.ref
+          check(node, node === arg ? decl?.params[arg.$containerIndex!]?.type : undefined, scope)
+        } else if (!isStateArgument(arg) && !isAssignment(call) && !isFinalState(call)) {
+          infer(node, runtime)
+        }
       }
     }
   }
+  entry.start(machine, initialValues)
 }

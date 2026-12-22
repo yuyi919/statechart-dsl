@@ -1,5 +1,5 @@
 import { builtinTypeArity } from "./value-types.js"
-import { checkMachineValues, checksInitializers } from "./machine-values.js"
+import { checkMachineValues, checksInitializers, isStateArgument } from "./machine-values.js"
 import {
   collectPatternBindings,
   referencedTypeName,
@@ -227,6 +227,7 @@ export class StatechartValidator {
     for (const node of AstUtils.streamAllContents(machine)) {
       if (!isCallOrPathValue(node) || !node.path?.startsWith("event.")) continue
       if (
+        isStateArgument(node) ||
         (checkInit && AstUtils.getContainerOfType(node, isFieldDecl)) ||
         AstUtils.getContainerOfType(node, isAssignment) ||
         AstUtils.getContainerOfType(node, isFinalState)
@@ -467,7 +468,7 @@ export class StatechartValidator {
     const bindings = new Set<string>()
     collectPatternBindings(arm.pattern, bindings)
 
-    const allowedRoots = new Set<string>(["ctx", "context", "event", "facts", ...bindings])
+    const allowedRoots = new Set<string>(["ctx", "context", "event", "facts", "input", ...bindings])
     const model = AstUtils.getContainerOfType(arm, isModel)
     const machine = AstUtils.getContainerOfType(arm, isMachine)
     for (const decl of [...sharedTypes(model), ...(machine?.typeDecls ?? [])]) {
