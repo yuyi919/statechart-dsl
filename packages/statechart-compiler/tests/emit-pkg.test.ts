@@ -148,14 +148,14 @@ test("generated packages reject unowned dist contents and unexpected exports", a
   expect(readFileSync(path, "utf8")).toBe(custom)
 })
 
-test("the entire Web module emits all five machines with rules and actors", async () => {
-  const files = ["checkout-parallel", "emotion-intake", "order-flow", "risk-order", "traffic-light"]
-  const docs = await loadDocuments(
-    files.map((name) => join(import.meta.dirname, "../../../apps/web/statecharts", name + ".sc")),
-  )
-  const ir = compileModuleIR(docs[0]!.parseResult.value)
-  expect(ir.machines).toHaveLength(5)
+test("the entire Web module emits all machines with rules and actors", async () => {
+  const [harbor] = await loadDocuments([
+    join(import.meta.dirname, "../../../apps/web/statecharts/fog-harbor.sc"),
+  ])
+  const ir = compileModuleIR(harbor!.parseResult.value)
+  expect(ir.machines).toHaveLength(6)
   const source = emitSource(ir)
+  expect(source).toContain("rulesFogHarbor")
   for (const machine of ir.machines) {
     expect(source).toContain("implement" + machine.name)
     for (const state of machine.states) expect(source).toContain(state.name + ": {")

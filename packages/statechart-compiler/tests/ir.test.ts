@@ -12,13 +12,20 @@ import {
 } from "../src/index.js"
 
 test("CLI models lower to one serializable module with traceable declarations and edges", async () => {
-  const files = ["checkout-parallel", "emotion-intake", "order-flow", "risk-order", "traffic-light"]
+  const files = [
+    "checkout-parallel",
+    "emotion-intake",
+    "fog-harbor",
+    "order-flow",
+    "risk-order",
+    "traffic-light",
+  ]
   const docs = await loadDocuments(
     files.map((name) => join(import.meta.dirname, "../../../apps/web/statecharts", name + ".sc")),
   )
   const ir = compileModuleIR(docs[0]!.parseResult.value)
   expect(ir).toStrictEqual(JSON.parse(JSON.stringify(ir)))
-  expect(compileModuleIR(docs[4]!.parseResult.value)).toStrictEqual(ir)
+  expect(compileModuleIR(docs.at(-1)!.parseResult.value)).toStrictEqual(ir)
 
   function excerpt({ source: { uri, start, end, line } }: { source: SourceSpan }) {
     const doc = docs.find((d) => d.uri.toString() === uri)!.textDocument
@@ -29,11 +36,13 @@ test("CLI models lower to one serializable module with traceable declarations an
   expect(ir.machines.map((m) => m.name)).toEqual([
     "CheckoutFlow",
     "EmotionIntakeEngine",
+    "FogHarbor",
     "OrderFlow",
     "RiskOrderFlow",
     "TrafficLight",
   ])
-  const [checkout, emotion, order, risk, traffic] = ir.machines
+  const [checkout, emotion, harbor, order, risk, traffic] = ir.machines
+  expect(excerpt(harbor!.rulesets[0]!)).toContain("ruleset progress strategy sum")
   for (const node of [...ir.types, ...ir.machines]) expect(excerpt(node)).toContain(node.name)
   expect(checkout!.states[0]!.children[0]!.children[0]!.transitions[0]).toMatchObject({
     kind: "event",

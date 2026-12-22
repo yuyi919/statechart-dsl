@@ -133,7 +133,10 @@ machine Session {
 `,
   )
   // Freeze the seven comparable fixtures before adding v6-only syntax.
-  cpSync(source, legacySource, { recursive: true })
+  cpSync(source, legacySource, {
+    recursive: true,
+    filter: (path) => path !== join(source, "fog-harbor.sc"),
+  })
   for (const file of ["payment-receipt.sc", "payment-status.sc", "payment-routing.sc"]) {
     copyFileSync(join(root, "packages/statechart-compiler/examples", file), join(source, file))
   }
@@ -278,8 +281,15 @@ import { createActor, type OutputFrom } from "xstate"
 import {
   implementPaymentReceipt, implementPaymentRouting, implementPaymentStatus, implementTrafficLight, implementGate, implementSession, implementCheckoutFlow,
   implementOrderFlow, implementRiskOrderFlow, implementEmotionIntakeEngine,
-  rulesEmotionIntakeEngine, type Money, type EmotionTrigger
+  implementFogHarbor, rulesFogHarbor, rulesEmotionIntakeEngine, type Money, type EmotionTrigger
 } from "@example/lights"
+const harbor = createActor(implementFogHarbor({}))
+harbor.send({ type: "TUNE", frequency: "1742" })
+// @ts-expect-error tuning requires a string frequency
+harbor.send({ type: "TUNE", frequency: 1742 })
+const progress: number = rulesFogHarbor.evalRule_progress({
+  context: harbor.getSnapshot().context, event: { type: "INSPECT" },
+})
 const payment = implementPaymentReceipt({
   actions: { audit(receipt) { receipt.toUpperCase() } },
   actors: { async charge(id) { return id.toUpperCase() } },
@@ -394,10 +404,11 @@ import assert from "node:assert/strict"
 import { createActor } from "xstate"
 import * as api from "@example/lights"
 assert.deepEqual(Object.keys(api).sort(), [
-  "Decision", "EmotionTrigger", "OrderId", "RiskLevel", "SpeakerId", "StimulusTone", "Ticket",
-  "implementCheckout", "implementCheckoutFlow", "implementEmotionIntakeEngine", "implementGate", "implementOrderFlow",
+  "Decision", "Discovery", "EmotionTrigger", "MissingClue", "Option", "OrderId", "Result",
+  "RiskLevel", "SpeakerId", "StaticNoise", "StimulusTone", "Ticket",
+  "implementCheckout", "implementCheckoutFlow", "implementEmotionIntakeEngine", "implementFogHarbor", "implementGate", "implementOrderFlow",
   "implementPaymentFlow", "implementPaymentReceipt", "implementPaymentRouting", "implementPaymentStatus", "implementRiskOrderFlow", "implementSession", "implementTrafficLight",
-  "rulesEmotionIntakeEngine", "rulesPaymentRouting", "rulesRiskOrderFlow"
+  "rulesEmotionIntakeEngine", "rulesFogHarbor", "rulesPaymentRouting", "rulesRiskOrderFlow"
 ])
 assert.throws(() => api.implementTrafficLight({ actions: {} }), { name: "TypeError", message: /logTransition/ })
 const steps = []
@@ -583,7 +594,7 @@ function checkTrajectories() {
     stdio: "inherit",
   })
   const files = readdirSync(generated).filter((file) => file.endsWith(".machine.ts"))
-  assert.equal(files.length, 10)
+  assert.equal(files.length, 11)
   writeFileSync(
     join(generated, "index.mts"),
     files.map((file) => `export * from "./${file}"`).join("\n"),

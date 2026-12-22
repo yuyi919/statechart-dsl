@@ -15,6 +15,8 @@ import { sessionMachine } from "../legacy/session.machine.ts"
 
 const {
   implementCheckoutFlow,
+  implementFogHarbor,
+  rulesFogHarbor,
   implementTrafficLight,
   implementSession,
   implementOrderFlow,
@@ -60,6 +62,24 @@ function compare(oldBinding, newBinding, steps) {
   assert.deepEqual(actual, expected)
   return actual
 }
+
+// FogHarbor uses v6-only nominal errors and assignments. Exercise both v6 entries.
+const harbor = trajectory(v6, () => implementFogHarbor({}), [
+  "INSPECT",
+  "INSPECT",
+  "BOATHOUSE",
+  "INSPECT",
+  "RADIO",
+  { type: "TUNE", frequency: "1742" },
+  "TOWER",
+])
+assert.deepEqual(
+  harbor.map(({ context }) =>
+    rulesFogHarbor.evalRule_progress({ context, event: { type: "INSPECT" } }),
+  ),
+  [0, 1, 1, 1, 2, 2, 3, 3],
+)
+assert.equal(harbor.at(-1).value, "Tower")
 
 const light = compare(
   (log) => trafficLightMachine.provide({ actions: { logTransition: (_, { note }) => log(note) } }),
