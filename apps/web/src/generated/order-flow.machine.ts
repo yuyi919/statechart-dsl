@@ -116,7 +116,7 @@ function $configOrderFlow<$R0, $R1, $R2, $R3>(impl: $OrderFlowImplementations<$R
             { context, event: $raw }: { context: $OrderFlowContext; event: { type: string } },
             enqueue: $Enqueue,
           ) => {
-            const event = $event($raw)
+            const event: { type: string; amount?: number } = $event($raw)
             enqueue(impl.actions.notifyUser, "审批超时 (15s)", { context, event })
             return { target: "#OrderFlow.cancelled" }
           },

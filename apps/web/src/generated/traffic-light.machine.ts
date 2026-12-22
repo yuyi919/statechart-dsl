@@ -62,7 +62,7 @@ function $configTrafficLight<$R0>(impl: $TrafficLightImplementations<$R0>) {
             { context, event: $raw }: { context: $TrafficLightContext; event: { type: string } },
             enqueue: $Enqueue,
           ) => {
-            const event = $event($raw)
+            const event: { type: string } = $event($raw)
             enqueue(impl.actions.logTransition, "auto: red -> green")
             return { target: "#TrafficLight.green" }
           },
@@ -92,7 +92,7 @@ function $configTrafficLight<$R0>(impl: $TrafficLightImplementations<$R0>) {
             { context, event: $raw }: { context: $TrafficLightContext; event: { type: string } },
             enqueue: $Enqueue,
           ) => {
-            const event = $event($raw)
+            const event: { type: string } = $event($raw)
             enqueue(impl.actions.logTransition, "auto: green -> yellow")
             return { target: "#TrafficLight.yellow" }
           },
@@ -122,7 +122,7 @@ function $configTrafficLight<$R0>(impl: $TrafficLightImplementations<$R0>) {
             { context, event: $raw }: { context: $TrafficLightContext; event: { type: string } },
             enqueue: $Enqueue,
           ) => {
-            const event = $event($raw)
+            const event: { type: string } = $event($raw)
             enqueue(impl.actions.logTransition, "auto: yellow -> red")
             return { target: "#TrafficLight.red" }
           },
