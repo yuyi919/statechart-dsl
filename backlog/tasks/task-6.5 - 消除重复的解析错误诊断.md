@@ -4,7 +4,7 @@ title: 消除重复的解析错误诊断
 status: To Do
 assignee: []
 created_date: '2026-12-22T02:38:51Z'
-updated_date: '2026-12-22T02:40:21Z'
+updated_date: '2026-12-22T03:45:52Z'
 labels: []
 dependencies: []
 references:
@@ -23,6 +23,7 @@ ordinal: 17000
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 仅返回一次该语法错误，保留准确位置。
+- [ ] #2 浏览器、CLI、MCP 和覆盖统计共用文档诊断，lexer、parser、EOF 单报，同位置的不同错误均保留。
 <!-- AC:END -->
 
 ## Implementation Notes

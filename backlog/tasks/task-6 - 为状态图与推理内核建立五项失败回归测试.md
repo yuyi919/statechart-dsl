@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-22T02:38:31Z'
-updated_date: '2026-12-22T02:40:21Z'
+updated_date: '2026-12-22T03:45:51Z'
 labels: []
 dependencies: []
 ordinal: 12000
@@ -26,7 +26,7 @@ ordinal: 12000
 ## Implementation Plan
 
 <!-- SECTION:PLAN:BEGIN -->
-先核对现有行为，再以公开 API 编写正常断言，不跳过或反转失败。运行定向测试及工作区验证，逐项附上证据。
+保持五个初始红灯断言，先验事件、重名及诊断，再实施 ADR 0004 导出和查询。执行分项测试及全量 verify。
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes

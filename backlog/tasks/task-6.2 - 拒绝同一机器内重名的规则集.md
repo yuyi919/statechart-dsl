@@ -4,7 +4,7 @@ title: 拒绝同一机器内重名的规则集
 status: To Do
 assignee: []
 created_date: '2026-12-22T02:38:49Z'
-updated_date: '2026-12-22T02:40:19Z'
+updated_date: '2026-12-22T03:45:51Z'
 labels: []
 dependencies: []
 references:
@@ -23,6 +23,7 @@ ordinal: 14000
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 诊断指出冲突名称并拒绝替换当前版本。
+- [ ] #2 不同机器允许规则集同名。
 <!-- AC:END -->
 
 ## Implementation Notes

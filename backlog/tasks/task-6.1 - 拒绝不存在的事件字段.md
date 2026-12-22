@@ -4,7 +4,7 @@ title: 拒绝不存在的事件字段
 status: To Do
 assignee: []
 created_date: '2026-12-22T02:38:48Z'
-updated_date: '2026-12-22T02:40:18Z'
+updated_date: '2026-12-22T03:45:51Z'
 labels: []
 dependencies: []
 references:
@@ -23,6 +23,7 @@ ordinal: 13000
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
 - [ ] #1 诊断指向错误字段并保留上一版规则。
+- [ ] #2 点后 type、事件参数并集、嵌套首层和整体引用可用，onError 的 error 和 onDone 的 output 只在对应上下文额外放行，验证规则、事实、动作与守卫。
 <!-- AC:END -->
 
 ## Implementation Notes
