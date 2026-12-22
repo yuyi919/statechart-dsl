@@ -4,7 +4,7 @@ title: 增加机器输入输出与显式上下文赋值
 status: To Do
 assignee: []
 created_date: '2026-12-22T07:34:39Z'
-updated_date: '2026-12-22T08:39:43Z'
+updated_date: '2026-12-22T08:40:07Z'
 labels:
   - xstate-v6
   - phase-3
@@ -32,6 +32,12 @@ ordinal: 44000
 - [ ] #4 同一转移的动作读取此次 assign 写入的 ctx 字段时发出旧值 Warning，同一补丁重复写键报 Error，诊断指向实际源位置
 - [ ] #5 既有 ctx.input、event.output 及普通标识符保持兼容；文档、Mermaid、浏览器验证、默认 v6 输出、独立包和 v5 回退边界一致
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+按确认的原生语义，先锁定支付、字段交换、告警和错误样例，再拆分语法与最小 IR、静态诊断、v6 真实运行与宿主类型、图示与手册。显式 v5 对新语法拒绝生成，旧输入继续回退。通过源码与安装包 tsc、真实 Actor、浏览器、全仓及独立复审后收口。
+<!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
 
