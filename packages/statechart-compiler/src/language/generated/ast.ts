@@ -861,6 +861,12 @@ export function isPathSegment(item: unknown): item is PathSegment {
   )
 }
 
+export type PathTail = "type" | PathSegment
+
+export function isPathTail(item: unknown): item is PathTail {
+  return isPathSegment(item) || item === "type"
+}
+
 export type Pattern = ConstructorPattern | LiteralPattern | RecordPattern | WildcardPattern
 
 export const Pattern = {

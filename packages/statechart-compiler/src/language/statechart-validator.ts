@@ -13,6 +13,8 @@ import {
   isDataDecl,
   isDirectTransitionBody,
   isEventTransition,
+  isEventsSection,
+  isInvokeBranch,
   isFinalState,
   isLiteralPattern,
   isLiteralType,
@@ -61,6 +63,8 @@ export function registerValidationChecks(services: StatechartServices): void {
     MatchArm: [validator.checkMatchArmActionBindings],
     Machine: [
       validator.checkMachineHasInitial,
+      validator.checkEventFields,
+      validator.checkRulesetNames,
       validator.checkUniqueTopLevelStateNames,
       validator.checkUnreachableTopStates,
       validator.checkFactsUniqueAndAcyclic,
@@ -79,6 +83,44 @@ export function registerValidationChecks(services: StatechartServices): void {
 }
 
 export class StatechartValidator {
+  checkEventFields = (machine: Machine, accept: ValidationAcceptor): void => {
+    const fields = new Set(["type"])
+    for (const section of machine.sections) {
+      if (!isEventsSection(section)) continue
+      for (const event of section.events) {
+        for (const param of event.params) fields.add(param.name)
+      }
+    }
+    for (const node of AstUtils.streamAllContents(machine)) {
+      if (!isCallOrPathValue(node) || !node.path?.startsWith("event.")) continue
+      const field = node.path.split(".")[1]
+      if (!field || fields.has(field)) continue
+      const branch = AstUtils.getContainerOfType(node, isInvokeBranch)
+      if (
+        (branch?.kind === "onError" && field === "error") ||
+        (branch?.kind === "onDone" && field === "output")
+      )
+        continue
+      accept("error", `Unknown event field 'event.${field}' in machine '${machine.name}'.`, {
+        node,
+        property: "path",
+      })
+    }
+  }
+
+  checkRulesetNames = (machine: Machine, accept: ValidationAcceptor): void => {
+    const seen = new Set<string>()
+    for (const node of machine.rulesets) {
+      if (seen.has(node.name)) {
+        accept("error", `Duplicate ruleset '${node.name}' in machine '${machine.name}'.`, {
+          node,
+          property: "name",
+        })
+      }
+      seen.add(node.name)
+    }
+  }
+
   checkUniqueDataVariants = (dataDecl: DataDecl, accept: ValidationAcceptor): void => {
     const seen = new Set<string>()
     for (const variant of dataDecl.variants) {

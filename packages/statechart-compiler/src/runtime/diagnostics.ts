@@ -1,0 +1,21 @@
+import type { LangiumDocument } from "langium"
+import type { LiveDiagnostic } from "./live-rules.js"
+
+// Validation already includes lexer and parser errors. Preserve independent
+// diagnostics at the same location and use one-based, end-exclusive ranges.
+export function normalizeDiagnostics(
+  document: Pick<LangiumDocument, "diagnostics">,
+): readonly LiveDiagnostic[] {
+  return Object.freeze(
+    (document.diagnostics ?? []).map((diag): LiveDiagnostic =>
+      Object.freeze({
+        severity: diag.severity === 1 ? "error" : diag.severity === 2 ? "warning" : "info",
+        message: typeof diag.message === "string" ? diag.message : diag.message.value,
+        line: diag.range.start.line + 1,
+        column: diag.range.start.character + 1,
+        endLine: diag.range.end.line + 1,
+        endColumn: diag.range.end.character + 1,
+      }),
+    ),
+  )
+}

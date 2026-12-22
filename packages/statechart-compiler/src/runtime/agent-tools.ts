@@ -1,3 +1,4 @@
+import { normalizeDiagnostics } from "./diagnostics.js"
 import { EmptyFileSystem, URI } from "langium"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
 import {
@@ -119,45 +120,7 @@ async function parseAndValidateDocument(source: string): Promise<{
 
   try {
     await shared.workspace.DocumentBuilder.build([document], { validation: true })
-    const diagnostics: LiveDiagnostic[] = []
-    for (const lexErr of document.parseResult.lexerErrors) {
-      diagnostics.push(
-        Object.freeze({
-          severity: "error",
-          message: lexErr.message,
-          line: lexErr.line ?? 1,
-          column: lexErr.column ?? 1,
-          endLine: lexErr.line ?? 1,
-          endColumn: (lexErr.column ?? 1) + Math.max(1, lexErr.length),
-        }),
-      )
-    }
-    for (const parseErr of document.parseResult.parserErrors) {
-      const tok = parseErr.token
-      diagnostics.push(
-        Object.freeze({
-          severity: "error",
-          message: parseErr.message,
-          line: tok.startLine ?? 1,
-          column: tok.startColumn ?? 1,
-          endLine: tok.endLine ?? tok.startLine ?? 1,
-          endColumn: (tok.endColumn ?? tok.startColumn ?? 1) + 1,
-        }),
-      )
-    }
-    for (const diag of document.diagnostics ?? []) {
-      diagnostics.push(
-        Object.freeze({
-          severity: diag.severity === 1 ? "error" : diag.severity === 2 ? "warning" : "info",
-          message: typeof diag.message === "string" ? diag.message : diag.message.value,
-          line: diag.range.start.line + 1,
-          column: diag.range.start.character + 1,
-          endLine: diag.range.end.line + 1,
-          endColumn: diag.range.end.character + 1,
-        }),
-      )
-    }
-    const frozenDiagnostics = Object.freeze(diagnostics)
+    const frozenDiagnostics = normalizeDiagnostics(document)
     return {
       model: document.parseResult.value,
       diagnostics: frozenDiagnostics,

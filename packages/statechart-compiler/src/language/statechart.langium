@@ -286,8 +286,11 @@ BOOLEAN returns string:
 PathSegment returns string:
     ID | 'facts' | 'strategy' | 'first' | 'collect' | 'sum' | 'max';
 
+PathTail returns string:
+    PathSegment | 'type';
+
 QualifiedName returns string:
-    PathSegment ('.' PathSegment)*;
+    PathSegment ('.' PathTail)*;
 
 hidden terminal WS: /\s+/;
 terminal Duration: /[0-9]+(ms|s|m|h)/;

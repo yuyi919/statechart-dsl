@@ -1,3 +1,4 @@
+import { normalizeDiagnostics } from "./diagnostics.js"
 import { AstUtils, EmptyFileSystem, URI } from "langium"
 import {
   isActionsSection,
@@ -212,10 +213,7 @@ export async function analyzeStatechartGrammarCoverage(
     shared.workspace.LangiumDocuments.addDocument(doc)
     try {
       await shared.workspace.DocumentBuilder.build([doc], { validation: true })
-      const lexErrors = doc.parseResult.lexerErrors.length
-      const parseErrors = doc.parseResult.parserErrors.length
-      const valErrors = (doc.diagnostics ?? []).filter((d) => d.severity === 1).length
-      const errorCount = lexErrors + parseErrors + valErrors
+      const errorCount = normalizeDiagnostics(doc).filter((d) => d.severity === "error").length
       const fileHits = doc.parseResult.value
         ? collectModelConstructs(doc.parseResult.value)
         : new Set<GrammarConstructName>()

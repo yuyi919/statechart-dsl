@@ -1,3 +1,4 @@
+import { normalizeDiagnostics } from "./diagnostics.js"
 import { EmptyFileSystem, URI } from "langium"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
 import {
@@ -186,45 +187,7 @@ export async function loadLiveRules(
   try {
     await shared.workspace.DocumentBuilder.build([doc], { validation: true })
 
-    const diagnostics: LiveDiagnostic[] = []
-
-    for (const lexErr of doc.parseResult.lexerErrors) {
-      diagnostics.push({
-        severity: "error",
-        message: lexErr.message,
-        line: lexErr.line ?? 1,
-        column: lexErr.column ?? 1,
-        endLine: lexErr.line ?? 1,
-        endColumn: (lexErr.column ?? 1) + Math.max(1, lexErr.length),
-      })
-    }
-
-    for (const parseErr of doc.parseResult.parserErrors) {
-      const tok = parseErr.token
-      diagnostics.push({
-        severity: "error",
-        message: parseErr.message,
-        line: tok.startLine ?? 1,
-        column: tok.startColumn ?? 1,
-        endLine: tok.endLine ?? tok.startLine ?? 1,
-        endColumn: tok.endColumn ?? tok.startColumn ?? 1,
-      })
-    }
-
-    for (const diag of doc.diagnostics ?? []) {
-      const severity: LiveDiagnostic["severity"] =
-        diag.severity === 1 ? "error" : diag.severity === 2 ? "warning" : "info"
-      const message = typeof diag.message === "string" ? diag.message : diag.message.value
-      diagnostics.push({
-        severity,
-        message,
-        line: diag.range.start.line + 1,
-        column: diag.range.start.character + 1,
-        endLine: diag.range.end.line + 1,
-        endColumn: diag.range.end.character + 1,
-      })
-    }
-
+    const diagnostics = normalizeDiagnostics(doc)
     const errors = diagnostics.filter((d) => d.severity === "error")
     const warnings = diagnostics.filter((d) => d.severity === "warning")
 
