@@ -404,7 +404,7 @@ import assert from "node:assert/strict"
 import { createActor } from "xstate"
 import * as api from "@example/lights"
 assert.deepEqual(Object.keys(api).sort(), [
-  "Decision", "Discovery", "EmotionTrigger", "MissingClue", "Option", "OrderId", "Result",
+  "Decision", "Discovery", "EmotionTrigger", "JournalEntry", "MissingClue", "Option", "OrderId", "Result",
   "RiskLevel", "SpeakerId", "StaticNoise", "StimulusTone", "Ticket",
   "implementCheckout", "implementCheckoutFlow", "implementEmotionIntakeEngine", "implementFogHarbor", "implementGate", "implementOrderFlow",
   "implementPaymentFlow", "implementPaymentReceipt", "implementPaymentRouting", "implementPaymentStatus", "implementRiskOrderFlow", "implementSession", "implementTrafficLight",

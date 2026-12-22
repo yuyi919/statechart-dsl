@@ -43,6 +43,6 @@ stateDiagram-v2
     state Guide <<choice>>
     Guide --> Safe : choice Guide [ctx.distress => Option.None]
     Guide --> Reunion : choice Guide [ctx.distress => Option.Some(_)]
-    Grounded --> [*] : output string
-    Safe --> [*] : output string
-    Reunion --> [*] : output string
+    Grounded --> [*] : output JournalEntry.Ending(...)
+    Safe --> [*] : output JournalEntry.Ending(...)
+    Reunion --> [*] : output JournalEntry.Ending(...)

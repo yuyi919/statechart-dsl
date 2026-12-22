@@ -20,11 +20,28 @@ function investigate() {
       count: rules.evalRule_progress(input),
       open: rules.evalRule_towerOpen(input),
       signal: rules.evalRule_canSignal(input),
-      hint: rules.evalRule_hint(input),
+      objective: rules.evalRule_objective(input),
     }
   }
   return { actor, visit, evidence }
 }
+
+test("the objective follows evidence even when the player takes a detour", () => {
+  const { actor, visit, evidence } = investigate()
+  const goal = () => evidence().objective.title
+  expect(evidence().objective).toMatchObject({ _tag: "Objective", title: "搜集识别码" })
+  visit("BOATHOUSE", "INSPECT", "TOWER", "RADIO")
+  expect(goal()).toBe("核对浮标号")
+  visit("DOCK", "INSPECT", "RADIO")
+  expect(goal()).toBe("接收电报")
+  actor.send(tune)
+  expect(goal()).toBe("查阅海图")
+  visit("BOATHOUSE", "INSPECT", "TOWER")
+  expect(goal()).toBe("查阅海图")
+  visit("INSPECT")
+  expect(goal()).toBe("指引航向")
+  expect(visit("WEST").output).toMatchObject({ _tag: "Ending", title: "雾散人归" })
+})
 
 test("a guessed frequency cannot replace either clue, and a locked tower leaves you in place", () => {
   const { actor, visit, evidence } = investigate()
@@ -77,7 +94,7 @@ test.each([
   visit("INSPECT", "RADIO")
   actor.send(tune)
   expect(visit("TOWER", "WEST", "EAST").value).toBe("Tower")
-  expect(evidence().hint).toContain("灯塔")
+  expect(evidence().objective.text).toContain("灯塔")
   visit("INSPECT", "INSPECT")
   expect(evidence()).toMatchObject({ count: 4, signal: true })
   if (rescue) {
@@ -86,7 +103,8 @@ test.each([
   }
   const result = visit(route)
   expect(result).toMatchObject({ value: ending, status: "done" })
-  expect(result.output).toContain("白鹭号")
+  expect(result.output?._tag).toBe("Ending")
+  expect(result.output?.text).toContain("白鹭号")
   expect(visit("DOCK", "WEST").value).toBe(ending)
 })
 
@@ -116,6 +134,7 @@ test("live rules and the generated machine agree on every tuning outcome and pro
     const live = bundle.evaluateAll(input)
     expect(live.decode).toMatchObject(rules.evalRule_decodeWithTrace(input))
     expect(live.progress).toMatchObject(rules.evalRule_progressWithTrace(input))
+    expect(live.objective).toMatchObject(rules.evalRule_objectiveWithTrace(input))
     actor.send(event)
   }
   visit("RADIO")

@@ -9,6 +9,11 @@ data Discovery {
   Revisit
 }
 
+data JournalEntry {
+  Objective(title: string, text: string)
+  Ending(title: string, text: string)
+}
+
 machine FogHarbor {
   context {
     dockClue: Option<string> = Option.None
@@ -23,7 +28,7 @@ machine FogHarbor {
     INSPECT TUNE(frequency: string)
     EAST WEST
   }
-  output: string
+  output: JournalEntry
 
   ruleset progress strategy sum -> number {
     | ctx.dockClue is Option.Some(_) => 1
@@ -32,14 +37,14 @@ machine FogHarbor {
     | ctx.chart is Option.Some(_) => 1
     | ctx.distress is Option.Some(_) => 1
   }
-  ruleset hint -> string {
-    | ctx.dockClue is Option.None and ctx.boatClue is Option.None => "调查码头和船坞，先去哪一处都行。"
-    | ctx.dockClue is Option.None => "码头的浮标上刻着一组数字。"
-    | ctx.boatClue is Option.None => "去船坞查一查白鹭号的呼号。"
-    | ctx.message is Option.None => "去电报站，把浮标号和呼号依次连成四位频率。"
-    | ctx.chart is Option.None => "登上灯塔，查阅航道水深。"
-    | ctx.distress is Option.None => "对照吃水与水深再发信号。那阵敲击声，船坞里还能听见吗？"
-    | _ => "回灯塔发信号。航道水深必须大于白鹭号的吃水。"
+  ruleset objective -> JournalEntry {
+    | ctx.dockClue is Option.None and ctx.boatClue is Option.None => JournalEntry.Objective("搜集识别码", "调查码头和船坞，先去哪一处都行。")
+    | ctx.dockClue is Option.None => JournalEntry.Objective("核对浮标号", "码头的浮标上刻着一组数字。")
+    | ctx.boatClue is Option.None => JournalEntry.Objective("查找呼号", "去船坞查一查白鹭号的呼号。")
+    | ctx.message is Option.None => JournalEntry.Objective("接收电报", "去电报站，把浮标号和呼号依次连成四位频率。")
+    | ctx.chart is Option.None => JournalEntry.Objective("查阅海图", "登上灯塔，查阅航道水深。")
+    | ctx.distress is Option.None => JournalEntry.Objective("确认航向", "对照吃水与水深再发信号。那阵敲击声，船坞里还能听见吗？")
+    | _ => JournalEntry.Objective("指引航向", "回灯塔发信号。航道水深必须大于白鹭号的吃水。")
   }
   ruleset towerOpen -> boolean {
     | ctx.message is Option.Some(_) => true
@@ -152,7 +157,7 @@ machine FogHarbor {
       | Option.Some(_) => Reunion
     }
   }
-  final Grounded output "东侧的灯光穿过浓雾。白鹭号吃水 5 米，船底撞上水下 3 米的暗礁，只能原地等待救援。"
-  final Safe output "白鹭号沿水深 7 米的西航道平安靠岸。汽笛停了，雾里却还响着微弱的敲击声。"
-  final Reunion output "白鹭号驶入西航道，照着你的信号在西堤救起守塔人。天亮前，灯塔和归船一起亮了起来。"
+  final Grounded output JournalEntry.Ending("暗礁搁浅", "东侧的灯光穿过浓雾。白鹭号吃水 5 米，船底撞上水下 3 米的暗礁，只能原地等待救援。")
+  final Safe output JournalEntry.Ending("平安靠港", "白鹭号沿水深 7 米的西航道平安靠岸。汽笛停了，雾里却还响着微弱的敲击声。")
+  final Reunion output JournalEntry.Ending("雾散人归", "白鹭号驶入西航道，照着你的信号在西堤救起守塔人。天亮前，灯塔和归船一起亮了起来。")
 }

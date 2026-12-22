@@ -248,6 +248,53 @@ export const Discovery = {
     v._tag === "Revisit",
 } as const
 const $new$Discovery = Discovery
+declare const $brand$JournalEntry: unique symbol
+export type JournalEntry =
+  | {
+      readonly [$brand$JournalEntry]: true
+      readonly _adt: "JournalEntry"
+      readonly _tag: "Objective"
+      readonly title: string
+      readonly text: string
+    }
+  | {
+      readonly [$brand$JournalEntry]: true
+      readonly _adt: "JournalEntry"
+      readonly _tag: "Ending"
+      readonly title: string
+      readonly text: string
+    }
+export const JournalEntry = {
+  ["Objective"]: ($arg0: string, $arg1: string) =>
+    ({
+      _adt: "JournalEntry",
+      _tag: "Objective",
+      ["title"]: $arg0,
+      ["text"]: $arg1,
+    }) as globalThis.Extract<JournalEntry, { _tag: "Objective" }>,
+  isObjective: (v: unknown): v is globalThis.Extract<JournalEntry, { _tag: "Objective" }> =>
+    typeof v === "object" &&
+    v !== null &&
+    "_adt" in v &&
+    v._adt === "JournalEntry" &&
+    "_tag" in v &&
+    v._tag === "Objective",
+  ["Ending"]: ($arg0: string, $arg1: string) =>
+    ({
+      _adt: "JournalEntry",
+      _tag: "Ending",
+      ["title"]: $arg0,
+      ["text"]: $arg1,
+    }) as globalThis.Extract<JournalEntry, { _tag: "Ending" }>,
+  isEnding: (v: unknown): v is globalThis.Extract<JournalEntry, { _tag: "Ending" }> =>
+    typeof v === "object" &&
+    v !== null &&
+    "_adt" in v &&
+    v._adt === "JournalEntry" &&
+    "_tag" in v &&
+    v._tag === "Ending",
+} as const
+const $new$JournalEntry = JournalEntry
 type $FogHarborContext = {
   dockClue: Option<string>
   boatClue: Option<string>
@@ -357,12 +404,16 @@ const $rulesFogHarbor = (() => {
   function evalRule_progress(input: $FogHarborRouterInput): number {
     return evalRule_progressWithTrace(input).value
   }
-  function evalRule_hintWithTrace({
+  function evalRule_objectiveWithTrace({
     context,
     event,
-  }: $FogHarborRouterInput): $Trace<string, string, globalThis.ReturnType<typeof computeFacts>> {
+  }: $FogHarborRouterInput): $Trace<
+    JournalEntry,
+    JournalEntry,
+    globalThis.ReturnType<typeof computeFacts>
+  > {
     const facts = computeFacts({ context, event })
-    const $base = { ruleset: "hint", strategy: "first", facts } as const
+    const $base = { ruleset: "objective", strategy: "first", facts } as const
 
     if (
       (() => {
@@ -384,24 +435,30 @@ const $rulesFogHarbor = (() => {
         return false
       })()
     ) {
-      const $result: string = "调查码头和船坞，先去哪一处都行。"
+      const $result: JournalEntry = $new$JournalEntry.Objective(
+        "搜集识别码",
+        "调查码头和船坞，先去哪一处都行。",
+      )
       return {
         ...$base,
         value: $result,
         matchedArms: [
-          { armIndex: 0, ruleId: "hint#0", wildcard: false, bindings: {}, result: $result },
+          { armIndex: 0, ruleId: "objective#0", wildcard: false, bindings: {}, result: $result },
         ],
       }
     }
     {
       const $subject = $field(context, "dockClue")
       if ($new$Option.isNone($subject)) {
-        const $result: string = "码头的浮标上刻着一组数字。"
+        const $result: JournalEntry = $new$JournalEntry.Objective(
+          "核对浮标号",
+          "码头的浮标上刻着一组数字。",
+        )
         return {
           ...$base,
           value: $result,
           matchedArms: [
-            { armIndex: 1, ruleId: "hint#1", wildcard: false, bindings: {}, result: $result },
+            { armIndex: 1, ruleId: "objective#1", wildcard: false, bindings: {}, result: $result },
           ],
         }
       }
@@ -409,12 +466,15 @@ const $rulesFogHarbor = (() => {
     {
       const $subject = $field(context, "boatClue")
       if ($new$Option.isNone($subject)) {
-        const $result: string = "去船坞查一查白鹭号的呼号。"
+        const $result: JournalEntry = $new$JournalEntry.Objective(
+          "查找呼号",
+          "去船坞查一查白鹭号的呼号。",
+        )
         return {
           ...$base,
           value: $result,
           matchedArms: [
-            { armIndex: 2, ruleId: "hint#2", wildcard: false, bindings: {}, result: $result },
+            { armIndex: 2, ruleId: "objective#2", wildcard: false, bindings: {}, result: $result },
           ],
         }
       }
@@ -422,12 +482,15 @@ const $rulesFogHarbor = (() => {
     {
       const $subject = $field(context, "message")
       if ($new$Option.isNone($subject)) {
-        const $result: string = "去电报站，把浮标号和呼号依次连成四位频率。"
+        const $result: JournalEntry = $new$JournalEntry.Objective(
+          "接收电报",
+          "去电报站，把浮标号和呼号依次连成四位频率。",
+        )
         return {
           ...$base,
           value: $result,
           matchedArms: [
-            { armIndex: 3, ruleId: "hint#3", wildcard: false, bindings: {}, result: $result },
+            { armIndex: 3, ruleId: "objective#3", wildcard: false, bindings: {}, result: $result },
           ],
         }
       }
@@ -435,12 +498,15 @@ const $rulesFogHarbor = (() => {
     {
       const $subject = $field(context, "chart")
       if ($new$Option.isNone($subject)) {
-        const $result: string = "登上灯塔，查阅航道水深。"
+        const $result: JournalEntry = $new$JournalEntry.Objective(
+          "查阅海图",
+          "登上灯塔，查阅航道水深。",
+        )
         return {
           ...$base,
           value: $result,
           matchedArms: [
-            { armIndex: 4, ruleId: "hint#4", wildcard: false, bindings: {}, result: $result },
+            { armIndex: 4, ruleId: "objective#4", wildcard: false, bindings: {}, result: $result },
           ],
         }
       }
@@ -448,30 +514,36 @@ const $rulesFogHarbor = (() => {
     {
       const $subject = $field(context, "distress")
       if ($new$Option.isNone($subject)) {
-        const $result: string = "对照吃水与水深再发信号。那阵敲击声，船坞里还能听见吗？"
+        const $result: JournalEntry = $new$JournalEntry.Objective(
+          "确认航向",
+          "对照吃水与水深再发信号。那阵敲击声，船坞里还能听见吗？",
+        )
         return {
           ...$base,
           value: $result,
           matchedArms: [
-            { armIndex: 5, ruleId: "hint#5", wildcard: false, bindings: {}, result: $result },
+            { armIndex: 5, ruleId: "objective#5", wildcard: false, bindings: {}, result: $result },
           ],
         }
       }
     }
     {
-      const $result: string = "回灯塔发信号。航道水深必须大于白鹭号的吃水。"
+      const $result: JournalEntry = $new$JournalEntry.Objective(
+        "指引航向",
+        "回灯塔发信号。航道水深必须大于白鹭号的吃水。",
+      )
       return {
         ...$base,
         value: $result,
         matchedArms: [
-          { armIndex: 6, ruleId: "hint#6", wildcard: true, bindings: {}, result: $result },
+          { armIndex: 6, ruleId: "objective#6", wildcard: true, bindings: {}, result: $result },
         ],
       }
     }
-    throw new globalThis.Error("Non-exhaustive ruleset: hint")
+    throw new globalThis.Error("Non-exhaustive ruleset: objective")
   }
-  function evalRule_hint(input: $FogHarborRouterInput): string {
-    return evalRule_hintWithTrace(input).value
+  function evalRule_objective(input: $FogHarborRouterInput): JournalEntry {
+    return evalRule_objectiveWithTrace(input).value
   }
   function evalRule_towerOpenWithTrace({
     context,
@@ -700,8 +772,8 @@ const $rulesFogHarbor = (() => {
     computeFacts,
     evalRule_progress,
     evalRule_progressWithTrace,
-    evalRule_hint,
-    evalRule_hintWithTrace,
+    evalRule_objective,
+    evalRule_objectiveWithTrace,
     evalRule_towerOpen,
     evalRule_towerOpenWithTrace,
     evalRule_canSignal,
@@ -1262,18 +1334,27 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
       },
       Grounded: {
         type: "final",
-        output: ({ context }: { context: $FogHarborContext }): string =>
-          "东侧的灯光穿过浓雾。白鹭号吃水 5 米，船底撞上水下 3 米的暗礁，只能原地等待救援。",
+        output: ({ context }: { context: $FogHarborContext }): JournalEntry =>
+          $new$JournalEntry.Ending(
+            "暗礁搁浅",
+            "东侧的灯光穿过浓雾。白鹭号吃水 5 米，船底撞上水下 3 米的暗礁，只能原地等待救援。",
+          ),
       },
       Safe: {
         type: "final",
-        output: ({ context }: { context: $FogHarborContext }): string =>
-          "白鹭号沿水深 7 米的西航道平安靠岸。汽笛停了，雾里却还响着微弱的敲击声。",
+        output: ({ context }: { context: $FogHarborContext }): JournalEntry =>
+          $new$JournalEntry.Ending(
+            "平安靠港",
+            "白鹭号沿水深 7 米的西航道平安靠岸。汽笛停了，雾里却还响着微弱的敲击声。",
+          ),
       },
       Reunion: {
         type: "final",
-        output: ({ context }: { context: $FogHarborContext }): string =>
-          "白鹭号驶入西航道，照着你的信号在西堤救起守塔人。天亮前，灯塔和归船一起亮了起来。",
+        output: ({ context }: { context: $FogHarborContext }): JournalEntry =>
+          $new$JournalEntry.Ending(
+            "雾散人归",
+            "白鹭号驶入西航道，照着你的信号在西堤救起守塔人。天亮前，灯塔和归船一起亮了起来。",
+          ),
       },
     },
   } as const
@@ -1293,7 +1374,7 @@ export function implementFogHarbor(impl: $FogHarborImplementations) {
         EAST: $types<{}>(),
         WEST: $types<{}>(),
       },
-      output: $types<string>(),
+      output: $types<JournalEntry>(),
     },
   }).createMachine($configFogHarbor(impl))
 }

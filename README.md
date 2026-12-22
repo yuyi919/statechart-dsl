@@ -52,7 +52,7 @@ pnpm run build
 
 ## 试玩雾港回声
 
-Playground 默认打开[雾港回声](http://127.0.0.1:5173/#harbor)。先试着登塔。塔门锁着，你仍在码头。连续调查两次，线索只记一条。打开规则轨迹，对照 [DSL 源码](apps/web/statecharts/fog-harbor.sc)和状态图查看原因。切换示例会保留这局调查，重置游戏或刷新页面会清空进度。
+Playground 默认打开[雾港回声](http://127.0.0.1:5173/#harbor)。先试着登塔。塔门锁着，你仍在码头。连续调查两次，线索只记一条。点「查看运行轨迹」，对照 [DSL 源码](apps/web/statecharts/fog-harbor.sc)和状态图查看原因。切换示例会保留这局调查，重置游戏或刷新页面会清空进度。
 
 <details>
 <summary>展开调频步骤与三种结局（含剧透）</summary>
@@ -63,7 +63,7 @@ Playground 默认打开[雾港回声](http://127.0.0.1:5173/#harbor)。先试着
 
 </details>
 
-Web 用生成的机器创建 XState Actor。机器处理事件时用 `assign` 保存每条 `Option<string>` 线索。`progress` 用 `sum` 对每个 `Some` 计一分，开门和发信号分别检验电文、海图。当前表达式不支持用 `+` 累加数字或拼接频率，`decode` 核实两条线索后直接比较输入的字符串。玩家根据吃水与海图选航道，模型判定结局。
+Web 用生成的机器创建 XState Actor。机器处理事件时用 `assign` 保存每条 `Option<string>` 线索。`progress` 用 `sum` 对每个 `Some` 计一分，开门和发信号分别检验电文、海图。`objective` 根据已收集的证据更新目标和提示，三个终态直接输出含标题和正文的 `JournalEntry.Ending`。当前表达式不支持用 `+` 累加数字或拼接频率，`decode` 核实两条线索后直接比较输入的字符串。玩家根据吃水与海图选航道，模型判定结局。
 
 ## 试用支付查询
 
