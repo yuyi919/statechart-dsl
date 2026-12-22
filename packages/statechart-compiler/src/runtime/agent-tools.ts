@@ -50,7 +50,7 @@ export interface RulesetOutline {
 
 export interface StateOutline {
   readonly name: string
-  readonly kind: "compound" | "parallel" | "final"
+  readonly kind: "atomic" | "compound" | "parallel" | "final"
 }
 
 export interface MachineOutline {
@@ -153,7 +153,9 @@ function summarizeState(node: StateNode): StateOutline {
     ? "final"
     : isParallelState(node)
       ? "parallel"
-      : "compound"
+      : node.children.length > 0
+        ? "compound"
+        : "atomic"
   return Object.freeze({ name: node.name ?? "", kind })
 }
 
@@ -216,7 +218,7 @@ export async function validateStatechartSource(source: string): Promise<Validate
   }
   return Object.freeze({
     ok: false,
-    machineName: null,
+    machineName: res.machineName,
     errorCount: res.errors.length,
     warningCount: res.warnings.length,
     diagnostics: res.diagnostics,
@@ -289,7 +291,7 @@ export async function evalStatechartSource(
   if (!res.ok) {
     return Object.freeze({
       ok: false,
-      machineName: null,
+      machineName: res.machineName,
       facts: Object.freeze({}),
       results: Object.freeze({}),
       diagnostics: res.diagnostics,

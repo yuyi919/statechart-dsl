@@ -131,6 +131,18 @@ export async function checkCommands(stage, dest, runtime) {
     run([bin("cli"), "eval", "sample.sc", "--input", JSON.stringify(input), "--json"]),
   )
   assert.equal(report.results.score.value, 7)
+  writeFileSync(join(stage, "bad-input.json"), JSON.stringify({ ctx: {}, event: input.event }))
+  assert.throws(
+    () => run([bin("cli"), "eval", "sample.sc", "-i", "@bad-input.json", "--json"]),
+    (err) => {
+      assert.equal(err.status, 1)
+      const failure = JSON.parse(err.stdout)
+      assert.equal(failure.ok, false)
+      assert.match(failure.error, /ctx.*context/)
+      return true
+    },
+  )
+  assert.match(run([bin("cli"), "outline", "sample.sc"]), /idle \(atomic\)/)
   const prompt = join(dest, "prompts/statechart-system-prompt.md")
   const guides = {
     "system-prompt": read(

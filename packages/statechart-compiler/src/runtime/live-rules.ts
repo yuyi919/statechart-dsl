@@ -114,6 +114,7 @@ export type LoadLiveRulesResult =
     }
   | {
       readonly ok: false
+      readonly machineName: string | null
       readonly diagnostics: readonly LiveDiagnostic[]
       readonly errors: readonly LiveDiagnostic[]
       readonly warnings: readonly LiveDiagnostic[]
@@ -205,6 +206,7 @@ export async function loadLiveRules(
         }
         return {
           ok: false,
+          machineName: null,
           diagnostics: [missingErr, ...diagnostics],
           errors: [missingErr],
           warnings,
@@ -212,6 +214,7 @@ export async function loadLiveRules(
       }
       return {
         ok: false,
+        machineName: machine?.name || null,
         diagnostics: Object.freeze(diagnostics),
         errors: Object.freeze(errors),
         warnings: Object.freeze(warnings),

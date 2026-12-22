@@ -64,6 +64,7 @@ describe("Agent deterministic tools (validate / outline / eval / mermaid / cover
     const badSc = VALID_SC.replace("logMood(reason)", "logMood(typoVar)")
     const badRes = await validateStatechartSource(badSc)
     expect(badRes.ok).toBe(false)
+    expect(badRes.machineName).toBe("Demo")
     expect(badRes.errorCount).toBeGreaterThan(0)
     expect(badRes.diagnostics.some((d) => d.message.includes("Unbound identifier 'typoVar'"))).toBe(
       true,
@@ -99,7 +100,7 @@ describe("Agent deterministic tools (validate / outline / eval / mermaid / cover
       { name: "pickMood", strategy: "first", armCount: 2, hasWildcard: true },
     ])
     expect(m.states).toEqual([
-      { name: "idle", kind: "compound" },
+      { name: "idle", kind: "atomic" },
       { name: "tense", kind: "final" },
     ])
 

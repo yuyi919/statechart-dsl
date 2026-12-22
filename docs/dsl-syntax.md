@@ -99,6 +99,8 @@ machine Greeting {
 
 ## 4. `machine` 内部声明块
 
+所有声明区块（`context`、`events`、`actions`、`guards`、`actors`、`facts`、`ruleset` 和机内类型声明）必须放在 `initial` 和所有状态（`state`、`parallel`、`final`）之前。脚本中的 `ctx.*` 对应 CLI `eval -i` 输入的 `context` 对象，顶层键不能写成 `ctx`。
+
 - `context { name: type = defaultValue }`：状态机上下文结构（默认值可选）。
 - `events { EVENT_NAME(param: type, ...) }`：外部输入事件及载荷字段。
 - `actions { actionName(param: type, ...) }`：转移或进入/退出时触发的动作（只能传声明过的参数个数）。
@@ -222,7 +224,7 @@ parallel Session {
 | -------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | `Unbound identifier 'xxx' in action`                     | `match` 分支动作里用了当前分支没绑定的变量名            | 确认变量名与左侧模式括号里的名字一致，或改用 `ctx.*`/`event.*`/`facts.*`/字面量 |
 | `Non-exhaustive match on ruleset`                        | `match` 漏写了某个 `data` 变体且无 `_` 兜底             | 补齐缺失变体或加 `\| _ => ...`                                                  |
-| `Cyclic dependency detected in facts`                    | `facts` 里出现循环引用（如 `a` 依赖 `b`，`b` 依赖 `a`） | 拆开或改为单向依赖                                                              |
+| `Cyclic dependency in facts: ...`                        | `facts` 里出现循环引用（如 `a` 依赖 `b`，`b` 依赖 `a`） | 拆开或改为单向依赖                                                              |
 | `Duplicate fact 'xxx'`                                   | 同一台机器里写了两个同名 `fact`                         | 改名或合并                                                                      |
 | `strategy 'sum'/'max' must declare return type 'number'` | `sum`/`max` 返回类型不是 `number`                       | 把 `->` 后改成 `number`                                                         |
 | `Unreachable rule arm after wildcard '_'`                | `first` 规则集里 `_` 后面又写了分支                     | 把 `\| _ => ...` 移到最后一行                                                   |

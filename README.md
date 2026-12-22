@@ -12,10 +12,11 @@
 
 ## 一键 Vite+ Task 编排
 
-首次安装依赖（更新锁文件以纳入 Langium / XState catalog 依赖）：
+在仓库根目录使用 Node.js `>=26.15 <27`（[.node-version](.node-version) 固定为 `26.15.0`）和 `pnpm@12.29.0`。首次使用先按锁文件安装依赖并构建工作区。
 
 ```bash
-pnpm install
+pnpm install --frozen-lockfile
+pnpm run build
 ```
 
 常用一站式命令（均由 `vite.config.ts` 的 `run.tasks` 自动串联依赖图）：
@@ -32,9 +33,26 @@ pnpm install
 | `pnpm run mcp`                               | 通过 stdio 启动零外部依赖的 `statechart-mcp`（暴露 `validate_sc` / `outline_sc` / `eval_sc_ruleset` / `compile_mermaid` / `get_sc_syntax_guide`） |
 | `vp run fuzz:openai` / `vp run fuzz:minimax` | 自动构建编译器后调用 OpenAI 或 MiniMax 跑 validate → fix 闭环 Fuzzing                                                                             |
 
+## 从仓库根目录运行 CLI
+
+完成上面的构建后，可直接复制以下 Bash 命令，无需全局安装 `statechart-cli`。
+
+```bash
+node packages/statechart-compiler/dist/cli/main.mjs check apps/web/statecharts/traffic-light.sc
+node packages/statechart-compiler/dist/cli/main.mjs generate apps/web/statecharts/traffic-light.sc -d dist/example --mermaid --impl
+node packages/statechart-compiler/dist/cli/main.mjs validate apps/web/statecharts/emotion-intake.sc --json
+node packages/statechart-compiler/dist/cli/main.mjs outline apps/web/statecharts/checkout-parallel.sc --json
+node packages/statechart-compiler/dist/cli/main.mjs eval apps/web/statecharts/emotion-intake.sc -r arousalDelta -i '{"context":{"trust":35,"fatigue":40},"event":{"type":"STIMULUS","kind":"insult","intensity":80}}' --json
+node packages/statechart-compiler/dist/cli/main.mjs coverage apps/web/statecharts packages/statechart-compiler/examples --json
+```
+
+- `check <file>` 解析并静态校验，不生成文件。`generate <file> -d <outDir> --mermaid --impl` 输出 XState TypeScript、Mermaid 图和实现骨架，已有的 `.impl.ts` 会保留。
+- `validate` 返回诊断，`outline` 列出顶层状态及类型。普通叶状态为 `atomic`，含子状态的普通状态为 `compound`，并行和终态分别为 `parallel` 和 `final`。
+- `eval -i` 接受 JSON 或 `@input.json`。顶层仅允许 `context`、`event` 两个可选对象。脚本里的 `ctx.trust` 对应输入的 `context.trust`。省略 `-r` 会求值全部规则集。
+- `coverage` 分开统计两种一元非写法。`!` 命中 `RuleUnaryBang`，`not` 命中 `RuleUnaryNot`。
+
 ## 面向 AI Agent 的确定性工具链
 
-- **结构化 CLI（JSON 输出）**：构建后可通过 `statechart-cli` 执行 `validate <path> --json`、`outline <path> --json`、`eval <file> -i '<json>' [-r <ruleset>] --json` 与 `coverage <paths...> --json`。
 - **MCP Server（stdio）**：构建后在 Claude Code / Cursor / Gemini CLI 等 MCP 客户端中配置 `node packages/statechart-compiler/dist/mcp/main.mjs` 即可调用 5 个确定性工具。
 - **Descriptor / System Prompt / Eval 套件**：语言描述位于 [statechart.descriptor.yml](packages/statechart-compiler/statechart.descriptor.yml)，对齐 System Prompt 位于 [statechart-system-prompt.md](packages/statechart-compiler/prompts/statechart-system-prompt.md)；运行 `vpx packages/statechart-compiler/evals/run-evals.ts`（默认 `--mode=reference` 离线基线；设置 `OPENAI_API_KEY` 后可加 `--mode=llm` 评测模型一次通过率）。
 

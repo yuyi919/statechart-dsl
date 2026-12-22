@@ -6,7 +6,7 @@ import * as path from "node:path"
 import { NodeFileSystem } from "langium/node"
 import type { Model } from "../language/generated/ast.js"
 import { createStatechartServices } from "../language/statechart-module.js"
-import { extractAstNode } from "./cli-util.js"
+import { extractAstNode, readJsonInput } from "./cli-util.js"
 import { generateFromModel } from "./generator.js"
 import {
   evalStatechartSource,
@@ -14,7 +14,6 @@ import {
   validateStatechartSource,
 } from "../runtime/agent-tools.js"
 import { analyzeStatechartGrammarCoverage } from "../runtime/grammar-coverage.js"
-import type { LiveEvalInput } from "../runtime/live-rules.js"
 
 function resolveInputFiles(target: string, jsonMode = false): string[] {
   const abs = path.resolve(target)
@@ -89,46 +88,6 @@ program
     }
   })
 
-function readJsonInput(
-  raw: string,
-): { ok: true; input: LiveEvalInput } | { ok: false; error: string } {
-  try {
-    const text = raw.startsWith("@") ? fs.readFileSync(path.resolve(raw.slice(1)), "utf-8") : raw
-    const parsed: unknown = JSON.parse(text)
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      return {
-        ok: false,
-        error: "Input JSON must be a plain object with optional 'context' and 'event' objects.",
-      }
-    }
-    const rec = parsed as Record<string, unknown>
-    const context =
-      rec.context === undefined
-        ? {}
-        : typeof rec.context === "object" && rec.context !== null && !Array.isArray(rec.context)
-          ? (rec.context as Record<string, unknown>)
-          : null
-    const event =
-      rec.event === undefined
-        ? {}
-        : typeof rec.event === "object" && rec.event !== null && !Array.isArray(rec.event)
-          ? (rec.event as Record<string, unknown>)
-          : null
-    if (!context || !event) {
-      return {
-        ok: false,
-        error: "'context' and 'event' fields in input JSON must be plain objects.",
-      }
-    }
-    return { ok: true, input: { context, event } }
-  } catch (err) {
-    return {
-      ok: false,
-      error: `Failed to read/parse --input JSON: ${err instanceof Error ? err.message : String(err)}`,
-    }
-  }
-}
-
 program
   .command("validate")
   .argument("<target>", "Source .sc file or directory containing .sc files")
@@ -184,7 +143,7 @@ program
         console.log(chalk.cyan(`${r.file} (${r.machines.length} machine(s))`))
         for (const m of r.machines) {
           console.log(
-            `  machine ${m.name}: facts=[${m.facts.join(", ")}] rulesets=[${m.rulesets.map((rs) => `${rs.name}:${rs.strategy}`).join(", ")}] states=[${m.states.map((s) => s.name).join(", ")}]`,
+            `  machine ${m.name}: facts=[${m.facts.join(", ")}] rulesets=[${m.rulesets.map((rs) => `${rs.name}:${rs.strategy}`).join(", ")}] states=[${m.states.map((s) => `${s.name} (${s.kind})`).join(", ")}]`,
           )
         }
       }
