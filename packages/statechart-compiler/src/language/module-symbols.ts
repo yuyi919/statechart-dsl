@@ -13,6 +13,10 @@ import {
 import {
   isCallOrPathValue,
   isMatchArm,
+  isInvoke,
+  isInputSection,
+  isOutputSection,
+  type NamedTypeRef,
   isChoiceArm,
   isNamedPatternArg,
   isPositionalPatternArg,
@@ -62,6 +66,40 @@ export function getModuleSymbols(model: Model): ModuleSymbols {
 
 export function sharedTypes(model?: Model): readonly TopLevelDecl[] {
   return model ? getModuleSymbols(model).declarations : []
+}
+
+// Resolve a type at its declaration site, even when a different machine
+// projects a nested field from a child's signature.
+export function typeDeclaration(ref: NamedTypeRef): TopLevelDecl | undefined {
+  const owner = AstUtils.getContainerOfType(ref, isMachine)
+  const local = owner?.typeDecls.find((d) => d.name === ref.name)
+  if (local) return local
+  const model = owner?.$container ?? AstUtils.getContainerOfType(ref, isModel)
+  const entries = model && getModuleSymbols(model).byName.get(ref.name)
+  if (entries?.length === 1 && !isMachine(entries[0])) return entries[0]
+}
+
+// Validate only the types exposed by a called machine. These dependencies
+// never enter machineTypes, so private constructors stay out of caller scope.
+export function childSignatures(model: Model) {
+  const roots = new Map<AstNode, AstNode>()
+  const { byName } = getModuleSymbols(model)
+  for (const node of AstUtils.streamAllContents(model)) {
+    if (!isInvoke(node) || !node.child) continue
+    const entries = byName.get(node.child)
+    const child = entries?.[0]
+    if (entries?.length !== 1 || !isMachine(child) || child.$container === model) continue
+    for (const section of child.sections)
+      if (isInputSection(section) || isOutputSection(section)) roots.set(section, node)
+  }
+  for (const [root, origin] of roots) {
+    for (const node of AstUtils.streamAllContents(root)) {
+      if (!isNamedTypeRef(node)) continue
+      const decl = typeDeclaration(node)
+      if (decl && decl.$container !== model && !roots.has(decl)) roots.set(decl, origin)
+    }
+  }
+  return roots
 }
 
 // Preserve v5 file exports. Copy only reachable sibling declarations, including

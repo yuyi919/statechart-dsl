@@ -95,6 +95,7 @@ test("child branch values are checked in assignments, calls and targets", async 
 })
 
 test("child names must resolve uniquely in this directory and aliases stay local to the caller", async () => {
+  expect(await errors(checkout(), "")).toHaveLength(1)
   expect((await errors(checkout(), ""))?.join()).toMatch(/Unknown child.*PaymentFlow/)
   expect((await errors(checkout(), payment, payment))?.join()).toMatch(/Ambiguous.*PaymentFlow/)
   expect(
@@ -142,4 +143,72 @@ test("editor updates refresh child signatures in a previously loaded parent", as
   expect(doc.diagnostics?.map((d) => Diagnostic.getMessageString(d)).join()).toMatch(
     /Unknown child/,
   )
+})
+
+test("private aliases are resolved in their declaring machine and nominal types remain distinct", async () => {
+  const aliased = payment
+    .replace("input {", "type Local = number input {")
+    .replace("attempts: number", "attempts: Local")
+  expect(
+    await errors(checkout().replace("context {", "type Local = string context {"), aliased),
+  ).toEqual([])
+  expect((await errors(checkout('attempts: "abc", orderId: ctx.input'), aliased))?.join()).toMatch(
+    /not assignable.*Local.*child.sc/,
+  )
+  const child = `machine B {
+    newtype Token = string
+    input { id: Token }
+    output: Token
+    initial done
+    final done output Token("1")
+  }`
+  const caller = `machine A {
+    newtype Token = string
+    context { id: Token = Token("1") }
+    initial active
+    state active { invoke worker: B(id: ctx.id) { onDone -> done assign { id = event.output } } }
+    final done
+  }`
+  expect((await errors(caller, child))?.filter((m) => m.includes("not assignable"))).toHaveLength(2)
+})
+
+test("project child-only shared output types and check target arguments", async () => {
+  const child = `machine B {
+    input { id: string }
+    output: Box
+    initial done
+    final done output Box.Ok("hi")
+  }`
+  const caller = `machine A {
+    initial active
+    state active { invoke worker: B(id: "1") { onDone -> show(event.output.value) } }
+    state show(value: string)
+  }`
+  const decl = "data Box { Ok(value: string) }"
+  expect(await errors(caller, child, decl)).toEqual([])
+  expect(
+    (await errors(caller.replace("value: string", "value: number"), child, decl))?.join(),
+  ).toMatch(/not assignable.*number.*child.sc/)
+})
+
+test("validate referenced input and output signatures without importing unrelated child errors", async () => {
+  const caller = invoke("A", "B")
+  expect(
+    (
+      await errors(
+        caller,
+        "machine B { type Local = Missing output: Local initial done final done output 1 }",
+      )
+    )?.join(),
+  ).toMatch(/child.sc.*Unknown type 'Missing'/)
+  expect(
+    (
+      await errors(
+        caller,
+        "machine B { output: Box initial done final done output 1 }",
+        "type Box = Missing",
+      )
+    )?.join(),
+  ).toMatch(/other.sc.*Unknown type 'Missing'/)
+  expect(await errors(caller, "machine B { type Unused = Missing }")).toEqual([])
 })

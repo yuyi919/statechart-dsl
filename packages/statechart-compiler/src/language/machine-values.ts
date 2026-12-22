@@ -282,6 +282,10 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
         : edge.$container.actor?.ref?.returnType
       if (edge.kind === "onDone" && type)
         fields.push({ name: "output", type: types.resolve(type, !child) })
+      // A missing/ambiguous child already has a diagnostic. Its output is
+      // unresolved, unlike a known machine with no output declaration.
+      else if (edge.kind === "onDone" && edge.$container.child && !child)
+        fields.push({ name: "output", type: ["any"] })
       if (edge.kind === "onError") fields.push({ name: "error", type: ["unknown"] })
     }
     scope.set("event", [{ fields }])

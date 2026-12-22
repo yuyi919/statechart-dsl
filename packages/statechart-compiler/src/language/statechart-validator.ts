@@ -8,6 +8,7 @@ import {
   getModuleSymbols,
   sharedTypes,
   importedTypes,
+  childSignatures,
 } from "./module-symbols.js"
 import { AstUtils, GrammarUtils, type ValidationAcceptor, type ValidationChecks } from "langium"
 import {
@@ -64,6 +65,7 @@ import {
   type StatechartAstType,
   type StateNode,
   type TypeExpr,
+  isTopLevelDecl,
   type ValueExpr,
 } from "./generated/ast.js"
 import type { StatechartServices } from "./statechart-module.js"
@@ -172,13 +174,18 @@ export class StatechartValidator {
   }
 
   checkImportedTypes = (model: Model, accept: ValidationAcceptor): void => {
-    for (const [decl, origin] of importedTypes(model)) {
+    const imports = importedTypes(model)
+    for (const [decl, origin] of new Map([...childSignatures(model), ...imports])) {
       // Use the same checks regardless of the order in which documents validate.
       const report: ValidationAcceptor = (severity, message, info) => {
         if (severity !== "error") return
         const uri = AstUtils.getDocument(decl).uri.toString()
         const range = info.node.$cstNode?.range
-        accept("error", `Invalid shared type '${decl.name}' in ${uri}. ${message}`, {
+        const dependency =
+          isTopLevelDecl(decl) && imports.has(decl)
+            ? `shared type '${decl.name}'`
+            : "child signature"
+        accept("error", `Invalid ${dependency} in ${uri}. ${message}`, {
           node: origin,
           relatedInformation: range ? [{ location: { uri, range }, message }] : [],
         })

@@ -1,3 +1,4 @@
+import { typeDeclaration } from "./module-symbols.js"
 import {
   isDataDecl,
   isNewtypeDecl,
@@ -68,6 +69,20 @@ function primitive(name: string) {
 }
 
 export class ValueTypes {
+  // Use the ordinary name for declarations visible in this machine. Child-only
+  // nominal types need separate identities, including equally named private types.
+  private readonly identities = new Map<TopLevelDecl, string>()
+  private nominal(decl: TopLevelDecl) {
+    if (this.declarations.get(decl.name) === decl) return decl.name
+    let key = this.identities.get(decl)
+    if (!key) {
+      key = `#${this.identities.size}:${decl.name}`
+      this.identities.set(decl, key)
+      this.declarations.set(key, decl)
+    }
+    return key
+  }
+
   constructor(readonly declarations: Map<string, TopLevelDecl>) {}
 
   resolve(type: TypeExpr | ValueType, awaited = false, seen = new Set<TypeExpr>()): ValueType {
@@ -82,10 +97,11 @@ export class ValueTypes {
       else if (isParenType(base)) result = visit(base.inner)
       else {
         const { name, typeArgs } = base
-        const decl = this.declarations.get(name)
+        const decl = typeDeclaration(base)
         // The type validator reports unresolved names and arity errors at their declarations.
         if (typeArgs.length !== (decl ? 0 : builtinTypeArity.get(name))) result = ["any"]
         else if (isTypeAliasDecl(decl)) result = visit(decl.typeExpr)
+        else if (decl) result = [this.nominal(decl)]
         else if (awaited && (name === "Promise" || name === "PromiseLike") && typeArgs[0])
           result = visit(typeArgs[0])
         else if ((name === "Array" || name === "ReadonlyArray") && typeArgs[0])
