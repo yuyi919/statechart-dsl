@@ -282,9 +282,10 @@ export const rules${name}: {
   }`
 }
 
-export function emitRules(ir: ModuleIR) {
-  const required = ir.machines.some((m) => m.rulesets.length || m.facts.length || m.slots.length)
-    ? `
+export function emitRules(ir: ModuleIR, hasChildren: boolean) {
+  const required =
+    hasChildren || ir.machines.some((m) => m.rulesets.length || m.facts.length || m.slots.length)
+      ? `
 function $field<T,K extends string>(obj:T,key:K): T extends unknown ? K extends keyof T ? T[K] : undefined : never
 function $field(obj:unknown,key:string):unknown {
   return typeof obj==="object" && obj!==null && globalThis.Object.hasOwn(obj,key)
@@ -295,7 +296,7 @@ function $required<T>(value:T|undefined,label:string):T {
   return value
 }
 `
-    : ""
+      : ""
   const helpers = ir.machines.some((m) => m.rulesets.length || m.facts.length)
     ? `
 type $Trace<T,A,F> = { ruleset: string, strategy: "first"|"sum"|"max"|"collect", facts: F, value: T, matchedArms: readonly $Arm<A>[] }

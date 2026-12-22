@@ -1,5 +1,12 @@
 import { type Contracts, stateContracts, stateScope } from "./state.js"
-import { actorCallbacks, actorSources, emitInvokes, eventPayload } from "./invoke.js"
+import {
+  actorCallbacks,
+  actorSources,
+  childAliases,
+  childBindings,
+  emitInvokes,
+  eventPayload,
+} from "./invoke.js"
 import { emitRules, emitMatch, emitChoice } from "./rules.js"
 import type { CallIR, EdgeIR, MachineIR, ModuleIR, StateIR, TransitionIR } from "../ir/model.js"
 import {
@@ -105,6 +112,7 @@ function stateConfig(
   state: StateIR,
   types: ModuleIR["types"],
   contracts: Contracts,
+  aliases: ReadonlyMap<string, MachineIR>,
   prefix = "",
   parentContext = `$${machine.name}Context`,
 ): string {
@@ -120,7 +128,8 @@ function stateConfig(
     )
   if (Object.hasOwn(Object.prototype, state.name)) unsupported(state, state.name)
   const sections: string[] = []
-  if (state.invokes.length) sections.push(emitInvokes(machine, state.invokes, types, scope, render))
+  if (state.invokes.length)
+    sections.push(emitInvokes(machine, state.invokes, types, aliases, scope, render))
   if (state.kind === "final" || state.kind === "parallel") sections.push(`type: "${state.kind}"`)
   if (state.output) {
     if (!machine.output) unsupported(state, "final output without machine output type")
@@ -134,7 +143,7 @@ function stateConfig(
       "states: " +
         block(
           state.children.map((child) =>
-            stateConfig(machine, child, types, contracts, path + ".", scope.context),
+            stateConfig(machine, child, types, contracts, aliases, path + ".", scope.context),
           ),
         ),
     )
@@ -213,12 +222,16 @@ function contextConfig(machine: MachineIR, types: ModuleIR["types"]) {
   return `context: (${params}): $${machine.name}Context => (${block(entries)}),`
 }
 
-function emitMachine(machine: MachineIR, types: ModuleIR["types"]) {
+function emitMachine(machine: MachineIR, ir: ModuleIR) {
+  const { types } = ir
   if (machine.states.length && !machine.initial) unsupported(machine, "missing initial")
   const actions = machine.slots.filter((slot) => slot.kind === "action")
   const guards = machine.slots.filter((slot) => slot.kind === "guard")
   const actors = actorCallbacks(machine)
   const contracts = stateContracts(machine)
+  const aliases = childAliases(contracts.nodes.values(), ir)
+  const children = childBindings(aliases, machine)
+  const sources = [...actorSources(machine), ...children.sources]
   const { name } = machine
   for (const key of [...machine.events, ...machine.slots]) {
     if (Object.hasOwn(Object.prototype, key.name)) unsupported(key, key.name)
@@ -246,6 +259,7 @@ function emitMachine(machine: MachineIR, types: ModuleIR["types"]) {
     groups.push(`${kind}: { ${callbacks.join("; ")} }`)
   }
   if (actors.length) groups.push(`actors: { ${actors.join("; ")} }`)
+  if (children.callbacks.length) groups.push(`children: { ${children.callbacks.join("; ")} }`)
   const checks = machine.slots.map((slot) => {
     const group = slot.kind + "s"
     return `if (typeof impl?.${group}?.${slot.name} !== "function") throw new globalThis.TypeError("${name} requires ${group}.${slot.name}")`
@@ -257,7 +271,7 @@ function emitMachine(machine: MachineIR, types: ModuleIR["types"]) {
   if (machine.input) schemas.push(`input: $types<${fields(machine.input, machine)}>()`)
   if (machine.output)
     schemas.push(`output: $types<${emitType(machine.output, machine, machine)}>()`)
-  return `
+  const source = `
 type $${name}Implementations${generic} = {
   ${groups.join("\n  ")}
 }
@@ -268,7 +282,7 @@ function $config${name}${generic}(impl: $${name}Implementations${generic}) {
     ${contextConfig(machine, types)}
     ${machine.initial ? contracts.initial(machine) + "," : ""}
     states: {
-      ${machine.states.map((state) => stateConfig(machine, state, types, contracts)).join(",\n      ")}
+      ${machine.states.map((state) => stateConfig(machine, state, types, contracts, aliases)).join(",\n      ")}
     }
   } as const
 }
@@ -276,11 +290,12 @@ function $config${name}${generic}(impl: $${name}Implementations${generic}) {
 export function implement${name}${generic}(impl: $${name}Implementations${generic}) {
   ${checks.join("\n  ")}
   return $setup({
-    ${actors.length ? `actors: { ${actorSources(machine).join(", ")} },` : ""}
+    ${sources.length ? `actors: { ${sources.join(", ")} },` : ""}
     ${contracts.setup ? contracts.setup + "\n    " : ""}schemas: { ${schemas.join(", ")} },
   }).createMachine($config${name}(impl))
 }
 `
+  return { source, hasChildren: aliases.size > 0 }
 }
 
 export function emitSource(ir: ModuleIR) {
@@ -295,6 +310,8 @@ export function emitSource(ir: ModuleIR) {
     if (type.kind !== "type" && generatedNames.has(type.name))
       unsupported(type, "constructor conflicting with generated export " + type.name)
   }
+  const machines = ir.machines.map((machine) => emitMachine(machine, ir))
+  const hasChildren = machines.some((m) => m.hasChildren)
   const asyncImport = ir.machines.some((m) => m.slots.some((slot) => slot.kind === "actor"))
     ? ", createAsyncLogic as $createAsyncLogic"
     : ""
@@ -309,6 +326,17 @@ function $event(event: { type: string }) {
 }
 
 type $Enqueue = <Args extends unknown[]>(action: (...args: Args) => void, ...args: Args) => void
-${emitRules(ir)}
-${ir.machines.map((machine) => emitMachine(machine, ir.types)).join("")}`
+${emitRules(ir, hasChildren)}${
+    hasChildren
+      ? `
+function $child<T extends { id: string, transition: unknown, getInitialSnapshot: unknown }>(logic: T, name: string, slot: string): T {
+  if (logic?.id !== name || typeof logic.transition !== "function" || typeof logic.getInitialSnapshot !== "function") {
+    throw new globalThis.TypeError(slot + " bound by implement" + name)
+  }
+  return logic
+}
+`
+      : ""
+  }
+${machines.map((machine) => machine.source).join("")}`
 }

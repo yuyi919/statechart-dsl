@@ -1,0 +1,77 @@
+import assert from "node:assert/strict"
+import { setImmediate } from "node:timers/promises"
+import { createActor, type OutputFrom } from "xstate"
+import {
+  implementCheckout, implementPaymentFlow, implementOuter, implementEmpty, implementOther,
+  OrderId, Receipt,
+} from "./machines.mjs"
+
+const calls: string[] = []
+const active: { id: OrderId, signal: AbortSignal, finish: () => void }[] = []
+const primary = implementPaymentFlow({
+  actions: { audit(result) { calls.push("child:" + result._tag) } },
+  actors: {
+    charge(id, signal) {
+      return new Promise<Receipt>((resolve) => {
+        active.push({ id, signal, finish: () => resolve(Receipt.Paid(id)) })
+      })
+    }
+  }
+})
+const backup = implementPaymentFlow({
+  actions: { audit(result) { calls.push("backup:" + result._tag) } },
+  actors: { async charge(id) { return Receipt.Paid(id) } }
+})
+const actions = { audit(result: Receipt) { calls.push("parent:" + result._tag) } }
+const machine = implementCheckout({ actions, children: { primary, backup } })
+function types(result: OutputFrom<typeof machine>) {
+  const output: Receipt = result
+  // @ts-expect-error unbranded id
+  createActor(machine, { input: { id: "wrong" } })
+  // @ts-expect-error output carries the shared brand
+  const wrong: OutputFrom<typeof machine> = { _adt: "Receipt", _tag: "Cancelled" }
+  // @ts-expect-error missing parent input
+  createActor(machine)
+}
+
+// @ts-expect-error missing backup
+assert.throws(() => implementCheckout({ actions, children: { primary } }), /Checkout.*children.backup.*PaymentFlow/)
+// @ts-expect-error raw JavaScript object
+assert.throws(() => implementCheckout({ actions, children: { primary: {}, backup } }), /Checkout.*children.primary.*PaymentFlow/)
+const running = createActor(implementEmpty({})).start()
+// @ts-expect-error Actor instance
+assert.throws(() => implementOuter({ children: { job: running } }), /Outer.*children.job.*Empty/)
+// @ts-expect-error different machine with the same shape
+assert.throws(() => implementOuter({ children: { job: implementOther({}) } }), /Outer.*children.job.*Empty/)
+assert.equal(createActor(implementOuter({ children: { job: implementEmpty({}) } })).start().getSnapshot().status, "done")
+
+const start = (id: string) => createActor(machine, { input: { id: OrderId(id) } }).start()
+const first = start("one")
+const second = start("two")
+assert.deepEqual(active.map(x => x.id), [OrderId("one"), OrderId("two")])
+first.send({ type: "CANCEL" })
+assert.equal(active[0].signal.aborted, true)
+assert.equal(active[1].signal.aborted, false)
+active[0].finish()
+active[1].finish()
+await setImmediate()
+assert.deepEqual(first.getSnapshot().output, Receipt.Cancelled)
+assert.deepEqual(second.getSnapshot().output, Receipt.Paid(OrderId("two")))
+assert.deepEqual(calls, ["child:Paid", "parent:Paid"])
+
+const third = start("three")
+third.send({ type: "RETRY" })
+assert.equal(active[2].signal.aborted, true)
+assert.equal(active[3].signal.aborted, false)
+active[3].finish()
+await setImmediate()
+assert.deepEqual(third.getSnapshot().output, Receipt.Paid(OrderId("three")))
+const fourth = start("four")
+fourth.send({ type: "SWITCH" })
+assert.equal(active[4].signal.aborted, true)
+await setImmediate()
+assert.deepEqual(fourth.getSnapshot().output, Receipt.Paid(OrderId("four")))
+assert.deepEqual(calls, ["child:Paid", "parent:Paid", "child:Paid", "backup:Paid"])
+const fifth = start("five")
+fifth.stop()
+assert.equal(active[5].signal.aborted, true)
