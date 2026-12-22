@@ -65,9 +65,14 @@ export function liveErrorGuards(machine: Machine, decls: TopLevelDecl[]) {
           Object.keys(v).every((key) => check(g.element, reads.read(v, key), active, reads))
         )
       case "array":
+        if (!Array.isArray(v)) return false
+        for (let i = 0; i < v.length; i++) {
+          if (!check(g.element, reads.read(v, String(i)), active, reads)) return false
+        }
+        return true
       case "set":
-        if (g.kind === "array" ? !Array.isArray(v) : !(v instanceof Set)) return false
-        for (const item of v as Iterable<unknown>) {
+        if (!(v instanceof Set)) return false
+        for (const item of v) {
           if (!check(g.element, item, active, reads)) return false
         }
         return true

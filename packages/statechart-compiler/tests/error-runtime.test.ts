@@ -8,7 +8,15 @@ import { compileModuleIR } from "../src/ir/lower.js"
 import { emitSource } from "../src/v6/emit.js"
 import { compileFixture } from "./compile-fixture.js"
 
+const collections = `
+error Mixed(xs: number[] | string[])
+error Dict(xs: Record<string, number>)
+error Unique(xs: Set<number>)
+error Lookup(xs: Map<string, number>)
+`
+
 const source = `
+${collections}
 error PaymentDeclined(reason: string, code: number)
 error Timeout
 type P = Promise<string>
@@ -65,8 +73,13 @@ test("generated error brands are private and guards validate own fields recursiv
     join(stage, "consumer.mts"),
     `
 import assert from "node:assert/strict"
-import { Bad, Wide, Impossible, PaymentDeclined, Timeout, Report, Result, Option, type PaymentError, type Reply } from "./pay.mjs"
+import { Mixed, Bad, Wide, Impossible, PaymentDeclined, Timeout, Report, Result, Option, type PaymentError, type Reply } from "./pay.mjs"
 
+let reads = 0
+const xs = ["a","b"]
+Object.defineProperty(xs, 1, {get() {return ++reads === 1 ? "b" : 3}})
+assert(Mixed.is(Mixed(xs)))
+assert.equal(reads, 1)
 assert(Bad.is(Bad("ok")))
 // @ts-expect-error Awaited<P> takes the fulfilled string
 assert(!Bad.is(Bad(Promise.resolve(3))))
@@ -173,6 +186,7 @@ test("live and v6 distinguish Timeout() from a binding in nested error unions", 
 })
 
 const getterSource = `
+${collections}
 error Bad(x: number)
 error Wrapped(cause: Bad)
 error Maybe(value: Option<number>)
@@ -184,6 +198,10 @@ machine M {
     | event.error is Wrapped(cause: Bad(x: n)) => n
     | event.error is Maybe(Option.Some(n)) => n
     | event.error is Many(_) => 2
+    | event.error is Mixed(_) => 2
+    | event.error is Dict(_) => 2
+    | event.error is Unique(_) => 2
+    | event.error is Lookup(_) => 2
     _ => 0
   }
 }`
@@ -245,4 +263,57 @@ test("live error guards stop reading payload elements at the step limit", async 
     }),
   ).toThrow(RuleStepLimitError)
   expect(reads).toBe(0)
+})
+
+test("live and v6 cache array indices across unions and stop at invalid entries", async () => {
+  const live = await loadLiveRules(getterSource)
+  assert(live.ok, JSON.stringify(live.diagnostics))
+  const aot = await compileFixture<{
+    evalRule_okWithTrace(input: LiveEvalInput): { value: unknown }
+  }>(getterSource, "v6")
+  for (const run of [
+    (input: LiveEvalInput) => live.bundle.evaluateRuleset("ok", input),
+    (input: LiveEvalInput) => aot.evalRule_okWithTrace(input),
+  ]) {
+    function check(_tag: string, xs: unknown) {
+      return run({ context: {}, event: { type: "GO", error: { _tag, xs } } }).value
+    }
+    let reads = 0
+    const xs = ["a", "b"]
+    Object.defineProperty(xs, 1, {
+      get() {
+        return ++reads === 1 ? "b" : 3
+      },
+    })
+    expect.soft(check("Mixed", xs)).toBe(2)
+    expect.soft(reads).toBe(1)
+    function fail(): never {
+      throw new Error("read past invalid entry")
+    }
+    expect.soft(check("Many", Object.defineProperty(["bad", 1], 1, { get: fail }))).toBe(0)
+    expect
+      .soft(
+        check("Dict", {
+          a: "bad",
+          get b() {
+            return fail()
+          },
+        }),
+      )
+      .toBe(0)
+    const set = Object.assign(new Set(), {
+      *[Symbol.iterator]() {
+        yield "bad"
+        fail()
+      },
+    })
+    const map = Object.assign(new Map(), {
+      *[Symbol.iterator]() {
+        yield ["a", "bad"]
+        fail()
+      },
+    })
+    expect.soft(check("Unique", set)).toBe(0)
+    expect.soft(check("Lookup", map)).toBe(0)
+  }
 })

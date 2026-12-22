@@ -26,13 +26,29 @@ function predicate(g: Guard, v: string): string {
       return "(" + checks.join(" && ") + ")"
     }
     case "dictionary":
-      return `(${object} && globalThis.Object.keys(${v}).map(key => read(${v},key)).every(($item: unknown) => ${predicate(g.element, "$item")}))`
+      return `(${object} && globalThis.Object.keys(${v}).every(key => (($item: unknown) => ${predicate(g.element, "$item")})(read(${v}, key))))`
     case "array":
-      return `(globalThis.Array.isArray(${v}) && globalThis.Array.from(${v}).every(($item: unknown) => ${predicate(g.element, "$item")}))`
+      return `(globalThis.Array.isArray(${v}) && (($xs: unknown[]) => {
+        for (let i = 0; i < $xs.length; i++) {
+          const $item = read($xs, globalThis.String(i))
+          if (!(${predicate(g.element, "$item")})) return false
+        }
+        return true
+      })(${v}))`
     case "set":
-      return `(${v} instanceof globalThis.Set && globalThis.Array.from(${v}).every(($item: unknown) => ${predicate(g.element, "$item")}))`
+      return `(${v} instanceof globalThis.Set && (($xs: globalThis.Set<unknown>) => {
+        for (const $item of $xs) {
+          if (!(${predicate(g.element, "$item")})) return false
+        }
+        return true
+      })(${v}))`
     case "map":
-      return `(${v} instanceof globalThis.Map && globalThis.Array.from(${v} as globalThis.Map<unknown,unknown>).every(([$key,$value]) => ${predicate(g.key, "$key")} && ${predicate(g.value, "$value")}))`
+      return `(${v} instanceof globalThis.Map && (($xs: globalThis.Map<unknown, unknown>) => {
+        for (const [$key, $value] of $xs) {
+          if (!(${predicate(g.key, "$key")} && ${predicate(g.value, "$value")})) return false
+        }
+        return true
+      })(${v}))`
     case "promise":
     case "scalar":
       switch (g.name) {
