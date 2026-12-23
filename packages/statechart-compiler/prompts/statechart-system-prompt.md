@@ -106,7 +106,7 @@ ruleset needsReview -> boolean {
   - `first` (default when omitted): first matching arm wins.
   - `collect`: both `-> string` and `-> string[]` take string arms and produce a string array. Returns an array of all matching arm results (falls back to `_` only when no conditional arm matches).
   - `sum`: sums all matching numeric arm results (**return type MUST be `number`**).
-  - `count` requires `-> number` and at least one condition. Write `| condition` for every arm. Only the first bar is optional. Never add `=>` or a top-level `_` fallback. Each matching occurrence contributes 1, including duplicates. A miss returns 0 with no matched arms. Patterns like `is Option.Some(_)` are valid. Use `sum` for weights or a custom fallback.
+  - `count` requires `-> number` and at least one condition. Write `| condition` for every arm. Only the first bar is optional. Never add `=>` or a top-level `_` fallback. Each matching occurrence contributes 1, including duplicates. A miss returns 0 with no matched arms. Patterns like `is Option.Some(_)` are valid. Use `sum` for weights or a custom fallback. The v5 generator rejects `count`. For v5 use `sum` with `=> 1` on each arm.
   - `max`: maximum of all matching numeric arm results (**return type MUST be `number`**).
 - Boolean operators: `or` < `and` < `!` / `not`, plus parentheses `(...)`.
 - Comparisons: `==`, `!=`, `>=`, `<=`, `>`, `<`.

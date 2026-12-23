@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-23T18:27:20Z'
-updated_date: '2026-12-23T18:49:23Z'
+updated_date: '2026-12-23T19:02:43Z'
 labels:
   - dsl
   - syntax
@@ -49,6 +49,8 @@ ordinal: 75000
 专项 17 文件 257 项通过，含文档漂移、语法指南、独立 Skill、雾港可达性与路由。首次并行打包 VSIX 时重建 dist 与 Web 导入重叠，串行重跑全部通过。解包 stateclause.vsix 后，TextMate 文件逐字节一致，直接启动 server.mjs，以 stdio 连续发送 6 版未保存文档。确认结果类型只补全 number，条件后可补 |，缺 |、顶层 _、显式 => 的诊断定位正确，修复后清零。未启动 VS Code 图形界面。另用双文件 CLI 验证 v5 在建目录前拒绝，提示改 v6 或 sum，v6 输出两机各 3 文件。
 
 1f43dd2 已推送 feat/syntax-evolution。Node 26.15.0、pnpm 12.29.0 下 build:packages 与 compile:statecharts 通过。pnpm run verify 的 24 项任务均成功，87 文件 902 项测试全过，含无动态求值的浏览器包与同输入 CLI 完整轨迹对照，生产 Web 与 API 冒烟通过。node scripts/check-generated.mjs、node scripts/smoke-emit-pkg.mjs、node scripts/smoke-effect-pkg.mjs --offline 均通过。构建仍有 Web 大分块提示。DRAFT-11 的数值部分由 TASK-67 做隔离试验，未在本任务发布。
+
+合并各工作树后的独立复审对照 6 份同名模型的语法树与引用，108 组不完整或错误输入和 19 处补全均无新增内部异常。修正手册 §2 速查表的竖线例外，在系统提示词补明 v5 迁移为 sum 每臂返回 1。
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
