@@ -1,9 +1,11 @@
 ---
 id: TASK-52
 title: 将 Actor 与 ruleset 的 failure 改为 fails，Actor 默认失败类型收紧为 never
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-23T03:49:52Z'
+updated_date: '2026-12-23T04:40:36Z'
 labels: []
 dependencies:
   - TASK-51
@@ -23,3 +25,20 @@ TASK-51 验收后另开 feat 分支。requires 保持原样。迁移独立语法
 - [ ] #3 迁移所有 .sc、Effect 示例及烟测、生成物、ADR 0007、DSL-SYNTAX、EMIT-PKG、XSTATE-COVERAGE、系统提示与对应测试。
 - [ ] #4 通过 pnpm run verify、node scripts/check-generated.mjs、node scripts/smoke-emit-pkg.mjs 和 node scripts/smoke-effect-pkg.mjs。
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. 在独立 worktree 用旧版复现语法、类型与运行差异。
+2. 实现上下文 fails、旧子句诊断及 Actor E=never，迁移样例、真实宿主、提示、文档和测试。
+3. 集成并重新生成，检查 CLI、LSP、MCP、浏览器和实际包。
+4. 独立审查修复与复审，执行 verify、示例、隔离烟测、干净漂移和 Backlog 复核，推送功能分支。
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+基线 origin/master 39a9151，Node 26.15.0、pnpm 12.29.0、Vite+ 1.10.0。先在旧实现执行新增浏览器产物断言，pnpm run test:packages 复现旧子句 ok=true。独立真实宿主省略 Lookup.query 的子句后，smoke-effect-pkg 报 TS2344 与 TS2578，证实原 E 非 never 且接受 Effect.fail。
+
+独立 medium 审查 40ee40c 发现无参 fails 后接与类型同名、带参数或 requires 的槽位被误诊。先复现 3 项失败，修复后 operation-contract 34/34。保留显式类型引用的局部解析，文档说明 unknown 遮蔽。隐式 never 即使有同名私有类型仍生成原生 never。首轮 verify 678/678、23/23。Chromium 156 桌面 1280 和移动视口 390 实测 #effect 主备切换、取消、拒绝和恢复，#payment 业务拒绝和重试，#harbor 调频错误，切回支付成功。
+<!-- SECTION:NOTES:END -->
