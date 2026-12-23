@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-23T09:12:10Z'
-updated_date: '2026-12-23T09:26:00Z'
+updated_date: '2026-12-23T09:33:54Z'
 labels:
   - skill
   - docs
@@ -52,6 +52,8 @@ ordinal: 73000
 在 92bc425 干净分支执行 pnpm run verify，24 个任务、72 个测试文件、712 项测试均通过，隔离消费、生产冒烟和 node scripts/check-generated.mjs 通过。专项 pnpm exec vp test run packages/statechart-compiler/tests/{guides,skill,descriptor}.test.ts tests/docs-drift.test.ts 共 26/26。校验入口和 6 个 .sc 文件、34 个内建类型及参数个数、5 组路径反例。手工核对 28 条链接及其中 4 个锚点。离线替身验证模糊测试加载两份参考页并可生成模型。
 
 pnpm pack 后在仓外离线安装 CLI 0.3.0，独立复制全部 11 个 Skill 文件并与源目录对照。实测 Triage 两组输入的得分 12 和 0、命中分支与状态结构。重放并修复内建类型冲突、旧 failure、槽位歧义、choice 规则缺兜底、目标分支未穷尽、私有错误间接泄漏。子机 generate 失败未落盘，emit-pkg 两种模式均成功。真实服务请替换映射及宿主实现。本轮不调用在线模型，保留系统提示词原文与独立 Skill 供后续隔离盲测。
+
+交付后讨论已登记 DRAFT-8，待裁定 Pure 与 Effect 契约说明及 outline 逐槽位签名。现阶段可对照模型和生成的 TS 签名完成绑定，TASK-62 验收结论不变。
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
