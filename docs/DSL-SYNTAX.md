@@ -319,7 +319,7 @@ ruleset maybeCount -> number | undefined { _ => event.n }
 - 没有任何出边的终态应写成 `final <name>`（不要写成空的 `state <name>`）；`final` 上不能挂 `entry`/`exit`。
 - 普通 `state` 内部可用生命周期钩子：`entry action1, action2("note")` 和 `exit cleanup`。
 - `on` 每次只能写**一个事件名**（不支持 `on A | B`）。以下是普通状态中的四种常用写法：
-  1. **直连转移**：`on EVENT [guard(arg)] -> target / action1, action2(arg)`（`[...]` 里只能写 `guards` 块声明的函数）
+  1. **直连转移**：`on EVENT [guard(arg)] -> target / action1, action2(arg)`（详见[转移守卫](#转移守卫)）
   2. **定时转移**：`after 24h -> target / action`（单位：`ms`、`s`、`m`、`h`）
   3. **异步调用**：`invoke actor(ctx.id) { onDone -> ok  onError [canRetry] -> retry / inc }`
   4. **规则集分流（`match`）**：
@@ -350,6 +350,44 @@ parallel Session {
   }
 }
 ```
+
+### 转移守卫
+
+[费用审核](../examples/models/features/expense-review.sc)按源码顺序尝试三条 `SUBMIT` 转移。已锁定，或既无凭证又不符合豁免条件时，进入 `Blocked`。其余申请中，超过 500 的交给人工审核，刚好 500 的直接通过。
+
+```sc
+machine ExpenseReview {
+  context { limit: number = 500 }
+  events { SUBMIT(amount: number) RETRY }
+  guards { isLocked hasReceipt exempt(amount: number) canRetry }
+
+  facts { overLimit = event.amount > ctx.limit }
+  ruleset needsReview -> boolean {
+    | event.type == "SUBMIT" and facts.overLimit => true
+    | _ => false
+  }
+
+  initial Editing
+  state Editing {
+    on SUBMIT [isLocked or not (hasReceipt or exempt(event.amount))] -> Blocked
+    on SUBMIT [ruleset needsReview] -> Manual
+    on SUBMIT -> Approved
+  }
+  state Blocked {
+    on RETRY [canRetry and !isLocked] -> Editing
+  }
+  final Manual
+  final Approved
+}
+```
+
+直接事件转移、`after`、`timeout`、容器 `onDone` 和 `invoke` 的 `onDone`、`onError` 都可在效果前写一对方括号。守卫为假就继续尝试下一条，最后可写无守卫的转移兜底。事件 `on EVENT -> match` 要筛选分支时用臂上的 `where`。
+
+- **组合宿主守卫**。`[canRetry and not isLocked]` 等价于 `[canRetry and !isLocked]`。可用括号分组。优先级从高到低为 `not` 或 `!`、`and`、`or`。从左到右短路，实际到达的每次调用只执行一次。上例中 `isLocked` 返回真便跳过其余调用，`hasReceipt` 返回真也会跳过 `exempt` 及其实参。重复写同一调用会按到达次数分别执行。无参守卫只写名称，不加空括号。
+- **独立规则守卫**。`[ruleset needsReview]` 每次尝试本条转移时求值一次，不跨转移缓存。只允许本机默认或显式 `first`、返回 `boolean` 且无 `fails` 的规则集。即使能证明所有输入都已覆盖，规则本身也必须显式写 `_`，否则引用处报 Error。不能取反、加括号、传参或与宿主守卫混写。右侧不能读取该规则内部的 `facts` 和模式绑定。
+- **输入边界**。规则读取此次转移前的上下文。`on EVENT` 传入本次公开或内部事件。定时器、容器完成和调用分支只传 `event.type`，以免把系统的 `output`、`error` 等当成同名业务字段。能证明必填值缺失时在引用处报 `missing-guard-event-field`。要检查调用结果，可用宿主守卫 `onDone [valid(event.output)]` 或下节的直接匹配。
+
+两种新写法均要求 v6。采用后各条转移的实参按实际触发器校验，相邻分支也不能借用其他事件的字段。若动态输入让组合中的某个调用或规则守卫实际返回字符串 `"false"` 等非布尔值，生成代码会抛出 `TypeError`。原有单个 `[ready]` 保持宿主布尔签名和 v5 兼容性。详见 [ADR 0012](adr/0012-guard-composition.md)。
 
 ### 调用结果与分支条件
 
@@ -401,7 +439,7 @@ machine StockReservation {
 }
 ```
 
-- **选择值**。`on ACCEPT -> match offer` 选择规则集，`choice` 可选规则集或 `ctx.*`。`invoke` 的 `onDone` 只允许直接匹配 `event.output`，类型取 Actor 成功值或子机声明的输出。可在箭头前加单个守卫，如 `onDone [ready] -> match event.output`。先判守卫，再读一次选择值。`onError`、无输出的子机和容器完成不提供这种匹配。
+- **选择值**。`on ACCEPT -> match offer` 选择规则集，`choice` 可选规则集或 `ctx.*`。`invoke` 的 `onDone` 只允许直接匹配 `event.output`，类型取 Actor 成功值或子机声明的输出。可在箭头前加[转移守卫](#转移守卫)，如 `onDone [ready and !locked] -> match event.output`。先判守卫，再读一次选择值。`onError`、无输出的子机和容器完成不提供这种匹配。
 - **分支条件**。三处都可以写 `模式 where 条件 => 目标`。先匹配，再用本臂绑定计算条件。条件为假便继续尝试下一臂。外层模式绑定可在本臂条件和右侧读取。条件内部 `is` 新引入的绑定只供它自己的 `where` 使用。分支条件不会改写上下文，也不替代状态进入约束。
 - **覆盖与执行**。带条件的分支不计入穷尽性证明，连 `_ where ...` 也要有后备分支。删掉第二个 `Result.Ok(n)` 或 `Availability` 中的无条件 `_` 都会报错。传参、赋值和动作实参读取本次决策前的快照，进入目标后才读到更新。两种转移 `match` 允许动作，`choice` 禁止动作和重入。
 - **验证**。CLI `eval` 和浏览器规则求值可核对 `offer` 与 `facts.positive`。例如库存为 2 时，接受 3 件仍得 `Option.Some(3)`，实际 Actor 因 `n <= ctx.available` 不成立而留在 `Partial`。转移由 v6 Actor 执行。显式 v5 生成拒绝调用结果匹配和分支 `where`。

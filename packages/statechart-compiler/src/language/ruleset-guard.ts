@@ -1,0 +1,29 @@
+import type { ValidationAcceptor } from "langium"
+import type { RulesetDecl, RulesetGuard } from "./generated/ast.js"
+import { ValueTypes } from "./value-types.js"
+
+function* guardErrors(rule: RulesetDecl) {
+  const label = `Guard ruleset '${rule.name}'`
+  if (rule.strategy && rule.strategy !== "first") yield `${label} requires strategy 'first'.`
+  if (rule.failure) yield `${label} cannot declare 'fails'.`
+
+  // Resolve aliases at their declaration sites. Assignability alone would
+  // also admit 'any', 'never' and individual literal types.
+  const result = new ValueTypes(new Map()).resolve(rule.returnType)
+  const boolean =
+    result.includes("boolean") || (result.includes("true") && result.includes("false"))
+  if (!boolean || result.some((t) => t !== "boolean" && t !== "true" && t !== "false"))
+    yield `${label} must return 'boolean'.`
+  if (!rule.arms.some((arm) => arm.wildcard))
+    yield `${label} needs an explicit wildcard '_' fallback.`
+}
+
+export function isEligibleRulesetGuard(rule: RulesetDecl): boolean {
+  return !!guardErrors(rule).next().done
+}
+
+export function checkRulesetGuard(node: RulesetGuard, accept: ValidationAcceptor) {
+  const rule = node.ruleset?.ref
+  if (!rule) return
+  for (const message of guardErrors(rule)) accept("error", message, { node, property: "ruleset" })
+}

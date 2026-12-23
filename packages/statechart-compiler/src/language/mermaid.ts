@@ -21,6 +21,7 @@ import {
   type MatchArm,
   type DirectTransitionBody,
   type InvokeBranch,
+  type Guard,
   type CompletionTransition,
   type AfterTransition,
   type ValueExpr,
@@ -63,7 +64,7 @@ export function compileMachineToMermaid(machine: Machine): string {
     const details: string[] = []
     const start = lines.length
     const emitEdge = (edge: Edge, label: string) => {
-      const guard = "guard" in edge && edge.guard ? ` [${edge.guard.guard.$refText}]` : ""
+      const guard = "guard" in edge && edge.guard ? ` [${guardLabel(edge.guard)}]` : ""
       const caption = label + guard + edgeLabel(edge)
       if (!edge.target) {
         details.push(`targetless ${caption}`)
@@ -141,7 +142,7 @@ export function compileMachineToMermaid(machine: Machine): string {
         for (const br of inv.branches) {
           if (!br.selector) emitEdge(br, prefix + br.kind)
           else {
-            const guard = br.guard ? ` [${br.guard.guard.$refText}]` : ""
+            const guard = br.guard ? ` [${guardLabel(br.guard)}]` : ""
             for (const arm of br.arms)
               emitEdge(arm, `${prefix}${br.kind}${guard} [${br.selector} => ${armLabel(arm)}]`)
           }
@@ -181,6 +182,25 @@ export function compileMachineToMermaid(machine: Machine): string {
 
 function inputLabel(args: ValueExpr[], separator: string): string {
   return args.length ? `${separator}input(${args.map(valueLabel).join(", ")})` : ""
+}
+
+// Keep legacy single-call labels. Never copy comments or arbitrary strings into a diagram.
+function guardLabel(guard: Guard, nested = false): string {
+  switch (guard.$type) {
+    case "GuardCall":
+      return (
+        guard.guard.$refText +
+        (nested && guard.args.length ? `(${guard.args.map(valueLabel).join(", ")})` : "")
+      )
+    case "RulesetGuard":
+      return `ruleset ${guard.ruleset.$refText}`
+    case "GuardUnaryNot":
+      return (guard.op === "!" ? "!" : "not ") + guardLabel(guard.operand, true)
+    case "GuardGroup":
+      return `(${guardLabel(guard.operand, true)})`
+    case "GuardBinaryExpr":
+      return `${guardLabel(guard.left, true)} ${guard.op} ${guardLabel(guard.right, true)}`
+  }
 }
 
 function tagLabel(tag: string): string {

@@ -1,6 +1,7 @@
 import { builtinVariant } from "./builtin-adt.js"
 import { checkErrorBinding } from "./error-binding.js"
 import { checkMissingEventFields } from "./missing-event-field.js"
+import { checkRulesetGuard } from "./ruleset-guard.js"
 import { childInvoke } from "./child-invokes.js"
 import { builtinTypeArity } from "./value-types.js"
 import {
@@ -9,6 +10,7 @@ import {
   checksInitializers,
   isStateArgument,
   isRoutingValue,
+  usesGuardExpressions,
 } from "./machine-values.js"
 import {
   collectPatternBindings,
@@ -119,6 +121,7 @@ export function registerValidationChecks(services: StatechartServices): void {
     Region: [validator.checkUniqueStateNames, validator.checkRegionHasInitial],
     ActionCall: [validator.checkActionArgCount],
     GuardCall: [validator.checkGuardArgCount],
+    RulesetGuard: checkRulesetGuard,
     Invoke: [validator.checkInvokeArgCount],
   }
   registry.register(checks, validator)
@@ -277,6 +280,7 @@ export class StatechartValidator {
 
   checkEventFields = (machine: Machine, accept: ValidationAcceptor): void => {
     const checkInit = checksInitializers(machine)
+    const strictTransitions = usesGuardExpressions(machine)
     const fields = new Set(["type"])
     const names = new Set<string>()
     for (const section of machine.sections) {
@@ -310,7 +314,7 @@ export class StatechartValidator {
       if (
         AstUtils.getContainerOfType(node, isActionCall)?.kind ||
         childInvoke(node) ||
-        isRoutingValue(node) ||
+        isRoutingValue(node, strictTransitions) ||
         isStateArgument(node) ||
         AstUtils.getContainerOfType(node, isCompletionTransition) ||
         (checkInit && AstUtils.getContainerOfType(node, isFieldDecl)) ||

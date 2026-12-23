@@ -183,6 +183,12 @@ function rejectNode(stage) {
 
 export async function checkBrowser(stage) {
   const entry = join(stage, "browser.mjs")
+  const fulfillment = read(
+    join(
+      stage,
+      "node_modules/@stateclause/compiler/dist/skills/stateclause/examples/fulfillment.sc",
+    ),
+  )
   writeFileSync(
     entry,
     `
@@ -190,6 +196,7 @@ export async function checkBrowser(stage) {
     export const migration = validateStatechartSource(${JSON.stringify(legacyOrder)})
     export const binding = validateStatechartSource(${JSON.stringify(ambiguous)})
     export const route = validateStatechartSource(${JSON.stringify(routing)})
+    export const resume = evalStatechartSource(${JSON.stringify(fulfillment)}, { event: { type: "RESUME", approved: true } })
     export const result = evalStatechartSource(${JSON.stringify(sample)},${JSON.stringify(input)})
   `,
   )
@@ -201,20 +208,31 @@ export async function checkBrowser(stage) {
     build: { write: false, minify: false, lib: { entry, formats: ["iife"], name: "Smoke" } },
   })
   const [{ output }] = bundle
-  const { result, migration, binding, route } = runInNewContext(output[0].code + "\nSmoke", {
-    TextEncoder,
-    TextDecoder,
-    URL,
-    setTimeout,
-    clearTimeout,
-    queueMicrotask,
-    console,
-  })
+  const { result, migration, binding, route, resume } = runInNewContext(
+    output[0].code + "\nSmoke",
+    {
+      TextEncoder,
+      TextDecoder,
+      URL,
+      setTimeout,
+      clearTimeout,
+      queueMicrotask,
+      console,
+    },
+    { codeGeneration: { strings: false, wasm: false } },
+  )
   assert.equal((await result).results.score.value, 7)
+  checkResume(await resume)
   assert.equal((await binding).ok, false)
   assert.equal((await binding).diagnostics[0].code, "ambiguous-error-binding")
   assert.equal((await route).diagnostics.length, 0)
   checkMigration(await migration)
+}
+
+function checkResume(report) {
+  assert.equal(report.ok, true)
+  assert.equal(report.results.canResume.value, true)
+  assert.equal(report.results.canResume.matchedArms[0].ruleId, "canResume#0")
 }
 
 export async function checkCommands(stage, dest, runtime) {
@@ -236,6 +254,13 @@ export async function checkCommands(stage, dest, runtime) {
   }
   // Use only examples installed with the standalone skill and the local CLI.
   const examples = join(dest, "dist/skills/stateclause/examples")
+  const fulfillment = join(examples, "fulfillment.sc")
+  const resume = JSON.stringify({ event: { type: "RESUME", approved: true } })
+  checkResume(JSON.parse(run([bin("cli"), "eval", fulfillment, "-i", resume, "--json"])))
+  run([bin("cli"), "generate", fulfillment, "--mermaid", "-d", "guards"])
+  const guards = read(join(stage, "guards/fulfillment.mmd"))
+  assert.ok(guards.includes("PAUSE [canPause and !isLocked]"))
+  assert.ok(guards.includes("RESUME [ruleset canResume]"))
   const route = join(examples, "route-result.sc")
   run([bin("cli"), "check", route])
   run([bin("cli"), "generate", route, "--mermaid", "-d", "routing"])

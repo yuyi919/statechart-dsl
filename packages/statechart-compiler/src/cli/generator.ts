@@ -30,6 +30,8 @@ import {
   isEventsSection,
   isEventTransition,
   isFinalState,
+  isGuard,
+  isGuardCall,
   isGuardDecl,
   isGuardsSection,
   isInvoke,
@@ -119,6 +121,11 @@ function assertV5Compatible(machine: Machine): void {
   if (builtins.length)
     throw new Error(`XState v5 does not support built-in ${builtins.join(", ")}. Use --target v6.`)
   for (const node of AstUtils.streamAst(machine)) {
+    if (isGuard(node) && !isGuardCall(node)) {
+      throw new Error(
+        `XState v5 does not support composed or ruleset guards in machine ${machine.name}. Use --target v6.`,
+      )
+    }
     if ((isInvokeBranch(node) && node.selector) || (isMatchArm(node) && node.whereClause)) {
       throw new Error(
         `XState v5 does not support onDone match or match arm where in machine ${machine.name}. Use --target v6.`,
@@ -1154,7 +1161,7 @@ function renderDirectTransitionConfig(
   const targetStr = resolveTargetPath(tr.target?.ref, ownerState, machine, qualifiedMap)
   const parts: string[] = [`target: '${targetStr}'`]
 
-  if (tr.guard) {
+  if (isGuardCall(tr.guard)) {
     parts.push(`guard: ${renderGuardCall(tr.guard, registry)}`)
   }
   if (tr.actions.length > 0) {

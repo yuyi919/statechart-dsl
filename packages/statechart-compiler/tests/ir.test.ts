@@ -75,7 +75,7 @@ test("CLI models lower to one serializable module with traceable declarations an
   expect(excerpt(rejected)).toBe(
     "onError [canRetry] -> charging / incRetry, recordError(event.error)",
   )
-  expect(rejected.guard?.name).toBe("canRetry")
+  expect(rejected.guard).toMatchObject({ name: "canRetry", args: expect.any(Array) })
   expect(rejected.actions.map((a) => a.name)).toEqual(["incRetry", "recordError"])
 
   const rule = risk!.rulesets[0]!

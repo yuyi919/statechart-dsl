@@ -3,6 +3,8 @@ import { collectMachineFacts, sortFactsTopologically } from "./facts-utils.js"
 import {
   isCallOrPathValue,
   isConstructorPattern,
+  isDirectTransitionBody,
+  isRulesetGuard,
   isEventsSection,
   isInternalEventsSection,
   isLiteralPattern,
@@ -16,6 +18,8 @@ import {
   isWildcardPattern,
   type CallOrPathValue,
   type Machine,
+  type EventDecl,
+  type RulesetGuard,
   type RuleArm,
   type RuleExpr,
   type ValueExpr,
@@ -27,9 +31,44 @@ import { compareRuleValues, evaluateLiteral } from "./rule-values.js"
 // A missing path actually evaluates to undefined. Keep it distinct from values
 // that depend on the context or the supplied payload.
 const unknown = Symbol("unknown")
+// Timers, completions and invocations have a non-empty xstate.* type.
+// Keep its exact spelling and length unknown without losing those facts.
+const lifecycleType = Symbol("lifecycleType")
+const lifecycleLength = Symbol("lifecycleLength")
 type Truth = boolean | typeof unknown
-type Value = Truth | string | number | null | undefined | ReadonlySet<string>
+type Value =
+  | Truth
+  | typeof lifecycleType
+  | typeof lifecycleLength
+  | string
+  | number
+  | null
+  | undefined
+  | ReadonlySet<string>
 type Read = (node: ValueExpr, locals?: Set<string>) => Value
+
+function compare(op: string, left: Value, right: Value): Truth {
+  if (left === unknown || right === unknown) return unknown
+  if ((left && typeof left === "object") || (right && typeof right === "object")) return unknown
+  if (typeof left !== "symbol" && typeof right !== "symbol")
+    return compareRuleValues(op, left, right)
+  // These symbols refer to the same event, even through aliases in facts.
+  if (left === right) return compareRuleValues(op, 1, 1)
+  if (left === lifecycleType || right === lifecycleType) {
+    if (op !== "==" && op !== "!=") return unknown
+    const other = left === lifecycleType ? right : left
+    if (typeof other === "string" && other.startsWith("xstate.")) return unknown
+    return op === "!="
+  }
+  // Any positive length gives the same comparison against zero or less.
+  const other = left === lifecycleLength ? right : left
+  if (typeof other !== "number" || other > 0) return unknown
+  return compareRuleValues(
+    op,
+    left === lifecycleLength ? 1 : left,
+    right === lifecycleLength ? 1 : right,
+  )
+}
 
 function bindings(expr: RuleExpr | undefined, outer?: Set<string>) {
   const names = new Set(outer)
@@ -53,33 +92,31 @@ function condition(expr: RuleExpr, value: Read, locals?: Set<string>): Truth {
   if (expr.pattern) {
     let matched: Truth = unknown
     if (isWildcardPattern(expr.pattern)) matched = true
-    else if (left !== unknown && isLiteralPattern(expr.pattern))
-      matched = left === (expr.pattern.value ? evaluateLiteral(expr.pattern.value) : null)
+    else if (isLiteralPattern(expr.pattern))
+      matched = compare("==", left, expr.pattern.value ? evaluateLiteral(expr.pattern.value) : null)
     else if (
       left !== unknown &&
       isConstructorPattern(expr.pattern) &&
       ["string", "boolean", "number"].includes(expr.pattern.name)
     )
-      matched = typeof left === expr.pattern.name
-    else if (
-      typeof left === "object" &&
-      left &&
-      isRecordPattern(expr.pattern) &&
-      expr.pattern.fields.some((f) => f.name !== "type" && !left.has(f.name))
-    )
-      matched = false
-    else if (left === undefined) matched = false
+      matched =
+        (left === lifecycleType ? "string" : left === lifecycleLength ? "number" : typeof left) ===
+        expr.pattern.name
+    else if (typeof left === "object" && left && isRecordPattern(expr.pattern)) {
+      if (
+        left.has("_tag") ||
+        expr.pattern.fields.some((f) => f.name !== "type" && !left.has(f.name))
+      )
+        matched = false
+      else if (!expr.pattern.fields.length) matched = true
+    } else if (left === undefined) matched = false
     if (!expr.whereClause || matched === false) return matched
     const where = condition(expr.whereClause, value, bindings(expr, locals))
     return where === false ? false : matched === true ? where : unknown
   }
   if (left === unknown) return unknown
   if (!expr.right) return Boolean(left)
-  const right = value(expr.right, locals)
-  if (right === unknown) return unknown
-  if (!expr.compOp || (left && typeof left === "object") || (right && typeof right === "object"))
-    return unknown
-  return compareRuleValues(expr.compOp, left, right)
+  return expr.compOp ? compare(expr.compOp, left, value(expr.right, locals)) : unknown
 }
 
 export function checkMissingEventFields(machine: Machine, accept: ValidationAcceptor) {
@@ -88,8 +125,22 @@ export function checkMissingEventFields(machine: Machine, accept: ValidationAcce
   const events = machine.sections.flatMap((s) =>
     isEventsSection(s) || isInternalEventsSection(s) ? s.events : [],
   )
-  if (events.length < 2) return
   const fields = new Set(events.flatMap((event) => event.params.map((p) => p.name)))
+  if (!fields.size) return
+  // Evaluate each trigger shape once, preserving the existing declaration
+  // warning for ordinary rules independently of any guard references.
+  const triggers = new Map<EventDecl | "lifecycle", RulesetGuard[]>()
+  if (events.length > 1) for (const event of events) triggers.set(event, [])
+  for (const node of AstUtils.streamAllContents(machine)) {
+    if (!isRulesetGuard(node)) continue
+    const edge = node.$container
+    const trigger = isDirectTransitionBody(edge) ? edge.$container.event.ref : "lifecycle"
+    if (!trigger) continue
+    const guards = triggers.get(trigger) ?? []
+    guards.push(node)
+    triggers.set(trigger, guards)
+  }
+  if (!triggers.size) return
   const { ordered, cycles } = sortFactsTopologically(collectMachineFacts(machine))
   if (cycles.length) return
 
@@ -135,8 +186,12 @@ export function checkMissingEventFields(machine: Machine, accept: ValidationAcce
   }
   if (!reads.size) return
 
-  for (const event of events) {
-    const declared = new Set(event.params.map((p) => p.name))
+  const warned = new Set<CallOrPathValue>()
+  for (const [trigger, guards] of triggers) {
+    // Non-event rule guards receive only the trigger type, never the platform
+    // payload. For example an actor's output is unrelated to GO(output: boolean).
+    const event = trigger === "lifecycle" ? undefined : trigger
+    const declared = new Set(event?.params.map((p) => p.name))
     const facts = new Map<string, Value>()
     function value(node: ValueExpr, locals?: Set<string>): Value {
       if (isLiteralValue(node)) return evaluateLiteral(node.value)
@@ -144,8 +199,8 @@ export function checkMissingEventFields(machine: Machine, accept: ValidationAcce
       if (node.isCall) return unknown
       const path = origin(node, locals)
       if (path === "event") return declared
-      if (path === "event.type") return event.name
-      if (path === "event.type.length") return event.name.length
+      if (path === "event.type") return event?.name ?? lifecycleType
+      if (path === "event.type.length") return event?.name.length ?? lifecycleLength
       const field = typeof path === "string" && path.split(".")[1]
       if (field && fields.has(field) && !declared.has(field)) return undefined
       if (!locals?.has("facts") && facts.has(node.path)) return facts.get(node.path)
@@ -180,14 +235,22 @@ export function checkMissingEventFields(machine: Machine, accept: ValidationAcce
 
     for (const [node, { arm, path, field }] of reads) {
       if (!matching.has(arm) || declared.has(field)) continue
+      for (const guard of guards) {
+        if (guard.ruleset.ref !== arm.$container) continue
+        accept(
+          "error",
+          `Guard ruleset '${arm.$container.name}' requires '${path}', which is unavailable on this transition. Check event.type before returning the field or provide a fallback value.`,
+          { node: guard, property: "ruleset", code: "missing-guard-event-field" },
+        )
+      }
+      // A single declared counterexample per read is sufficient.
+      if (!event || warned.has(node)) continue
+      warned.add(node)
       accept(
         "warning",
         `Event '${event.name}' lacks '${path}', required by this arm. Guard the read with an event.type check or provide a fallback value.`,
         { node, property: "path", code: "missing-event-field" },
       )
-      // A single counterexample per read is sufficient.
-      reads.delete(node)
     }
-    if (!reads.size) return
   }
 }

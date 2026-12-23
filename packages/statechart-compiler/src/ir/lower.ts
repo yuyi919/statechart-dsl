@@ -23,6 +23,8 @@ import type {
   PatternIR,
   RuleExprIR,
   CallIR,
+  GuardIR,
+  HostGuardIR,
   StateIR,
   TransitionIR,
   InvokeIR,
@@ -302,14 +304,37 @@ function machineIR(node: AST.Machine, types = node.typeDecls.map(declaration)): 
   return machine
 }
 
-function call(node: AST.ActionCall | AST.GuardCall): CallIR {
-  const ref = node.$type === "ActionCall" ? node.action : node.guard
+function call(node: AST.ActionCall): CallIR {
   return {
-    name: ref.$refText,
-    ...(node.$type === "ActionCall" && node.kind && { kind: node.kind }),
+    name: node.action.$refText,
+    ...(node.kind && { kind: node.kind }),
     args: node.args.map(value),
     source: source(node),
   }
+}
+
+function hostGuard(node: AST.HostGuard): HostGuardIR {
+  switch (node.$type) {
+    case "GuardCall":
+      return { name: node.guard.$refText, args: node.args.map(value), source: source(node) }
+    case "GuardUnaryNot":
+      return { kind: "not", operand: hostGuard(node.operand), source: source(node) }
+    case "GuardGroup":
+      return { kind: "group", operand: hostGuard(node.operand), source: source(node) }
+    case "GuardBinaryExpr":
+      return {
+        kind: node.op,
+        left: hostGuard(node.left),
+        right: hostGuard(node.right),
+        source: source(node),
+      }
+  }
+}
+
+function guard(node: AST.Guard): GuardIR {
+  return node.$type === "RulesetGuard"
+    ? { kind: "ruleset", name: node.ruleset.$refText, source: source(node) }
+    : hostGuard(node)
 }
 
 function states(machine: AST.Machine): StateIR[] {
@@ -339,7 +364,7 @@ function states(machine: AST.Machine): StateIR[] {
         assignments: node.assignments.map((a) => ({ ...named(a), value: value(a.value) })),
       }),
       actions: node.actions.map(call),
-      ...("guard" in node && node.guard && { guard: call(node.guard) }),
+      ...("guard" in node && node.guard && { guard: guard(node.guard) }),
     }
   }
 

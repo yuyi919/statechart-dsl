@@ -16,10 +16,19 @@ Declaring output requires at least one top-level final. Give **every** top-level
 
 Read `on CLAIM [allowed(event.name)] -> Assigned(event.name) reenter assign { owner = event.name } / audit(event.name)` left to right. Most parts are optional.
 
-- Each `on` names one public or internal event. Declare guards such as `guards { allowed(name: string) }`. Brackets call a named synchronous Boolean guard. For the same trigger, try transitions in order. Put one unguarded alternative last. An unhandled event can bubble to a parent.
+- Each `on` names one public or internal event. For the same trigger, try transitions in order. Put one unguarded alternative last. An unhandled event can bubble to a parent.
 - A destination takes positional arguments, then optional `reenter`, one patch and a comma-separated action list. Call zero-argument operations by name, e.g. `entry log, notify` or `exit cleanup`. Match declared arity. Use `/ audit(event.name)` on an edge.
 - Omit the entire arrow and destination for a targetless effect, e.g. `on EDIT assign { dirty = true } / log`. It preserves active children and timers. Use this for direct events, timers, container completion or invocation branches. Every match or choice arm needs a target.
 - In `assign { a = ctx.b, b = ctx.a }`, each left side is a distinct top-level context field. All right sides, target arguments, transition action arguments and the action's `scope.context` read the **old snapshot**. A single shallow patch swaps the values and preserves other fields. Destination entry and final output read the **new snapshot**. To audit a new receipt on the same edge use `audit(event.output)`. Reading a just-written field there can produce an old-value warning.
+
+### Transition guards
+
+Use one pair of brackets before the effect on a direct event transition, `after`, `timeout`, container `onDone` or an invocation branch. For `on EVENT -> match` use arm `where` conditions instead. The two guard forms in [Fulfillment](../examples/fulfillment.sc) have different inputs.
+
+- **Host calls.** Declare synchronous Boolean guards in `guards`. Write `[canRetry and not isLocked]` or `[(owner or admin) and !isLocked]`. Parentheses group calls. `!` and `not` bind equally, then `and`, then `or`. Evaluate left to right and short-circuit. Each reached occurrence runs once, including repeats. A skipped call does not evaluate its arguments. Use a bare name for a zero-argument guard.
+- **One ruleset.** Write `[ruleset canResume]` without arguments. Choose a local `first` rule (default or explicit) returning `boolean`, without `fails`. End the rule with `_` even if other arms cover every input. Never negate, group or combine a rule reference. It runs once per attempted transition. Its bindings and `facts` stay inside the rule.
+
+Event guards receive the declared public or internal event. A rule guard on a timer, container completion or invocation receives the current context and only `event.type`. Prefer checking context there, since the platform supplies the event name. To inspect the actual invocation payload use a host guard such as `onDone [valid(event.output)]` or `onDone -> match event.output`. Check that each required field exists for the trigger. The CLI can evaluate a rule but cannot run host calls or take transitions.
 
 ### State input and constraints
 
@@ -69,4 +78,4 @@ A compound state completes at its own direct final. A parallel node contains one
 
 Declare `history shallow page -> Draft` or `history deep last -> Work` inside a compound state or region. Require a same-level non-history fallback for first use. History restores nodes, leaving context as it is. It cannot recover state inputs. Shallow history restores a direct child and uses its normal initial descent. Its directly restorable children must be parameterless. Deep history restores descendants, all of which must be parameterless. Respect ancestor inputs and all possible restored constraints.
 
-In [Fulfillment](../examples/fulfillment.sc), bind `canPause` to return true. Send PACK, PAUSE, RESUME. Deep history restores Packed and Printing. LABEL completes both regions, calls `notify` and enters Ready. ARCHIVE finishes the container and the machine. With shallow history the Work regions start over and need PACK again.
+In [Fulfillment](../examples/fulfillment.sc), bind `canPause` to return true and `isLocked` to return false. Send PACK, PAUSE, then `{ "type": "RESUME", "approved": false }`. The machine stays paused. With `approved: true`, deep history restores Packed and Printing. LABEL completes both regions, calls `notify` and enters Ready. ARCHIVE finishes the container and the machine. With shallow history the Work regions start over and need PACK again.

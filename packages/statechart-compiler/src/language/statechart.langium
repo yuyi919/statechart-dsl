@@ -309,7 +309,7 @@ MatchTransitionBody:
     '}';
 
 DirectTransitionBody:
-    ('[' guard=GuardCall ']')?
+    ('[' guard=Guard ']')?
     TransitionEffect;
 
 MatchArm:
@@ -319,11 +319,11 @@ fragment ArmCondition:
     '|'? pattern=Pattern ('where' whereClause=RuleExpr)?;
 
 CompletionTransition:
-    'onDone' ('[' guard=GuardCall ']')? TransitionEffect;
+    'onDone' ('[' guard=Guard ']')? TransitionEffect;
 
 AfterTransition:
     ('after' | timeout?='timeout') delay=(Duration | Identifier)
-    ('[' guard=GuardCall ']')?
+    ('[' guard=Guard ']')?
     TransitionEffect;
 
 Invoke:
@@ -337,7 +337,7 @@ ChildInput:
 
 InvokeBranch:
     kind=('onDone' | 'onError')
-    ('[' guard=GuardCall ']')?
+    ('[' guard=Guard ']')?
     ( '->' ('match' selector=QualifiedName '{' arms+=MatchArm+ '}' | EdgeTarget)
     | Assignments Actions?
     | Actions
@@ -366,6 +366,28 @@ type ActionTarget = ActionDecl | EventDecl;
 
 ActionCall:
     (kind=('raise' | 'emit') action=[ActionTarget:Identifier] | action=[ActionTarget:Identifier]) ('(' args+=ValueExpr (',' args+=ValueExpr)* ')')?;
+
+// A rule reference occupies the whole slot. Only host calls can be composed.
+Guard:
+    RulesetGuard | HostGuard;
+
+RulesetGuard:
+    'ruleset' ruleset=[RulesetDecl:Identifier];
+
+HostGuard infers HostGuard:
+    GuardAndExpr ({infer GuardBinaryExpr.left=current} op='or' right=GuardAndExpr)*;
+
+GuardAndExpr infers HostGuard:
+    GuardNotExpr ({infer GuardBinaryExpr.left=current} op='and' right=GuardNotExpr)*;
+
+GuardNotExpr infers HostGuard:
+    GuardUnaryNot | GuardGroup | GuardCall;
+
+GuardGroup:
+    '(' operand=HostGuard ')';
+
+GuardUnaryNot:
+    op=('!' | 'not') operand=GuardNotExpr;
 
 GuardCall:
     guard=[GuardDecl:Identifier] ('(' args+=ValueExpr (',' args+=ValueExpr)* ')')?;

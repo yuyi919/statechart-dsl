@@ -24,6 +24,7 @@ import {
   isInvoke,
   isMachine,
   isMatchTransitionBody,
+  isRulesetGuard,
   isParallelState,
   isRegion,
   isStateNode,
@@ -78,7 +79,7 @@ export class StatechartScopeProvider extends DefaultScopeProvider {
       return this.createScopeForNodes(actors)
     }
 
-    if (isMatchTransitionBody(container) && property === "ruleset") {
+    if ((isMatchTransitionBody(container) || isRulesetGuard(container)) && property === "ruleset") {
       return this.createScopeForNodes(machine.rulesets)
     }
 

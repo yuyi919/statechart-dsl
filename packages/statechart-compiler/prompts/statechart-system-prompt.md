@@ -59,7 +59,9 @@ actions {
   logNote(msg: string)
 }
 guards {
+  accepts(kind: string)
   canRetry
+  isLocked
 }
 actors {
   chargeCard(id: string): Promise<string>
@@ -90,6 +92,10 @@ ruleset scoreDelta strategy sum -> number {
   | facts.isHostile => 25
   | facts.isStrong  => 15
 }
+ruleset needsReview -> boolean {
+  | facts.escalated => true
+  | _ => false
+}
 ```
 
 - Strategies:
@@ -102,7 +108,7 @@ ruleset scoreDelta strategy sum -> number {
 - Pattern matching in rules: `<expr> is <Pattern> [where <RuleExpr>]`.
   - Patterns: `_`, literals / `null`, `{ field: pattern, shorthand }`, `Type.Variant(pos1, _)` or `Type.Variant(field: pattern)`.
   - Keep a binding-producing `is` at the top of its rule arm. Write `event.t is Tone.Loud(n) where n > 1 => n`. An outer `and` or `or` loses that binding. Use separate arms for independent alternatives.
-- Prefer ending `first` with `_ => ...`. Omitting it triggers a warning on the ruleset, and evaluation throws if no arm matches. See section 10 for `choice`.
+- Prefer ending `first` with `_ => ...`. Omitting it warns on the ruleset, and evaluation throws on a miss. An explicit fallback is mandatory for a `first` rule used as a transition guard or `choice` selector.
 - `sum` and `collect` default to `0` and `[]`. A `max` without `_` warns and defaults to `0` on a miss, even for negative candidates. Choose a meaningful fallback or retain the warning for an empty `matchedArms` trace. Fallbacks never compete with actual hits. An explicit fallback adds a wildcard trace and no contribution.
 - With `A(n: number)` and `B`, guard a required result using `event.type == "A" => event.n` and a fallback. A provable missing field warns. Reading it in a required result throws, even through copied facts or a constructor like `Option.Some(event.n)`.
 - Avoid reserved ruleset names `rule_contribution` and names starting with `fact_`. Use `event.type` or declared parameters. Invoke branches also expose `event.output` in `onDone` and `event.error` in `onError`.
@@ -113,15 +119,20 @@ ruleset scoreDelta strategy sum -> number {
 state idle {
   entry logNote("enter")
   exit logNote("exit")
+  on STIMULUS [not accepts(event.kind)] -> rejected
+  on STIMULUS [ruleset needsReview] -> review / logNote("escalated")
   on STIMULUS -> match pickDecision {
     | Decision.Approve => done
     | Decision.Review(reason) => review / logNote(reason)
     | Decision.Reject(reason, _) => rejected / logNote(reason)
   }
-  after 10s [canRetry] -> idle
+  after 10s [canRetry and not isLocked] -> idle
 }
 ```
 
+- Direct `on` transitions, `after`, `timeout`, container `onDone` and invocation branches allow one bracketed guard. Try transitions in order. Put an unguarded fallback last. For `on EVENT -> match`, filter arms with `where`.
+- Compose synchronous Boolean host calls with parentheses and `not` or `!`, then `and`, then `or` in decreasing precedence. `[canRetry and !isLocked]` short-circuits left to right. Each reached occurrence runs once. Pass arguments in declared order, as in `accepts(event.kind)`. Use bare names for zero-argument calls.
+- `[ruleset needsReview]` must stand alone. Use a local default or explicit `first` returning `boolean` with a final `_` and no `fails`. Never negate it or mix it with host calls. Evaluate once per attempted transition without exporting bindings or `facts`. The rule sees context and the public or internal event. On timers, completion and invocation branches it sees only `event.type` alongside context. Use a host guard or success `match` to inspect an invocation result.
 - Every `data` ADT variant returned by a `ruleset` MUST be covered in `on EVENT -> match <ruleset>` (unless a wildcard `| _ => ...` arm is present).
 - Event `match`, invocation success `match` and `choice` accept `Pattern where condition => Target`. Read the selector once. Check the pattern first, then the condition. On false, try the next arm. The pattern binds only inside that arm's condition and right side. Bindings from a nested `is` stay inside its own `where`.
 - Only unconditional arms prove coverage. Supply an unguarded fallback or cover all cases without conditions. Even `_ where ...` needs a later alternative.

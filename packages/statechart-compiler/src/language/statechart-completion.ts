@@ -1,17 +1,21 @@
-import { AstUtils, GrammarUtils, type GrammarAST } from "langium"
+import { AstUtils, GrammarAST, GrammarUtils, type ReferenceInfo } from "langium"
 import {
   DefaultCompletionProvider,
   type CompletionAcceptor,
   type CompletionContext,
 } from "langium/lsp"
 import {
+  GuardDecl,
   isInvokeBranch,
   isMachine,
   isModel,
   isOutputSection,
+  isRulesetDecl,
+  isRulesetGuard,
   type InvokeBranch,
 } from "./generated/ast.js"
 import { getModuleSymbols } from "./module-symbols.js"
+import { isEligibleRulesetGuard } from "./ruleset-guard.js"
 
 function canMatch(branch: InvokeBranch) {
   if (branch.kind !== "onDone") return false
@@ -22,14 +26,34 @@ function canMatch(branch: InvokeBranch) {
   return child?.sections.some(isOutputSection) ?? false
 }
 
-// The grammar accepts a path and both invocation triggers for targeted
-// diagnostics. Completion should offer only the validated spelling.
 export class StatechartCompletionProvider extends DefaultCompletionProvider {
+  protected override getReferenceCandidates(info: ReferenceInfo, context: CompletionContext) {
+    const candidates = super.getReferenceCandidates(info, context)
+    if (!isRulesetGuard(info.container)) return candidates
+    return candidates.filter(({ node }) => isRulesetDecl(node) && isEligibleRulesetGuard(node))
+  }
+
+  protected override filterKeyword(context: CompletionContext, keyword: GrammarAST.Keyword) {
+    if (keyword.value === "!" || keyword.value === "(") {
+      // Offer punctuation only where a host call could start. After typing
+      // "!" or "(", complete the next operand instead of replacing the symbol.
+      return (
+        context.tokenOffset === context.offset &&
+        context.features.some(
+          ({ feature }) =>
+            GrammarAST.isCrossReference(feature) && feature.type.$refText === GuardDecl.$type,
+        )
+      )
+    }
+    return super.filterKeyword(context, keyword)
+  }
+
   protected override completionForKeyword(
     context: CompletionContext,
     keyword: GrammarAST.Keyword,
     accept: CompletionAcceptor,
   ) {
+    // The grammar accepts both invocation triggers for targeted diagnostics.
     const branch = context.node
     if (isInvokeBranch(branch)) {
       if (keyword.value === "match" && !canMatch(branch)) return

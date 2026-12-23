@@ -33,17 +33,18 @@ node packages/statechart-compiler/dist/cli/main.mjs check examples/models/checko
 
 ## 语言特性
 
-| 模型                                                    | 重点                                     |
-| ------------------------------------------------------- | ---------------------------------------- |
-| [语法巡览](models/features/full-syntax-tour.sc)         | 类型声明、派生事实和规则策略             |
-| [支付凭据](models/features/payment-receipt.sc)          | 机器输入、上下文赋值与终态输出           |
-| [库存预留](models/features/stock-reservation.sc)        | 直接匹配调用结果，按分支条件接受部分库存 |
-| [支付状态](models/features/payment-status.sc)           | 状态参数与上下文类型收窄                 |
-| [支付路由](models/features/payment-routing.sc)          | 瞬时选择、复合态与并行态完成             |
-| [最小子机调用](models/features/child/child-checkout.sc) | 主备别名、调用失败后返回 `null`          |
-| [文档编辑器](models/features/document-editor.sc)        | 历史状态、重入、标签与超时               |
-| [付款通知](models/features/receipt-notice.sc)           | 内部事件和对外通知                       |
-| [订单校验](models/features/order-check.sc)              | `Option`、`Result` 与命名错误            |
+| 模型                                                    | 重点                                         |
+| ------------------------------------------------------- | -------------------------------------------- |
+| [语法巡览](models/features/full-syntax-tour.sc)         | 类型声明、派生事实和规则策略                 |
+| [支付凭据](models/features/payment-receipt.sc)          | 机器输入、上下文赋值与终态输出               |
+| [费用审核](models/features/expense-review.sc)           | 短路检查凭证，再用布尔规则决定是否转人工审核 |
+| [库存预留](models/features/stock-reservation.sc)        | 直接匹配调用结果，按分支条件接受部分库存     |
+| [支付状态](models/features/payment-status.sc)           | 状态参数与上下文类型收窄                     |
+| [支付路由](models/features/payment-routing.sc)          | 瞬时选择、复合态与并行态完成                 |
+| [最小子机调用](models/features/child/child-checkout.sc) | 主备别名、调用失败后返回 `null`              |
+| [文档编辑器](models/features/document-editor.sc)        | 历史状态、重入、标签与超时                   |
+| [付款通知](models/features/receipt-notice.sc)           | 内部事件和对外通知                           |
+| [订单校验](models/features/order-check.sc)              | `Option`、`Result` 与命名错误                |
 
 ## 模块与生成物
 
@@ -51,4 +52,4 @@ CLI 将同目录的模型视为一个模块。最小子机示例和交互结账�
 
 修改 [结账模块](models/checkout) 后运行 `pnpm exec vp run '@stateclause/web#build:checkout'`，生成 [工作区包](packages/npm-example)。生成文件由工具维护，详见[独立包指南](../docs/EMIT-PKG.md)。其他 Web 模型用 `pnpm exec vp run compile:statecharts` 重新生成。
 
-[语言描述符](../packages/statechart-compiler/statechart.descriptor.yml)选取 16 份可独立校验的模型。编译器构建时把它们复制到 `dist/examples/models/`，并生成包内的 `dist/statechart.descriptor.yml`。语法细节见[语言手册](../docs/DSL-SYNTAX.md)。
+[语言描述符](../packages/statechart-compiler/statechart.descriptor.yml)选取 17 份可独立校验的模型。编译器构建时把它们复制到 `dist/examples/models/`，并生成包内的 `dist/statechart.descriptor.yml`。语法细节见[语言手册](../docs/DSL-SYNTAX.md)。

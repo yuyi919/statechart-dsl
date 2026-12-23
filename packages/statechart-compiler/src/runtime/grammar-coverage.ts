@@ -25,7 +25,10 @@ import {
   isEventTransition,
   isFactsSection,
   isFinalState,
+  isGuardBinaryExpr,
   isGuardsSection,
+  isGuardUnaryNot,
+  isRulesetGuard,
   isHistoryState,
   isInputSection,
   isInvoke,
@@ -84,6 +87,10 @@ export const TRACKED_GRAMMAR_CONSTRUCTS = [
   "EmitEvent",
   "ActionsSection",
   "GuardsSection",
+  "GuardBinaryAndOr",
+  "GuardUnaryBang",
+  "GuardUnaryNot",
+  "RulesetGuard",
   "ActorsSection",
   "ServiceDecl",
   "ActorFailure",
@@ -209,6 +216,9 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
       hits.add(node.kind === "raise" ? "RaiseEvent" : "EmitEvent")
     if (isActionsSection(node)) hits.add("ActionsSection")
     if (isGuardsSection(node)) hits.add("GuardsSection")
+    if (isGuardBinaryExpr(node)) hits.add("GuardBinaryAndOr")
+    if (isGuardUnaryNot(node)) hits.add(node.op === "!" ? "GuardUnaryBang" : "GuardUnaryNot")
+    if (isRulesetGuard(node)) hits.add("RulesetGuard")
     if (isActorsSection(node)) hits.add("ActorsSection")
     if (isServiceDecl(node)) hits.add("ServiceDecl")
     if (isActorDecl(node)) {

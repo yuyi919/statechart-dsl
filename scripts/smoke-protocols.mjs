@@ -20,13 +20,16 @@ machine Check {
 
 export const routing = `machine Route {
   actors { load: Option<number> }
+  guards { allowed locked }
+  ruleset fallback -> boolean { _ => true }
   initial Query
   state Query {
     invoke load {
-      onDone -> match event.output {
+      onDone [allowed and not locked] -> match event.output {
         Option.Some(n) where n > 0 => Positive
         _ => Other
       }
+      onDone [ruleset fallback] -> Other
     }
   }
   final Positive
@@ -242,6 +245,17 @@ export async function checkLsp(cwd, bin, consumer, order, legacyOrder) {
               ],
             }),
           )
+        } else if (step === 10 || step === 11) {
+          if (step === 10) assert.deepEqual(errors, [])
+          else assert.ok(errors.some((d) => /Guard ruleset 'fallback'.*wildcard/.test(d.message)))
+          send(
+            message("textDocument/didChange", {
+              textDocument: { uri, version: step - 2 },
+              contentChanges: [
+                { text: step === 10 ? routing.replace("_ => true", "true => true") : routing },
+              ],
+            }),
+          )
         } else {
           assert.deepEqual(errors, [])
           send(message("shutdown", null, 2))
@@ -264,7 +278,7 @@ export async function checkLsp(cwd, bin, consumer, order, legacyOrder) {
         )
       } else if (response.id === 2) {
         assert.ok(ready)
-        assert.equal(step, 11)
+        assert.equal(step, 13)
         assert.equal(response.result, null)
         send(message("exit"))
         assert.equal((await closed)[0], 0)

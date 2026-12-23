@@ -1,13 +1,17 @@
 machine Fulfillment {
-  events { PACK LABEL PAUSE RESUME ARCHIVE }
-  guards { canPause }
+  events { PACK LABEL PAUSE RESUME(approved: boolean) ARCHIVE }
+  guards { canPause isLocked }
   actions { notify }
+  ruleset canResume -> boolean {
+    | event.type == "RESUME" and event.approved => true
+    | _ => false
+  }
 
   initial Active
   state Active {
     initial Work
     history deep last -> Work
-    on PAUSE [canPause] -> Paused
+    on PAUSE [canPause and !isLocked] -> Paused
     parallel Work {
       tags "busy"
       region warehouse {
@@ -26,6 +30,6 @@ machine Fulfillment {
     final Filed
     onDone -> Complete
   }
-  state Paused { on RESUME -> Active.last }
+  state Paused { on RESUME [ruleset canResume] -> Active.last }
   final Complete
 }

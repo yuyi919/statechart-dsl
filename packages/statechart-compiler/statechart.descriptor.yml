@@ -12,6 +12,7 @@ languages:
       acyclic derived facts, multi-hit rulesets (first / collect / sum / max), pattern matching with where guards,
       hierarchical/parallel states, fixed and named timers (after and timeout), logical service requirements, optional `fails` types for Effect actors (default `never`), state tags, shallow and deep history,
       targetless transitions, explicit reentry, internal events (raise), typed notifications (emit), async actor invocations, child machines with named inputs, typed machine input and output,
+      short-circuit host guards (not or !, and, or), standalone first boolean ruleset guards with an explicit wildcard,
       direct onDone matching of event.output, optional where conditions on match and choice arms,
       transient choices, container completion, state inputs, context refinements and explicit context assignments. It compiles to XState v6 TypeScript.
     caseInsensitive: false
@@ -60,6 +61,10 @@ examples:
     description: Exercises machine-scoped type declarations, array/parenthesized/optional record types, `null` values/patterns, `not` negation, named pattern args, nested compound states, `exit` hooks, and guarded `after` transitions.
     file: ../../examples/models/features/full-syntax-tour.sc
     tags: [advanced, coverage, nested-states, named-patterns, hooks]
+  - name: Expense Review
+    description: Check receipt requirements with grouped host guards, then route large submissions using a standalone boolean ruleset guard.
+    file: ../../examples/models/features/expense-review.sc
+    tags: [intermediate, guards, ruleset, facts]
   - name: Stock Reservation
     description: Match an invocation result without storing the entire reply. Filter partial stock and counteroffers with where on choice and event match arms.
     file: ../../examples/models/features/stock-reservation.sc

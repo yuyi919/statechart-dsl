@@ -77,6 +77,7 @@ function pattern(
   types: TypeDeclIR[],
   subject: string,
   pat: PatternIR,
+  literalOperand: (ref: string) => string,
   body: (bindings: Bindings) => string,
 ) {
   const checks: string[] = []
@@ -107,7 +108,7 @@ const ${id} = $read(${ref}, "${key}")`)
         return
       }
       case "literal":
-        checks.push(`${ref} === ${JSON.stringify(p.value)}`)
+        checks.push(`${literalOperand(ref)} === ${JSON.stringify(p.value)}`)
         return
       case "record":
         checks.push(`typeof ${ref} === "object" && ${ref} !== null && !("_tag" in ${ref})`)
@@ -187,10 +188,32 @@ function alwaysMatches(expr: RuleExprIR | undefined) {
   return !expr || (expr.kind === "is" && isCatchAll(expr.pattern) && !expr.where)
 }
 
+// Keep the private event adapter and the generated comparisons in sync.
+export function guardUsage(machine: MachineIR) {
+  let checked = false
+  let lifecycle = false
+  function visit(state: StateIR) {
+    const edges = [
+      ...state.transitions.filter((t) => t.kind !== "match"),
+      ...(state.onDone ?? []),
+      ...state.invokes.flatMap((i) => i.branches),
+    ]
+    for (const edge of edges) {
+      if (!edge.guard?.kind) continue
+      checked = true
+      if (edge.guard.kind === "ruleset" && !("event" in edge)) lifecycle = true
+    }
+    state.children.forEach(visit)
+  }
+  machine.states.forEach(visit)
+  return { checked, lifecycle }
+}
+
 function ruleExpressions(
   machine: MachineIR,
   types: TypeDeclIR[],
   scope: "rule" | "fact" | "route" = "rule",
+  widenComparisons = scope === "route",
 ) {
   const visibleTypes = [...machine.types, ...types]
   function read(expr: ValueIR, bindings: Bindings, expected?: TypeIR, arm?: string): string {
@@ -210,17 +233,19 @@ function ruleExpressions(
     arm: Pick<MatchArmIR, "pattern" | "where">,
     bindings: Bindings,
     hit: (b: Bindings) => string,
+    literalOperand = (ref: string) => ref,
   ) {
-    return pattern(machine, types, subject, arm.pattern, (b) => {
+    return pattern(machine, types, subject, arm.pattern, literalOperand, (b) => {
       const locals = new Map([...bindings, ...b])
       return arm.where ? `if (${condition(arm.where, locals)}) { ${hit(locals)} }` : hit(locals)
     })
   }
 
-  // The outer arm may have narrowed the selector to one literal. Only
-  // widen the comparison operand, so a nested payload keeps its type.
+  // An outer arm may have narrowed the selector, and a lifecycle guard may
+  // see a platform type outside the public event union (also via facts).
+  // Only widen the comparison operand, preserving payload and fact types.
   function comparisonOperand(expression: string) {
-    return scope === "route" ? `(${expression} as unknown)` : expression
+    return widenComparisons ? `(${expression} as unknown)` : expression
   }
 
   function match(
@@ -229,8 +254,7 @@ function ruleExpressions(
     hit: (b: Bindings) => string,
   ) {
     const subject = read(expr.subject, bindings)
-    const ref = expr.pattern.kind === "literal" ? comparisonOperand("$subject") : "$subject"
-    const check = guardedPattern(ref, expr, bindings, hit)
+    const check = guardedPattern("$subject", expr, bindings, hit, comparisonOperand)
     return `{ const $subject = ${subject}
 ${check}
 }`
@@ -371,8 +395,9 @@ function emitMachineRules(machine: MachineIR, types: TypeDeclIR[]) {
   }
 
   const visibleTypes = [...machine.types, ...types]
-  const { read, match, condition } = ruleExpressions(machine, types)
-  const fact = ruleExpressions(machine, types, "fact")
+  const { lifecycle } = guardUsage(machine)
+  const { read, match, condition } = ruleExpressions(machine, types, "rule", lifecycle)
+  const fact = ruleExpressions(machine, types, "fact", lifecycle)
   const empty = new Map<string, string>()
   const facts = machine.facts.map((f) => {
     const rhs =

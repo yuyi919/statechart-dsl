@@ -1,0 +1,185 @@
+import assert from "node:assert/strict"
+import { createActor, toPromise } from "xstate"
+import { Effect } from "effect"
+import { createEffectActor, join, send } from "@xstate/effect"
+import { implementGate, implementTimed, implementParent, implementChild, implementDynamic, implementStable } from "./src/index.js"
+import {
+  implementGateEffect, implementTimedEffect, implementParentEffect, implementChildEffect,
+  implementDynamicEffect, implementStableEffect,
+} from "./src/effect.js"
+import { rulesGate, rulesTimed, rulesParent, rulesStable } from "./src/rules.js"
+
+if (false) {
+  // @ts-expect-error raised events are private
+  rulesGate.evalRule_admit({ context: { count: 0 }, event: { type: "CHECK", n: 3 } })
+  // @ts-expect-error lifecycle events are private
+  rulesTimed.evalRule_system({ context: { total: 4 }, event: { type: "xstate.after" } })
+  // @ts-expect-error public events still require their payloads
+  rulesParent.evalRule_user({ context: {}, event: { type: "RETRY" } })
+}
+
+const go = { type: "GO", ok: false } as const
+const payload = { context: {}, event: go }
+const raw: boolean = rulesStable.computeFacts(payload).raw
+const boxed: boolean = rulesStable.evalRule_readyWithTrace(payload).facts.boxed.value
+assert.equal(raw, false)
+assert.equal(boxed, false)
+
+function crash(): never {
+  throw new Error("unreachable guard")
+}
+for (const target of ["pure", "effect"]) {
+  // A lifecycle guard must not widen a public fact or require its payload at expiry.
+  for (const expected of ["Report", "Elapsed"]) {
+    const flags: boolean[] = []
+    const actions = { log(flag: boolean) { flags.push(flag) } }
+    if (target === "pure") {
+      const actor = createActor(implementStable({ actions })).start()
+      if (expected === "Report") actor.send(go)
+      await toPromise(actor)
+      assert.equal(actor.getSnapshot().value, expected)
+    } else {
+      await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+        const actor = yield* createEffectActor(implementStableEffect({ actions }))
+        if (expected === "Report") yield* send(actor, go)
+        yield* join(actor)
+        assert.equal(actor.getSnapshot().value, expected)
+      })))
+    }
+    assert.deepEqual(flags, expected === "Report" ? [false] : [])
+  }
+
+  for (const expected of ["Fast", "Slow", "Default"]) {
+    const checks: string[] = []
+    const records: string[] = []
+    const event = {
+      type: "GO" as const,
+      packet: {
+        n: 5,
+        get flag() { checks.push("rule"); return expected === "Fast" },
+        get blocked(): number { throw new Error("unreachable argument") },
+      },
+    }
+    const actions = { record(label: string, n: number) { records.push(label + " " + n) } }
+    const guards = {
+      deny() { checks.push("deny"); return false },
+      admit() { checks.push("admit"); return expected === "Slow" },
+      accepts(n: number, minimum: number, { event }: { event: { type: string } }) {
+        checks.push(event.type + " " + n + " " + minimum)
+        return n >= minimum
+      },
+      crash,
+    }
+    if (target === "pure") {
+      const actor = createActor(implementGate({ actions, guards })).start()
+      actor.send(event)
+      assert.equal(actor.getSnapshot().value, expected)
+    } else {
+      await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+        const actor = yield* createEffectActor(implementGateEffect({ actions, guards }))
+        yield* send(actor, event)
+        yield* join(actor)
+        assert.equal(actor.getSnapshot().value, expected)
+      })))
+    }
+    const prefix = ["deny", "GO 5 3", "rule"]
+    if (expected === "Fast") {
+      assert.deepEqual(checks, prefix)
+      assert.deepEqual(records, ["fast 0", "checked 5"])
+    } else {
+      assert.deepEqual(checks, [
+        ...prefix, "rule", "deny", "deny", "admit", expected === "Slow" ? "admit" : "deny",
+      ])
+      assert.deepEqual(records, [expected.toLowerCase() + " 0"])
+    }
+  }
+
+  const timed: string[] = []
+  const delays = { START: () => 1 }
+  const guards = {
+    user(n: number, { event }: { event: { type: string } }) {
+      timed.push(event.type + " " + n)
+      return true
+    },
+    deny() { timed.push("deny"); return false },
+  }
+  const start = { type: "START", amount: 4, stateId: "input" } as const
+  if (target === "pure") {
+    const actor = createActor(implementTimed({ guards, delays })).start()
+    actor.send(start)
+    await toPromise(actor)
+    assert.equal(actor.getSnapshot().value, "Finished")
+  } else {
+    await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+      const actor = yield* createEffectActor(implementTimedEffect({ guards, delays }))
+      yield* send(actor, start)
+      yield* join(actor)
+      assert.equal(actor.getSnapshot().value, "Finished")
+    })))
+  }
+  assert.deepEqual(timed, ["xstate.after.START.Timed.Waiting 4", "deny", "deny", "deny"])
+
+  // Bypass the TS contract like an untyped JS host. A single legacy call
+  // keeps its original behavior. Every reached leaf in a composition is checked.
+  for (const type of ["GO", "BAD", "NEG", "LAST", "GROUP", "LEGACY"] as const) {
+    const checks: string[] = []
+    const guards = {
+      liar() { checks.push("liar"); return "false" },
+      accept() { checks.push("accept"); return true },
+    }
+    const invalid = {
+      name: "TypeError",
+      message: "Expected boolean from " + (type === "GO" ? "ruleset 'test'" : "guard 'liar'"),
+    }
+    if (target === "pure") {
+      // @ts-expect-error untyped host returns a string
+      const actor = createActor(implementDynamic({ guards })).start()
+      const done = toPromise(actor)
+      actor.send({ type })
+      if (type === "LEGACY") await done
+      else await assert.rejects(done, invalid)
+    } else {
+      const done = Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+        // @ts-expect-error untyped host returns a string
+        const actor = yield* createEffectActor(implementDynamicEffect({ guards }))
+        yield* send(actor, { type })
+        yield* join(actor)
+      })))
+      if (type === "LEGACY") await done
+      else await assert.rejects(done, invalid)
+    }
+    assert.deepEqual(checks, type === "GO" ? [] : type === "LAST" ? ["accept", "liar"] : ["liar"])
+  }
+
+  for (const success of [true, false]) {
+    const seen: string[] = []
+    const reply = { get n() { seen.push("read"); return 9 } }
+    const guards = {
+      matches(n: number) { seen.push("child " + n); return true },
+      failed(reason: unknown) { seen.push("failed"); return reason !== undefined },
+      crash,
+    }
+    const expected = success ? "good" : "offline"
+    if (target === "pure") {
+      const logic = implementParent({
+        guards, children: { start: implementChild({}) },
+        actors: { load: async () => {
+          if (!success) throw new Error("offline")
+          return reply
+        } },
+      })
+      assert.equal(await toPromise(createActor(logic).start()), expected)
+    } else {
+      const logic = implementParentEffect({
+        guards, children: { start: implementChildEffect({}) },
+        actors: { load: () => success ? Effect.succeed(reply) : Effect.fail("offline") },
+      })
+      const output = await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+        const actor = yield* createEffectActor(logic)
+        return yield* join(actor)
+      })))
+      assert.equal(output, expected)
+    }
+    assert.deepEqual(seen, ["child 7", success ? "read" : "failed"])
+  }
+}

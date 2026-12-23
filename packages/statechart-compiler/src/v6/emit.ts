@@ -14,8 +14,16 @@ import {
   emitInvokes,
   eventPayload,
 } from "./invoke.js"
-import { machineHelpers, emitRules, emitMatch, emitChoice } from "./rules.js"
-import type { CallIR, EdgeIR, MachineIR, ModuleIR, StateIR, TransitionIR } from "../ir/model.js"
+import { machineHelpers, emitRules, emitMatch, emitChoice, guardUsage } from "./rules.js"
+import type {
+  CallIR,
+  EdgeIR,
+  HostGuardIR,
+  MachineIR,
+  ModuleIR,
+  StateIR,
+  TransitionIR,
+} from "../ir/model.js"
 import {
   allowsUndefined,
   type Bindings,
@@ -130,9 +138,67 @@ function renderEdge(
   return guarded(machine, edge, bindings, body)
 }
 
+function guardHelpers(machine: MachineIR) {
+  const { checked, lifecycle } = guardUsage(machine)
+  if (!checked) return ""
+  const check = `function $boolean(value: unknown, source: string): boolean {
+  if (typeof value !== "boolean") throw new globalThis.TypeError("Expected boolean from " + source)
+  return value
+}
+`
+  if (!lifecycle) return check
+  // Only validated lifecycle guards receive a type-only event. Keep that
+  // adaptation inside the boolean call so neither public nor match facts
+  // acquire optional payloads and no synthesized facts can escape.
+  const context = "$" + machine.name + "Context"
+  return (
+    check +
+    `function $lifecycleGuard<$E extends { type: string }>(
+  run: (input: { context: ${context}, event: $E }) => boolean,
+  context: ${context}, type: string
+): boolean {
+  return run({ context, event: { type } as $E })
+}
+`
+  )
+}
+
+function hostGuard(
+  machine: MachineIR,
+  guard: HostGuardIR,
+  bindings: Bindings,
+  composed = false,
+): string {
+  // Keep each call and its arguments inside the corresponding lazy operand.
+  const operand = (child: HostGuardIR) => hostGuard(machine, child, bindings, true)
+  switch (guard.kind) {
+    case "group":
+      return operand(guard.operand)
+    case "not":
+      return `!(${operand(guard.operand)})`
+    case "and":
+    case "or":
+      return `(${operand(guard.left)} ${guard.kind === "and" ? "&&" : "||"} ${operand(guard.right)})`
+    default: {
+      const call = `impl.guards.${guard.name}(${args(machine, guard, bindings).join(", ")})`
+      return composed ? `$boolean(${call}, "guard '${guard.name}'")` : call
+    }
+  }
+}
+
 function guarded(machine: MachineIR, edge: EdgeIR, bindings: Bindings, body: string) {
-  if (!edge.guard) return body
-  return `if (impl.guards.${edge.guard.name}(${args(machine, edge.guard, bindings).join(", ")})) {\n${body}\n}`
+  const { guard } = edge
+  if (!guard) return body
+  let condition: string
+  if (guard.kind === "ruleset") {
+    const rule = `${machine.internalEvents ? "$" : ""}rules${machine.name}.evalRule_${guard.name}`
+    const result =
+      "event" in edge
+        ? `${rule}({ context, event })`
+        : `$lifecycleGuard(${rule}, context, event.type)`
+    condition = `$boolean(${result}, "ruleset '${guard.name}'")`
+  } else condition = hostGuard(machine, guard, bindings)
+  return `if (${condition}) {\n${body}\n}`
 }
 
 function params(machine: MachineIR, scope: ReturnType<typeof stateScope>, key?: string) {
@@ -417,7 +483,7 @@ ${queue}${named?.type ?? ""}type $${name}Implementations${declaration} = {
 }
 
 function $config${name}${declaration}(impl: $${name}Implementations${generic}) {
-  return {
+${guardHelpers(machine)}  return {
     id: "${name}",
     ${contextConfig(machine, types)}
     ${machine.initial ? contracts.initial(machine) + "," : ""}

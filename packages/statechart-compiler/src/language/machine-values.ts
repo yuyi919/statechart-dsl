@@ -17,6 +17,7 @@ import {
   type RuleExpr,
   isAssignment,
   isActionCall,
+  isGuard,
   isGuardCall,
   isInvoke,
   isCompoundState,
@@ -117,12 +118,22 @@ export function isStateArgument(node: CallOrPathValue) {
   return property === "initialArgs" || property === "targetArgs"
 }
 
+// A guard expression introduces a strict transition scope, including sibling
+// handlers. Rules cannot export their facts or bindings into any of them.
+export function usesGuardExpressions(machine: Machine) {
+  return AstUtils.streamAllContents(machine).some((n) => isGuard(n) && !isGuardCall(n))
+}
+
 // The routing scope already checks state input, the exact event and any
 // pattern bindings that shadow those roots. Skip legacy global checks there.
-export function isRoutingValue(node: CallOrPathValue) {
+export function isRoutingValue(node: CallOrPathValue, strictTransitions: boolean) {
   return AstUtils.hasContainerOfType(
     node,
-    (n) => isMatchArm(n) || isChoiceArm(n) || (isInvokeBranch(n) && !!n.selector),
+    (n) =>
+      isMatchArm(n) ||
+      isChoiceArm(n) ||
+      (isInvokeBranch(n) && (!!n.selector || strictTransitions)) ||
+      (strictTransitions && (isDirectTransitionBody(n) || isAfterTransition(n))),
   )
 }
 
@@ -327,6 +338,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     declarations.some(isErrorDecl) ||
     AstUtils.streamAllContents(machine).some(usesArmConditions)
   const checkInit = checkOperations || checksInitializers(machine)
+  const strictTransitions = usesGuardExpressions(machine)
   for (const section of machine.sections) checkSignatureSection(section, accept)
   const input = machine.sections.find(isInputSection)
   const output = machine.sections.find(isOutputSection)
@@ -580,11 +592,14 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     }
     const checkCalls =
       checkOperations ||
+      strictTransitions ||
       isCompletionTransition(edge) ||
       (isInvokeBranch(edge) && !!edge.$container.child)
-    if (checkCalls && edge.guard) {
-      const params = edge.guard.guard.ref?.params
-      edge.guard.args.forEach((arg, i) => check(arg, params?.[i]?.type, scope))
+    if (edge.guard && checkCalls) {
+      for (const call of AstUtils.streamAst(edge.guard).filter(isGuardCall)) {
+        const params = call.guard.ref?.params
+        call.args.forEach((arg, i) => check(arg, params?.[i]?.type, scope))
+      }
     }
     if (isInvokeBranch(edge) && edge.selector) {
       const info = { node: edge, property: "selector" } as const
@@ -691,7 +706,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       !AstUtils.getContainerOfType(node, isRuleArm) &&
       !AstUtils.getContainerOfType(node, isFactDecl) &&
       !childInvoke(node) &&
-      !isRoutingValue(node) &&
+      !isRoutingValue(node, strictTransitions) &&
       !AstUtils.getContainerOfType(node, isCompletionTransition)
     ) {
       if (AstUtils.getContainerOfType(node, isFieldDecl)) {

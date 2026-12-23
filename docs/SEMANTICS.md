@@ -12,6 +12,12 @@
 
 规则返回 Err 时可继续匹配。Actor 成功交付 Err 走 `onDone`，可在 [`match event.output`](DSL-SYNTAX.md#调用结果与分支条件) 中直接解构。分支 `where` 筛选目标，不改变选择规则的结果、`matchedArms` 或贡献。Pure 的 Promise 拒绝走 `onError`，拒绝值为 `unknown`。Effect Actor 的 `EffectFailure<E>` 保留原始 Cause，可区分业务失败、缺陷和中断。
 
+## 转移守卫与规则求值
+
+`[ruleset needsReview]` 使用当前上下文和事件计算一次规则结果。来自定时器、容器完成和调用的事件只提供 `type`。同名业务字段不能从平台载荷取值。能证明本次触发缺少必填值时，引用处报 `missing-guard-event-field`。动态输入使规则返回非布尔值时，生成的守卫抛出 `TypeError`，例如字符串 `"false"` 不会让转移通过。
+
+CLI `eval` 和浏览器解释器可单独核对规则值、事实及 `matchedArms`。它们不执行宿主守卫或转移。要核对短路、动作与状态，请运行生成的 Actor。见[转移守卫](DSL-SYNTAX.md#转移守卫)。
+
 ## 缺失字段
 
 浏览器解释器和两代 TypeScript 生成器都按当前事件读取字段。条件和 facts 中缺失的路径为 `undefined`，包括中途缺少对象的嵌套路径。仅当分支命中或实际采用兜底时，才检查返回值和各层构造参数。若路径值为 `undefined` 且对应类型不允许该值，求值抛出 `TypeError`，消息包含分支 ID 和读取路径。这同样适用于通过 facts 读回的值。聚合策略在汇总前检查每个命中项，未选用的兜底不求值。

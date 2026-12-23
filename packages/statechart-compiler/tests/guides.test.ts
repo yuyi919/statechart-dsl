@@ -16,6 +16,8 @@ async function guide(format: "system-prompt" | "full-manual", file: string) {
   expect(text).toContain("`actions { log } actions { fails } actions { Declined }`")
   expect(text).toContain("`Array<string>`")
   expect(text).toContain("`onDone -> match event.output`")
+  expect(text).toContain("[ruleset needsReview]")
+  expect(text).toContain("[canRetry and !isLocked]")
   return Array.from(text.matchAll(/^\s*`{3}sc\n([\s\S]*?)^\s*`{3}/gm), (match) => match[1])
 }
 async function checkExample(source: string, file: string, factory: string) {
@@ -89,7 +91,7 @@ test("MCP system prompt sections compose into a working machine", async () => {
 
 test("MCP manual complete program and contextual fragments validate", async () => {
   const parts = await guide("full-manual", "../../docs/DSL-SYNTAX.md")
-  expect(parts).toHaveLength(16)
+  expect(parts).toHaveLength(17)
   const [
     full,
     strategyNames,
@@ -100,6 +102,7 @@ test("MCP manual complete program and contextual fragments validate", async () =
     arm,
     match,
     parallel,
+    expense,
     stock,
     routing,
     child,
@@ -108,6 +111,7 @@ test("MCP manual complete program and contextual fragments validate", async () =
     check,
     order,
   ] = parts
+  await checkExample(expense!, "expense-review.sc", "implementExpenseReview")
   await checkExample(stock!, "stock-reservation.sc", "implementStockReservation")
   await checkExample(order!, "order-check.sc", "implementOrderCheck")
   await checkExample(check!, "payment-check.sc", "implementPaymentCheck")
