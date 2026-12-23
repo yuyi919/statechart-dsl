@@ -28,6 +28,7 @@ data Decision {
 ```
 
 - Place all top-level types and `services` blocks before the first machine.
+- Separate record fields with commas. A trailing comma is allowed. Prefer `string[]` for arrays. `Array<string>` is equivalent.
 - Use only built-ins or visible `data`, `error`, `newtype`, and `type` declarations. Top-level declarations are shared across .sc files in the same directory. Include all declarations in standalone MCP input. Machine declarations stay in that machine. Forward references work. User types take no type arguments. Top-level and machine-local declarations must not redefine built-in types such as `unknown`, `Option`, or `Result`.
 - No arguments are needed for `string`, `number`, `boolean`, `null`, `undefined`, `void`, `unknown`, `never`, `any`, `object`, `bigint`, `symbol`, `Date`, `Error`, `RegExp`.
 - Supply one argument for `Option`, `Promise`, `PromiseLike`, `Array`, `ReadonlyArray`, `Set`, `ReadonlySet`, `Partial`, `Required`, `Readonly`, `NonNullable`, `Awaited`.
@@ -101,7 +102,7 @@ ruleset scoreDelta strategy sum -> number {
 - Pattern matching in rules: `<expr> is <Pattern> [where <RuleExpr>]`.
   - Patterns: `_`, literals / `null`, `{ field: pattern, shorthand }`, `Type.Variant(pos1, _)` or `Type.Variant(field: pattern)`.
   - `where` clauses can reference bindings introduced by the pattern on the same arm.
-- Prefer ending `first` with `_ => ...`. Omission triggers a warning and a no-match evaluation throws.
+- Prefer ending `first` with `_ => ...`. Omitting it triggers a warning on the ruleset, and evaluation throws if no arm matches. See section 10 for `choice`.
 - For `sum`, omit redundant `_ => 0`. The no-match defaults for `sum`, `max` and `collect` are `0`, `0` and `[]`. Only write a final fallback for a custom no-match value. A fallback never competes with negative matches in `max`. It appears in the trace but contributes no rule_contribution fact.
 - Avoid reserved ruleset names `rule_contribution` and names starting with `fact_`. Use `event.type` or declared parameters. Invoke branches also expose `event.output` in `onDone` and `event.error` in `onError`.
 
@@ -206,7 +207,8 @@ machine PaymentStatus {
 
 ## 10. Transient routing and container completion (v6)
 
-- Use `choice Route { match decide { ... } }` or `match ctx.amount` for immediate routing on entry. A choice may be initial. Evaluate one ruleset or context path once per visit. A `first` selector ruleset must have its own `_` fallback. Initial and completion events may lack application fields.
+- Use `choice Route { match decide { ... } }` or `match ctx.amount` for immediate routing on entry. A choice may be initial. Evaluate one ruleset or context path once per visit. Initial and completion events may lack application fields.
+- If `choice` selects a `first` ruleset, omitting `_` in that ruleset also causes a validation error at the selector, even when the routing arms cover every result.
 - Every arm needs a target. Cover every possible result or end with `_ => Target`. Open numbers and optional paths need a fallback. Avoid cycles with no exit.
 - Use pattern bindings in target arguments and optional `assign`. Both read the same pre-route snapshot. The atomic shallow patch must satisfy all active `where` constraints. Never append `/ actions` to a choice arm. Event-driven `on EVENT -> match decide` permits actions.
 - Put `onDone` on a compound state reaching a direct final child or a parallel state waiting for all regions to finish. Never put it on an atomic state. Guarded completions come before an unguarded fallback. They allow target arguments, assignment and actions. Only completed invocations with output supply `event.output`.
@@ -456,7 +458,8 @@ machine PaymentCheck {
 - Save the resolved value in `onDone` and match `ctx.result` in the initial choice of `Routing`. Cover `null` because the context starts without a reply. Only `Ok(Some(...))` assigns a receipt and reaches `Saved`. Run `record` on container completion so it reads the updated receipt. A resolved `Err` carries a business refusal. A rejected Promise takes `onError` and retries once. Cancelling during the call or the wait prevents further attempts.
 - Declare `fails E` before optional `requires` on actors. Effect actors default to `E = never` and `R = never`. Use `fails unknown` to allow arbitrary business failures. The obsolete `failure E` clause is an error on actors and rulesets. Both `failure` and `fails` remain valid identifiers.
 - Even without `fails`, an invocation may use `onError`. Promise rejection values remain `unknown`. Effect failures, defects and self-interruptions reach `onError` as `EffectFailure<E>` with the original Cause. Parent cancellation runs cleanup without sending `onDone` or `onError`. Handle action failures internally or use an invoked actor.
-- List authorized services after `requires` on actors or actions, separated by commas. Omission permits no business services. Only actual dependencies propagate from each implementation and child alias. Newlines do not separate slots. Avoid bare `requires` in the middle of action, guard or delay lists. A bare `fails` there followed by a visible type name is diagnosed as a misplaced clause.
+- List authorized services after `requires` on actors or actions, separated by commas. Omission permits no business services. Only actual dependencies propagate from each implementation and child alias. For `emit-pkg --effect`, map each required service in `stateclause.module.json` beside the `.sc` files.
+- Newlines do not separate slots. Avoid bare `requires` in the middle of action, guard or delay lists. The validator rejects bare `fails` there when the next bare name matches a visible type. To keep all three actions in `log fails Declined`, write `actions { log } actions { fails } actions { Declined }`.
 - Guards and delays are pure and synchronous. Neither accepts a failure or service clause. Declare local delay names in `delays`, then write `after retry` or `timeout deadline` without parentheses. Bind each delay to a function of `{ context, event }` returning milliseconds.
 
 ## 15. Discount lookup and order checks (v6)
@@ -507,9 +510,11 @@ machine OrderCheck {
 }
 ```
 
-- Use `Option.Some(x)` for a hit (even zero) and `Option.None` for a miss. Keep missing fields and `null` distinct. A missing required payload throws. Only use `Option.Some` with a missing number when the payload permits it, e.g. `Option<number | undefined>`.
+- In a record, `note?: string` may be absent, `note: string | null` must be present but may be null, and `note: Option<string>` requires `Option.Some(x)` or `Option.None`. There is no implicit conversion between these forms.
+- `Option.Some(0)` is a hit. `Option.None` is a miss. A missing required payload throws. Use `Option<number | undefined>` if `Option.Some` must carry a possibly missing number.
 - Only `first` (including the default) permits `-> T fails E`. It means `-> Result<T, E>`. Return a complete Result on every arm. There is no implicit wrapping. A plain `first` signature `-> T` returns `T` directly. Use explicit Result for `collect`. A returned `Result.Err` is a normal match. A successful actor returning it goes to `onDone`.
-- Qualify built-in constructors. Avoid collisions with existing user declarations named `Option` or `Result`. Put nominal `error` declarations used in public signatures at module scope. Match all cases, including nested payloads. In `Result.Err(Timeout)`, `Timeout` binds any error. Write `Timeout()` to test the zero-field variant.
+- Declare nominal `error` types at module scope if public signatures use them, even indirectly through aliases or containers. Their values have `_tag` and the declared fields, with no `_adt`.
+- Qualify built-in constructors. Match all cases, including nested payloads. In `Result.Err(Timeout)`, `Timeout` binds any error. Write `Timeout()` to test the zero-field variant.
 - Use v6 for this model. `toReasonerFacts` rejects nested objects such as `Result.Err(PaymentDeclined("limit"))` with a TypeError. Read the original trace for nested values.
 
 ## 16. Common Mistakes to Avoid

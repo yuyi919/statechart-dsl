@@ -13,6 +13,8 @@ async function guide(format: "system-prompt" | "full-manual", file: string) {
   expect(text).toContain("`E = never`")
   expect(text).toContain("`fails unknown`")
   expect(text).toContain("`-> T fails E`")
+  expect(text).toContain("`actions { log } actions { fails } actions { Declined }`")
+  expect(text).toContain("`Array<string>`")
   return Array.from(text.matchAll(/^\s*`{3}sc\n([\s\S]*?)^\s*`{3}/gm), (match) => match[1])
 }
 async function checkExample(source: string, file: string, factory: string) {
@@ -104,7 +106,8 @@ test("MCP manual complete program and contextual fragments validate", async () =
   await checkExample(status!, "payment-status.sc", "implementPaymentStatus")
   await valid(full!)
   await valid(strategyNames!)
-  for (const source of [full!, full!.replace("collect -> string[]", "collect -> string")]) {
+  for (const type of ["string", "string[]", "Array<string>"]) {
+    const source = full!.replace("collect -> string[]", `collect -> ${type}`)
     const rules = await compileFixture<{ evalRule_moodTags(input: unknown): string[] }>(
       source,
       "v6",

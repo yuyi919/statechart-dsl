@@ -84,7 +84,7 @@ machine Greeting {
 | 布尔与空值    | `true`、`false`、`null`                                                                                 |
 | 分支竖线 `\|` | `ruleset` 和 `match` 分支前的 `\|` 均为**可选**，建议统一写上（包括 `\| _ => ...`）                     |
 | 分隔符与结尾  | 语句间靠空白/换行分隔，**不允许分号**；record 字段 `{ a: number, b?: string }` 用逗号分隔（允许尾逗号） |
-| 数组类型      | 后缀写法 `string[]`、`number[][]`（也适用于 `actions` / `events` 参数与 `ruleset` 返回类型）            |
+| 数组类型      | 推荐用 `string[]`、`number[][]` 等后缀写法，适用于 `actions`、`events` 参数和 `ruleset` 返回类型        |
 
 [ADR 0008](adr/0008-reserved-names.md) 列出了现行保留字、上下文关键字和限定路径的例外。`strategy`、`first`、`collect`、`sum`、`max` 可以用作名称。下例的 `max` 是规则集名，`strategy first` 指定取首次命中，`ctx.first` 读取同名字段。`type` 和 `facts` 仍是保留字，可按原有路径规则写 `event.type`、`facts.ready`。
 
@@ -119,7 +119,7 @@ machine Stats {
 自定义类型不接收类型参数。文件顶层与机内的 `type`、`newtype`、`data`、`error` 均不得覆盖下列内建类型。即使没有引用，校验器也会在声明名处报错。这条规则不限制字段、事件或动作名称。
 
 - 无参数的类型包括 `string`、`number`、`boolean`、`undefined`、`void`、`unknown`、`never`、`any`、`object`、`bigint`、`symbol`、`Date`、`Error`、`RegExp`。另可直接写字面量类型 `null`。
-- 接收一个参数的类型包括 `Option`、`Promise`、`PromiseLike`、`Array`、`ReadonlyArray`、`Set`、`ReadonlySet`、`Partial`、`Required`、`Readonly`、`NonNullable`、`Awaited`。
+- 接收一个参数的类型包括 `Option`、`Promise`、`PromiseLike`、`Array`、`ReadonlyArray`、`Set`、`ReadonlySet`、`Partial`、`Required`、`Readonly`、`NonNullable`、`Awaited`。数组也可写成 `Array<T>`，例如 `Array<string>` 与 `string[]` 等价。
 - 接收两个参数的类型包括 `Result`、`Record`、`Map`、`ReadonlyMap`、`Pick`、`Omit`、`Exclude`、`Extract`。
 
 旧脚本中未声明的类型名（如 `string2`）和外部限定名（如 `SDK.User`）现在会报错。请修正拼写或在模块中声明对应类型，如 `type User = { id: string }`。嵌套类型如 `Promise<Record<string, User[]>>` 会逐层检查名称与参数个数。类型兼容性和泛型约束仍由 TypeScript 检查。
@@ -409,7 +409,8 @@ machine PaymentRouting {
 ```
 
 - **选择值**。每次进入只求值一次，所有模式复用结果。写规则集名（`match needsReview`）或以 `ctx.` 开头的字段路径（`match ctx.amount`）。初始进入和容器完成时也可能执行规则，不能假设事件带有业务字段。
-- **确定目标**。用作选择值的 `first` 规则集本身必须有 `_` 兜底。路由还要覆盖所有可能结果。布尔值可列出 `true` 和 `false`，开放的数值或可选字段需在最后加 `_`。限定载荷的模式如 `Outcome.Fail("timeout")` 只覆盖该变体的一部分。校验器拒绝没有出口的路由环。
+- **规则集兜底**。普通 `first` 规则集缺少 `_` 兜底时，校验器会在声明处发出警告（Warning）。如果 `choice` 用它作选择值，还会在引用处报错（Error）。即使路由分支覆盖了所有结果，规则集本身也必须有 `_` 兜底。
+- **确定目标**。路由分支须覆盖所有可能结果。布尔值可列出 `true` 和 `false`，开放的数值或可选字段需在最后加 `_`。限定载荷的模式如 `Outcome.Fail("timeout")` 只覆盖该变体的一部分。校验器拒绝没有出口的路由环。
 - **传参与赋值**。可写 `| Outcome.Fail(reason) => Failed(reason) assign { lastError = reason }`。目标实参和补丁右值共享本次路由开始时的快照，原子应用浅补丁后须满足目标及其他激活状态的 `where`。纯路由禁止 `/ 动作`。需要动作时可用事件 `on MSG -> match pickMood` 或容器完成转移。
 - **完成条件**。复合态 `Check` 进入自己的直接终态 `Accepted` 时才走 `onDone`，拒绝则直接退出到 `Rejected`。金额为零时直接完成。其余订单需等待 `Processing` 的两个区域都到达终态，`CHARGED` 与 `ARCHIVED` 先后顺序不限，最后才执行 `notify`。
 - **完成转移**。可写 `onDone [guard] -> Target(arg) assign { key = value } / action`。按声明顺序尝试，无守卫分支须放最后。原子态不可声明 `onDone`。容器完成没有 `invoke` 成功时的 `event.output`，嵌套终态也不能声明输出。
