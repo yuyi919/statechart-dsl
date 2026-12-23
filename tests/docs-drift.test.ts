@@ -10,6 +10,9 @@ const DOC_FILES = [
   "CONTRIBUTING.md",
   ...globSync("docs/**/*.md", { cwd: ROOT }),
   ".agents/skills/backlog-workflow/SKILL.md",
+  ".agents/skills/README.md",
+  ".agents/skills/write-statechart/SKILL.md",
+  ".agents/skills/dsl-syntax-evolution/SKILL.md",
 ]
 
 test("multi-harness entry files forward cleanly to AGENTS.md", () => {

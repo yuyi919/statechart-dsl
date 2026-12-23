@@ -39,6 +39,24 @@ pnpm run verify
 - [statechart.descriptor.yml](packages/statechart-compiler/statechart.descriptor.yml) 维护语言服务、示例和文档索引。[descriptor.test.ts](packages/statechart-compiler/tests/descriptor.test.ts) 核对配置与资源路径，[coverage.test.ts](packages/statechart-compiler/tests/coverage.test.ts) 检查语料覆盖。打包时重写的 `dist` 副本由构建生成。
 - [README.md](README.md) 与 `docs/` 按[记录分工](AGENTS.md#记录放在哪里)维护。修改语言契约前按[语法与语义变更 Skill](.agents/skills/dsl-syntax-evolution/SKILL.md) 提案。[docs-drift.test.ts](tests/docs-drift.test.ts) 检查相对链接、协作入口并运行 README 示例。
 
+### 独立语言 Skill
+
+[skills/stateclause/](skills/stateclause/SKILL.md) 是可整体复制的语言指南。[write-statechart](.agents/skills/write-statechart/SKILL.md) 只补充仓内操作。修改语法或语义时，同步维护入口、相关参考页和可运行示例。相对链接须留在导出目录内。完整模型用 `sc` 代码块或 `.sc` 文件，多文件模块各用一个子目录。错误片段用行内代码解释。
+
+在仓库根构建并检查导出内容。编译器包将完整目录放在 `dist/skills/stateclause/`。下列命令同时生成可移交的本地安装包。
+
+```sh
+pnpm run build:packages
+pnpm exec vp test run packages/statechart-compiler/tests/skill.test.ts
+pnpm run test:packages
+stage=$(mktemp -d)
+(cd packages/statechart-compiler && pnpm pack --out "$stage/compiler.tgz")
+```
+
+[Skill 测试](packages/statechart-compiler/tests/skill.test.ts)校验入口元数据、路径、全部示例和模块引用。隔离包测试核对文件内容，并用随包 CLI 运行规则求值和 Effect 生成。外部项目可用 `pnpm add -D ./compiler.tgz` 安装收到的包，以 `pnpm exec statechart-cli` 运行命令。
+
+做生成盲测时，将 CLI 安装在测试工作区之外，仅向两组开放相同的命令接口。一组只读系统提示词，另一组只读完整 Skill 目录。隔离仓库、安装包内其他资料和对方答案。用相同任务、模型及预算，分别记录首次校验通过率与按诊断修复后的结果。
+
 ### 系统提示词维护
 
 [statechart-system-prompt.md](packages/statechart-compiler/prompts/statechart-system-prompt.md) 是手工维护的 `.sc` 生成指南。仓库保留 [lai.config.jsonc](packages/statechart-compiler/lai.config.jsonc) 和 `langium-ai-tools` 供辅助编写和评测。提示词不是确定性构建产物，发布包直接收录原文。

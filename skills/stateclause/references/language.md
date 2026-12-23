@@ -1,0 +1,99 @@
+# Writing a model
+
+A file may contain just shared declarations, one machine or several machines. For standalone rule evaluation keep the machine of interest first. Files directly in one directory share top-level types, services and machine names automatically. Keep those names unique across all three groups. There is no import syntax. A file check can report problems in a referenced declaration. A directory check also examines unrelated files.
+
+## Names and separators
+
+Names are case-sensitive ASCII identifiers matching `[A-Za-z_][A-Za-z0-9_]*`, except for the reserved words below. Use `_id` for a name and `_` for a wildcard. Comments use `//` or `/* ... */`. Whitespace and comments separate tokens. There is no semicolon.
+
+| Role                  | Reserved as identifiers                                                         |
+| --------------------- | ------------------------------------------------------------------------------- |
+| Declarations          | `machine data newtype type context events actions guards actors`                |
+| Control               | `initial state parallel region final entry exit on after invoke onDone onError` |
+| Decisions             | `facts ruleset match is where and or not`                                       |
+| Literals and wildcard | `true false null _`                                                             |
+
+Paths also admit `facts` as a segment and `type` after a dot, as in `facts.ready` and `event.type`.
+
+The contextual words `input output assign choice tags timeout history deep shallow reenter internalEvents emitted raise emit services fails delays error requires` can serve as names. So can **all five** of `strategy first collect sum max`. For example, `ruleset max strategy first -> number { _ => ctx.first }` reads a numeric field named `first`. The old spelling `failure` remains a valid name.
+
+Keep generated TypeScript bindings clear of JS and TS reserved names. Avoid Object prototype keys such as `toString` and `constructor` for states, events, operations and delays. Generation checks additional restrictions beyond parsing.
+
+### Ambiguous operation names
+
+In `actions`, `guards` and `delays`, a bare `fails` after a declaration followed by a bare visible type name looks like an illegal clause. Visibility includes built-ins, shared types and private machine types. Given `error Declined`, writing `actions { log fails Declined }` fails even across lines or comments. To declare three names write `actions { log } actions { fails } actions { Declined }`. Split guards and delays the same way. A following declaration with parameters or a service requirement does not trigger this ambiguity.
+
+`actions { log requires Audit }` declares one action using a service. Put a bare name `requires` first or last in an action, guard or delay block. Only Actors and actions can request services. Only Actors and first rules can declare `fails`.
+
+## Declarations and types
+
+Put shared declarations before the first machine. Use `services { Shipping Audit }` for logical dependencies. Types may refer forward. Inside a machine the same type syntax defines private names. Keep them distinct from each other and shared types used directly or indirectly. Different machines may reuse private names.
+
+- `type TicketId = string` is an alias. `newtype UserId = string` wraps a value with a distinct identity. Construct `UserId("u1")` and match `UserId(id)`. Its runtime fields are `_tag` and `value`.
+- `data Route { Queue Escalate(score: number) }` declares a nonempty set of unique variants. Write `Route.Queue` or `Route.Escalate(80)`. Values carry `_adt`, `_tag` and named payload fields.
+- `error Denied(reason: string)` declares a nominal error. `Denied("blocked")` carries `_tag` and `reason`, without `_adt`. Declare `error Timeout` without parentheses, then **construct and match** with `Timeout()`. In `Result.Err(Timeout)` the nested bare name binds any error. Use `Result.Err(Timeout())` to test for that error.
+- Keep errors appearing in public signatures at module scope, including machine input/output, external events, notifications, actions, guards and Actor success or failure types. A private `error Hidden` leaks even via `type Wrapped = Option<Hidden>` inside `Promise<Wrapped>`. A private error can stay internal to context or internal events. Export shared nominal declarations once to preserve identity.
+- Use `type Problem = Denied | Timeout`, `type Priority = "high" | "low" | 0 | false | null`, `type Batch = (string | number)[][]` or `type Row = { id: UserId, note?: string, }`. Parentheses group unions before array suffixes. A leading union bar is optional. Records use comma-separated fields with an optional trailing comma. Keep field names unique and avoid `_adt` and `_tag` in records and error payloads.
+
+### Built-in names and arity
+
+Neither file-level nor machine-level `type`, `newtype`, `data` or `error` may redefine any name below, even when unused. This protection applies to type declarations. Fields, actions and events may still use those names.
+
+| Arguments | Names                                                                                                          |
+| --------- | -------------------------------------------------------------------------------------------------------------- |
+| 0         | `string number boolean undefined void unknown never any object bigint symbol Date Error RegExp`                |
+| 1         | `Option Promise PromiseLike Array ReadonlyArray Set ReadonlySet Partial Required Readonly NonNullable Awaited` |
+| 2         | `Result Record Map ReadonlyMap Pick Omit Exclude Extract`                                                      |
+
+`null` is a literal type. User types take no type arguments. `Array<string>` and `string[]` agree. Nested types such as `Promise<Record<string, Row[]>>` need correct names and arities throughout. Declare a local type for external data instead of writing `SDK.User`. Type-check generated code for remaining compatibility and generic constraints.
+
+### Three ways to represent absence
+
+- `note?: string` permits a missing record field.
+- `note: string | null` requires the field and permits explicit `null`.
+- `note: Option<string>` requires a tagged value, either `Option.Some("text")` or `Option.None`.
+
+These representations never convert automatically. `Option.Some(0)` is present. Nesting `Result<Option<number>, Problem>` distinguishes `Result.Ok(Option.Some(0))`, `Result.Ok(Option.None)` and `Result.Err(Denied("blocked"))`. Use qualified constructors. `Some` and `Ok` carry `value`, `Err` carries `error`. See [Lookup](../examples/lookup.sc).
+
+## Expressions, paths and patterns
+
+A **value** is a literal, a readable path or a constructor with positional value arguments. Strings use single or double quotes and backslash escapes. Numeric literals use digits and an optional minus sign. Scale fractions to integers. Other literals are `true`, `false` and `null`. There are no object or array value literals, arithmetic, concatenation, arbitrary function calls, ternaries or `undefined` literal. Supply structured data through inputs or events.
+
+| Read                                        | Available data                                                                          |
+| ------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `ctx.limit` or `context.limit`              | Declared context fields. Copy creation data here during initialization.                 |
+| `event`, `event.type`, `event.report.score` | Current event and declared payload. Check nested shapes in the host as well.            |
+| `facts.high`                                | A derived value in facts, rules or branches matching a rule.                            |
+| `input.key`                                 | Machine input in context initializers, state input inside its declaring state.          |
+| `event.output`, `event.error`               | Invocation completion and failure respectively.                                         |
+| `n` in `Route.Escalate(n)`                  | A binding scoped to that branch. A binding named `input` shadows the state input there. |
+
+Use dot paths. Avoid `__proto__`, `prototype` and `constructor` in path lookups. Named and record patterns match own fields. Missing fields in conditions yield `undefined`. If `A(n: number)` and `B` share a rule, guard a numeric result with `event.type == "A" => event.n` and supply a fallback. Returning a missing required value throws even through facts or nested paths. A union allowing `undefined` permits absence only at that position. `Option.Some(event.n)` still requires a number for `Option<number>`.
+
+A **condition** can use a value, a single comparison (`== != >= <= > <`) or a pattern test. Combine atoms with `!` or `not`, then `and`, then `or` in descending precedence. Use parentheses to group conditions. Keep a binding-producing `is` at the top level and put extra conditions inside `where`, as in `ctx.route is Route.Escalate(n) where n >= 70 and facts.high => n`. An outer `and` or `or` loses the binding for the result.
+
+Patterns work recursively in `is` and `match`.
+
+- `_` ignores a value. Literals such as `"blocked"`, `true` and `null` test equality.
+- `Route.Escalate(n)` binds by position and `Route.Escalate(score: n)` by field. Use `_` for unwanted positions. Supply arguments in declaration order for positional patterns.
+- `{ score: n, note }` requires both fields and binds them as `n` and `note`. Use this form for records. A pattern requiring an optional field leaves missing-field cases open.
+- `Result.Err(Denied("blocked"))` covers only one reason. Use `Result.Err(Denied(why))` for every reason, then handle the other errors and success cases. Avoid duplicate or shadowed branches.
+
+## Pure decisions
+
+Declare each fact once inside `facts { high = event.score >= ctx.limit }`. Dependencies through `facts.name` are sorted automatically. Forward references work, missing names and cycles fail. Values are recomputed for each evaluation. Store persistent history in context.
+
+Write `ruleset name strategy first -> T { | condition => value | _ => fallback }`. Branch bars are optional. Use at least one arm, a unique ruleset name and at most one trailing fallback. Avoid `rule_contribution` and the prefix `fact_`. In [Triage](../examples/triage.sc), try inputs that satisfy both, one and neither condition.
+
+| Strategy          | Result                                                                                                                                                   | No conditional hit without fallback                                    |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `first` (default) | First matching value in source order                                                                                                                     | Warning at declaration, throws on a miss, invalid as a choice selector |
+| `collect`         | All matching values in order, including duplicates. Both `-> string` and `-> string[]` take string arms and return an array. Strip just one array layer. | `[]`                                                                   |
+| `sum`             | Add matching numbers. Declare exactly `-> number`.                                                                                                       | `0`                                                                    |
+| `max`             | Largest matching number. Declare exactly `-> number`.                                                                                                    | `0`                                                                    |
+
+For the last three strategies a wildcard supplies a value **only on a miss**. A collect fallback contributes one array element. Neither fallback nor default competes with a negative maximum. Explicit fallback records a wildcard trace. A default leaves the match list empty.
+
+Only `first` supports `-> T fails E`, equivalent to `-> Result<T, E>`. Each arm must supply the whole Result, for example `Result.Err(Timeout())`, `Result.Ok(10)` or an already typed result. There is no implicit `Ok` wrapping. An `Err` counts as a hit. To collect multiple results use explicit `strategy collect -> Result<T, E>`. Rules cannot trigger `onError`.
+
+Continue with [state execution](execution.md) or [CLI checks and diagnostics](../SKILL.md).

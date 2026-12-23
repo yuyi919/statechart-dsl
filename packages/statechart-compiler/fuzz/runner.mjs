@@ -219,11 +219,15 @@ export async function runCampaigns({
     path.join(import.meta.dirname, "../src/language/statechart.langium"),
     "utf-8",
   )
-  const skillPath = path.join(
-    import.meta.dirname,
-    "../../../.agents/skills/write-statechart/SKILL.md",
-  )
-  const skillText = fs.existsSync(skillPath) ? fs.readFileSync(skillPath, "utf-8") : ""
+  // The generator has no filesystem tools. Supply the language references inline.
+  const skillText = ["language.md", "execution.md"]
+    .map((file) =>
+      fs.readFileSync(
+        path.join(import.meta.dirname, "../../../skills/stateclause/references", file),
+        "utf8",
+      ),
+    )
+    .join("\n\n")
 
   const services = createStatechartServices(EmptyFileSystem).Statechart
   const parse = parseHelper(services)
@@ -238,7 +242,7 @@ export async function runCampaigns({
           role: "system",
           content: [
             "You are a DSL test program generator. Output ONLY a single fenced ```sc code block containing the complete StateClause program.",
-            skillText ? `\n## DSL Skill Guide\n${skillText}` : "",
+            `\n## DSL Skill Guide\n${skillText}`,
             `\n## Langium Grammar Reference\n\`\`\`langium\n${grammarText}\n\`\`\``,
           ].join("\n"),
         },

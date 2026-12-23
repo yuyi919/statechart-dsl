@@ -100,8 +100,8 @@ documentation:
   - src: ./prompts/statechart-system-prompt.md
     description: Concise LLM system prompt aligned with statechart.langium and docs/DSL-SYNTAX.md
     priority: high
-  - src: ../../.agents/skills/write-statechart/SKILL.md
-    description: Agent authoring skill for writing and validating .sc statecharts
+  - src: ../../skills/stateclause/SKILL.md
+    description: Standalone StateClause authoring skill with local CLI workflows, references and examples
     priority: high
   - src: ../../README.md
     description: Workspace overview, CLI, LSP, and MCP usage

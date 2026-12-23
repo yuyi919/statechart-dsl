@@ -1,0 +1,76 @@
+---
+name: stateclause
+description: Write, review, debug and validate StateClause (.sc) statecharts and rulesets. Trace facts and matches with statechart-cli, inspect Mermaid diagrams and generate XState v6 TypeScript or standalone packages with child machines and optional Effect bindings.
+user-invocable: false
+---
+
+# StateClause
+
+Use this directory and the local `statechart-cli`. Run `statechart-cli --version` first. The examples target CLI 0.3.0 and XState v6. All validation and generation steps work offline without MCP.
+
+Use a **machine** to describe what can happen next. A state waits for an event, timer or invocation. A transition can update shared context, pass data to the next state and request host work. For a decision that only needs the current snapshot, derive **facts** and select or aggregate results with a **ruleset**. A machine containing only rules needs no states.
+
+## Start with one path
+
+Write down the starting data, one trigger and the observable result. For example, a gate waits for `UNLOCK` and finishes with the supplied name. Save this as `gate.sc` in a fresh directory.
+
+```sc
+machine Gate {
+  context { holder: string = "" }
+  events { UNLOCK(name: string) }
+  output: string
+
+  initial Locked
+  state Locked {
+    on UNLOCK -> Open assign { holder = event.name }
+  }
+  final Open output ctx.holder
+}
+```
+
+Run `statechart-cli check gate.sc`. Expect one validated machine. The final output reads the updated context. To reopen or lock again, use an ordinary state with outgoing transitions in place of the terminal `final` and adjust the output contract.
+
+## Choose the next construct
+
+- Put shared types and services before machines. Put all machine declarations before `initial` and states. Use spaces or newlines between declarations, commas between parameters and no semicolons. See [names, types, expressions and patterns](references/language.md).
+- Keep data across states in `context`. Read creation `input` during context initialization. Pass temporary values into a parameterized state. See [Ticket](examples/ticket.sc) for `assign`, state input, `where`, `raise` and `emit`.
+- Derive a decision with `facts` and a `ruleset`. Use `on REPORT -> match route` to act on the result of an event. [Triage](examples/triage.sc) shows all four strategies.
+- Use `choice` for immediate routing. Give its `first` ruleset a final `_` fallback and cover every result in the choice. Choice arms allow `assign` and forbid `/ actions`. [Lookup](examples/lookup.sc) separates a resolved `Result.Err` from invocation failure.
+- Use a compound state for a shared lifecycle and `parallel` to wait for independent regions. See [Fulfillment](examples/fulfillment.sc) and [execution and transitions](references/execution.md).
+- Use [`emit-pkg`](references/packaging.md) for a [parent](examples/delivery/dispatch.sc) invoking a [child](examples/delivery/courier.sc). Add `--effect` for Effect bindings and a standalone rules entry.
+
+## Check these boundaries before writing
+
+- **Names and types.** Keep `type` and `facts` reserved. The strategy words can be names. Never redeclare built-in types, even inside a machine. A missing field, explicit `null` and `Option.None` need [different types](references/language.md#three-ways-to-represent-absence).
+- **State data.** A transition reads the old context throughout `assign` and its actions. The target sees the patch. `where` only narrows. Preserve state input on a self-transition by omitting arguments, or supply fresh arguments with `reenter`.
+- **Failures.** Only `first` rulesets accept `-> T fails E`. Return the whole `Result` on every arm. A resolved `Result.Err` takes `onDone`. An Effect Actor defaults to `E = never`. Use `fails unknown` to allow arbitrary business failures. [Parent cancellation](references/execution.md#invocation-and-cancellation) sends neither completion nor error.
+
+## Check the model in layers
+
+Use the local `statechart-cli` on the default v6 target. The remaining examples assume you copied the supplied `examples` directory into a writable project and run commands from its parent. Keep the directory structure. Each directory is a separate module.
+
+```sh
+statechart-cli check examples/triage.sc
+statechart-cli validate examples --json
+statechart-cli eval examples/triage.sc -i '{"context":{"limit":70},"event":{"type":"REPORT","score":80,"repeat":true}}' --json
+statechart-cli outline examples/triage.sc --json
+statechart-cli generate examples/triage.sc -d out --impl --mermaid
+```
+
+1. **Locate errors.** In `validate --json`, inspect `files[].file` and `diagnostics[]` on each file. Use `severity`, `message` and one-based `line` and `column` through exclusive `endLine` and `endColumn`. Fix syntax first, then references, types and coverage. Revalidate the whole affected directory. Warnings can coexist with `ok: true`. A directory check skips subdirectories.
+2. **Test decisions.** Supply `context` for `ctx` and an event with `type`. Expect `facts.urgent` true, `results.points.value` 12 and `matchedArms` containing `points#0` and `points#1`. Check `peak` is −2, `labels` contains both labels and `route` selects `Escalate`. Repeat with score 69 and repeat false for 0, 0, `["normal"]` and `Queue`. Use `-r points` to isolate a rule or `-i @input.json` for saved input. Evaluation uses the file's first machine and runs no transitions.
+3. **Review structure.** Inspect `files[].machines[]` for facts, rulesets and states. Expect `Listening`, `Alerted` and `Queued`. The separate `structure` projection reports `dataOnly: false` for Triage. Its `UNSUPPORTED_STRUCTURE` and `IMPLEMENTATION_REQUIRED` messages explain projection limits and missing host work. No effects run.
+4. **Generate and exercise.** `generate --mermaid` writes `out/triage.mmd` alongside `triage.machine.ts`. `--impl` creates `triage.impl.ts` only if missing. Implement `page`, type-check and send the same event to the live actor. Expect `page(80)` and `Alerted`. For child calls use `emit-pkg` on their module instead. Report which checks ran and distinguish observed behavior from predicted results.
+
+## Repair common failures
+
+| Diagnostic fragment or symptom                                  | Repair                                                                                                                                                                 |
+| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Cannot redeclare built-in type` (`builtin-type-redeclaration`) | Rename the conflicting top-level or private declaration and its uses. Keep actual built-ins such as `unknown` intact. CLI JSON exposes the message, so search by text. |
+| `The 'failure' clause was removed`                              | Change the Actor or first-rule clause to `fails E` before any `requires`. Preserve identifiers named `failure`.                                                        |
+| `declarations cannot specify 'fails'`                           | Remove an illegal failure clause or [split adjacent declarations](references/language.md#ambiguous-operation-names). Newlines do not disambiguate them.                |
+| `Choice ruleset 'next' needs a wildcard '_' fallback`           | Add `_ => ...` to the selected rule itself, even with exhaustive choice arms.                                                                                          |
+| `Non-exhaustive choice`                                         | Cover the missing values in the choice itself or add a last `_ => FallbackState`. A wildcard in the selected ruleset cannot cover missing target branches.             |
+| `Public contract exposes private error`                         | Move the named error to module scope. Trace aliases and nested containers in the public signature.                                                                     |
+| `Unbound identifier` or missing required value                  | Check the branch binding and the triggering event. Guard event-specific results by `event.type`.                                                                       |
+| `Use emit-pkg on the module directory`                          | Validate both machines together and [emit the module](references/packaging.md). Selecting a parent with `generate` fails before writing.                               |

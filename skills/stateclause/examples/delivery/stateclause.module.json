@@ -1,0 +1,5 @@
+{
+  "services": {
+    "Shipping": { "module": "@example/shipping", "export": "Gateway", "version": "1.0.0" }
+  }
+}

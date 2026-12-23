@@ -50,4 +50,4 @@ Keep Langium validators focused on high-leverage structural & domain invariants 
 - **Fast parser/codegen fuzzing**: Use deterministic seeded generators (or `fast-check`) against `parseHelper(services)` + `compileMachineToXState` to test hundreds of valid/mutated programs in <1s.
 - **Semantic & agent-driven corpus generation**:
   - Use the workspace `fuzz/runner.mjs` (OpenAI / MiniMax / any OpenAI-compatible model) for validate → fix-loop corpus generation with `tsc --strict` grading.
-  - For ACP-based benchmarks and campaign specs, integrate [TypeFox/lanzer](https://github.com/TypeFox/lanzer) using `lanzer/campaigns/*.lanzer` and `.agents/skills/write-statechart/SKILL.md`, or measure grammar rule coverage with [langium-ai-tools](https://ai.langium.org/langium-ai-tools/).
+  - For ACP-based benchmarks and campaign specs, integrate [TypeFox/lanzer](https://github.com/TypeFox/lanzer) using `lanzer/campaigns/*.lanzer` and the [standalone StateClause skill](../../../skills/stateclause/SKILL.md), or measure grammar rule coverage with [langium-ai-tools](https://ai.langium.org/langium-ai-tools/).

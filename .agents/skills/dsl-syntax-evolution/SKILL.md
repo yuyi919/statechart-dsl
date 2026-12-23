@@ -21,7 +21,7 @@ description: 提议、评审或实施 StateClause .sc 语法、保留字、上�
 
 ## 3. 逐项同步
 
-- 按影响更新 [DSL-SYNTAX.md](../../../docs/DSL-SYNTAX.md)、[SEMANTICS.md](../../../docs/SEMANTICS.md)、[EMIT-PKG.md](../../../docs/EMIT-PKG.md)、[XSTATE-COVERAGE.md](../../../docs/XSTATE-COVERAGE.md)、[示例](../../../examples/models/) 和 [write-statechart](../write-statechart/SKILL.md)。
+- 按影响更新 [DSL-SYNTAX.md](../../../docs/DSL-SYNTAX.md)、[SEMANTICS.md](../../../docs/SEMANTICS.md)、[EMIT-PKG.md](../../../docs/EMIT-PKG.md)、[XSTATE-COVERAGE.md](../../../docs/XSTATE-COVERAGE.md)、[示例](../../../examples/models/)和[独立语言 Skill](../../../skills/stateclause/SKILL.md)。仓内流程变化时同步 [write-statechart](../write-statechart/SKILL.md)。
 - 手工同步 [statechart.descriptor.yml](../../../packages/statechart-compiler/statechart.descriptor.yml) 和 [statechart-system-prompt.md](../../../packages/statechart-compiler/prompts/statechart-system-prompt.md)。按[生成物与手工资产](../../../CONTRIBUTING.md#生成物与手工资产)刷新 Langium 生成物和 [syntaxes/statechart.tmLanguage.json](../../../packages/statechart-compiler/syntaxes/statechart.tmLanguage.json)。复核 LSP 诊断、补全和引用，按需验证 [VS Code 扩展](../../../docs/VSCODE.md)的高亮与未保存编辑。
 
 ## 4. 验收与记录
@@ -30,7 +30,7 @@ description: 提议、评审或实施 StateClause .sc 语法、保留字、上�
 
 ```sh
 pnpm run build:packages
-pnpm exec vp test run packages/statechart-compiler/tests/guides.test.ts tests/docs-drift.test.ts
+pnpm exec vp test run packages/statechart-compiler/tests/{guides,skill}.test.ts tests/docs-drift.test.ts
 pnpm run verify
 ```
 

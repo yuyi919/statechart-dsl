@@ -22,6 +22,8 @@ export default defineConfig({
     },
   },
   pack: {
+    // Keep the entry, references and runnable modules together for consumers.
+    copy: [{ from: "../../skills/stateclause", to: "dist/skills" }],
     entry: [
       "src/index.ts",
       "src/browser.ts",
@@ -67,6 +69,10 @@ export default defineConfig({
             example.file = "./" + file
           }
           for (const doc of corpus.documentation) {
+            if (doc.src.startsWith("../../skills/")) {
+              doc.src = doc.src.replace("../../", "./")
+              continue
+            }
             if (doc.src.startsWith("./prompts/")) {
               doc.src = "." + doc.src
               continue

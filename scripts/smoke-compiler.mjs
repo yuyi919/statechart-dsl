@@ -1,6 +1,14 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { cpSync, existsSync, readFileSync, realpathSync, renameSync, writeFileSync } from "node:fs"
+import {
+  cpSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  writeFileSync,
+} from "node:fs"
 import { createRequire, isBuiltin } from "node:module"
 import { join, relative } from "node:path"
 import { runInNewContext } from "node:vm"
@@ -45,6 +53,14 @@ export function stageCompiler(stage) {
     assert.equal(read(join(dist, example.file)), read(join(source, original.examples[index].file)))
   }
   const { services, languages, documentation, langiumConfig } = descriptor
+  const skill = "skills/stateclause"
+  assert.ok(documentation.some((doc) => doc.src === `./${skill}/SKILL.md`))
+  const originalSkill = join(source, "../..", skill)
+  for (const entry of readdirSync(originalSkill, { recursive: true, withFileTypes: true })) {
+    if (!entry.isFile()) continue
+    const file = join(entry.parentPath, entry.name)
+    assert.equal(read(join(dist, skill, relative(originalSkill, file))), read(file))
+  }
   for (const file of [
     langiumConfig,
     services.module,
@@ -213,6 +229,30 @@ export async function checkCommands(stage, dest, runtime) {
       timeout: 30000,
     })
   }
+  // Use only examples installed with the standalone skill and the local CLI.
+  const examples = join(dest, "dist/skills/stateclause/examples")
+  const triage = JSON.parse(
+    run([
+      bin("cli"),
+      "eval",
+      join(examples, "triage.sc"),
+      "-i",
+      JSON.stringify({
+        context: { limit: 70 },
+        event: { type: "REPORT", score: 80, repeat: true },
+      }),
+      "--json",
+    ]),
+  )
+  assert.equal(triage.results.points.value, 12)
+  assert.deepEqual(
+    triage.results.points.matchedArms.map((arm) => arm.ruleId),
+    ["points#0", "points#1"],
+  )
+  run([bin("cli"), "emit-pkg", join(examples, "delivery"), "--effect", "-d", "delivery"])
+  assert.match(read(join(stage, "delivery/src/effect.ts")), /implementDispatchEffect/)
+  assert.match(read(join(stage, "delivery/src/index.ts")), /implementDispatch\(/)
+
   const consumer = sample.replace("score -> number", "score -> Score")
   writeFileSync(join(stage, "types.sc"), "type Score = number")
   writeFileSync(join(stage, "sample.sc"), consumer)

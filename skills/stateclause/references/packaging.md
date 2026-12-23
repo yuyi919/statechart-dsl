@@ -1,0 +1,132 @@
+# Generate and run XState v6
+
+Use the local `statechart-cli` with the [example layout](../SKILL.md#check-the-model-in-layers). Emission produces source. Running it additionally requires the host dependencies. Keep generated files and host code separate. Use a new, empty destination for each output mode.
+
+## One machine
+
+```sh
+statechart-cli generate examples/triage.sc --target v6 --impl --mermaid -d out
+```
+
+In [Triage](../examples/triage.sc) the only host operation is `page`. Implement it in the editable stub or supply it directly. For a TypeScript host alongside `out` using NodeNext imports and the matching XState peer, try this smoke test.
+
+```ts
+import { createActor } from "xstate"
+import { implementTriage, rulesTriage } from "./out/triage.machine.js"
+
+const event = { type: "REPORT", score: 80, repeat: true } as const
+const input = { context: { limit: 70 }, event }
+console.log(rulesTriage.evalRule_pointsWithTrace(input).value) // 12
+const actor = createActor(
+  implementTriage({
+    actions: { page: (score) => console.log("page", score) },
+  }),
+).start()
+actor.send(event) // page 80
+console.log(actor.getSnapshot().value) // Alerted
+```
+
+Use `rulesTriage.evalRule_points(input)` for just the result. The event match uses `route` and does not automatically store `points`. Regeneration replaces the machine and diagram files. Review signatures in existing `.impl.ts` files because the CLI preserves them. Prefer v6 for all examples. The legacy `--target v5` rejects features including state inputs, assignment, choice, built-in Option and Result, nominal errors and named delays.
+
+## Compose a module
+
+Copy [dispatch.sc](../examples/delivery/dispatch.sc) and [courier.sc](../examples/delivery/courier.sc) into the same directory. Validate the directory and generate a package.
+
+```sh
+statechart-cli validate examples/delivery --json
+statechart-cli emit-pkg examples/delivery --name @example/delivery -d delivery-pkg
+```
+
+Expect two valid machines and a package with a root entry in `src/index.ts`. The CLI selects all direct `.sc` files in the directory. A file or directory selection for `generate` containing any child call fails before writing. Generating the child file alone is possible if it invokes no children.
+
+- `invoke primary: Courier(id: ctx.id)` names an alias, the child machine and its named input. Supply each child field exactly once in any order. A child without input can use `invoke primary: Courier { ... }`. Local Actors use positional arguments and no alias.
+- Keep calls inside the module and avoid direct or indirect cycles. A parent can reuse an alias for the same child or bind multiple aliases independently. Each invocation starts a fresh instance. Stopping the parent or leaving the invoking state stops the active child.
+- Any top-level child final completes the call, including a final named Refused. Read `event.output` only if the child declares output. A failed child invocation can report `event.error` of type `unknown`.
+
+With dependencies available, build and pack the plain package in its generated directory.
+
+```sh
+(cd delivery-pkg && pnpm install && pnpm run build && pnpm pack --out ../delivery.tgz)
+```
+
+Install the tarball and matching peer in a separate host project, e.g. `pnpm add ./delivery.tgz xstate@6.0.0-beta.14` from the tarball's directory. Build runs TypeScript checks and produces JS and declarations. The host imports the installed package.
+
+```ts
+import { createActor, toPromise } from "xstate"
+import { implementCourier, implementDispatch } from "@example/delivery"
+
+const primary = implementCourier({
+  actors: {
+    async ship(id, signal) {
+      signal.throwIfAborted()
+      return "R-" + id
+    },
+  },
+})
+const logic = implementDispatch({ children: { primary } })
+const parent = createActor(logic, { input: { id: "42" } }).start()
+console.log(await toPromise(parent)) // R-42
+```
+
+If `ship` rejects, Courier handles it and finishes with `null`. Dispatch still takes `onDone` into Finished. To check cancellation, keep `ship` pending, listen for abort and send CANCEL. Expect Cancelled with `null` and no late completion.
+
+Bind **logic returned by the matching factory** to each child alias. Use the same package instance and entry throughout. Passing a running actor, a different factory's logic or a same-named child from another build fails. Pass `{}` to factories without slots.
+
+## Effect and service identity
+
+The plain package works without service mappings. For an Effect package with no business services, the four standalone examples can be emitted together. Directory selection skips the nested delivery module.
+
+```sh
+statechart-cli emit-pkg examples --effect --name @example/support -d support-dual
+```
+
+For the delivery module, copy [stateclause.module.json](../examples/delivery/stateclause.module.json) next to both models. It maps the logical service `Shipping` requested by `ship` to the named value `Gateway` in a host package. The supplied `@example/shipping` name and version illustrate the mapping. They suffice to test generation. **Replace them and the export with a real service package before installing dependencies or building.** Regenerate after editing the mapping.
+
+```sh
+statechart-cli emit-pkg examples/delivery --effect --name @example/delivery -d delivery-dual
+```
+
+Map every service in `requires` exactly once under `services`. Each entry needs `module` (distinct npm package), `export` (named service value) and `version` (SemVer optionally prefixed with `^` or `~`). Use a consistent version per package. The generated Effect entry re-exports the very same service value as `Shipping`. Define it once in the host package. Recreating it would change service identity.
+
+| Installed entry            | Bindings                                                                                           | Runtime dependencies                                                      |
+| -------------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `@example/delivery`        | `implementDispatch`, `implementCourier` with `createActor` from `xstate`                           | `xstate@6.0.0-beta.14`                                                    |
+| `@example/delivery/effect` | `implementDispatchEffect`, `implementCourierEffect` with `createEffectActor` from `@xstate/effect` | XState, `@xstate/effect@1.0.0-beta.6`, `effect@4.2.1` and mapped services |
+| `@example/delivery/rules`  | Public types, constructors and any exported rule functions                                         | No runtime dependencies                                                   |
+
+The last two entries are added by `--effect`. For this mode expect `src/index.ts`, `src/effect.ts`, `src/rules.ts` and shared private `src/core.ts`. All dependencies must resolve to build it. Consumers of the built root or rules entry can omit Effect and service packages. Use the generated manifest for exact versions.
+
+For a concrete binding, let the host package export `Gateway` as an Effect `Context.Service` whose service is `(id: string) => Effect.Effect<string>`. With the dual package built and installed, provide a test implementation when starting the parent. The child's `ship` operation reads that implementation through `Shipping`.
+
+```ts
+import { Effect } from "effect"
+import { createEffectActor, join } from "@xstate/effect"
+import { implementCourierEffect, implementDispatchEffect, Shipping } from "@example/delivery/effect"
+
+const primary = implementCourierEffect({
+  actors: { ship: (id) => Shipping.use((send) => send(id)) },
+})
+const logic = implementDispatchEffect({ children: { primary } })
+const deliver = Effect.gen(function* () {
+  const actor = yield* createEffectActor(logic, { input: { id: "42" } })
+  return yield* join(actor)
+})
+const output = await Effect.runPromise(
+  deliver.pipe(
+    Effect.scoped,
+    Effect.provideService(Shipping, (id) => Effect.succeed("R-" + id)),
+  ),
+)
+console.log(output) // R-42
+```
+
+### Host contracts
+
+- Plain Actors receive positional arguments and a final `AbortSignal`. Return a Promise and pass cancellation through to the underlying work. Narrow rejection values from `unknown`.
+- Effect Actors receive only the declared business arguments and return `Effect<Success, E, R>`. Omitting `fails` sets `E = never`. Handle failures locally or explicitly declare `fails Offline` or `fails unknown` before `requires`. An unhandled `Effect.fail(Offline())`, defect or self-interruption reaches `onError` with the original Cause inside `EffectFailure<E>`. A successful Effect returning a Result error takes `onDone`.
+- `requires Shipping, Audit` permits those services without requiring both to be used. Omission sets `R = never` for business services. Parent requirements combine actual dependencies across implementations and child aliases. Provide them to the scoped Effect program that creates and joins the actor. With the listed adapter version, keep invocation paths at most ten edges deep, counting the last Actor call.
+- Actions and guards receive positional arguments followed by a read-only scope with context and event when context is declared. Plain actions return `void`. Effect actions may also launch `Effect<void, never, R>` in the background. For awaited or recoverable work, invoke an Actor. Guards return Boolean values synchronously. Named delays return milliseconds synchronously, e.g. `delays: { deadline: () => 4000 }`. Neither declares failures or service requirements.
+
+For state inputs inspect `snapshot.getInputs()["Ticket.Checking"]` while that state is active. In [Ticket](../examples/ticket.sc) it exits within the CLAIM turn. Once assigned, use `snapshot.matches("Assigned")` on the same snapshot to narrow `snapshot.context.owner` to a string.
+
+To regenerate a package reuse its name, mode and destination. The generator checks ownership and hashes in `.stateclause.json` and rejects modified managed files or symlink paths. If changing mode or preserving edits, generate into a fresh directory and compare. Leave the manifest and generated sources intact. Rebuild before consuming changes.
