@@ -15,6 +15,17 @@ import { isNamedDelay } from "./duration.js"
 import { builtinTypeArity } from "./value-types.js"
 import { getModuleSymbols } from "./module-symbols.js"
 
+type Slot = ActorDecl | ActionDecl | GuardDecl | DelayDecl
+
+function isBareSlot(slot: Slot) {
+  return (
+    isDelayDecl(slot) ||
+    (!isActorDecl(slot) &&
+      !slot.params.length &&
+      (!isActionDecl(slot) || !slot.requirements.length))
+  )
+}
+
 export function checkOperations(machine: Machine, accept: ValidationAcceptor) {
   const { byName, declarations } = getModuleSymbols(machine.$container)
   const names = {
@@ -38,10 +49,7 @@ export function checkOperations(machine: Machine, accept: ValidationAcceptor) {
     })
   }
 
-  function checkSlots(
-    kind: keyof typeof names,
-    slots: (ActorDecl | ActionDecl | GuardDecl | DelayDecl)[],
-  ) {
+  function checkSlots(kind: keyof typeof names, slots: Slot[]) {
     for (const [i, node] of slots.entries()) {
       const info = { node, property: "name" } as const
       if (names[kind].has(node.name)) accept("error", `Duplicate ${kind} '${node.name}'.`, info)
@@ -49,21 +57,15 @@ export function checkOperations(machine: Machine, accept: ValidationAcceptor) {
       if (isActorDecl(node) || isActionDecl(node)) checkRequirements(node)
       // Slot declarations have no separators. Without this check a misplaced
       // clause would silently declare two extra slots named "requires" and "Audit".
-      if (
-        !i ||
-        i === slots.length - 1 ||
-        isActorDecl(node) ||
-        (isActionDecl(node) && node.requirements.length) ||
-        (!isDelayDecl(node) && node.params.length)
-      )
-        continue
-      // A bare "fails" between other slots is a name unless a visible type follows.
-      const next = slots[i + 1]!.name
+      const next = slots[i + 1]
+      if (!i || !next || !isBareSlot(node)) continue
+      // Parameters or requirements always start a separate slot, even if it shares a type name.
       const misplacedFails =
         node.name === "fails" &&
-        (builtinTypeArity.has(next) ||
-          machine.typeDecls.some((t) => t.name === next) ||
-          declarations.some((t) => t.name === next))
+        isBareSlot(next) &&
+        (builtinTypeArity.has(next.name) ||
+          machine.typeDecls.some((t) => t.name === next.name) ||
+          declarations.some((t) => t.name === next.name))
       if ((node.name === "requires" && !isActionDecl(node)) || misplacedFails)
         accept(
           "error",

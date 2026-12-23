@@ -216,3 +216,12 @@ test("a private type named never cannot shadow the default Effect error", async 
   expect(effect).toContain("error: $Failure<never>")
   expect(emitSource(ir)).toContain("error: unknown")
 })
+
+test.each([
+  "actions { log fails Declined(id: string) }",
+  "actions { log fails Declined requires Audit }",
+  "guards { ready fails Declined(id: string) }",
+])("fails is a name before a distinct slot in %s", async (section) => {
+  const { errors } = await inspect(`machine M { ${section} }`, declarations)
+  expect(errors).toEqual([])
+})

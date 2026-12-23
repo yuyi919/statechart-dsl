@@ -632,12 +632,12 @@ machine PaymentCheck {
 ```
 
 - **服务**。在第一台机器之前写 `services { Billing Audit }`，名称用空白分隔，同目录可共享。单独向浏览器或 MCP 提交文本时，包含用到的服务和类型声明。
-- **Actor**。`lookup` 的成功值为 `Reply`。`fails LookupError` 指定 Effect 实现的业务失败类型。省略 `fails` 时 `E = never`，实现必须处理掉 `Effect.fail(...)`，或显式声明失败类型。允许任意业务失败时写 `fails unknown`。省略 `requires` 时 `R = never`。
+- **Actor**。`lookup` 的成功值为 `Reply`。`fails LookupError` 指定 Effect 实现的业务失败类型。省略 `fails` 时 `E = never`，实现必须处理掉 `Effect.fail(...)`，或显式声明失败类型。允许任意业务失败时写 `fails unknown`。这里的 `unknown` 指内建类型，显式类型引用仍优先解析同名机内声明。隐式的 `never` 不受同名声明影响。省略 `requires` 时 `R = never`。
 - **调用结果**。即使省略 `fails`，仍可写 `onError`。普通宿主的最后一个参数为 `AbortSignal`，返回的 Promise 被拒绝时，`event.error` 为 `unknown`。Effect 的业务失败、缺陷和自中断经 `EffectFailure<E>` 进入 `onError`，原始 Cause 保留在包装中。父机取消调用时执行清理，不补发 `onDone` 或 `onError`。成功交付 `Result.Err(...)` 走 `onDone`。
 - **Action**。`record` 在普通宿主中同步返回 `void`。Effect 动作须自行处理业务失败。需要让状态机决定如何恢复时，用 Actor 和 `onError`。
 - **权限**。Actor 在可选的 `fails` 之后、Action 在名称或参数列表之后写 `requires`。多个服务用逗号分隔，不可重复。它限制每个 Effect 实现可用的业务服务，省略时不允许额外服务。若 `lookup` 只使用 Billing，它就只需 Billing。机器还需合并其他实现（如 `record`）和各子机别名实际使用的服务。
 - **Guard 和 Delay**。两者都是同步纯函数，不声明 `requires` 或 `fails`。守卫返回布尔值。命名延迟接收 `{ context, event }`，返回毫秒数，例如 `delays: { retry: ({ context }) => context.waitMs, deadline: () => 4000 }`。进入状态时计算计时长度。写 `after retry` 或 `timeout deadline`，不带括号。固定时长仍可直接写 `after 500ms`。v5 不支持命名延迟。
-- **旧名称**。换行不能分隔声明。`actions { log requires Audit }` 只声明一个动作。若原有无参动作名为 `requires`，把它放在区块首尾。守卫和延迟中的 `requires` 也应放在区块首尾。动作、守卫或延迟列表中间的无参 `fails` 仅在后接可见类型名（内建、模块或机内类型）时会被判为误写的子句。`failure` 无此限制。遇到歧义可把该名称单独放入同类区块。
+- **旧名称**。换行不能分隔声明。`actions { log requires Audit }` 只声明一个动作。若原有无参动作名为 `requires`，把它放在区块首尾。守卫和延迟中的 `requires` 也应放在区块首尾。动作、守卫或延迟列表中间的无参 `fails` 仅在后接一个与可见类型（内建、模块或机内类型）同名的裸名称时会被判为误写的子句。若后一个声明带参数或服务要求，仍把 `fails` 作为名称。`failure` 无此限制。遇到歧义可把该名称单独放入同类区块。
 
 仅 `emit-pkg --effect` 需要为 `requires` 提及的服务提供宿主映射。在模块目录的 `stateclause.module.json` 中指定宿主包、导出的服务值和版本。下例使用示意包名。多个服务引用同一包时版本必须一致。生成的绑定复用该包导出的值，避免重新创建服务身份。普通 `generate` 和 `emit-pkg` 不需要此文件。
 
