@@ -1,11 +1,11 @@
 ---
 id: TASK-66
 title: 语法演进第三阶段 · 实现条件计数策略 count
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-23T18:27:20Z'
-updated_date: '2026-12-23T18:46:51Z'
+updated_date: '2026-12-23T18:49:23Z'
 labels:
   - dsl
   - syntax
@@ -24,11 +24,11 @@ ordinal: 75000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 count 仅在策略槽改变含义，普通命名兼容。只写条件，要求 number，拒绝兜底、显式结果和 fails。
-- [ ] #2 与 fog-harbor 的 progress 和 sum 每臂贡献 1 逐项对照，覆盖空命中、重复条件、绑定、facts、来源及贡献导出。
-- [ ] #3 CLI、浏览器零 eval、v6 Pure 与 Effect 保持一致，显式 v5 在写入前拒绝。
-- [ ] #4 同步 LSP、TextMate、手册、描述符、系统提示词、示例和导出 Skill，验证补全与诊断。
-- [ ] #5 独立复审，完成 build:packages、专项测试、verify 和生成物检查。
+- [x] #1 count 仅在策略槽改变含义，普通命名兼容。只写条件，要求 number，拒绝兜底、显式结果和 fails。
+- [x] #2 与 fog-harbor 的 progress 和 sum 每臂贡献 1 逐项对照，覆盖空命中、重复条件、绑定、facts、来源及贡献导出。
+- [x] #3 CLI、浏览器零 eval、v6 Pure 与 Effect 保持一致，显式 v5 在写入前拒绝。
+- [x] #4 同步 LSP、TextMate、手册、描述符、系统提示词、示例和导出 Skill，验证补全与诊断。
+- [x] #5 独立复审，完成 build:packages、专项测试、verify 和生成物检查。
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -47,4 +47,12 @@ ordinal: 75000
 雾港五条线索的 32 个子集对照旧 sum。逐个核对值、命中顺序、来源、facts、同一步数预算与 reasoner 贡献。双入口共用 AOT 规则，实跑 Pure 和 Effect Actor 的 0 至 3 次命中及绑定与重复条件。手册、提示词、描述符和独立 Skill 已同步。只读提示词与只读 Skill 两组隔离首稿均能通过 CLI 校验及生成，另以真实 Actor 各跑四组输入，计数、加权值和终态一致。
 
 专项 17 文件 257 项通过，含文档漂移、语法指南、独立 Skill、雾港可达性与路由。首次并行打包 VSIX 时重建 dist 与 Web 导入重叠，串行重跑全部通过。解包 stateclause.vsix 后，TextMate 文件逐字节一致，直接启动 server.mjs，以 stdio 连续发送 6 版未保存文档。确认结果类型只补全 number，条件后可补 |，缺 |、顶层 _、显式 => 的诊断定位正确，修复后清零。未启动 VS Code 图形界面。另用双文件 CLI 验证 v5 在建目录前拒绝，提示改 v6 或 sum，v6 输出两机各 3 文件。
+
+1f43dd2 已推送 feat/syntax-evolution。Node 26.15.0、pnpm 12.29.0 下 build:packages 与 compile:statecharts 通过。pnpm run verify 的 24 项任务均成功，87 文件 902 项测试全过，含无动态求值的浏览器包与同输入 CLI 完整轨迹对照，生产 Web 与 API 冒烟通过。node scripts/check-generated.mjs、node scripts/smoke-emit-pkg.mjs、node scripts/smoke-effect-pkg.mjs --offline 均通过。构建仍有 Web 大分块提示。DRAFT-11 的数值部分由 TASK-67 做隔离试验，未在本任务发布。
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+ADR 0013 采纳仅条件的 count，命中各贡献 1，无命中返回 0 及空轨迹。首臂以后的 | 避免调用歧义，名称仍兼容。同步解释器、Pure 与 Effect、v5 拒绝、编辑器、雾港及语言资料。验收覆盖 CLI、真实 Actor、独立安装包和 VSIX 语言服务器。
+<!-- SECTION:FINAL_SUMMARY:END -->
