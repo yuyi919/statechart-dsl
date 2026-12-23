@@ -4,7 +4,7 @@ import { loadLiveRules, RuleStepLimitError, type LiveEvalInput } from "../src/br
 import { compileFixture } from "./compile-fixture.js"
 
 const reply = "Result<string, PaymentDeclined | Timeout>"
-const sugar = "-> string failure PaymentDeclined | Timeout"
+const sugar = "-> string fails PaymentDeclined | Timeout"
 
 function payment(signature: string) {
   return `

@@ -6,7 +6,7 @@ machine PaymentFlow {
   context { receipt: string = input.id }
   output: string
   actions { record(error: unknown) }
-  actors { charge(id: string): Promise<string> failure PaymentDeclined requires PaymentGateway, Standby, NotUsed }
+  actors { charge(id: string): Promise<string> fails PaymentDeclined requires PaymentGateway, Standby, NotUsed }
   initial charging
   state charging {
     invoke charge(ctx.receipt) {
@@ -47,7 +47,7 @@ machine Local {
   guards { allowed }
   delays { retry deadline }
   output: string
-  actors { lookup: string }
+  actors { lookup: string fails unknown }
   initial waiting
   state waiting {
     after retry [allowed] / raise FINISH

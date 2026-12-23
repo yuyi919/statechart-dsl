@@ -105,7 +105,7 @@ test("flat results export tag and scalar payloads, nested results preserve the r
       ruleset some -> Option<number> { _ => Option.Some(0) }
       ruleset paid -> Result<string, Timeout> { _ => Result.Ok("") }
       ruleset denied -> PaymentDeclined { _ => PaymentDeclined("limit") }
-      ruleset pay -> string failure PaymentDeclined { _ => Result.Err(PaymentDeclined("limit")) }
+      ruleset pay -> string fails PaymentDeclined { _ => Result.Err(PaymentDeclined("limit")) }
       ruleset expired -> Result<string, Timeout> { _ => Result.Err(Timeout()) }
       ruleset mixed strategy collect -> Result<string, Timeout> {
         | true => Result.Ok("paid")

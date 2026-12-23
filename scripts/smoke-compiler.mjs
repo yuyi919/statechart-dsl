@@ -5,7 +5,7 @@ import { createRequire, isBuiltin } from "node:module"
 import { join, relative } from "node:path"
 import { runInNewContext } from "node:vm"
 import { build } from "vite-plus"
-import { checkLsp, checkMcp } from "./smoke-protocols.mjs"
+import { checkLsp, checkMcp, checkMigration } from "./smoke-protocols.mjs"
 
 const read = (path) => readFileSync(path, "utf8")
 const manifest = (dir) => JSON.parse(read(join(dir, "package.json")))
@@ -69,7 +69,7 @@ const input = { context: {}, event: { type: "GO", amount: 3 } }
 const order = `error PaymentDeclined(reason: string)
 machine Order {
   events { CHECK(amount: number) }
-  ruleset lookup -> Option<number> failure PaymentDeclined {
+  ruleset lookup -> Option<number> fails PaymentDeclined {
     | event.amount < 0 => Result.Err(PaymentDeclined("negative"))
     | event.amount > 0 => Result.Ok(Option.Some(event.amount))
     _ => Result.Ok(Option.None)
@@ -86,9 +86,19 @@ machine Order {
   final Applied
   final FullPrice
 }`
+const legacyOrder = order.replace("fails PaymentDeclined", "failure PaymentDeclined")
 const rejected = { context: {}, event: { type: "CHECK", amount: -1 } }
 
 function checkOrder(run, cli, stage) {
+  writeFileSync(join(stage, "order.sc"), legacyOrder)
+  assert.throws(
+    () => run([cli, "validate", "order.sc", "--json"]),
+    (err) => {
+      assert.equal(err.status, 1)
+      checkMigration(JSON.parse(err.stdout).files[0])
+      return true
+    },
+  )
   writeFileSync(join(stage, "order.sc"), order)
   run([cli, "generate", "order.sc", "--mermaid"])
   const mermaid = read(join(stage, "generated/order.mmd"))
@@ -121,7 +131,7 @@ function checkOrder(run, cli, stage) {
     },
   )
   assert.ok(!existsSync(join(stage, "unsupported/order.machine.ts")))
-  return { source: order, input: rejected, lookup, mermaid }
+  return { source: order, legacyOrder, input: rejected, lookup, mermaid }
 }
 
 // Preserve the real browser resolver and inspect imports before Vite can stub Node modules.
@@ -160,7 +170,8 @@ export async function checkBrowser(stage) {
   writeFileSync(
     entry,
     `
-    import {evalStatechartSource} from "@stateclause/compiler/browser"
+    import {evalStatechartSource, validateStatechartSource} from "@stateclause/compiler/browser"
+    export const migration = validateStatechartSource(${JSON.stringify(legacyOrder)})
     export const result = evalStatechartSource(${JSON.stringify(sample)},${JSON.stringify(input)})
   `,
   )
@@ -172,7 +183,7 @@ export async function checkBrowser(stage) {
     build: { write: false, minify: false, lib: { entry, formats: ["iife"], name: "Smoke" } },
   })
   const [{ output }] = bundle
-  const { result } = runInNewContext(output[0].code + "\nSmoke", {
+  const { result, migration } = runInNewContext(output[0].code + "\nSmoke", {
     TextEncoder,
     TextDecoder,
     URL,
@@ -182,6 +193,7 @@ export async function checkBrowser(stage) {
     console,
   })
   assert.equal((await result).results.score.value, 7)
+  checkMigration(await migration)
 }
 
 export async function checkCommands(stage, dest, runtime) {
@@ -255,7 +267,7 @@ export async function checkCommands(stage, dest, runtime) {
   }
   const mcp = (missing) => checkMcp(run, bin("mcp"), guides, missing, scenario)
   mcp()
-  await checkLsp(stage, bin("lsp"), consumer, order)
+  await checkLsp(stage, bin("lsp"), consumer, order, legacyOrder)
 
   // Mutate only staged copies. The CLI, MCP and LSP share the bin resolver above.
   for (const name of ["cli", "lsp", "mcp"]) {

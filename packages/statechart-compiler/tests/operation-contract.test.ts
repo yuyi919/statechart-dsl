@@ -5,12 +5,13 @@ import { Diagnostic } from "vscode-languageserver"
 import { createStatechartServices, type Model } from "../src/index.js"
 import { compileMachineIR, compileModuleIR } from "../src/ir/lower.js"
 import { operationContract } from "../src/ir/model.js"
+import { emitSource } from "../src/v6/emit.js"
 
 const declarations = `services { PaymentGateway Audit }
 data Declined { Invalid }`
 const checkout = `machine Checkout {
  actors {
-   charge(id: string): Promise<string> failure Declined requires PaymentGateway, Audit
+   charge(id: string): Promise<string> fails Declined requires PaymentGateway, Audit
    lookup: boolean
  }
  actions { record requires Audit }
@@ -57,7 +58,7 @@ test("logical contracts and named timers retain their origins across files", asy
   expect(operationContract(lookup)).toMatchObject({
     input: [],
     success: { name: "boolean" },
-    failure: { name: "unknown" },
+    failure: { name: "never" },
     requirements: [],
   })
   expect(record).toMatchObject({ kind: "action", requirements: ["Audit"] })
@@ -88,11 +89,13 @@ test.each([
   ["machine M { actions { log requires Unknown } }", /Unknown service 'Unknown'/],
   ["machine M { actors { run: string requires Audit, Audit } }", /Duplicate.*'Audit'/],
   ["machine M { actions { log requires Audit, Audit } }", /Duplicate.*'Audit'/],
-  ["machine M { actors { run: string failure Audit } }", /Unknown type 'Audit'/],
-  ["machine M { actors { run: string failure Bad } }", /Unknown type 'Bad'/],
+  ["machine M { actors { run: string fails Audit } }", /Unknown type 'Audit'/],
+  ["machine M { actors { run: string fails Bad } }", /Unknown type 'Bad'/],
   ["machine M { guards { ready requires Audit } }", /Guard.*requires/],
   ["machine M { delays { retry requires Audit } }", /Delay.*requires/],
-  ["machine M { actions { log failure Declined } }", /Action.*failure/],
+  ["machine M { actions { log fails Declined } }", /Action.*fails/],
+  ["machine M { guards { ready fails Declined } }", /Guard.*fails/],
+  ["machine M { delays { wait fails Declined } }", /Delay.*fails/],
   ["machine M { delays { retry } delays { retry } }", /Duplicate delay 'retry'/],
   ["machine M { actors { run: number run: string requires Audit } }", /Duplicate actor 'run'/],
   ["machine M { actions { log log requires Audit } }", /Duplicate action 'log'/],
@@ -117,7 +120,7 @@ test("service references reject ambiguous siblings", async () => {
 test("a rejected promise cannot be treated as the declared business failure", async () => {
   const { errors } = await inspect(
     `machine M {
-  actors { run: Promise<string> failure Declined }
+  actors { run: Promise<string> fails Declined }
   emitted { Failed(reason: Declined) }
   initial A
   state A { invoke run { onError / emit Failed(event.error) } }
@@ -131,7 +134,7 @@ test("clauses belong to one slot, including an action named failure", async () =
   const { model, errors } = await inspect(
     `machine M {
   actions { prepare(id: string) requires PaymentGateway, Audit failure requires Audit commit }
-  actors { send: string requires Audit retry: number failure Declined }
+  actors { send: string requires Audit retry: number fails Declined }
  }`,
     declarations,
   )
@@ -146,4 +149,70 @@ test("clauses belong to one slot, including an action named failure", async () =
   ])
   expect(slots[2]).not.toHaveProperty("requirements")
   expect(slots[4]).not.toHaveProperty("requirements")
+})
+
+test.each([
+  "actors { run: Promise<string> failure /* reason */ Declined requires Audit }",
+  "actors { run: boolean failure (string | number) }",
+  "ruleset check -> string failure Declined { _ => Result.Ok('paid') }",
+])("points old clauses to fails in %s", async (declaration) => {
+  const { errors } = await inspect(`machine M { ${declaration} }`, declarations)
+  expect(errors).toContainEqual(expect.stringMatching(/failure.*fails/))
+})
+
+test("fails and failure are contextual, including adjacent declarations", async () => {
+  const { model, errors } = await inspect(
+    `machine M {
+    // actors { unused: string failure Bad }
+    context { failure: string = "failure Bad" fails: string = "fails Bad" }
+    actors {
+      load: string
+      failure(fails: number): string
+      fails(failure: string): boolean fails unknown requires Audit
+      save: string fails (string | number)
+    }
+    actions { prepare failure fails commit }
+    guards { ready fails available }
+    delays { retry fails wait }
+    ruleset fails -> string { _ => ctx.failure }
+    ruleset failure -> string fails string { _ => Result.Err(ctx.fails) }
+  }`,
+    declarations,
+  )
+  expect(errors).toEqual([])
+  const ir = compileModuleIR(model).machines[0]!
+  expect(ir.slots[2]).toMatchObject({
+    name: "fails",
+    failure: { name: "unknown" },
+    requirements: ["Audit"],
+  })
+  expect(ir.rulesets[0]?.returnType).toMatchObject({ kind: "named", name: "string" })
+})
+
+test("actors omit business failures and services by default", async () => {
+  const { model, errors } = await inspect("machine M { actors { load: Promise<string> } }")
+  expect(errors).toEqual([])
+  const [actor] = compileModuleIR(model).machines[0]!.slots
+  if (actor?.kind !== "actor") throw new Error("Expected actor")
+  expect(operationContract(actor)).toMatchObject({
+    success: { name: "string" },
+    failure: { name: "never" },
+    requirements: [],
+  })
+})
+
+test("a private type named never cannot shadow the default Effect error", async () => {
+  const { model, errors } = await inspect(`machine M {
+    type never = string
+    actors { load: string }
+    initial A
+    state A { invoke load { onError -> Failed } }
+    final Failed
+  }`)
+  expect(errors).toEqual([])
+  const ir = compileModuleIR(model)
+  const effect = emitSource(ir, { core: "xstate", services: new Map() })
+  expect(effect).toContain("$Effect.Effect<string, never, $actor$load>")
+  expect(effect).toContain("error: $Failure<never>")
+  expect(emitSource(ir)).toContain("error: unknown")
 })

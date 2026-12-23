@@ -1,6 +1,6 @@
 # ADR 0007 · 内建 Option、Result 与名义错误
 
-状态为已采纳。TASK-41 以 `147903f` 为基线确定语言契约。下文新语法是设计示例，TASK-42～46 负责实现与验证。
+状态为已采纳。TASK-41 以 `147903f` 为基线确定语言契约。TASK-42～46 负责实现与验证。TASK-52 更新了失败子句与 Effect Actor 默认失败类型。
 
 ## 背景与约束
 
@@ -37,7 +37,7 @@
 
 两个判别字段共同确定变体。窄化后才能访问变体专属字段。容器无私有品牌，两份独立生成包的 `Option<string>` 可互传。载荷也须兼容，分别声明的同名 `Timeout` 具有不同品牌，因而两包的 `Result<string, Timeout>` 不可互传。
 
-用户声明优先。旧 `data Result { Ok(id: Key) Failed }` 的 `Result.Ok(Key("x"))` 仍指原声明并保留品牌。同作用域再引用 `Result<string, Timeout>` 或用 `failure Timeout` 引入内建 Result，在使用处报冲突。Option 同理。
+用户声明优先。旧 `data Result { Ok(id: Key) Failed }` 的 `Result.Ok(Key("x"))` 仍指原声明并保留品牌。同作用域再引用 `Result<string, Timeout>` 或用 `fails Timeout` 引入内建 Result，在使用处报冲突。Option 同理。
 
 ### 名义错误与模式
 
@@ -49,7 +49,7 @@ type PaymentError = PaymentDeclined | Timeout
 
 `TypeDeclIR.kind` 增加独立的 `error`。生成类型具有编译期私有品牌，运行时仅含字面量 `_tag` 和声明载荷。例如 `PaymentDeclined("limit")` 产生 `{ _tag: "PaymentDeclined", reason: "limit" }`，`Timeout()` 产生 `{ _tag: "Timeout" }`，均无 `_adt`。拒绝声明 `_tag`、`_adt` 或重复字段，保留 `event.error`、`ctx.error` 和普通 `error` 字段。严格 `.is()` 检查自有标签与载荷，拒绝错标签、带 `_adt` 的同标签伪装、缺失或仅继承的必填字段及类型不符的载荷。品牌不提供运行时来源证明。
 
-模块顶层错误类型及构造器可公开使用。机内错误仅供内部使用。Actor 的 `failure`、Machine 的 `output` 等公开契约直接引用私有错误，或经别名、联合、容器嵌套泄漏，都应静态报错并提示将声明提升到模块顶层。
+模块顶层错误类型及构造器可公开使用。机内错误仅供内部使用。Actor 的 `fails`、Machine 的 `output` 等公开契约直接引用私有错误，或经别名、联合、容器嵌套泄漏，都应静态报错并提示将声明提升到模块顶层。
 
 对 `Result<string, PaymentError>`，以下三个位置模式合起来穷尽取值。
 
@@ -62,7 +62,7 @@ type PaymentError = PaymentDeclined | Timeout
 ### 规则与 Actor
 
 ```sc
-ruleset pay strategy first -> string failure PaymentError {
+ruleset pay strategy first -> string fails PaymentError {
   | ctx.blocked => Result.Err(PaymentDeclined("limit"))
   | ctx.expired => Result.Err(Timeout())
   | _ => Result.Ok("paid")
@@ -71,9 +71,11 @@ ruleset pay strategy first -> string failure PaymentError {
 
 假设两个条件均为布尔值。省略 `strategy first` 语义相同。将签名改成 `ruleset pay -> Result<string, PaymentError>`，除源码位置外应得到等价 IR、求值与追踪。校验器、outline、浏览器及生成器从同一有效返回类型工作，沿用 `RulesetIR.returnType` 的命名泛型。每一臂都须返回该类型，可直接用已正确标型的表达式。禁止隐式 Ok 或猜测嵌套 Result 的层级。
 
-`sum`、`max`、`collect` 带 `failure E` 均报静态错误。显式 `strategy collect -> Result<T, E>` 仍逐项收集，保留顺序和重复值。first 缺 `_` 保持 Warning，作为 choice 选择器则必须有兜底。删去示例兜底且两个条件均为假时零命中，或执行中超出步数预算，均沿用原求值错误。显式 Err 则是正常结果。
+`sum`、`max`、`collect` 带 `fails E` 均报静态错误。显式 `strategy collect -> Result<T, E>` 仍逐项收集，保留顺序和重复值。first 缺 `_` 保持 Warning，作为 choice 选择器则必须有兜底。删去示例兜底且两个条件均为假时零命中，或执行中超出步数预算，均沿用原求值错误。显式 Err 则是正常结果。
 
-规则返回 Err 不触发 Actor 的 `onError`。Actor 若成功交付 Result，包括 Err，走 `onDone`。Pure 的 Promise 拒绝走 `onError`，`event.error` 为 `unknown`。Effect Actor 保留 `EffectFailure<E>` 与原始 Cause，区分业务失败、缺陷和中断，不自动解包为 E。宿主可用纯错误执行 `Effect.fail` 和 `Effect.catchTag`，不承诺直接 `yield* error`。
+旧的 `failure E` 子句报错并提示改用 `fails E`。只在 Actor 和规则集的签名中识别失败子句，保留 `failure`、`fails` 作为标识符。`first` 未声明 `fails` 时直接返回声明的类型。Effect Actor 省略 `fails` 时 `E = never`，避免实现无意引入业务失败。需要任意业务失败时显式声明 `fails unknown`。`requires` 独立限制服务，省略时 `R = never`。
+
+规则返回 Err 不触发 Actor 的 `onError`。Actor 若成功交付 Result，包括 Err，走 `onDone`。Pure 的 Promise 拒绝走 `onError`，`event.error` 为 `unknown`。Effect Actor 的业务失败、缺陷和自中断经 `EffectFailure<E>` 进入 `onError`，保留原始 Cause。即使 `E = never`，后两种情况仍可能发生。父机取消调用时执行清理，不补发完成或错误事件。宿主可用纯错误执行 `Effect.fail` 和 `Effect.catchTag`，不承诺直接 `yield* error`。
 
 ## 可重复证据
 

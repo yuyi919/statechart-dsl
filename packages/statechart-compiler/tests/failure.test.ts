@@ -18,7 +18,7 @@ function parse(source: string) {
 const errors = "error PaymentDeclined(reason: string) error Timeout"
 const result = "Result<string, PaymentDeclined | Timeout>"
 
-test.each(["", "strategy first"])("failure %s lowers to the explicit Result", async (strategy) => {
+test.each(["", "strategy first"])("fails %s lowers to the explicit Result", async (strategy) => {
   async function lower(type: string) {
     const source = `${errors} machine M {
       events { GO(reply: ${result}) }
@@ -36,7 +36,7 @@ test.each(["", "strategy first"])("failure %s lowers to the explicit Result", as
       key === "source" ? undefined : value,
     )
   }
-  expect(await lower("string failure PaymentDeclined | Timeout")).toEqual(await lower(result))
+  expect(await lower("string fails PaymentDeclined | Timeout")).toEqual(await lower(result))
 })
 
 async function diagnostics(source: string) {
@@ -45,12 +45,12 @@ async function diagnostics(source: string) {
   return doc.diagnostics?.filter((d) => d.severity === 1).map((d) => d.message)
 }
 
-test.each(["sum", "max", "collect"])("rejects failure on %s", async (strategy) => {
+test.each(["sum", "max", "collect"])("rejects fails on %s", async (strategy) => {
   expect(
     await diagnostics(
-      `machine M { ruleset pay strategy ${strategy} -> number failure string { _ => Result.Ok(1) } }`,
+      `machine M { ruleset pay strategy ${strategy} -> number fails string { _ => Result.Ok(1) } }`,
     ),
-  ).toContainEqual(expect.stringMatching(/failure.*first/))
+  ).toContainEqual(expect.stringMatching(/fails.*first/))
 })
 
 test.each([
@@ -59,9 +59,9 @@ test.each([
   ["string", 'Result.Ok(Result.Ok("paid"))'],
   ["Result<string, number>", 'Result.Ok("paid")'],
   ["Result<string, number>", "Result.Err(1)"],
-])("requires each layer of %s failure string for %s", async (type, value) => {
+])("requires each layer of %s fails string for %s", async (type, value) => {
   const messages = await diagnostics(
-    `machine M { ruleset pay -> ${type} failure string { _ => ${value} } }`,
+    `machine M { ruleset pay -> ${type} fails string { _ => ${value} } }`,
   )
   expect(messages).toContainEqual(
     expect.stringContaining(
@@ -73,7 +73,7 @@ test.each([
 test("preserves an explicitly nested Result", async () => {
   expect(
     await diagnostics(`machine M {
-    ruleset pay -> Result<string, number> failure string { _ => Result.Ok(Result.Err(1)) }
+    ruleset pay -> Result<string, number> fails string { _ => Result.Ok(Result.Err(1)) }
   }`),
   ).toEqual([])
 })
@@ -82,14 +82,14 @@ test.each(["type Result = string machine M {", "machine M { type Result = string
   "respects a user-defined Result in %s",
   async (prefix) => {
     expect(
-      await diagnostics(`${prefix} ruleset pay -> string failure string { _ => "paid" } }`),
+      await diagnostics(`${prefix} ruleset pay -> string fails string { _ => "paid" } }`),
     ).toContainEqual(expect.stringMatching(/Result.*conflicts with the built-in/))
   },
 )
 
 test("implicit Result alone is recorded as a builtin and requires v6", async () => {
   const doc = await parse(
-    "machine M { events { GO(reply: any) } ruleset pay -> string failure string { _ => event.reply } }",
+    "machine M { events { GO(reply: any) } ruleset pay -> string fails string { _ => event.reply } }",
   )
   expect(doc.diagnostics).toEqual([])
   const model = doc.parseResult.value
@@ -104,7 +104,7 @@ test.each(["choice Route { match pay", "state Route { on GO -> match pay"])(
   async (selector) => {
     const source = `${errors} machine M {
       events { GO }
-      ruleset pay -> string failure PaymentDeclined | Timeout { _ => Result.Ok("paid") }
+      ruleset pay -> string fails PaymentDeclined | Timeout { _ => Result.Ok("paid") }
       initial Route
       ${selector} {
         | Result.Ok(id) => Done
@@ -122,10 +122,10 @@ test.each(["choice Route { match pay", "state Route { on GO -> match pay"])(
   },
 )
 
-test("choice still requires a fallback for failure rules", async () => {
+test("choice still requires a fallback for fails rules", async () => {
   expect(
     await diagnostics(`machine M {
-    ruleset pay -> string failure string { true => Result.Ok("paid") }
+    ruleset pay -> string fails string { true => Result.Ok("paid") }
     initial Route
     choice Route { match pay { _ => Done } }
     final Done
@@ -133,7 +133,7 @@ test("choice still requires a fallback for failure rules", async () => {
   ).toContainEqual(expect.stringMatching(/pay.*fallback/))
 })
 
-test.each(["", " -> string failure", " -> string failure { reason:"])(
+test.each(["", " -> string fails", " -> string fails { reason:"])(
   "outline reports diagnostics for incomplete signature %s",
   async (signature) => {
     const report = await outlineStatechartSource("machine M { ruleset pay" + signature)

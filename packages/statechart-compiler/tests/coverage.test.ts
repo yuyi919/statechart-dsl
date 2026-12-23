@@ -16,6 +16,7 @@ test("descriptor corpus covers grammar rules independently of domain features", 
   expect(report.grammar.missing).toEqual([])
   for (const fragment of [
     "Requirements",
+    "FailureClause",
     "ActionParams",
     "EdgeTarget",
     "InitialState",
@@ -26,7 +27,7 @@ test("descriptor corpus covers grammar rules independently of domain features", 
     expect(report.scope.excluded).toContain(fragment)
     expect(report.grammar.usage).not.toHaveProperty(fragment)
   }
-  expect(report.grammar.total).toBe(102)
+  expect(report.grammar.total).toBe(103)
   expect(report.grammar.diversity.entropy).toBeGreaterThan(0)
   expect(report.domain.totalConstructs).toBe(80)
   const harbor = report.domain.perFile.find((f) => f.name.endsWith("fog-harbor.sc"))
@@ -187,7 +188,7 @@ test("only explicit built-in type references count toward generic syntax coverag
     },
     {
       name: "sugar",
-      source: 'machine M { ruleset pay -> string failure string { _ => Result.Ok("paid") } }',
+      source: 'machine M { ruleset pay -> string fails string { _ => Result.Ok("paid") } }',
     },
     {
       name: "explicit",

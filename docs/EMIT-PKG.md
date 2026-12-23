@@ -175,11 +175,11 @@ JS
 
 ## 折扣查询与订单失败
 
-将 [order-check.sc](../examples/models/features/order-check.sc) 放进一个空目录，按上面的命令对该目录执行 `emit-pkg`，使用 v6 生成包。`implementOrderCheck({})` 创建机器逻辑，输入与结果见[语法手册](DSL-SYNTAX.md#折扣查询与订单校验v6)。`rulesOrderCheck.evalRule_check` 的返回类型是 `Result<number, PaymentError>`，也就是 `number failure PaymentError` 的展开形式。
+将 [order-check.sc](../examples/models/features/order-check.sc) 放进一个空目录，按上面的命令对该目录执行 `emit-pkg`，使用 v6 生成包。`implementOrderCheck({})` 创建机器逻辑，输入与结果见[语法手册](DSL-SYNTAX.md#折扣查询与订单校验v6)。`rulesOrderCheck.evalRule_check` 的返回类型是 `Result<number, PaymentError>`，也就是 `number fails PaymentError` 的展开形式。
 
 生成器按需导出 `Option` 和 `Result`。两者使用 `_adt` 和 `_tag` 区分变体，`Some` 和 `Ok` 的载荷在 `value`，`Err` 的载荷在 `error`。先按标签窄化再读载荷。不同生成包的 `Option<number>` 或 `Result<number, string>` 可以互传。两份包独立声明的 `PaymentDeclined` 各有编译期品牌，包含它们的 Result 不能直接互传。顶层错误的 `PaymentDeclined.is(value)` 检查运行时形状，无法证明来源。
 
-Actor 成功返回 `Result.Err(...)` 时走 `onDone`。在 Effect 实现中，可用 `Effect.fail(PaymentDeclined("limit"))` 发出业务失败，用 `Effect.catchTag` 按标签处理。未处理的失败走 `onError`，由 `EffectFailure` 保留原始 Cause，以区分业务错误、缺陷和中断。纯 Promise 的拒绝值仍为 `unknown`。
+Actor 成功返回 `Result.Err(...)` 时走 `onDone`。声明 `fails PaymentDeclined` 的 Effect Actor 可用 `Effect.fail(PaymentDeclined("limit"))` 发出业务失败，用 `Effect.catchTag` 按标签处理。未处理的失败走 `onError`，由 `EffectFailure` 保留原始 Cause，以区分业务错误、缺陷和中断。纯 Promise 的拒绝值仍为 `unknown`。
 
 ## 支持范围与验收
 
@@ -207,7 +207,7 @@ pnpm run example:effect
 pnpm exec vp test run tests/effect-example.test.ts
 ```
 
-[结账模型](../examples/models/effect-checkout/checkout.sc)将支付声明为 `charge(id: string): Promise<string> failure PaymentDeclined requires PaymentGateway, Standby`。[模块配置](../examples/models/effect-checkout/stateclause.module.json)把逻辑名 `PaymentGateway` 指向[宿主包](../examples/packages/effect-services/src/index.ts)的 `Gateway`。每个 `Context.Service` 只在宿主包定义一次。生成包的 `./effect` 重新导出同一个值。
+[结账模型](../examples/models/effect-checkout/checkout.sc)将支付声明为 `charge(id: string): Promise<string> fails PaymentDeclined requires PaymentGateway, Standby`。[模块配置](../examples/models/effect-checkout/stateclause.module.json)把逻辑名 `PaymentGateway` 指向[宿主包](../examples/packages/effect-services/src/index.ts)的 `Gateway`。每个 `Context.Service` 只在宿主包定义一次。生成包的 `./effect` 重新导出同一个值。
 
 映射版本是宿主包的 SemVer `1.0.0`。根 [pnpm 配置](../pnpm-workspace.yaml)仅对生成包的这条依赖应用 `workspace:*` 覆盖，安装时链接本地宿主。更改版本时同步调整映射、宿主清单与覆盖，重新生成并更新锁文件。只修改模型、映射、宿主和消费者。将 [effect-example](../examples/packages/effect-example) 的生成源码、清单、配置和 `.stateclause.json` 一并提交，勿手改，`dist` 不提交。
 
@@ -215,7 +215,7 @@ pnpm exec vp test run tests/effect-example.test.ts
 
 - 主通道通过 `Effect.fail` 拒付。绑定将错误映射为 `PaymentDeclined("limit")`，未恢复时 `onError` 收到保留 Cause 的 `EffectFailure`。启用 `Effect.catchTag` 时，子机返回 `recovered-limit`。
 - 切换和取消都中断主通道的未完成调用。Node 演示等待其清理后再退出作用域，分别得到 `backup-two` 和 `cancelled`。
-- [查询](../examples/models/effect-checkout/lookup.sc)成功返回 `Result.Ok(Option.None)` 或 `Result.Err(Timeout())` 时，两者都走 `onDone`，规则入口也能读取同一结果。
+- [查询](../examples/models/effect-checkout/lookup.sc)中的 `Lookup.query` 省略 `fails` 和 `requires`，因此 `E = never`、`R = never`。规则 `lookup` 仍用 `fails Timeout` 声明结果类型。Actor 成功返回 `Result.Ok(Option.None)` 或 `Result.Err(Timeout())` 时，两者都走 `onDone`，规则入口也能读取同一结果。
 
 ## Effect 与服务绑定
 
@@ -236,7 +236,7 @@ node packages/statechart-compiler/dist/cli/main.mjs emit-pkg examples/models/che
 (cd "$stage/checkout" && pnpm install && pnpm run build)
 ```
 
-业务模型在顶层写 `services { PaymentGateway Audit }`。例如 `actors { charge(id: string): Promise<string> failure Declined requires PaymentGateway, Audit }` 需要同模块声明 `Declined`。在源目录的 `stateclause.module.json` 中映射每个用到的逻辑服务名。宿主包须导出真实的 Effect 服务值。下面的包名与版本需替换为自己的服务包。
+业务模型在顶层写 `services { PaymentGateway Audit }`。例如 `actors { charge(id: string): Promise<string> fails Declined requires PaymentGateway, Audit }` 需要同模块声明 `Declined`。在源目录的 `stateclause.module.json` 中映射每个用到的逻辑服务名。宿主包须导出真实的 Effect 服务值。下面的包名与版本需替换为自己的服务包。
 
 ```json
 {
@@ -249,7 +249,9 @@ node packages/statechart-compiler/dist/cli/main.mjs emit-pkg examples/models/che
 
 `./effect` 按逻辑名重新导出同一服务值。构建生成包时需要安装全部依赖。使用已构建的根入口或规则入口时，宿主可省略 Effect 及服务包。不要在已生成目录中切换目标，生成器会核对文件清单与摘要。扩展包的 `dist` 还包含对应子入口和私有共享模块的 JS 与声明，均由构建管理。
 
-- 纯 Actor 在业务参数后接 `AbortSignal`，返回 Promise，拒绝值按 `unknown` 处理。Effect Actor 只接收业务参数，返回 `Effect<Success, Failure, R>`。省略 `failure` 时失败类型为 `unknown`。在 `onError` 中保留适配器的 `EffectFailure<Failure>` 包装和 Cause，按业务失败、缺陷和中断分别处理。
+- 纯 Actor 在业务参数后接 `AbortSignal`，返回 Promise，拒绝值按 `unknown` 处理。
+- Effect Actor 只接收业务参数，返回 `Effect<Success, E, R>`。省略 `fails` 时 `E = never`，直接返回 `Effect.fail(42)` 会导致类型错误。需要任意业务失败时，像[隔离验收的 Local.lookup](../scripts/effect-pkg/checkout.sc) 一样声明 `fails unknown`。迁移时将原 `failure E` 子句改为 `fails E`，顺序保持在 `requires` 之前。
+- 即使 `E = never` 也可保留 `onError`。业务失败、缺陷和自中断经适配器包装为 `EffectFailure<E>`，在 `onError` 中按原始 Cause 区分。父机取消调用时中断任务并清理资源，不补发 `onDone` 或 `onError`。
 - Effect 动作可以同步返回 `void` 或在后台执行 `Effect<void, never, R>`。需要等待结果、处理失败或确保完成的工作用 `invoke`。守卫和延迟都同步求值。
 - `requires` 限制可用业务服务，省略时不允许使用业务服务。上面的 charge 可以只使用 PaymentGateway，此时宿主无需提供 Audit 实例。父机在 `children` 中为每个别名分别绑定同一目标下的子机，递归保留各实现的实际依赖。
 - beta.6 在第十一条嵌套调用边丢失依赖信息。扩展包生成时会拒绝这种图，最末端的 Actor 也计一条边。纯生成不受此限制。详见 [ADR 0005](adr/0005-module-binding.md)。

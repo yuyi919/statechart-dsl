@@ -22,7 +22,7 @@
 | 3 · 建模扩展     | TASK-28–33           | 依次引入机器输入输出与赋值、状态参数与约束、纯 choice 与容器完成、子机组合、时序和内部事件  | 语法、静态诊断、图示与运行行为一致。[术语表](GLOSSARY.md)区分 Machine Input、Context、State Input、Typestate 和 Output               |
 | 4 · Effect 接入  | TASK-34–35           | 通过 OperationContract 和宿主 Service 映射交付 Effect 入口                                  | 缺服务和混合运行时绑定可诊断，依赖推导深度有验证，取消释放资源。根入口和规则入口的 JS 与声明文件均不引入 Effect 或宿主服务           |
 | 5 · 工具与可靠性 | TASK-36–37           | 核验结构导出，评估机器版本、快照恢复与 Durable 工作流                                       | 区分 DSL 诊断、纯数据验证、TypeScript 检查和真实 Actor 轨迹。按故障复现结果明确恢复保证                                              |
-| 6 · 查询与失败   | TASK-41–46           | 统一嵌套模式、内建容器、名义错误和 first 的 failure 签名                                    | 核对订单校验的跨端行为、[独立包类型与宿主边界](../CONTRIBUTING.md#查询与失败的验收)及[事实导出限制](SEMANTICS.md#事实种子的表示范围) |
+| 6 · 查询与失败   | TASK-41–46           | 统一嵌套模式、内建容器、名义错误和 first 的 fails 签名                                      | 核对订单校验的跨端行为、[独立包类型与宿主边界](../CONTRIBUTING.md#查询与失败的验收)及[事实导出限制](SEMANTICS.md#事实种子的表示范围) |
 
 TASK-32 至 TASK-35 已实现控制流、事件方向、操作契约与双目标包。TASK-36 已用[结构投影与真实 Actor 对照](../CONTRIBUTING.md#读取结构投影)核验工具链。TASK-37 的[恢复实验](../experiments/xstate-v6/probes/README.md)复现了完成事件丢失、外部操作重复和跨版本重放偏差。生产持久化仍未开放。
 

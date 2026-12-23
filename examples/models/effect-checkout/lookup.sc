@@ -1,10 +1,10 @@
 error Timeout
 
 machine Lookup {
-  actors { query: Promise<Result<Option<string>, Timeout>> failure Timeout }
+  actors { query: Promise<Result<Option<string>, Timeout>> }
   output: Result<Option<string>, Timeout>
   context { result: Result<Option<string>, Timeout> = Result.Ok(Option.None) }
-  ruleset lookup -> Option<string> failure Timeout { | _ => ctx.result }
+  ruleset lookup -> Option<string> fails Timeout { | _ => ctx.result }
   initial waiting
   state waiting {
     invoke query {

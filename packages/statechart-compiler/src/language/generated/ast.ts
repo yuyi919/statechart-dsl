@@ -9,6 +9,7 @@ import * as langium from "langium"
 export const StatechartTerminals = {
   WS: /\s+/,
   Duration: /[0-9]+(ms|s|m|h)/,
+  LEGACY_FAILURE: /failure\b/,
   ID: /[_a-zA-Z][\w_]*/,
   INT: /[0-9]+/,
   STRING: /"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/,
@@ -58,7 +59,7 @@ export type StatechartKeywordNames =
   | "events"
   | "exit"
   | "facts"
-  | "failure"
+  | "fails"
   | "false"
   | "final"
   | "first"
@@ -155,7 +156,7 @@ export type ActionName =
   | "emit"
   | "emitted"
   | "error"
-  | "failure"
+  | "fails"
   | "history"
   | "input"
   | "internalEvents"
@@ -185,10 +186,10 @@ export function isActionName(item: unknown): item is ActionName {
     item === "raise" ||
     item === "emit" ||
     item === "services" ||
-    item === "failure" ||
+    item === "fails" ||
     item === "delays" ||
     item === "error" ||
-    (typeof item === "string" && /[_a-zA-Z][\w_]*/.test(item))
+    (typeof item === "string" && (/[_a-zA-Z][\w_]*/.test(item) || /failure\b/.test(item)))
   )
 }
 
@@ -221,6 +222,7 @@ export interface ActorDecl extends langium.AstNode {
   readonly $container: ActorsSection
   readonly $type: "ActorDecl"
   failure?: TypeExpr
+  legacyFailure?: string
   name: Identifier
   params: Array<Param>
   requirements: Array<Identifier>
@@ -230,6 +232,7 @@ export interface ActorDecl extends langium.AstNode {
 export const ActorDecl = {
   $type: "ActorDecl",
   failure: "failure",
+  legacyFailure: "legacyFailure",
   name: "name",
   params: "params",
   requirements: "requirements",
@@ -1549,6 +1552,7 @@ export interface RulesetDecl extends langium.AstNode {
   readonly $type: "RulesetDecl"
   arms: Array<RuleArm>
   failure?: TypeExpr
+  legacyFailure?: string
   name: Identifier
   returnType: TypeExpr
   strategy?: RuleStrategy
@@ -1558,6 +1562,7 @@ export const RulesetDecl = {
   $type: "RulesetDecl",
   arms: "arms",
   failure: "failure",
+  legacyFailure: "legacyFailure",
   name: "name",
   returnType: "returnType",
   strategy: "strategy",
@@ -1920,6 +1925,10 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
       properties: {
         failure: {
           name: ActorDecl.failure,
+          optional: true,
+        },
+        legacyFailure: {
+          name: ActorDecl.legacyFailure,
           optional: true,
         },
         name: {
@@ -3044,6 +3053,10 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         },
         failure: {
           name: RulesetDecl.failure,
+          optional: true,
+        },
+        legacyFailure: {
+          name: RulesetDecl.legacyFailure,
           optional: true,
         },
         name: {

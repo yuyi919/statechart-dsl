@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
-import { Cause, Effect } from "effect"
+import { setImmediate } from "node:timers/promises"
+import { Cause, Effect, Exit } from "effect"
 import { createEffectActor, EffectFailure, join, send, type RequirementsFrom } from "@xstate/effect"
 import { Gateway, Standby, Audit } from "@example/services"
 import { implementCheckout, implementPaymentFlow, PaymentDeclined, Option, Result, Timeout } from "@example/checkout"
@@ -62,7 +63,13 @@ const lookup = implementLocalEffect(local)
 
 type Equal<T, U> = 0 extends 1 & T ? false : [T, U] extends [U, T] ? true : false
 type Check<T extends true> = T
+type Query = Parameters<typeof implementLookupEffect>[0]["actors"]["query"]
+type Charge = Parameters<typeof implementPaymentFlowEffect>[0]["actors"]["charge"]
+type Local = Parameters<typeof implementLocalEffect>[0]["actors"]["lookup"]
 export type Proof = [
+  Check<Equal<Effect.Error<ReturnType<Query>>, never>>,
+  Check<Equal<Effect.Error<ReturnType<Charge>>, PaymentDeclined>>,
+  Check<Equal<Effect.Error<ReturnType<Local>>, unknown>>,
   Check<Equal<RequirementsFrom<typeof primary>, Gateway>>,
   Check<Equal<RequirementsFrom<typeof backup>, Standby>>,
   Check<Equal<RequirementsFrom<typeof silent>, Gateway | Standby>>,
@@ -72,6 +79,8 @@ export type Proof = [
 
 // Compile negative calls without starting actors in the runtime test.
 export function invalidBindings() {
+  // @ts-expect-error omitting fails forbids typed failures, even the error carried by Result
+  implementLookupEffect({ actions, actors: { query: () => Effect.fail(Timeout()) } })
   const scoped = Effect.scoped(createEffectActor(checkout))
   const missingBackup = scoped.pipe(
     Effect.provideService(Gateway, (id) => Effect.succeed(id)),
@@ -199,12 +208,74 @@ for (const scenario of ["paid", "declined", "defect", "interrupt", "cancel", "sw
   }
 }
 
+// An actor with E = never can still die or interrupt itself.
+const deliveries: unknown[] = []
+const observe = { record(value: unknown) { deliveries.push(value) } }
+for (const scenario of ["defect", "interrupt"]) {
+  deliveries.length = 0
+  const logic = implementLookupEffect({
+    actions: observe,
+    actors: { query: () => scenario === "defect" ? Effect.die(declined) : Effect.interrupt },
+  })
+  const output = await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const actor = yield* createEffectActor(logic)
+    return yield* join(actor)
+  })))
+  assert.equal(output._tag, "Err")
+  assert.equal(deliveries.length, 1)
+  assert.ok(EffectFailure.is(deliveries[0]))
+  const { cause } = deliveries[0]
+  assert.ok(Cause.isCause(cause))
+  assert.equal(cause.reasons.length, 1)
+  const [reason] = cause.reasons
+  if (scenario === "defect") {
+    assert.ok(Cause.isDieReason(reason))
+    assert.equal(reason.defect, declined)
+  } else assert.ok(Cause.isInterruptReason(reason))
+}
+
+// Keep the parent alive after cancellation and settle the original request late.
+deliveries.length = 0
+const started = Promise.withResolvers<void>()
+const released = Promise.withResolvers<boolean>()
+const late = Promise.withResolvers<Result<Option<string>, Timeout>>()
+let releases = 0
+const cancellable = implementLookupEffect({
+  actions: observe,
+  actors: {
+    query: () => Effect.gen(function* () {
+      yield* Effect.addFinalizer((exit) => Effect.sync(() => {
+        releases++
+        released.resolve(Exit.hasInterrupts(exit))
+      }))
+      started.resolve()
+      return yield* Effect.promise(() => late.promise)
+    }),
+  },
+})
+await Effect.runPromise(Effect.gen(function* () {
+  const actor = yield* createEffectActor(cancellable)
+  yield* Effect.promise(() => started.promise)
+  yield* send(actor, { type: "CANCEL" })
+  assert.ok(yield* Effect.promise(() => released.promise))
+  late.resolve(Result.Err(Timeout()))
+  yield* Effect.promise(() => setImmediate())
+  assert.equal(actor.getSnapshot().value, "cancelled")
+  yield* send(actor, { type: "CHECK" })
+  assert.deepEqual(yield* join(actor), Result.Ok(Option.None))
+}).pipe(Effect.scoped, Effect.timeout("5 seconds")))
+assert.equal(releases, 1)
+assert.deepEqual(deliveries, [])
+
 // An Err delivered successfully is still an onDone value.
 for (const result of [Result.Ok(Option.Some("paid")), Result.Ok(Option.None), Result.Err(Timeout())]) {
-  const logic = implementLookupEffect({ actors: { query: () => Effect.succeed(result) } })
+  deliveries.length = 0
+  const logic = implementLookupEffect({ actions: observe, actors: { query: () => Effect.succeed(result) } })
   const output = await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
     const actor = yield* createEffectActor(logic)
     return yield* join(actor)
   })))
   assert.equal(output, result)
+  assert.equal(deliveries.length, 1)
+  assert.equal(deliveries[0], result)
 }

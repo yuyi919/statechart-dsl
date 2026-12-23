@@ -176,7 +176,7 @@ export function implementCheckoutEffect<$Child$primary$action$record extends $Sc
 }
 
 type $LookupImplementations<$actor$query extends $Scope.Scope | $ActorScope = never> = {
-  actors: { query: () => $Effect.Effect<globalThis.Awaited<Result<Option<string>, Timeout>>, Timeout, $actor$query> }
+  actors: { query: () => $Effect.Effect<globalThis.Awaited<Result<Option<string>, Timeout>>, never, $actor$query> }
 }
 
 function $configLookup<$actor$query extends $Scope.Scope | $ActorScope = never>(impl: $LookupImplementations<$actor$query>) {
@@ -196,7 +196,7 @@ function $configLookup<$actor$query extends $Scope.Scope | $ActorScope = never>(
     result: event.output
   } satisfies globalThis.Partial<$LookupContext> }
   },
-  onError: ({ context, event }: { context: $LookupContext, event: { type: string, error: $Failure<Timeout> } }, enqueue: $Enqueue) => {
+  onError: ({ context, event }: { context: $LookupContext, event: { type: string, error: $Failure<never> } }, enqueue: $Enqueue) => {
   return { target: "#Lookup.failed" }
   }
   }]

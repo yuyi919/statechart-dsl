@@ -17,7 +17,7 @@ machine OrderCheck {
     | ctx.member => Option.Some(10)
     | _ => Option.None
   }
-  ruleset check -> number failure PaymentError {
+  ruleset check -> number fails PaymentError {
     | ctx.expired => Result.Err(Timeout())
     | ctx.amount > 500 => Result.Err(PaymentDeclined("limit"))
     | _ => Result.Ok(ctx.percent)

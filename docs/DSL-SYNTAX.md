@@ -86,6 +86,8 @@ machine Greeting {
 | 分隔符与结尾  | 语句间靠空白/换行分隔，**不允许分号**；record 字段 `{ a: number, b?: string }` 用逗号分隔（允许尾逗号） |
 | 数组类型      | 后缀写法 `string[]`、`number[][]`（也适用于 `actions` / `events` 参数与 `ruleset` 返回类型）            |
 
+`fails` 是上下文关键字。`failure` 和 `fails` 都可作标识符，例如 `actors { failure: string fails: boolean }` 声明两个 Actor。旧版 Actor 与规则集的 `failure E` 子句会报错，只将子句改写为 `fails E`，保留同名标识符和 `requires`。
+
 ## 3. 类型声明
 
 文件顶层的类型声明和 `services` 块须写在第一台 `machine` 之前。类型也可以在 `machine` 内部声明。
@@ -114,10 +116,10 @@ machine Greeting {
 
 ### 查询结果与名义错误
 
-内建 `Option`、`Result`、名义 `error` 和规则集的 `failure` 子句需要 v6。使用 CLI 时选择默认目标或显式传入 `--target v6`。
+内建 `Option`、`Result`、名义 `error` 和规则集的 `fails` 子句需要 v6。使用 CLI 时选择默认目标或显式传入 `--target v6`。
 
 - `Option<T>` 用 `Option.Some(x)` 表示查到值，`Option.None` 表示查无记录。`Option.Some(0)` 仍是命中。可省字段 `note?: string`、必填可空字段 `note: string | null` 和 `Option<string>` 含义不同，不能自动互转。
-- `Result<T, E>` 用 `Result.Ok(value)` 或 `Result.Err(error)` 返回业务结果。可嵌套为 `Promise<Result<Option<number>, PaymentError>>`。内建构造器需写全名。已有 `data Result` 等声明保留原义，同作用域再用对应内建泛型或借 `failure` 引入同名内建类型会报冲突。
+- `Result<T, E>` 用 `Result.Ok(value)` 或 `Result.Err(error)` 返回业务结果。可嵌套为 `Promise<Result<Option<number>, PaymentError>>`。内建构造器需写全名。已有 `data Result` 等声明保留原义，同作用域再用对应内建泛型或借 `fails` 引入同名内建类型会报冲突。
 - `error PaymentDeclined(reason: string)` 声明名义错误。`PaymentDeclined("limit")` 产生 `{ _tag: "PaymentDeclined", reason: "limit" }`，没有 `_adt`。可用 `type PaymentError = PaymentDeclined | Timeout` 合并多个错误。机内声明仅供内部使用，公开的 Actor 失败类型和机器输出所涉及的错误都应放在文件顶层，包括经别名或容器引用的错误。
 
 ## 4. `machine` 内部声明块
@@ -186,7 +188,7 @@ machine PaymentStatus {
   }
   actions {
     requestPayment(currency: string)
-    showFailure(reason: string)
+    showFailure(failure: string)
     showReceipt(receipt: string)
   }
 
@@ -239,7 +241,7 @@ facts {
 ## 6. `ruleset`：规则表与 4 种命中策略
 
 ```text
-ruleset <规则名> [strategy first | collect | sum | max] -> <返回类型> [failure <错误类型>] {
+ruleset <规则名> [strategy first | collect | sum | max] -> <返回类型> [fails <错误类型>] {
   | <条件表达式> => <返回值>
   ...
   | _ => <兜底返回值>
@@ -257,7 +259,7 @@ ruleset <规则名> [strategy first | collect | sum | max] -> <返回类型> [fa
 
 `collect` 支持两种声明方式。写 `strategy collect -> string`（元素类型）或上例的 `strategy collect -> string[]`（数组类型），每个命中分支都返回一个字符串，最终得到 `string[]`。数组声明只剥去一层来检查分支类型。
 
-仅 `first`（含默认策略）支持 `-> T failure E`，等价于 `-> Result<T, E>`。每一臂都要返回完整的 Result，编译器不会自动补 `Ok`。`collect` 可显式写 `-> Result<T, E>`，按顺序收集各次命中的结果并保留重复值。规则返回 `Err` 仍算命中，不触发 `onError`。零命中的 `first` 和耗尽求值预算仍会报错。
+`first`（含默认策略）写 `-> T` 时直接返回 `T`。仅该策略支持 `-> T fails E`，等价于 `-> Result<T, E>`。每一臂都要返回完整的 Result，编译器不会自动补 `Ok`。`collect` 可显式写 `-> Result<T, E>`，按顺序收集各次命中的结果并保留重复值。规则返回 `Err` 仍算命中，不触发 `onError`。零命中的 `first` 和耗尽求值预算仍会报错。
 
 `sum` 省略冗余的 `_ => 0`。多命中策略只在没有条件命中时使用显式兜底。无命中默认值不参与比较，例如 `max` 命中 -20、-10 时，写了 `_ => 10` 仍返回 -10。显式兜底保留 wildcard 轨迹，省略时命中列表为空，两者都不导出贡献。规则集名称不能重复或占用 `rule_contribution`、`fact_` 前缀。
 
@@ -581,7 +583,7 @@ machine PaymentCheck {
     waitMs: number = 1500
   }
   events { LOOKUP(orderId: string) CANCEL }
-  actors { lookup(orderId: string): Promise<Reply> failure LookupError requires Billing, Audit }
+  actors { lookup(orderId: string): Promise<Reply> fails LookupError requires Billing, Audit }
   actions { record(receipt: string) requires Audit }
   delays { retry deadline }
 
@@ -630,11 +632,12 @@ machine PaymentCheck {
 ```
 
 - **服务**。在第一台机器之前写 `services { Billing Audit }`，名称用空白分隔，同目录可共享。单独向浏览器或 MCP 提交文本时，包含用到的服务和类型声明。
-- **Actor**。`lookup` 的成功值为 `Reply`。`failure LookupError` 指定 Effect 实现可返回的业务失败类型，省略时为 `unknown`。普通宿主仍返回 Promise，最后一个参数为 `AbortSignal`。Promise 可以因任意值被拒绝，`onError` 中的 `event.error` 保持 `unknown`。
+- **Actor**。`lookup` 的成功值为 `Reply`。`fails LookupError` 指定 Effect 实现的业务失败类型。省略 `fails` 时 `E = never`，实现必须处理掉 `Effect.fail(...)`，或显式声明失败类型。允许任意业务失败时写 `fails unknown`。省略 `requires` 时 `R = never`。
+- **调用结果**。即使省略 `fails`，仍可写 `onError`。普通宿主的最后一个参数为 `AbortSignal`，返回的 Promise 被拒绝时，`event.error` 为 `unknown`。Effect 的业务失败、缺陷和自中断经 `EffectFailure<E>` 进入 `onError`，原始 Cause 保留在包装中。父机取消调用时执行清理，不补发 `onDone` 或 `onError`。成功交付 `Result.Err(...)` 走 `onDone`。
 - **Action**。`record` 在普通宿主中同步返回 `void`。Effect 动作须自行处理业务失败。需要让状态机决定如何恢复时，用 Actor 和 `onError`。
-- **权限**。Actor 在可选的 `failure` 之后、Action 在名称或参数列表之后写 `requires`。多个服务用逗号分隔，不可重复。它限制每个 Effect 实现可用的业务服务，省略时不允许额外服务。若 `lookup` 只使用 Billing，它就只需 Billing。机器还需合并其他实现（如 `record`）和各子机别名实际使用的服务。
-- **Guard 和 Delay**。两者都是同步纯函数，不声明 `requires` 或 `failure`。守卫返回布尔值。命名延迟接收 `{ context, event }`，返回毫秒数，例如 `delays: { retry: ({ context }) => context.waitMs, deadline: () => 4000 }`。进入状态时计算计时长度。写 `after retry` 或 `timeout deadline`，不带括号。固定时长仍可直接写 `after 500ms`。v5 不支持命名延迟。
-- **旧名称**。换行不能分隔声明。`actions { log requires Audit }` 只声明一个动作。若原有无参动作名为 `requires`，把它放在区块首尾。无参的 `failure` 夹在两个动作、守卫或延迟声明之间时会被当作误写的子句，守卫和延迟中的 `requires` 也有相同限制。遇到歧义可把该名称单独放入同类区块。
+- **权限**。Actor 在可选的 `fails` 之后、Action 在名称或参数列表之后写 `requires`。多个服务用逗号分隔，不可重复。它限制每个 Effect 实现可用的业务服务，省略时不允许额外服务。若 `lookup` 只使用 Billing，它就只需 Billing。机器还需合并其他实现（如 `record`）和各子机别名实际使用的服务。
+- **Guard 和 Delay**。两者都是同步纯函数，不声明 `requires` 或 `fails`。守卫返回布尔值。命名延迟接收 `{ context, event }`，返回毫秒数，例如 `delays: { retry: ({ context }) => context.waitMs, deadline: () => 4000 }`。进入状态时计算计时长度。写 `after retry` 或 `timeout deadline`，不带括号。固定时长仍可直接写 `after 500ms`。v5 不支持命名延迟。
+- **旧名称**。换行不能分隔声明。`actions { log requires Audit }` 只声明一个动作。若原有无参动作名为 `requires`，把它放在区块首尾。守卫和延迟中的 `requires` 也应放在区块首尾。动作、守卫或延迟列表中间的无参 `fails` 仅在后接可见类型名（内建、模块或机内类型）时会被判为误写的子句。`failure` 无此限制。遇到歧义可把该名称单独放入同类区块。
 
 仅 `emit-pkg --effect` 需要为 `requires` 提及的服务提供宿主映射。在模块目录的 `stateclause.module.json` 中指定宿主包、导出的服务值和版本。下例使用示意包名。多个服务引用同一包时版本必须一致。生成的绑定复用该包导出的值，避免重新创建服务身份。普通 `generate` 和 `emit-pkg` 不需要此文件。
 
@@ -669,7 +672,7 @@ machine OrderCheck {
     | ctx.member => Option.Some(10)
     | _ => Option.None
   }
-  ruleset check -> number failure PaymentError {
+  ruleset check -> number fails PaymentError {
     | ctx.expired => Result.Err(Timeout())
     | ctx.amount > 500 => Result.Err(PaymentDeclined("limit"))
     | _ => Result.Ok(ctx.percent)

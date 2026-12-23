@@ -56,7 +56,7 @@ machine FogHarbor {
   }
 
   // 即使猜中频率，也需核实两组识别码。已收到的电文不会被杂音覆盖。
-  ruleset decode -> Option<string> failure RadioError {
+  ruleset decode -> Option<string> fails RadioError {
     | ctx.message is Option.Some(_) => Result.Ok(Option.None)
     | ctx.dockClue is Option.None => Result.Err(MissingClue("先去码头核对浮标号。"))
     | ctx.boatClue is Option.None => Result.Err(MissingClue("先去船坞核对白鹭号的呼号。"))

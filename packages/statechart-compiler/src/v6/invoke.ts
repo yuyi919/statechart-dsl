@@ -20,6 +20,11 @@ function output(actor: Actor, machine: MachineIR) {
     : name
 }
 
+function failureType(actor: Actor, machine: MachineIR) {
+  // The implicit never is a TypeScript primitive even if a local alias shares its name.
+  return emitType(operationContract(actor).failure, actor, actor.failure ? machine : undefined)
+}
+
 function input(actor: Actor, machine: MachineIR) {
   return "[" + actor.params.map((p) => emitType(p.type, p, machine)).join(", ") + "]"
 }
@@ -28,7 +33,7 @@ export function actorCallbacks(machine: MachineIR, effect: boolean): string[] {
   return actors(machine).map((actor) => {
     const params = actor.params.map((p, i) => `arg${i}: ${emitType(p.type, p, machine)}`)
     if (effect) {
-      const failure = emitType(operationContract(actor).failure, actor, machine)
+      const failure = failureType(actor, machine)
       return `${actor.name}: (${params.join(", ")}) => $Effect.Effect<${output(actor, machine)}, ${failure}, $actor$${actor.name}>`
     }
     params.push("signal: globalThis.AbortSignal")
@@ -163,7 +168,7 @@ function actorCall(
     src: actor.name,
     input: `${input(actor, machine)} => [${args.join(", ")}]`,
     output: output(actor, machine),
-    error: `$Failure<${emitType(operationContract(actor).failure, actor, machine)}>`,
+    error: `$Failure<${failureType(actor, machine)}>`,
   }
 }
 

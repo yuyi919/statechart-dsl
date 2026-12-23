@@ -8,9 +8,9 @@ languages:
   - name: statechart
     description: >-
       StateClause (.sc) is a typed statechart language with nominal ADTs (data), newtypes, structural TS type aliases,
-      built-in Option and Result types, nominal errors and first rulesets with a failure clause,
+      built-in Option and Result types, nominal errors and first rulesets with a `fails` clause,
       acyclic derived facts, multi-hit rulesets (first / collect / sum / max), pattern matching with where guards,
-      hierarchical/parallel states, fixed and named timers (after and timeout), logical service requirements, actor failure types, state tags, shallow and deep history,
+      hierarchical/parallel states, fixed and named timers (after and timeout), logical service requirements, optional `fails` types for Effect actors (default `never`), state tags, shallow and deep history,
       targetless transitions, explicit reentry, internal events (raise), typed notifications (emit), async actor invocations, child machines with named inputs, typed machine input and output,
       transient choices, container completion, state inputs, context refinements and explicit context assignments. It compiles to XState v6 TypeScript.
     caseInsensitive: false
@@ -54,7 +54,7 @@ examples:
   - name: Fog Harbor
     description: Count distinct clues with sum, recover from tuning errors through nested Result and Option patterns, and route to three endings.
     file: ../../examples/models/fog-harbor/fog-harbor.sc
-    tags: [advanced, Option, Result, error, failure, sum, choice, assign]
+    tags: [advanced, Option, Result, error, fails, sum, choice, assign]
   - name: Full Syntax Tour (Grammar Coverage Fixture)
     description: Exercises machine-scoped type declarations, array/parenthesized/optional record types, `null` values/patterns, `not` negation, named pattern args, nested compound states, `exit` hooks, and guarded `after` transitions.
     file: ../../examples/models/features/full-syntax-tour.sc
@@ -87,11 +87,11 @@ examples:
     description: Route a resolved lookup by context and record a receipt on compound state completion. Retry a rejected call once and support timeout and cancellation.
     file: ../../examples/models/features/payment-check.sc
     tags:
-      [advanced, services, requires, failure, delays, invoke, Option, Result, error, choice, onDone]
+      [advanced, services, requires, fails, delays, invoke, Option, Result, error, choice, onDone]
   - name: Order Check
     description: Look up a member discount and match a first rule's Result against a union of nominal errors.
     file: ../../examples/models/features/order-check.sc
-    tags: [advanced, Option, Result, error, failure, choice]
+    tags: [advanced, Option, Result, error, fails, choice]
 
 documentation:
   - src: ../../docs/DSL-SYNTAX.md

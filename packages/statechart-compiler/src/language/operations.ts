@@ -12,10 +12,11 @@ import {
   type Machine,
 } from "./generated/ast.js"
 import { isNamedDelay } from "./duration.js"
+import { builtinTypeArity } from "./value-types.js"
 import { getModuleSymbols } from "./module-symbols.js"
 
 export function checkOperations(machine: Machine, accept: ValidationAcceptor) {
-  const { byName } = getModuleSymbols(machine.$container)
+  const { byName, declarations } = getModuleSymbols(machine.$container)
   const names = {
     actor: new Set<string>(),
     action: new Set<string>(),
@@ -56,7 +57,14 @@ export function checkOperations(machine: Machine, accept: ValidationAcceptor) {
         (!isDelayDecl(node) && node.params.length)
       )
         continue
-      if ((node.name === "requires" && !isActionDecl(node)) || node.name === "failure")
+      // A bare "fails" between other slots is a name unless a visible type follows.
+      const next = slots[i + 1]!.name
+      const misplacedFails =
+        node.name === "fails" &&
+        (builtinTypeArity.has(next) ||
+          machine.typeDecls.some((t) => t.name === next) ||
+          declarations.some((t) => t.name === next))
+      if ((node.name === "requires" && !isActionDecl(node)) || misplacedFails)
         accept(
           "error",
           `${node.$type.replace("Decl", "")} declarations cannot specify '${node.name}'.`,

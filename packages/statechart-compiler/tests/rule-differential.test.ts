@@ -510,7 +510,7 @@ test.each(["browser", "v6", "v5"] as const)(
 const discount = "Option<number | null | undefined>"
 const quote = `Result<${discount}, PaymentDeclined>`
 
-test.each([`-> ${quote}`, `-> ${discount} failure PaymentDeclined`])(
+test.each([`-> ${quote}`, `-> ${discount} fails PaymentDeclined`])(
   "discount lookup %s preserves nested bindings in live rules, v6 traces and actions",
   async (signature) => {
     const src = `

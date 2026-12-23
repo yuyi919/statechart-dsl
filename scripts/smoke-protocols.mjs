@@ -8,6 +8,13 @@ function message(method, params, id) {
   return JSON.stringify({ jsonrpc: "2.0", method, params, id })
 }
 
+export function checkMigration(report) {
+  assert.equal(report.ok, false)
+  assert.ok(
+    report.diagnostics.some((d) => d.severity === "error" && /failure.*fails/.test(d.message)),
+  )
+}
+
 export function checkMcp(run, bin, guides, missing, scenario) {
   const { source, input, lookup, mermaid } = scenario
   const requests =
@@ -28,6 +35,11 @@ export function checkMcp(run, bin, guides, missing, scenario) {
       ...(missing
         ? []
         : [
+            message(
+              "tools/call",
+              { name: "validate_sc", arguments: { source: scenario.legacyOrder } },
+              "legacy",
+            ),
             message("tools/call", { name: "validate_sc", arguments: { source } }, "validate"),
             message(
               "tools/call",
@@ -59,13 +71,14 @@ export function checkMcp(run, bin, guides, missing, scenario) {
     }
   }
   if (missing) return
-  function report(id) {
+  function report(id, ok = true) {
     const response = responses.find((r) => r.id === id)
     assert.ok(!response.result.isError)
     const data = JSON.parse(response.result.content[0].text)
-    assert.equal(data.ok, true)
+    assert.equal(data.ok, ok)
     return data
   }
+  checkMigration(report("legacy", false))
   assert.equal(report("validate").machineName, "Order")
   assert.deepEqual(report("eval").results.lookup, lookup)
   assert.equal(report("diagram").mermaid, mermaid)
@@ -88,7 +101,7 @@ async function* frames(stdout) {
   }
 }
 
-export async function checkLsp(cwd, bin, consumer, order) {
+export async function checkLsp(cwd, bin, consumer, order, legacyOrder) {
   const server = spawn(process.execPath, [bin, "--stdio"], {
     cwd,
     timeout: 20000,
@@ -159,14 +172,22 @@ export async function checkLsp(cwd, bin, consumer, order) {
               contentChanges: [{ text: order.replace("lookup ->", "lookup strategy sum ->") }],
             }),
           )
+        } else if (step === 5) {
+          assert.ok(errors.some((error) => /fails.*first/.test(error.message)))
+          send(
+            message("textDocument/didChange", {
+              textDocument: { uri, version: 3 },
+              contentChanges: [{ text: legacyOrder }],
+            }),
+          )
         } else {
-          assert.ok(errors.some((error) => /failure.*first/.test(error.message)))
+          assert.ok(errors.some((error) => /failure.*fails/.test(error.message)))
           send(message("shutdown", null, 2))
         }
         step++
       } else if (response.id === 2) {
         assert.ok(ready)
-        assert.equal(step, 6)
+        assert.equal(step, 7)
         assert.equal(response.result, null)
         send(message("exit"))
         assert.equal((await closed)[0], 0)

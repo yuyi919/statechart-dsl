@@ -46,18 +46,20 @@
 | 异步调用                 | 部分 | `createAsyncLogic` 将 input 元组展开为位置参数，末尾追加 AbortSignal。宿主返回 Promise，退出状态时须响应取消 | [调用生成器](../packages/statechart-compiler/src/v6/invoke.ts)                                                             |
 | 完成与失败               | 支持 | invoke 内的 onDone、onError 可用守卫与动作。成功交付 Err 走 onDone。Pure 拒绝值为 unknown，Effect 保留 Cause | [调用测试](../packages/statechart-compiler/tests/invoke.test.ts)                                                           |
 | Effect 入口              | 支持 | `emit-pkg --effect` 生成独立子路径。按槽位限制服务，按别名推导实际依赖，最多十条调用边                       | [绑定手册](EMIT-PKG.md#effect-与服务绑定)、[安装验收](../scripts/smoke-effect-pkg.mjs)                                     |
-| 操作契约                 | 支持 | Actor 可声明 failure。Actor 和 Action 的 requires 限制 Effect 服务，Guard 和 Delay 保持纯同步                | [支付查询](DSL-SYNTAX.md#操作契约与命名延迟)、[契约测试](../packages/statechart-compiler/tests/operation-contract.test.ts) |
+| 操作契约                 | 支持 | Effect Actor 省略 `fails` 时 E 为 never。Actor 和 Action 用 `requires` 限制服务，Guard 和 Delay 纯同步       | [支付查询](DSL-SYNTAX.md#操作契约与命名延迟)、[契约测试](../packages/statechart-compiler/tests/operation-contract.test.ts) |
 | 身份与快照               | 缺口 | 无自定义调用 id、systemId 或 onSnapshot。children 别名仅用于绑定                                             | `Invoke`                                                                                                                   |
 | 子机复用与其他逻辑       | 部分 | 仅 emit-pkg 支持同目录子机。具名传参，按别名绑定，退出调用态取消。无跨目录或任意外部逻辑来源                 | [子机消费者](../packages/statechart-compiler/tests/child-consumer.mts.txt)                                                 |
 | 启动、订阅、持久化与检查 | 宿主 | 工厂返回绑定逻辑。宿主创建和停止实例、订阅并管理快照。尚无异步子机跨重启恢复保证                             | [模拟时钟](../packages/statechart-compiler/tests/simulate.test.ts)、[恢复探针](../experiments/xstate-v6/probes/README.md)  |
 
 [恢复实验](../experiments/xstate-v6/probes/README.md)仅验证同一进程内的 JSON 往返。在父子机完成竞态中，完整 Durable 检查点能保留排队的完成事件，单独保存快照可能丢失该事件。中断并恢复挂起的调用可能重复外部写入。版本不匹配的快照会被拒绝，直接重放旧事件仍可能产生不同结果。
 
+`fails unknown` 允许任意业务失败。省略 `fails` 仍可使用 `onError`。Effect 的缺陷和自中断也会经 `EffectFailure` 传入原始 Cause。父机取消时执行清理，不补发完成或错误事件。
+
 ## StateClause 扩展与验证边界
 
 - `outline` 与 MCP 的 `outline_sc` 共享[结构检查](../CONTRIBUTING.md#读取结构投影)。只为可用纯数据表达的简单扁平机器提供 JSON 定义，`dataOnly` 不代表已验证宿主行为。需要实现槽时，诊断指出名称与源码位置。见[真实 Actor 对照](../packages/statechart-compiler/tests/structure.test.ts)。
 - [订单风控](../examples/models/basics/risk-order.sc)和[情绪输入](../examples/models/basics/emotion-intake.sc)使用 facts、ruleset 及模式匹配。[规则生成器](../packages/statechart-compiler/src/v6/rules.ts)支持 first、collect、sum、max。每次进入 `match` 决策只求值一次，分支判断和动作绑定复用同一结果。不同决策各自求值。
-- [订单校验](../examples/models/features/order-check.sc)用 `choice` 解构嵌套的查询结果与业务错误。内建泛型、名义 `error` 和 first 的 `failure` 签名要求 v6。v5 仍支持[同名用户声明](../packages/statechart-compiler/tests/builtin-adt.test.ts)。
+- [订单校验](../examples/models/features/order-check.sc)用 `choice` 解构嵌套的查询结果与业务错误。内建泛型、名义 `error` 和 first 的 `fails` 签名要求 v6。v5 仍支持[同名用户声明](../packages/statechart-compiler/tests/builtin-adt.test.ts)。
 - [静态诊断](../packages/statechart-compiler/tests/machine-values.test.ts)检查机器输入、赋值与终态结果，重复写键报错，转移动作读取同一补丁写入的字段时警告。显式 v5 拒绝这些新增语法以及[状态输入与约束](DSL-SYNTAX.md#状态输入与-typestate-约束)、[纯路由与容器完成](DSL-SYNTAX.md#纯路由与容器完成)、[声明式控制流](DSL-SYNTAX.md#超时无目标转移重入与历史)、[内部事件与对外通知](DSL-SYNTAX.md#公开事件内部事件与对外通知)及[命名延迟](DSL-SYNTAX.md#操作契约与命名延迟)。
 - [规则差分测试](../packages/statechart-compiler/tests/rule-differential.test.ts)对照 AOT 与[浏览器解释器](../packages/statechart-compiler/src/runtime/live-rules.ts)。函数式机器导出含 `@code` 的 JSON 后，XState CLI 返回 `EVALUATOR_REQUIRED`。复现纯数据对照、类型正负例与 Actor 轨迹见[四层验证](../CONTRIBUTING.md#xstate-v6-四层验证)。
 - 升级 XState 或修改[语法](../packages/statechart-compiler/src/language/statechart.langium)、[校验器](../packages/statechart-compiler/src/language/statechart-validator.ts)或生成器时同步复核基线。新增支持附可编译样例或产物，涉及时序、退出和取消时附运行断言。

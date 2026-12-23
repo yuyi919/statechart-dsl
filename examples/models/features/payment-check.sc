@@ -13,7 +13,7 @@ machine PaymentCheck {
     waitMs: number = 1500
   }
   events { LOOKUP(orderId: string) CANCEL }
-  actors { lookup(orderId: string): Promise<Reply> failure LookupError requires Billing, Audit }
+  actors { lookup(orderId: string): Promise<Reply> fails LookupError requires Billing, Audit }
   actions { record(receipt: string) requires Audit }
   delays { retry deadline }
 

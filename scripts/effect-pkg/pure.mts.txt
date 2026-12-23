@@ -44,8 +44,26 @@ assert.equal(errors[0], rejection)
 // @ts-expect-error even a typed failure contract permits arbitrary Promise rejections
 implementPaymentFlow({ actors, actions: { record(_error: { reason: string }) {} } })
 
+// An omitted fails clause does not constrain Promise rejection.
+const rejected = implementLookup({
+  actors: { query: async () => { throw rejection } },
+  actions: {
+    record(error) {
+      // @ts-expect-error the host must narrow unknown even when the actor omits fails
+      const typed: Timeout = error
+      errors.push(error)
+    },
+  },
+})
+errors.length = 0
+const rejectedActor = createActor(rejected).start()
+await toPromise(rejectedActor)
+assert.equal(rejectedActor.getSnapshot().value, "failed")
+assert.equal(errors.length, 1)
+assert.equal(errors[0], rejection)
+
 for (const result of [Result.Ok(Option.Some("paid")), Result.Ok(Option.None), Result.Err(Timeout())]) {
-  const logic = implementLookup({ actors: { query: async () => result } })
+  const logic = implementLookup({ actions: { record(value) { assert.equal(value, result) } }, actors: { query: async () => result } })
   const lookup = createActor(logic).start()
   assert.equal(await toPromise(lookup), result)
   assert.equal(lookup.getSnapshot().value, "done")

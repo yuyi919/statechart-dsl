@@ -8,7 +8,7 @@ machine PaymentStatus {
   }
   actions {
     requestPayment(currency: string)
-    showFailure(reason: string)
+    showFailure(failure: string)
     showReceipt(receipt: string)
   }
 

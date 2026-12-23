@@ -78,6 +78,8 @@ Web 用生成的机器创建 XState Actor。机器处理事件时用 `assign` �
 
 ## 试用 Effect 支付
 
+升级旧模型时，将 Actor 和规则集的 `failure E` 子句改为 `fails E`，保留 `requires`。Effect Actor 省略 `fails` 时失败类型默认为 `never`。若原实现需要任意业务失败，请显式写 `fails unknown`。
+
 运行 `pnpm run example:effect` 查看 Node 演示，或启动 Playground 后打开[支付与取消](http://127.0.0.1:5173/#effect)。发起支付后切换备用通道，观察主通道的中断日志，再完成备用扣款。也可以勾选恢复选项后拒绝主通道扣款，对照 `Effect.catchTag` 与 `onError` 的处理结果。两端共享同一套[生成包绑定](examples/packages/effect-consumer/src/bindings.ts)，详见[工作区 Effect 结账](docs/EMIT-PKG.md#工作区-effect-结账)。
 
 ## 试用主备支付
@@ -138,7 +140,7 @@ JS
 )
 ```
 
-机器输入、终态输出、转移赋值、状态参数、状态约束、`choice`、容器 `onDone`、[超时、无目标转移、重入、历史与标签](docs/DSL-SYNTAX.md#超时无目标转移重入与历史)、[内部事件与对外通知](docs/DSL-SYNTAX.md#公开事件内部事件与对外通知)及[命名延迟](docs/DSL-SYNTAX.md#操作契约与命名延迟)只支持 v6。显式选择 v5 会拒绝生成含这些语法的机器。内建 `Option`、`Result`、名义 `error` 和规则集的 `failure` 也要求 `--target v6`。旧模型自定义的 `data Result` 仍按原声明解析。原有的 `ctx.input` 和 `event.output` 等字段访问仍可使用。
+机器输入、终态输出、转移赋值、状态参数、状态约束、`choice`、容器 `onDone`、[超时、无目标转移、重入、历史与标签](docs/DSL-SYNTAX.md#超时无目标转移重入与历史)、[内部事件与对外通知](docs/DSL-SYNTAX.md#公开事件内部事件与对外通知)及[命名延迟](docs/DSL-SYNTAX.md#操作契约与命名延迟)只支持 v6。显式选择 v5 会拒绝生成含这些语法的机器。内建 `Option`、`Result`、名义 `error` 和规则集的 `fails` 也要求 `--target v6`。旧模型自定义的 `data Result` 仍按原声明解析。原有的 `ctx.input` 和 `event.output` 等字段访问仍可使用。
 
 需要继续使用旧绑定时，在同一终端用 `--target v5` 重新生成，并在外部消费项目安装 `xstate@5.19.2`。两个目标都导入 `xstate`，仓内的 `xstate-v5` 开发别名仅供测试。
 

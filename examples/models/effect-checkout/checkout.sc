@@ -6,7 +6,7 @@ machine PaymentFlow {
   context { receipt: string = input.id }
   output: string
   actions { record(error: unknown) }
-  actors { charge(id: string): Promise<string> failure PaymentDeclined requires PaymentGateway, Standby }
+  actors { charge(id: string): Promise<string> fails PaymentDeclined requires PaymentGateway, Standby }
   initial charging
   state charging {
     invoke charge(ctx.receipt) {

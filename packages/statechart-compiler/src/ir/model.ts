@@ -86,7 +86,7 @@ export function operationContract(actor: Extract<SlotIR, { kind: "actor" }>): Op
       type.kind === "named" && type.name === "Promise" && type.args.length === 1
         ? type.args[0]!
         : type,
-    failure: actor.failure ?? { kind: "named", name: "unknown", args: [] },
+    failure: actor.failure ?? { kind: "named", name: "never", args: [] },
     requirements: actor.requirements ?? [],
   }
 }

@@ -139,7 +139,11 @@ GuardDecl:
 
 ActorDecl:
     name=Identifier ('(' params+=Param (',' params+=Param)* ')')? ':' returnType=TypeExpr
-    ('failure' failure=TypeExpr)? Requirements?;
+    FailureClause? Requirements?;
+
+// Recognize the removed spelling only for a targeted migration diagnostic.
+fragment FailureClause:
+    ('fails' | legacyFailure=LEGACY_FAILURE) failure=TypeExpr;
 
 fragment Requirements:
     'requires' requirements+=Identifier (',' requirements+=Identifier)*;
@@ -149,7 +153,7 @@ Param:
 
 // Lightweight Pattern-Matching Ruleset with Multi-Hit Strategy
 RulesetDecl:
-    'ruleset' name=Identifier ('strategy' strategy=RuleStrategy)? '->' returnType=TypeExpr ('failure' failure=TypeExpr)? '{'
+    'ruleset' name=Identifier ('strategy' strategy=RuleStrategy)? '->' returnType=TypeExpr FailureClause? '{'
         arms+=RuleArm+
     '}';
 
@@ -380,7 +384,7 @@ Identifier returns string:
 
 ActionName returns string:
     ID | 'input' | 'output' | 'assign' | 'choice' | 'tags' | 'timeout' | 'history' | 'deep' | 'shallow' | 'reenter'
-    | 'internalEvents' | 'emitted' | 'raise' | 'emit' | 'services' | 'failure' | 'delays' | 'error';
+    | 'internalEvents' | 'emitted' | 'raise' | 'emit' | 'services' | 'fails' | LEGACY_FAILURE | 'delays' | 'error';
 
 PathSegment returns string:
     Identifier | 'facts' | 'strategy' | 'first' | 'collect' | 'sum' | 'max';
@@ -393,6 +397,7 @@ QualifiedName returns string:
 
 hidden terminal WS: /\s+/;
 terminal Duration: /[0-9]+(ms|s|m|h)/;
+terminal LEGACY_FAILURE: /failure\b/;
 terminal ID: /[_a-zA-Z][\w_]*/;
 terminal INT returns number: /[0-9]+/;
 terminal STRING: /"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/;

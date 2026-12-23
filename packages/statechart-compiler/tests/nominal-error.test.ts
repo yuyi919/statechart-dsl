@@ -34,7 +34,7 @@ test("errors have their own module and machine IR, keep contextual identifiers a
     error Local(error: string)
     context { error: Local = Local("bad") }
     events { GO(error: Failure) }
-    actors { lookup: Promise<string> failure Failure }
+    actors { lookup: Promise<string> fails Failure }
     ruleset read -> string { event.error is Declined(reason: r) => r _ => ctx.error.error }
     ruleset detail -> Local { _ => Local("missing") }
   }`,
@@ -71,7 +71,7 @@ test.each(["Timeout", "Timeout(1)", "Declined()", 'Declined("limit",false)'])(
 )
 
 test.each([
-  "actors { read: string failure Secret }",
+  "actors { read: string fails Secret }",
   "actors { read: Promise<Envelope> }",
   "input { detail: Envelope }",
   "events { GO(x: Envelope) }",

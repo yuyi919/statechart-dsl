@@ -10,6 +10,9 @@ async function guide(format: "system-prompt" | "full-manual", file: string) {
   const result = await new StatechartMcpServer().callTool("get_sc_syntax_guide", { format })
   const text = result.content[0]!.text
   expect(text).toBe(readFileSync(resolve(import.meta.dirname, "..", file), "utf8"))
+  expect(text).toContain("`E = never`")
+  expect(text).toContain("`fails unknown`")
+  expect(text).toContain("`-> T fails E`")
   return Array.from(text.matchAll(/^\s*`{3}sc\n([\s\S]*?)^\s*`{3}/gm), (match) => match[1])
 }
 async function checkExample(source: string, file: string, factory: string) {

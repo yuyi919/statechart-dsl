@@ -50,6 +50,7 @@ import {
   isNewtypeDecl,
   isParallelState,
   isRecordType,
+  type ActorDecl,
   type ActionCall,
   type CallOrPathValue,
   type ConstructorPattern,
@@ -87,7 +88,8 @@ export function registerValidationChecks(services: StatechartServices): void {
     CallOrPathValue: [validator.checkConstructorReference],
     ConstructorPattern: [validator.checkConstructorReference],
     RecordType: [validator.checkRecordNoReservedFields],
-    RulesetDecl: [validator.checkRulesetWildcardPosition],
+    ActorDecl: [checkFailureClause],
+    RulesetDecl: [checkFailureClause, validator.checkRulesetWildcardPosition],
     MatchArm: [validator.checkMatchArmActionBindings],
     Machine: [
       validator.checkPrivateTypes,
@@ -115,6 +117,14 @@ export function registerValidationChecks(services: StatechartServices): void {
     Invoke: [validator.checkInvokeArgCount],
   }
   registry.register(checks, validator)
+}
+
+function checkFailureClause(node: ActorDecl | RulesetDecl, accept: ValidationAcceptor) {
+  if (node.legacyFailure)
+    accept("error", "The 'failure' clause was removed. Use 'fails' instead.", {
+      node,
+      property: "legacyFailure",
+    })
 }
 
 // Allow one insertion, deletion or substitution, but avoid guessing between ties.
@@ -445,7 +455,7 @@ export class StatechartValidator {
     const strategy = ruleset.strategy ?? "first"
     if (ruleset.failure) {
       if (strategy !== "first") {
-        accept("error", "A ruleset with 'failure' requires strategy 'first'.", {
+        accept("error", "A ruleset with 'fails' requires strategy 'first'.", {
           node: ruleset,
           property: "failure",
         })
