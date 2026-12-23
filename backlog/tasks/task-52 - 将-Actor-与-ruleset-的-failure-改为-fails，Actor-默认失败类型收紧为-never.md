@@ -1,11 +1,11 @@
 ---
 id: TASK-52
 title: 将 Actor 与 ruleset 的 failure 改为 fails，Actor 默认失败类型收紧为 never
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-23T03:49:52Z'
-updated_date: '2026-12-23T04:40:36Z'
+updated_date: '2026-12-23T04:43:00Z'
 labels: []
 dependencies:
   - TASK-51
@@ -20,10 +20,10 @@ TASK-51 验收后另开 feat 分支。requires 保持原样。迁移独立语法
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 ActorDecl 和 RulesetDecl 使用 fails，允许上下文标识符 fails 与普通标识符 failure，旧语法给出迁移提示。
-- [ ] #2 省略 fails 的 Actor 在 Effect 中 E=never，Effect.fail 类型负例与 fails unknown 正例。保留 onError，验证 Pure rejection、Effect Defect、自中断和父机取消语义。规则未声明 fails 仍返回 T。
-- [ ] #3 迁移所有 .sc、Effect 示例及烟测、生成物、ADR 0007、DSL-SYNTAX、EMIT-PKG、XSTATE-COVERAGE、系统提示与对应测试。
-- [ ] #4 通过 pnpm run verify、node scripts/check-generated.mjs、node scripts/smoke-emit-pkg.mjs 和 node scripts/smoke-effect-pkg.mjs。
+- [x] #1 ActorDecl 和 RulesetDecl 使用 fails，允许上下文标识符 fails 与普通标识符 failure，旧语法给出迁移提示。
+- [x] #2 省略 fails 的 Actor 在 Effect 中 E=never，Effect.fail 类型负例与 fails unknown 正例。保留 onError，验证 Pure rejection、Effect Defect、自中断和父机取消语义。规则未声明 fails 仍返回 T。
+- [x] #3 迁移所有 .sc、Effect 示例及烟测、生成物、ADR 0007、DSL-SYNTAX、EMIT-PKG、XSTATE-COVERAGE、系统提示与对应测试。
+- [x] #4 通过 pnpm run verify、node scripts/check-generated.mjs、node scripts/smoke-emit-pkg.mjs 和 node scripts/smoke-effect-pkg.mjs。
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -41,4 +41,12 @@ TASK-51 验收后另开 feat 分支。requires 保持原样。迁移独立语法
 基线 origin/master 39a9151，Node 26.15.0、pnpm 12.29.0、Vite+ 1.10.0。先在旧实现执行新增浏览器产物断言，pnpm run test:packages 复现旧子句 ok=true。独立真实宿主省略 Lookup.query 的子句后，smoke-effect-pkg 报 TS2344 与 TS2578，证实原 E 非 never 且接受 Effect.fail。
 
 独立 medium 审查 40ee40c 发现无参 fails 后接与类型同名、带参数或 requires 的槽位被误诊。先复现 3 项失败，修复后 operation-contract 34/34。保留显式类型引用的局部解析，文档说明 unknown 遮蔽。隐式 never 即使有同名私有类型仍生成原生 never。首轮 verify 678/678、23/23。Chromium 156 桌面 1280 和移动视口 390 实测 #effect 主备切换、取消、拒绝和恢复，#payment 业务拒绝和重试，#harbor 调频错误，切回支付成功。
+
+独立 medium 复审 9152f1d 对照 origin/master，无阻塞，实际 dist/browser.mjs 13 项通过。修复后 Linux pnpm run verify 70 文件 681/681、任务图 23/23，无超时。pnpm run example:effect 七场景通过。node scripts/smoke-emit-pkg.mjs 与 node scripts/smoke-effect-pkg.mjs 通过，验证实际安装后 JS/DTS、品牌和 E 正负例、根与 rules 依赖隔离、Promise 拒绝、Cause 缺陷及自中断、父取消与迟到结果、资源清理。真实 effect 4.2.1 和 @xstate/effect 1.0.0-beta.6。干净检出 node scripts/check-generated.mjs、git diff --check、backlog doctor 通过。最终构建复测 Chromium 三页双视口通过。
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+Actor 与 first 规则集统一使用 fails，旧子句给出迁移错误。Actor 默认 E 为 never，保留 requires、onError 和 Result.Err 成功通道。已同步语言产物、示例、指南、描述符及测试。Linux 验收通过，未运行 Windows、macOS 或远端 CI。只交付 feat/fails-contract，待维护者确认合并。
+<!-- SECTION:FINAL_SUMMARY:END -->
