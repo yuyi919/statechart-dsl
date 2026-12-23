@@ -36,6 +36,7 @@ async function run() {
     folders: workspace.workspaceFolders?.length ?? 0,
   }
   assert.equal(report.folders, dev ? 2 : 0)
+  if (dev) assert.equal(report.trusted, false)
   const ext = vscode.extensions.getExtension("stateclause.stateclause")
   assert.ok(ext)
   assert.equal(
