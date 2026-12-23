@@ -1,4 +1,6 @@
 import { builtinVariant } from "./builtin-adt.js"
+import { checkErrorBinding } from "./error-binding.js"
+import { checkMissingEventFields } from "./missing-event-field.js"
 import { childInvoke } from "./child-invokes.js"
 import { builtinTypeArity } from "./value-types.js"
 import {
@@ -87,7 +89,7 @@ export function registerValidationChecks(services: StatechartServices): void {
     ErrorDecl: [validator.checkErrorFields],
     NamedTypeRef: [validator.checkNamedTypeRef],
     CallOrPathValue: [validator.checkConstructorReference],
-    ConstructorPattern: [validator.checkConstructorReference],
+    ConstructorPattern: [validator.checkConstructorReference, checkErrorBinding],
     RecordType: [validator.checkRecordNoReservedFields],
     ActorDecl: [checkFailureClause],
     RulesetDecl: [checkFailureClause, validator.checkRulesetWildcardPosition],
@@ -98,6 +100,7 @@ export function registerValidationChecks(services: StatechartServices): void {
       checkOperations,
       validator.checkMachineHasInitial,
       validator.checkEventFields,
+      checkMissingEventFields,
       validator.checkRulesetNames,
       validator.checkUniqueStateNames,
       validator.checkUnreachableTopStates,
@@ -484,14 +487,6 @@ export class StatechartValidator {
       }
     }
 
-    if (strategy === "first" && !ruleset.arms.some((arm) => arm.wildcard)) {
-      accept(
-        "warning",
-        `Ruleset '${ruleset.name}' (strategy 'first') has no wildcard '_' fallback and may throw at runtime.`,
-        { node: ruleset, property: "name" },
-      )
-    }
-
     for (const arm of ruleset.arms) {
       if (seenWildcard) {
         if (strategy === "first") {
@@ -519,6 +514,20 @@ export class StatechartValidator {
       if (arm.wildcard) {
         seenWildcard = true
       }
+    }
+    if (seenWildcard) return
+    if (strategy === "first") {
+      accept(
+        "warning",
+        `Ruleset '${ruleset.name}' (strategy 'first') has no wildcard '_' fallback and may throw at runtime.`,
+        { node: ruleset, property: "name" },
+      )
+    } else if (strategy === "max") {
+      accept(
+        "warning",
+        `Ruleset '${ruleset.name}' (strategy 'max') has no wildcard '_' fallback and returns 0 when no arm matches. Confirm that 0 is intended or specify an explicit fallback.`,
+        { node: ruleset, property: "name", code: "max-without-fallback" },
+      )
     }
   }
 

@@ -1,7 +1,7 @@
 import { rulesetReturnType } from "./ruleset-result.js"
 import { renderTypeExpr } from "./render-type.js"
 import { builtinVariant } from "./builtin-adt.js"
-import { AstUtils, type ValidationAcceptor } from "langium"
+import { AstUtils, type AstNode, type ValidationAcceptor } from "langium"
 import { checkCoverage, selectorResult } from "./pattern-coverage.js"
 import { bindingName, resolveConstructor } from "./constructors.js"
 import {
@@ -68,6 +68,7 @@ import { checkChoice, checkChoiceCycles } from "./choice.js"
 import { StateEntry } from "./state-entry.js"
 import { collectMachineFacts, sortFactsTopologically } from "./facts-utils.js"
 import {
+  collectPatternBindings,
   getModuleSymbols,
   typeDeclaration,
   machineTypes,
@@ -77,6 +78,31 @@ import {
 import { literalType, ValueTypes, type ValueType } from "./value-types.js"
 
 type Scope = Map<string, ValueType>
+
+// Only inspect rejected reads. Valid outer bindings may share a name with a
+// pattern inside a boolean expression, and remain visible outside that pattern.
+function crossesBooleanBinding(node: CallOrPathValue, name: string): boolean {
+  if (node.isCall) return false
+  const names = new Set<string>()
+  function collect(expr: RuleExpr) {
+    if (isRuleBinaryExpr(expr)) {
+      collect(expr.left)
+      collect(expr.right)
+    } else if (isRuleUnaryNot(expr)) collect(expr.operand)
+    else if (isRuleCompareOrMatch(expr)) collectPatternBindings(expr.pattern, names)
+  }
+  for (let child: AstNode = node; child.$container; child = child.$container) {
+    const parent = child.$container
+    if (isRuleBinaryExpr(parent)) collect(parent.left === child ? parent.right : parent.left)
+    if (isRuleArm(parent) && parent.result === child) {
+      let condition = parent.condition
+      while (isRuleUnaryNot(condition)) condition = condition.operand
+      if (isRuleBinaryExpr(condition)) collect(condition)
+    }
+    if (names.has(name)) return true
+  }
+  return false
+}
 
 function outerValue(node: CallOrPathValue) {
   while (isCallOrPathValue(node.$container)) node = node.$container
@@ -297,8 +323,8 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     accept("error", "Machine output requires a top-level final state.", { node: output })
   }
 
-  // Rule event fields are available across event variants. Missing values
-  // remain a runtime concern and are checked against each result parameter.
+  // Rule expressions can read the union of event fields. Required result
+  // paths are checked separately, including each constructor parameter.
   const ruleEvent = hookEvent()
   const rules: Scope = new Map(runtime)
   rules.set("event", ruleEvent)
@@ -327,6 +353,14 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     }
     const ctor = resolveConstructor(types.declarations, node.path)
     const params = ctor?.params
+    if ((!params || ctor.error) && crossesBooleanBinding(node, root!)) {
+      accept(
+        "error",
+        `Pattern binding '${root}' is unavailable across 'and' or 'or'. Read '${root}' in the pattern's 'where' condition or the result of a top-level 'is' arm. Split alternatives into separate arms.`,
+        { node, property: "path", code: "pattern-binding-out-of-scope" },
+      )
+      return
+    }
     if (!params) {
       const message =
         scope === staticScope

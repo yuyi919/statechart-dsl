@@ -10,7 +10,7 @@ Evaluation Result 是规则集的规范求值结果。Rule Contribution 是参�
 
 first 只写命中结果，collect 按序逐项导出，重复值保留各自来源，空数组无主事实。两者均不发贡献。聚合主结果的 origin 为 statechart:<machine>.<ruleset>，tags 为策略和命中 ID。逐项结果及贡献指向 statechart:<machine>.<ruleId>。ruleId 只在同版本内稳定，长期记录应附版本。ADT 按 tag 和声明顺序的标量载荷展开。当前事实参数只接受字符串、布尔和有限数字。遇到 null、嵌套对象等无法表示的值时整个导出明确抛出 TypeError，调用者仍可读取原始求值轨迹。
 
-first 编写时始终以 _ 兜底，缺失保持警告，无命中时抛错。sum、max、collect 的空结果分别为 0、0、[]。省略冗余的 _ => 0。显式默认值只在无命中时生效，保留 wildcard 轨迹但不产生贡献。max 全负数取其中最大值。无命中的 sum 和 max 仍导出规范结果。
+first 编写时始终以 _ 兜底，缺失保持警告，无命中时抛错。sum、max、collect 的空结果分别为 0、0、[]。`sum` 可省略冗余的 `_ => 0`。按 [ADR 0010](0010-rule-diagnostics.md)，`max` 缺 `_` 时在声明处警告，尤其要核实负数域的零是否具有业务意义。需要区分无样本和实测值时可保留空轨迹。显式默认值只在无命中时生效，保留 wildcard 轨迹但不产生贡献。max 全负数取其中最大值。无命中的 sum 和 max 仍导出规范结果。
 
 ## 结论与证据
 

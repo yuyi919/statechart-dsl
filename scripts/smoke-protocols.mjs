@@ -8,6 +8,16 @@ function message(method, params, id) {
   return JSON.stringify({ jsonrpc: "2.0", method, params, id })
 }
 
+export const ambiguous = `error Timeout
+error Denied(reason: string)
+machine Check {
+  events { REPLY(reply: Result<string, Timeout | Denied>) }
+  ruleset expired -> boolean {
+    event.reply is Result.Err(Timeout) => true
+    _ => false
+  }
+}`
+
 export function checkMigration(report) {
   assert.equal(report.ok, false)
   assert.ok(
@@ -120,6 +130,7 @@ export async function checkLsp(cwd, bin, consumer, order, legacyOrder) {
     for await (const response of frames(server.stdout)) {
       if (response.id === 1) {
         assert.ok(response.result.capabilities.textDocumentSync)
+        assert.ok(response.result.capabilities.codeActionProvider)
         ready = true
         send(message("initialized", {}))
         send(
@@ -180,14 +191,51 @@ export async function checkLsp(cwd, bin, consumer, order, legacyOrder) {
               contentChanges: [{ text: legacyOrder }],
             }),
           )
-        } else {
+        } else if (step === 6) {
           assert.ok(errors.some((error) => /failure.*fails/.test(error.message)))
+          send(
+            message("textDocument/didChange", {
+              textDocument: { uri, version: 4 },
+              contentChanges: [{ text: ambiguous }],
+            }),
+          )
+        } else if (step === 7) {
+          assert.equal(errors.length, 1)
+          assert.equal(errors[0].code, "ambiguous-error-binding")
+          send(
+            message(
+              "textDocument/codeAction",
+              {
+                textDocument: { uri },
+                range: errors[0].range,
+                context: { diagnostics: errors, only: ["quickfix"] },
+              },
+              3,
+            ),
+          )
+        } else {
+          assert.deepEqual(errors, [])
           send(message("shutdown", null, 2))
         }
         step++
+      } else if (response.id === 3) {
+        const edits = response.result.map((action) => action.edit.changes[uri][0])
+        assert.deepEqual(edits.map((edit) => edit.newText).sort(), ["Timeout()", "_"])
+        const { range, newText } = edits.find((edit) => edit.newText === "Timeout()")
+        const lines = ambiguous.split("\n")
+        const line = lines[range.start.line]
+        assert.equal(line.slice(range.start.character, range.end.character), "Timeout")
+        lines[range.start.line] =
+          line.slice(0, range.start.character) + newText + line.slice(range.end.character)
+        send(
+          message("textDocument/didChange", {
+            textDocument: { uri, version: 5 },
+            contentChanges: [{ text: lines.join("\n") }],
+          }),
+        )
       } else if (response.id === 2) {
         assert.ok(ready)
-        assert.equal(step, 7)
+        assert.equal(step, 9)
         assert.equal(response.result, null)
         send(message("exit"))
         assert.equal((await closed)[0], 0)

@@ -19,6 +19,8 @@ import {
   isInputSection,
   isOutputSection,
   type NamedTypeRef,
+  type ConstructorPattern,
+  type RecordPatternField,
   isChoiceArm,
   isRecordPattern,
   isRulesetDecl,
@@ -75,7 +77,7 @@ export function sharedTypes(model?: Model): readonly TopLevelDecl[] {
 
 // Resolve a type at its declaration site, even when a different machine
 // projects a nested field from a child's signature.
-export function typeDeclaration(ref: NamedTypeRef): TopLevelDecl | undefined {
+export function typeDeclaration(ref: NamedTypeRef | ConstructorPattern): TopLevelDecl | undefined {
   const owner = AstUtils.getContainerOfType(ref, isMachine)
   const local = owner?.typeDecls.find((d) => d.name === ref.name)
   if (local) return local
@@ -113,39 +115,35 @@ export function machineTypes(machine: Machine, model: Model = machine.$container
   return [...model.declarations, ...machine.typeDecls, ...importedTypes(model, machine).keys()]
 }
 
-export function collectPatternBindings(pattern: Pattern | undefined, out: Set<string>): void {
-  if (!pattern) return
+function* patternBindings(pattern?: Pattern): Iterable<ConstructorPattern | RecordPatternField> {
   if (isRecordPattern(pattern)) {
     for (const field of pattern.fields) {
-      if (field.pattern) {
-        collectPatternBindings(field.pattern, out)
-      } else {
-        out.add(field.name)
-      }
+      if (field.pattern) yield* patternBindings(field.pattern)
+      else yield field
     }
-    return
+  } else if (isConstructorPattern(pattern)) {
+    if (bindingName(pattern)) yield pattern
+    for (const arg of pattern.args) yield* patternBindings(arg.pattern)
   }
-  if (isConstructorPattern(pattern)) {
-    const binding = bindingName(pattern)
-    if (binding) out.add(binding)
-    for (const arg of pattern.args) collectPatternBindings(arg.pattern, out)
-  }
+}
+
+export function collectPatternBindings(pattern: Pattern | undefined, out: Set<string>): void {
+  for (const binding of patternBindings(pattern)) out.add(binding.name)
 }
 
 // Only a direct 'is' condition binds variables for its arm's result.
 // Nested patterns still bind inside their own 'where' clauses.
-function isBoundValue(node: AstNode, name: string): boolean {
-  const bindings = new Set<string>()
+export function resolvePatternBinding(node: AstNode, name: string) {
   for (let child = node; child.$container; child = child.$container) {
     const parent = child.$container
-    if (isMatchArm(parent) || isChoiceArm(parent)) collectPatternBindings(parent.pattern, bindings)
-    if (isRuleCompareOrMatch(parent) && parent.whereClause === child)
-      collectPatternBindings(parent.pattern, bindings)
+    let pattern: Pattern | undefined
+    if (isMatchArm(parent) || isChoiceArm(parent)) pattern = parent.pattern
+    if (isRuleCompareOrMatch(parent) && parent.whereClause === child) pattern = parent.pattern
     if (isRuleArm(parent) && parent.result === child && isRuleCompareOrMatch(parent.condition))
-      collectPatternBindings(parent.condition.pattern, bindings)
-    if (bindings.has(name)) return true
+      pattern = parent.condition.pattern
+    if (!pattern) continue
+    for (const binding of patternBindings(pattern)) if (binding.name === name) return binding
   }
-  return false
 }
 
 const valueRoots = new Set(["ctx", "context", "event", "facts"])
@@ -158,7 +156,7 @@ export function referencedTypeName(node: AstNode): string | undefined {
   const name = node.path?.split(".")[0]
   // Calls resolve constructors even when a pattern binding shadows the value path.
   if (node.isCall) return name
-  if (!name || valueRoots.has(name) || isBoundValue(node, name)) return undefined
+  if (!name || valueRoots.has(name) || resolvePatternBinding(node, name)) return undefined
   return name
 }
 

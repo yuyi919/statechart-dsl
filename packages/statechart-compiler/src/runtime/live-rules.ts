@@ -1,3 +1,4 @@
+import { compareRuleValues, evaluateLiteral } from "../language/rule-values.js"
 import { liveErrorGuards, patternReads } from "./error-guards.js"
 import { bindingName } from "../language/constructors.js"
 import { buildTypeRegistry, type TypeRegistry } from "../language/rule-types.js"
@@ -6,22 +7,18 @@ import { normalizeDiagnostics } from "./diagnostics.js"
 import { EmptyFileSystem, URI, type LangiumDocument } from "langium"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
 import {
-  isBooleanLiteral,
   isCallOrPathValue,
   isConstructorPattern,
   isLiteralPattern,
   isLiteralValue,
   isNamedPatternArg,
   isNullValue,
-  isNumberLiteral,
   isRecordPattern,
   isRuleBinaryExpr,
   isRuleCompareOrMatch,
   isRuleUnaryNot,
-  isStringLiteral,
   isWildcardPattern,
   type FactDecl,
-  type Literal,
   type Machine,
   type Model,
   type Pattern,
@@ -36,6 +33,7 @@ import { createStatechartServices, type StatechartServices } from "../language/s
 export type RuleStrategyKind = "first" | "collect" | "sum" | "max"
 
 export interface LiveDiagnostic {
+  readonly code?: string | number
   readonly severity: "error" | "warning" | "info"
   readonly message: string
   readonly line: number
@@ -691,23 +689,7 @@ function evaluateRuleExpr(
     }
     if (cm.compOp && cm.right) {
       const rhs = evaluateValueExpr(cm.right, input, facts, locals, types, budget)
-      if (cm.compOp === "==") return subj === rhs
-      if (cm.compOp === "!=") return subj !== rhs
-      const bothStr = typeof subj === "string" && typeof rhs === "string"
-      const a = bothStr ? subj : Number(subj)
-      const b = bothStr ? rhs : Number(rhs)
-      switch (cm.compOp) {
-        case ">=":
-          return a >= b
-        case "<=":
-          return a <= b
-        case ">":
-          return a > b
-        case "<":
-          return a < b
-        default:
-          return false
-      }
+      return compareRuleValues(cm.compOp, subj, rhs)
     }
     return Boolean(subj)
   }
@@ -862,11 +844,4 @@ function readPath(target: unknown, fields: readonly string[]): unknown {
     curr = (curr as Record<string, unknown>)[key]
   }
   return curr
-}
-
-function evaluateLiteral(lit: Literal): string | number | boolean {
-  if (isStringLiteral(lit)) return lit.value
-  if (isNumberLiteral(lit)) return lit.negative ? -lit.value : lit.value
-  if (isBooleanLiteral(lit)) return lit.value === "true"
-  return ""
 }

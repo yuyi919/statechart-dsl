@@ -57,7 +57,7 @@ type PaymentError = PaymentDeclined | Timeout
 
 - `Result.Ok(id)` 绑定字符串。
 - `Result.Err(PaymentDeclined(reason))` 绑定字符串原因。
-- `Result.Err(Timeout())` 只匹配超时。无参构造和位置模式均须写括号，`Result.Err(Timeout)` 会把任意错误绑定到变量 `Timeout`。
+- `Result.Err(Timeout())` 只匹配超时。无参构造和位置模式均须写括号，`Result.Err(Timeout)` 会把任意错误绑定到变量 `Timeout`。按 [ADR 0010](0010-rule-diagnostics.md)，与可见零参错误同名的绑定未读取时报错，读取时警告并建议改名。
 
 位置和具名嵌套均递归检查。事件 `match` 和纯路由 `choice` 共享覆盖判据，选择器每次决策只求值一次。`PaymentDeclined("limit")` 仅覆盖一种原因，后续通用拒付分支合法。`is` 只做匹配，成功绑定不泄漏到失败路径。
 

@@ -101,9 +101,10 @@ ruleset scoreDelta strategy sum -> number {
 - Comparisons: `==`, `!=`, `>=`, `<=`, `>`, `<`.
 - Pattern matching in rules: `<expr> is <Pattern> [where <RuleExpr>]`.
   - Patterns: `_`, literals / `null`, `{ field: pattern, shorthand }`, `Type.Variant(pos1, _)` or `Type.Variant(field: pattern)`.
-  - `where` clauses can reference bindings introduced by the pattern on the same arm.
+  - Keep a binding-producing `is` at the top of its rule arm. Write `event.t is Tone.Loud(n) where n > 1 => n`. An outer `and` or `or` loses that binding. Use separate arms for independent alternatives.
 - Prefer ending `first` with `_ => ...`. Omitting it triggers a warning on the ruleset, and evaluation throws if no arm matches. See section 10 for `choice`.
-- For `sum`, omit redundant `_ => 0`. The no-match defaults for `sum`, `max` and `collect` are `0`, `0` and `[]`. Only write a final fallback for a custom no-match value. A fallback never competes with negative matches in `max`. It appears in the trace but contributes no rule_contribution fact.
+- `sum` and `collect` default to `0` and `[]`. A `max` without `_` warns and defaults to `0` on a miss, even for negative candidates. Choose a meaningful fallback or retain the warning for an empty `matchedArms` trace. Fallbacks never compete with actual hits. An explicit fallback adds a wildcard trace and no contribution.
+- With `A(n: number)` and `B`, guard a required result using `event.type == "A" => event.n` and a fallback. A provable missing field warns. Reading it in a required result throws, even through copied facts or a constructor like `Option.Some(event.n)`.
 - Avoid reserved ruleset names `rule_contribution` and names starting with `fact_`. Use `event.type` or declared parameters. Invoke branches also expose `event.output` in `onDone` and `event.error` in `onError`.
 
 ## 7. States, Transitions, `entry`/`exit`, `invoke`, and `match`
@@ -514,7 +515,7 @@ machine OrderCheck {
 - `Option.Some(0)` is a hit. `Option.None` is a miss. A missing required payload throws. Use `Option<number | undefined>` if `Option.Some` must carry a possibly missing number.
 - Only `first` (including the default) permits `-> T fails E`. It means `-> Result<T, E>`. Return a complete Result on every arm. There is no implicit wrapping. A plain `first` signature `-> T` returns `T` directly. Use explicit Result for `collect`. A returned `Result.Err` is a normal match. A successful actor returning it goes to `onDone`.
 - Declare nominal `error` types at module scope if public signatures use them, even indirectly through aliases or containers. Their values have `_tag` and the declared fields, with no `_adt`.
-- Qualify built-in constructors. Match all cases, including nested payloads. In `Result.Err(Timeout)`, `Timeout` binds any error. Write `Timeout()` to test the zero-field variant.
+- Qualify built-in constructors. Match all cases, including nested payloads. With `error Timeout` in scope, `Result.Err(Timeout)` binds any error. An unused binding is an Error. Write `Result.Err(Timeout())` to match only timeout or `Result.Err(_)` to ignore the payload. A read binding warns. Rename it and its uses, e.g. `Result.Err(problem)`.
 - Use v6 for this model. `toReasonerFacts` rejects nested objects such as `Result.Err(PaymentDeclined("limit"))` with a TypeError. Read the original trace for nested values.
 
 ## 16. Common Mistakes to Avoid

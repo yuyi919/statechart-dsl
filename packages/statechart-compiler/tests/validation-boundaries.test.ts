@@ -7,6 +7,72 @@ import {
 import { StatechartMcpServer } from "../src/mcp/server.js"
 import { normalizeDiagnostics } from "../src/runtime/diagnostics.js"
 
+test("max warns at its name independently of the sign of the candidates", async () => {
+  const source = `machine Peaks {
+  ruleset positive strategy max -> number { true => 2 }
+  ruleset negative strategy max -> number { false => -5 }
+  ruleset explicit strategy max -> number { false => -5 _ => -10 }
+  ruleset total strategy sum -> number { true => 1 }
+  ruleset list strategy collect -> number[] { true => 1 }
+}`
+  const report = await validateStatechartSource(source)
+  expect(report).toMatchObject({ ok: true, warningCount: 2, errorCount: 0 })
+  expect(report.diagnostics).toEqual(
+    ["positive", "negative"].map((name, i) => ({
+      code: "max-without-fallback",
+      severity: "warning",
+      message: expect.stringMatching(new RegExp(`'${name}'.*max.*'_' .*0.*match`)),
+      line: i + 2,
+      column: 11,
+      endLine: i + 2,
+      endColumn: 11 + name.length,
+    })),
+  )
+  const live = await loadLiveRules(source)
+  assert(live.ok)
+  expect(live.warnings).toEqual(report.diagnostics)
+})
+
+test("unavailable bindings under negation and colliding error names still get the scope hint", async () => {
+  const report = await validateStatechartSource(`error Timeout
+    machine M {
+      events { GO(x: Option<number>) }
+      ruleset r -> number { not (event.x is Option.Some(n)) and n > 0 => n _ => 0 }
+      ruleset s -> number { (event.x is Option.Some(Timeout)) and Timeout > 0 => Timeout _ => 0 }
+      ruleset t -> number { not (event.x is Option.Some(n) and true) => n _ => 0 }
+    }`)
+  expect(report.diagnostics.filter((d) => d.code === "pattern-binding-out-of-scope")).toHaveLength(
+    5,
+  )
+})
+
+test.each(["and", "or"])("a binding cannot escape across %s", async (op) => {
+  const model = (condition: string, result = "n") => `data Tone { Loud(v: number) }
+machine Levels {
+  events { GO(t: Tone) }
+  ruleset level -> number { | ${condition} => ${result} | _ => 0 }
+}`
+  const pattern = "event.t is Tone.Loud(n)"
+  const source = model(`(${pattern}) ${op} n > 1`)
+  const report = await validateStatechartSource(source)
+  expect(report.ok).toBe(false)
+  expect(report.diagnostics).toHaveLength(2)
+  for (const d of report.diagnostics) {
+    expect(d).toMatchObject({
+      code: "pattern-binding-out-of-scope",
+      severity: "error",
+      message: expect.stringMatching(/'n'.*where/),
+    })
+    expect(source.split("\n")[d.line - 1]!.slice(d.column - 1, d.endColumn - 1)).toBe("n")
+  }
+  const guarded = model(`${pattern} where n > 1 ${op} n == 0`)
+  expect((await validateStatechartSource(guarded)).diagnostics).toEqual([])
+  const typo = model(`${pattern} ${op} other > 1`, "1")
+  expect((await validateStatechartSource(typo)).diagnostics).toMatchObject([
+    { message: "Unknown or unavailable value 'other'." },
+  ])
+})
+
 const valid = `type User = { name: string }
 machine Dispatch {
  events { GO(user: User) STOP(amount: number) }

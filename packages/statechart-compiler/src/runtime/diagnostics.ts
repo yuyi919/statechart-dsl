@@ -9,6 +9,7 @@ export function normalizeDiagnostics(
   return Object.freeze(
     (document.diagnostics ?? []).map((diag): LiveDiagnostic =>
       Object.freeze({
+        ...(diag.code !== undefined && { code: diag.code }),
         severity: diag.severity === 1 ? "error" : diag.severity === 2 ? "warning" : "info",
         message: typeof diag.message === "string" ? diag.message : diag.message.value,
         line: diag.range.start.line + 1,

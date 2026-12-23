@@ -13,7 +13,7 @@ import { createRequire, isBuiltin } from "node:module"
 import { join, relative } from "node:path"
 import { runInNewContext } from "node:vm"
 import { build } from "vite-plus"
-import { checkLsp, checkMcp, checkMigration } from "./smoke-protocols.mjs"
+import { ambiguous, checkLsp, checkMcp, checkMigration } from "./smoke-protocols.mjs"
 
 const read = (path) => readFileSync(path, "utf8")
 const manifest = (dir) => JSON.parse(read(join(dir, "package.json")))
@@ -188,6 +188,7 @@ export async function checkBrowser(stage) {
     `
     import {evalStatechartSource, validateStatechartSource} from "@stateclause/compiler/browser"
     export const migration = validateStatechartSource(${JSON.stringify(legacyOrder)})
+    export const binding = validateStatechartSource(${JSON.stringify(ambiguous)})
     export const result = evalStatechartSource(${JSON.stringify(sample)},${JSON.stringify(input)})
   `,
   )
@@ -199,7 +200,7 @@ export async function checkBrowser(stage) {
     build: { write: false, minify: false, lib: { entry, formats: ["iife"], name: "Smoke" } },
   })
   const [{ output }] = bundle
-  const { result, migration } = runInNewContext(output[0].code + "\nSmoke", {
+  const { result, migration, binding } = runInNewContext(output[0].code + "\nSmoke", {
     TextEncoder,
     TextDecoder,
     URL,
@@ -209,6 +210,8 @@ export async function checkBrowser(stage) {
     console,
   })
   assert.equal((await result).results.score.value, 7)
+  assert.equal((await binding).ok, false)
+  assert.equal((await binding).diagnostics[0].code, "ambiguous-error-binding")
   checkMigration(await migration)
 }
 
@@ -231,6 +234,14 @@ export async function checkCommands(stage, dest, runtime) {
   }
   // Use only examples installed with the standalone skill and the local CLI.
   const examples = join(dest, "dist/skills/stateclause/examples")
+  const validation = JSON.parse(
+    run([bin("cli"), "validate", join(examples, "triage.sc"), "--json"]),
+  )
+  assert.equal(validation.ok, true)
+  assert.deepEqual(
+    validation.files[0].diagnostics.map(({ code }) => code),
+    ["max-without-fallback"],
+  )
   const triage = JSON.parse(
     run([
       bin("cli"),
@@ -294,6 +305,25 @@ export async function checkCommands(stage, dest, runtime) {
   assert.ok(legacy.includes("const $builder = /*#__PURE__*/ setup("))
   assert.ok(legacy.includes("export const sampleMachine = /*#__PURE__*/ $builder.createMachine("))
   const scenario = checkOrder(run, bin("cli"), stage)
+  writeFileSync(join(stage, "binding.sc"), ambiguous)
+  assert.throws(
+    () => run([bin("cli"), "check", "binding.sc"]),
+    (err) => {
+      assert.equal(err.status, 1)
+      assert.match(err.stderr, /Timeout\(\)/)
+      return true
+    },
+  )
+  assert.throws(
+    () => run([bin("cli"), "validate", "binding.sc", "--json"]),
+    (err) => {
+      assert.equal(err.status, 1)
+      const report = JSON.parse(err.stdout)
+      assert.equal(report.ok, false)
+      assert.equal(report.files[0].diagnostics[0].code, "ambiguous-error-binding")
+      return true
+    },
+  )
   const prompt = join(dest, "prompts/statechart-system-prompt.md")
   const guides = {
     "system-prompt": read(

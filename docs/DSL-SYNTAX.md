@@ -265,13 +265,15 @@ ruleset <规则名> [strategy first | collect | sum | max] -> <返回类型> [fa
 | `first`（默认） | 按顺序返回**第一条**命中分支     | 最终状态分类（如 `Mood`）        | 建议以 `\| _ => ...` 结尾，否则全不命中时运行期会抛错（Validator 会警告）；`_` 后的分支不可达并触发警告 |
 | `collect`       | 收集**所有**命中分支的结果为数组 | 打标签（如 `tags -> string[]`）  | 无命中默认值为 `[]`，写 `_ => "neutral"` 则为 `["neutral"]`                                             |
 | `sum`           | 对所有命中分支求和               | 累加增量（如 `scoreDelta`）      | 返回类型必须是 `number`，无命中时默认返回 `0`                                                           |
-| `max`           | 取所有命中分支最大值             | 取情绪峰值（如 `peakIntensity`） | 返回类型必须是 `number`；0 条命中且无 `_` 时返回 `0`                                                    |
+| `max`           | 取所有命中分支最大值             | 取情绪峰值（如 `peakIntensity`） | 返回类型必须是 `number`。缺少 `_` 时在声明处警告（Warning），无命中时默认返回 `0`                       |
 
 `collect` 支持两种声明方式。写 `strategy collect -> string`（元素类型）或上例的 `strategy collect -> string[]`（数组类型），每个命中分支都返回一个字符串，最终得到 `string[]`。数组声明只剥去一层来检查分支类型。
 
 `first`（含默认策略）写 `-> T` 时直接返回 `T`。仅该策略支持 `-> T fails E`，等价于 `-> Result<T, E>`。每一臂都要返回完整的 Result，编译器不会自动补 `Ok`。`collect` 可显式写 `-> Result<T, E>`，按顺序收集各次命中的结果并保留重复值。规则返回 `Err` 仍算命中，不触发 `onError`。零命中的 `first` 和耗尽求值预算仍会报错。
 
-`sum` 省略冗余的 `_ => 0`。多命中策略只在没有条件命中时使用显式兜底。无命中默认值不参与比较，例如 `max` 命中 -20、-10 时，写了 `_ => 10` 仍返回 -10。显式兜底保留 wildcard 轨迹，省略时命中列表为空，两者都不导出贡献。规则集名称不能重复或占用 `rule_contribution`、`fact_` 前缀。
+`sum` 可省略冗余的 `_ => 0`。多命中策略只在没有条件命中时使用显式兜底。例如 `max` 命中 -20、-10 时，即使写了 `_ => 10` 仍返回 -10。若所有分支都未命中，隐式的 `0` 可能大于任何有效样本。遇到 `max-without-fallback`，先确认业务上如何表示缺少样本。需要保留空的 `matchedArms` 时可接受警告。显式写 `_ => 0` 会多一条 wildcard 轨迹。两种兜底均不导出贡献。
+
+规则集名称不能重复或占用 `rule_contribution`、`fact_` 前缀。
 
 可引用整个 `event`、`event.type` 或本机任一事件声明的参数。嵌套路径只检查首层。`invoke` 的 `onDone` 额外允许 `event.output`，`onError` 额外允许 `event.error`。
 
@@ -285,7 +287,7 @@ ruleset count -> number {
 ruleset maybeCount -> number | undefined { _ => event.n }
 ```
 
-若改写成 `ruleset count -> number { _ => event.n }`，收到 B 时会抛出 `TypeError: Missing required value: count#0 event.n`。`#0` 指第一条分支。直接读取、经 facts 转取和嵌套路径都适用。条件中读取缺失字段仍得到 `undefined`。
+若改写成 `ruleset count -> number { _ => event.n }`，校验器会在必填读取处警告 `missing-event-field`。当某个已声明事件一定会命中该分支、又缺少对应的首层字段时，诊断会列出一个这样的事件。无法确定分支是否可达或只涉及更深层结构差异时仍需运行时检查。收到 B 时会抛出 `TypeError: Missing required value: count#0 event.n`。`#0` 指第一条分支。直接读取、经 facts 转取和嵌套路径都适用。条件中读取缺失字段仍得到 `undefined`。
 
 检查依据是命中分支的结果类型、`collect` 的元素类型，或 `data`、`newtype`、`error`、`Option`、`Result` 构造参数各自的类型。类型别名会展开。允许 `undefined` 的类型包括包含它的联合类型，以及 `unknown`、`any`、`void`。外层结果可选不会放宽构造参数的要求。升级现有脚本时，请检查直接返回某个事件特有字段的分支。
 
@@ -296,7 +298,7 @@ ruleset maybeCount -> number | undefined { _ => event.n }
 - 逻辑：`or`、`and`、`!` / `not`、圆括号 `(...)`（优先级：`!` > `and` > `or`）
 - 比较：`==`、`!=`、`>=`、`<=`、`>`、`<`
 - 模式匹配：`is <Pattern> [where <RuleExpr>]`
-  - 当需要在返回值里引用 `is` 解构出的变量（如 `sev`）时，把额外条件写进 `where`：
+  - 模式变量只对当前 `where` 条件和顶层 `is` 规则臂的返回值可见。跨 `and` 或 `or` 读取会报 `pattern-binding-out-of-scope`。把同一个模式的附加条件移进 `where`，独立的备选路径拆成多条规则臂。
     ```sc
     // ✅ 正确：is 作为顶层条件，额外条件放 where 里
     | ctx.tone is Tone.Harsh(sev) where sev >= 85 and facts.isLowTrust => sev
@@ -712,6 +714,8 @@ machine OrderCheck {
 把[完整示例](../examples/models/features/order-check.sc)保存到独立目录。未过期且金额为 500 时，会员得到 `Result.Ok(10)`，非会员查无折扣，沿用初值并得到 `Result.Ok(0)`。金额为 501 时返回 `Result.Err(PaymentDeclined("limit"))`。过期优先返回 `Result.Err(Timeout())`。
 
 `match` 与 `choice` 每次决策只求值一次。`Result.Err(PaymentDeclined(why))` 把原因绑定给当前分支。写成 `PaymentDeclined("limit")` 只能覆盖该原因。无参错误的构造与位置模式都要写 `Timeout()`，`Result.Err(Timeout)` 会把任意错误绑定给名为 `Timeout` 的变量。Actor 成功交付 `Result.Err(...)` 时仍走 `onDone`。
+
+若嵌套模式中的裸绑定与可见的零参名义错误同名，`ambiguous-error-binding` 会定位到该名字。未读取时校验报错（Error），`statechart-cli check` 退出码为 1。仅匹配超时写 `Result.Err(Timeout())`，忽略任意错误写 `Result.Err(_)`。若在条件或分支结果中读取了该绑定，校验只发警告（Warning），可将其改为 `problem` 并同步引用。[编辑器快速修复](VSCODE.md)不会自动改变原有匹配。
 
 ### 导出推理事实
 

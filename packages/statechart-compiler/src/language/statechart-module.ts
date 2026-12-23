@@ -1,5 +1,13 @@
+import { ErrorBindingCodeActions } from "./error-binding.js"
 import { ModuleDocumentBuilder } from "./module-symbols.js"
-import { type Module, inject, URI, DefaultWorkspaceManager, type FileSystemNode } from "langium"
+import {
+  type Module,
+  inject,
+  URI,
+  DefaultWorkspaceManager,
+  EmptyFileSystem,
+  type FileSystemNode,
+} from "langium"
 import {
   createDefaultModule,
   createDefaultSharedModule,
@@ -24,6 +32,13 @@ export const StatechartModule: Module<
   StatechartServices,
   PartialLangiumServices & StatechartAddedServices
 > = {
+  lsp: {
+    CodeActionProvider: (services) =>
+      new ErrorBindingCodeActions(
+        services,
+        () => createStatechartServices(EmptyFileSystem).shared.workspace,
+      ),
+  },
   references: {
     ScopeProvider: (services) => new StatechartScopeProvider(services),
   },

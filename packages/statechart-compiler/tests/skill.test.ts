@@ -2,7 +2,7 @@ import { readdirSync, readFileSync } from "node:fs"
 import { dirname, join, resolve, sep, win32 } from "node:path"
 import { expect, test } from "vite-plus/test"
 import { parse } from "yaml"
-import { validateStatechartSource } from "../src/browser.js"
+import { evalStatechartSource, validateStatechartSource } from "../src/browser.js"
 import { loadDocuments } from "../src/cli/cli-util.js"
 import { builtinTypeArity } from "../src/language/value-types.js"
 
@@ -73,10 +73,33 @@ test("every sc fence in the entry and its references validates in isolation", as
   expect(count).toBeGreaterThan(0)
 })
 
-test("all bundled .sc files link and validate with their own directory as the module", async () => {
+const triage = join(root, "examples/triage.sc")
+
+test("all bundled .sc files link with only the documented peak warning", async () => {
   const models = files.filter((file) => file.endsWith(".sc"))
   expect(models.length).toBeGreaterThan(0)
   for (const doc of await loadDocuments(models)) {
-    expect(doc.diagnostics, doc.uri.fsPath).toEqual([])
+    if (doc.uri.fsPath === triage) {
+      expect(doc.diagnostics).toMatchObject([
+        { severity: 2, code: "max-without-fallback", message: expect.stringContaining("'peak'") },
+      ])
+    } else expect(doc.diagnostics, doc.uri.fsPath).toEqual([])
+  }
+})
+
+test("Triage keeps its negative peak and distinguishes a missing sample by the empty trace", async () => {
+  const source = read(triage)
+  for (const [score, repeat, value, ids] of [
+    [80, true, -2, ["peak#0", "peak#1"]],
+    [69, true, -5, ["peak#1"]],
+    [69, false, 0, []],
+  ] as const) {
+    const report = await evalStatechartSource(source, {
+      context: { limit: 70 },
+      event: { type: "REPORT", score, repeat },
+    })
+    expect(report.ok).toBe(true)
+    expect(report.results.peak?.value).toBe(value)
+    expect(report.results.peak?.matchedArms.map((arm) => arm.ruleId)).toEqual(ids)
   }
 })
