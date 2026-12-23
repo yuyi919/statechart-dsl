@@ -21,7 +21,7 @@ function output(actor: Actor, machine: MachineIR) {
 }
 
 function failureType(actor: Actor, machine: MachineIR) {
-  // The implicit never is a TypeScript primitive even if a local alias shares its name.
+  // Only an explicit failure type can reference a machine-local declaration.
   return emitType(operationContract(actor).failure, actor, actor.failure ? machine : undefined)
 }
 

@@ -191,15 +191,15 @@ test("the Web example modules emit all machines with rules and actors", async ()
   }
 }, 15000)
 
-test("timer guards and hooks observe v5 event names even with a Readonly alias", async ({
+test("timer guards and hooks observe v5 event names with a context type alias", async ({
   onTestFinished,
 }) => {
   const { source } = fixture(onTestFinished)
   writeFileSync(
     source,
-    `type Readonly = string
+    `type Label = string
 machine Clock {
-  context { label: Readonly = "test" }
+  context { label: Label = "test" }
   actions { log(label: string) }
   guards { allow(label: string) }
   initial top

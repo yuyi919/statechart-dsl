@@ -188,7 +188,7 @@ JS
 )
 ```
 
-机器输入、终态输出、转移赋值、状态参数、状态约束、`choice`、容器 `onDone`、[超时、无目标转移、重入、历史与标签](docs/DSL-SYNTAX.md#超时无目标转移重入与历史)、[内部事件与对外通知](docs/DSL-SYNTAX.md#公开事件内部事件与对外通知)及[命名延迟](docs/DSL-SYNTAX.md#操作契约与命名延迟)只支持 v6。显式选择 v5 会拒绝生成含这些语法的机器。内建 `Option`、`Result`、名义 `error` 和规则集的 `fails` 也要求 `--target v6`。旧模型自定义的 `data Result` 仍按原声明解析。原有的 `ctx.input` 和 `event.output` 等字段访问仍可使用。
+机器输入、终态输出、转移赋值、状态参数、状态约束、`choice`、容器 `onDone`、[超时、无目标转移、重入、历史与标签](docs/DSL-SYNTAX.md#超时无目标转移重入与历史)、[内部事件与对外通知](docs/DSL-SYNTAX.md#公开事件内部事件与对外通知)及[命名延迟](docs/DSL-SYNTAX.md#操作契约与命名延迟)只支持 v6。显式选择 v5 会拒绝生成含这些语法的机器。内建 `Option`、`Result`、名义 `error` 和规则集的 `fails` 也要求 `--target v6`。顶层与机内声明都不能覆盖[内建类型](docs/adr/0008-reserved-names.md)。旧模型需将自定义的 `data Result` 改名为 `data PaymentResult` 等，并同步更新引用。原有的 `ctx.input` 和 `event.output` 等字段访问仍可使用。
 
 需要继续使用旧绑定时，在同一终端用 `--target v5` 重新生成，并在外部消费项目安装 `xstate@5.19.2`。两个目标都导入 `xstate`，仓内的 `xstate-v5` 开发别名仅供测试。
 

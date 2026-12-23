@@ -35,6 +35,6 @@ Web 当前只展示事实种子，并未写入推理库。种子转 Term、版�
 
 ## 内建容器与名义错误
 
-按 [ADR 0007](adr/0007-builtin-adt-errors.md)，校验器、outline、浏览器和 IR 共用[规则有效返回类型](../packages/statechart-compiler/src/language/ruleset-result.ts)。默认或显式 `first` 的 `-> T fails E` 在 `RulesetIR.returnType` 中表示为 `Result<T, E>`。用户声明优先，旧 `data Result` 保留原身份，同作用域再使用内建泛型或对应语法糖会报冲突。
+按 [ADR 0007](adr/0007-builtin-adt-errors.md)，校验器、outline、浏览器和 IR 共用[规则有效返回类型](../packages/statechart-compiler/src/language/ruleset-result.ts)。默认或显式 `first` 的 `-> T fails E` 在 `RulesetIR.returnType` 中表示为 `Result<T, E>`。按 [ADR 0008](adr/0008-reserved-names.md)，声明校验统一使用 `builtinTypeArity`。顶层和机内类型均不能覆盖内建类型，包括 `Option` 和 `Result`。
 
 v6 按需导出结构化的 `Option` 和 `Result`。独立包可互传载荷兼容的容器。名义错误以独立的 `error` 节点进入 IR，生成类型保留声明品牌。两包各自声明的 `Timeout` 即使装入容器也不能混用。公开契约引用的错误须放在模块顶层，别名、联合或嵌套容器都不能暴露机内私有错误。见[跨包类型测试](../scripts/effect-pkg/cross-package.mts.txt)。

@@ -10,19 +10,19 @@ import { createStatechartServices, type Model } from "../src/index.js"
 
 const payment = `machine PaymentFlow {
   input { orderId: OrderId attempts: number }
-  output: Result
+  output: PaymentResult
   initial done
-  final done output Result.Paid
+  final done output PaymentResult.Paid
 }`
-const shared = "newtype OrderId = string data Result { Paid Declined }"
+const shared = "newtype OrderId = string data PaymentResult { Paid Declined }"
 function checkout(
   args = "attempts: input.count, orderId: ctx.input",
   branch = "onDone -> done assign { receipt = event.output }",
   extra = "",
 ) {
   return `machine Checkout {
-    context { input: OrderId = OrderId("1") receipt: Result = Result.Declined }
-    actions { save(value: Result) }
+    context { input: OrderId = OrderId("1") receipt: PaymentResult = PaymentResult.Declined }
+    actions { save(value: PaymentResult) }
     actors { primary: string }
     initial active(2)
     state active(count: number) {
@@ -88,7 +88,7 @@ test("child branch values are checked in assignments, calls and targets", async 
     (
       await errors(
         checkout(undefined, "onDone -> done / save(event.output)"),
-        payment.replace("output: Result", "").replace("output Result.Paid", ""),
+        payment.replace("output: PaymentResult", "").replace("output PaymentResult.Paid", ""),
       )
     )?.join(),
   ).toMatch(/event.output.*child.sc/)
@@ -210,6 +210,9 @@ test("validate referenced input and output signatures without importing unrelate
       )
     )?.join(),
   ).toMatch(/other.sc.*Unknown type 'Missing'/)
+  expect(
+    (await errors(caller, "machine B { type unknown = string output: unknown }"))?.join(),
+  ).toMatch(/child.sc.*built-in type 'unknown'/)
   expect(await errors(caller, "machine B { type Unused = Missing }")).toEqual([])
   expect(
     await errors(checkout(), payment.replace("input {", "type X = string type X = number input {")),
@@ -231,7 +234,7 @@ test("a caller cannot rely on an ambiguous child signature", async () => {
     ],
     [payment.replace("output:", "input { id: string } output:"), /Duplicate input section/],
     [
-      payment.replace("output: Result", "output: Result output: number"),
+      payment.replace("output: PaymentResult", "output: PaymentResult output: number"),
       /Duplicate output declaration/,
     ],
   ] as const) {
@@ -244,7 +247,7 @@ test("a caller cannot rely on an ambiguous child signature", async () => {
 
 test("child completions respect action parameter types even when the parent declares output events", async () => {
   const caller = checkout(undefined, "onDone -> done / save(event.output)").replace(
-    "actions { save(value: Result)",
+    "actions { save(value: PaymentResult)",
     "events { E(output: number) } actions { save(value: number)",
   )
   expect((await errors(caller))?.join()).toMatch(/event.output.*not assignable.*number.*child.sc/)

@@ -162,17 +162,14 @@ export function referencedTypeName(node: AstNode): string | undefined {
   return name
 }
 
-// Include type-only references and constructor-only expressions. A private
-// declaration shadows the built-in only inside its own machine.
+// Include type-only references and constructor-only expressions. Validated
+// declarations cannot shadow a built-in type.
 export function usedBuiltins(declarations: readonly TopLevelDecl[], machines: readonly Machine[]) {
   const used = new Set<string>()
   for (const root of [...declarations, ...machines]) {
     for (const node of AstUtils.streamAllContents(root)) {
       const name = referencedTypeName(node)
-      if (!name || !builtinArities.has(name)) continue
-      const owner = isMachine(root) ? root : root.$container
-      if (isMachine(owner) && owner.typeDecls.some((d) => d.name === name)) continue
-      if (!declarations.some((d) => isModel(d.$container) && d.name === name)) used.add(name)
+      if (name && builtinArities.has(name)) used.add(name)
     }
   }
   return [...used]

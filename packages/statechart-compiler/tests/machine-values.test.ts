@@ -3,13 +3,13 @@ import { loadLiveRules, validateStatechartSource } from "../src/browser.js"
 
 const checkout = `type Receipt = string | null
 type Order = { id: string, amount: number }
-type Result = Promise<{ code: string }>
+type PaymentReply = Promise<{ code: string }>
 newtype Note = Receipt
 machine Checkout {
   input { order: Order }
   output: Receipt
   context { id: string = input.order.id receipt: Receipt = null amount: number = 0 }
-  actors { pay: Result }
+  actors { pay: PaymentReply }
   actions { audit(note: Note) }
   initial paying
   state paying {

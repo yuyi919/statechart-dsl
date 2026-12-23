@@ -384,10 +384,11 @@ Identifier returns string:
 
 ActionName returns string:
     ID | 'input' | 'output' | 'assign' | 'choice' | 'tags' | 'timeout' | 'history' | 'deep' | 'shallow' | 'reenter'
-    | 'internalEvents' | 'emitted' | 'raise' | 'emit' | 'services' | 'fails' | LEGACY_FAILURE | 'delays' | 'error';
+    | 'internalEvents' | 'emitted' | 'raise' | 'emit' | 'services' | 'fails' | LEGACY_FAILURE | 'delays' | 'error'
+    | 'strategy' | RuleStrategy;
 
 PathSegment returns string:
-    Identifier | 'facts' | 'strategy' | 'first' | 'collect' | 'sum' | 'max';
+    Identifier | 'facts';
 
 PathTail returns string:
     PathSegment | 'type';

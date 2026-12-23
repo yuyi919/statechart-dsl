@@ -9,6 +9,30 @@ const ruleTest = test.each(["v5", "v6"] as const)
 
 type RuleModule = Record<string, (input: LiveEvalInput) => unknown>
 
+ruleTest("%s distinguishes strategy keywords from names and field paths", async (target) => {
+  const src = `machine Stats {
+    context { first: number = 1 }
+    events { GO(max: number) }
+    facts { sum = ctx.first }
+    ruleset strategy strategy first -> number { _ => facts.sum }
+    ruleset collect strategy collect -> number[] {
+      | event.type == "GO" => ctx.first
+      | event.max > 0 => event.max
+    }
+    ruleset sum strategy sum -> number { | facts.sum > 0 => facts.sum | event.max > 0 => event.max }
+    ruleset max strategy max -> number { | facts.sum > 0 => facts.sum | event.max > 0 => event.max }
+  }`
+  const live = await loadLiveRules(src)
+  assert(live.ok, JSON.stringify(live.diagnostics))
+  const aot = await compileFixture<RuleModule>(src, target)
+  const input = { context: { first: 3 }, event: { type: "GO", max: 7 } }
+  const expected = { strategy: 3, collect: [3, 7], sum: 10, max: 7 }
+  for (const [name, value] of Object.entries(expected)) {
+    expect(live.bundle.evaluateRuleset(name, input).value).toEqual(value)
+    expect(aot[`evalRule_${name}`]!(input)).toEqual(value)
+  }
+})
+
 test.each(["v5", "v6", "browser"] as const)(
   "%s reads string lengths in conditions and required results",
   async (target) => {

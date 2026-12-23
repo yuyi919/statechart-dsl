@@ -165,12 +165,15 @@ export type ActionName =
   | "reenter"
   | "services"
   | "shallow"
+  | "strategy"
   | "tags"
   | "timeout"
+  | RuleStrategy
   | string
 
 export function isActionName(item: unknown): item is ActionName {
   return (
+    isRuleStrategy(item) ||
     item === "input" ||
     item === "output" ||
     item === "assign" ||
@@ -189,6 +192,7 @@ export function isActionName(item: unknown): item is ActionName {
     item === "fails" ||
     item === "delays" ||
     item === "error" ||
+    item === "strategy" ||
     (typeof item === "string" && (/[_a-zA-Z][\w_]*/.test(item) || /failure\b/.test(item)))
   )
 }
@@ -1283,18 +1287,10 @@ export function isParenType(item: unknown): item is ParenType {
   return reflection.isInstance(item, ParenType.$type)
 }
 
-export type PathSegment = "collect" | "facts" | "first" | "max" | "strategy" | "sum" | Identifier
+export type PathSegment = "facts" | Identifier
 
 export function isPathSegment(item: unknown): item is PathSegment {
-  return (
-    isIdentifier(item) ||
-    item === "facts" ||
-    item === "strategy" ||
-    item === "first" ||
-    item === "collect" ||
-    item === "sum" ||
-    item === "max"
-  )
+  return isIdentifier(item) || item === "facts"
 }
 
 export type PathTail = "type" | PathSegment

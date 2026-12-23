@@ -18,11 +18,11 @@ test("single-machine v6 exposes its constructors and transitively referenced sib
   await parse("type Key = string type Other = number machine Neighbor {}", {
     documentUri: "file:///a/id.sc",
   })
-  await parse("data Result { Ok(id: Key) Failed }", { documentUri: "file:///a/types.sc" })
+  await parse("data Outcome { Ok(id: Key) Failed }", { documentUri: "file:///a/types.sc" })
   const doc = await parse(
     `machine Main {
-      newtype Local = Result
-      ruleset decide -> Local { _ => Local(Result.Ok("x")) }
+      newtype Local = Outcome
+      ruleset decide -> Local { _ => Local(Outcome.Ok("x")) }
     }`,
     { documentUri: "file:///a/main.sc", validation: true },
   )
@@ -32,7 +32,7 @@ test("single-machine v6 exposes its constructors and transitively referenced sib
   expect(code).toContain("export function implementMain")
   expect(code).toContain("export const rulesMain")
   expect(code).toContain("export type Key")
-  expect(code).toContain("export const Result")
+  expect(code).toContain("export const Outcome")
   expect(code).toContain("export const Local")
   expect(code).not.toMatch(/Neighbor|Other|mainMachine/)
   expect(compileMachineToXState(machine, undefined, "v5")).toContain("export const mainMachine")

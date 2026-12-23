@@ -5579,6 +5579,17 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "Keyword",
             "value": "error"
+          },
+          {
+            "$type": "Keyword",
+            "value": "strategy"
+          },
+          {
+            "$type": "RuleCall",
+            "rule": {
+              "$ref": "#/rules@44"
+            },
+            "arguments": []
           }
         ]
       },
@@ -5603,26 +5614,6 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "Keyword",
             "value": "facts"
-          },
-          {
-            "$type": "Keyword",
-            "value": "strategy"
-          },
-          {
-            "$type": "Keyword",
-            "value": "first"
-          },
-          {
-            "$type": "Keyword",
-            "value": "collect"
-          },
-          {
-            "$type": "Keyword",
-            "value": "sum"
-          },
-          {
-            "$type": "Keyword",
-            "value": "max"
           }
         ]
       },

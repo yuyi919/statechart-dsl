@@ -38,5 +38,5 @@ ls "$tmp/package/templates/packages/extension"
 ## 宿主行为
 
 - 在包含旧子句的文件中，TextMate 将 `fails` 标为关键字。迁移诊断精确覆盖 `failure`，未保存改为 `fails` 后清除。测试调用 VS Code 内部的 `_workbench.captureSyntaxTokens`，升级宿主时应核对该命令。
-- 对探针中的 `on GO`，跳转返回事件声明，引用两处、重命名两处、文档符号两项、补全一项。该位置悬停为空。这里验证了事件引用，`checkout.sc` 的子机 `PaymentFlow` 尚无定义跳转。可打开 `payment.sc`，在文档符号中定位它。子机导航范围见 DRAFT-11。
+- 对探针中的 `on GO`，跳转返回事件声明，引用两处、重命名两处、文档符号两项、补全一项。该位置悬停为空。这里验证了事件引用，`checkout.sc` 的子机 `PaymentFlow` 尚无定义跳转。可打开 `payment.sc`，在文档符号中定位它。子机和类型的引用与重命名可能漏改调用处，枚举成员与字段访问也缺少完整的引用关联。重命名限定路径时需核对前缀，例如将 `Flow.Pending` 改为 `Flow.Accepted` 时应保留 `Flow.`。相关导航、查找引用和安全重命名由 TASK-58 跟进。
 - 同时打开 checkout.sc 和 payment.sc，等待符号返回，再在未保存的 payment.sc 中改名 PaymentFlow，验证 checkout.sc 报错并在撤销后清除。第二个根目录包含空格和中文，测试新增类型、未保存改名、撤销并关闭、移至其他根、移回和删除。切换为纯文本会触发文档关闭并清理诊断。关闭标签页时编辑器可能暂时保留缓冲区。

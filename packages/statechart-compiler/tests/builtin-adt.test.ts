@@ -2,6 +2,7 @@ import { EmptyFileSystem } from "langium"
 import { parseHelper } from "langium/test"
 import { expect, test } from "vite-plus/test"
 import { compileMachineToXState, createStatechartServices, type Model } from "../src/index.js"
+import { builtinTypeArity } from "../src/language/value-types.js"
 
 function parse(source: string) {
   return parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)(source, {
@@ -105,24 +106,41 @@ test("nested coverage reports incomplete payloads and mismatched bindings", asyn
   expect(diagnostics).toContainEqual(expect.stringContaining("Value 'e' is not assignable"))
 })
 
-test.each(["Option", "Result"])(
-  "user %s wins and rejects generic references at the use site",
-  async (name) => {
-    const declaration = `type ${name} = string`
-    const legacy = await parse(`${declaration} machine M { context { old: ${name} = "old" } }`)
-    expect(legacy.diagnostics).toEqual([])
-    const machine = legacy.parseResult.value.machines[0]!
-    expect(compileMachineToXState(machine)).not.toContain(`const ${name} =`)
-    expect(compileMachineToXState(machine, undefined, "v5")).toContain(`type ${name}`)
-    const doc = await parse(`${declaration}\nmachine M { context { value: ${name}<string> } }`)
-    expect(doc.diagnostics).toContainEqual(
+test.each(["module", "machine"])("rejects unused built-in aliases in a %s", async (scope) => {
+  const names = [...builtinTypeArity.keys()]
+  const aliases = names.map((name) => `type ${name} = string`).join("\n")
+  const doc = await parse(scope === "module" ? aliases : `machine M { ${aliases} }`)
+  expect(doc.parseResult.parserErrors).toEqual([])
+  const conflicts = doc.diagnostics?.filter((d) => d.code === "builtin-type-redeclaration")
+  expect(conflicts?.map((d) => doc.textDocument.getText(d.range)).sort()).toEqual(names.sort())
+})
+
+test.each([
+  ["data Result { Ok Failed }", "Result"],
+  ["error Error", "Error"],
+  ["newtype Date = string", "Date"],
+  ["type Option = string", "Option"],
+])("rejects %s at the declaration name in both scopes", async (declaration, name) => {
+  for (const source of [declaration, `machine M { ${declaration} }`]) {
+    const doc = await parse(source)
+    expect(doc.parseResult.parserErrors).toEqual([])
+    expect(doc.diagnostics).toEqual([
       expect.objectContaining({
-        message: expect.stringContaining("conflicts with the built-in"),
-        range: expect.objectContaining({ start: { line: 1, character: 29 } }),
+        code: "builtin-type-redeclaration",
+        severity: 1,
+        message: expect.stringContaining(`built-in type '${name}'`),
       }),
-    )
-  },
-)
+    ])
+    expect(doc.textDocument.getText(doc.diagnostics![0]!.range)).toBe(name)
+  }
+})
+
+test("built-in types do not reserve field, event, or slot names", async () => {
+  expect(
+    await errors(`type Reply = { Result: Option<string> }
+    machine M { events { Error(unknown: Reply) } actions { Readonly } }`),
+  ).toEqual([])
+})
 
 test("v5 rejects a transitive reference and points to v6", async () => {
   const doc = await parse(
@@ -134,16 +152,12 @@ test("v5 rejects a transitive reference and points to v6", async () => {
   )
 })
 
-test("a machine alias cannot capture a module alias's built-in dependency", async () => {
+test("a machine alias cannot shadow a module alias's built-in dependency", async () => {
   const doc = await parse(`
     type A = Option<number>
-    machine M { type Option = string events { GO(a: A, b: Option) } }
+    machine M { type Option = string events { GO(a: A, b: Option<number>) } }
   `)
-  expect(doc.diagnostics).toEqual([])
-  const code = compileMachineToXState(doc.parseResult.value.machines[0]!)
-  expect(code).toContain("type Option<T>")
-  expect(code).toContain("type $M$Option = string")
-  expect(code).toContain("b: $M$Option")
+  expect(doc.diagnostics).toEqual([expect.objectContaining({ code: "builtin-type-redeclaration" })])
 })
 
 test.each([

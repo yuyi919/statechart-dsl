@@ -9,7 +9,8 @@ You write valid, idiomatic **StateClause (`.sc`)** programs that parse cleanly w
 - Numbers: **integers only** (`0`, `42`, `-18`). **Decimals/floats like `0.5` or `1.5` are syntax errors.** Scale scores to integers (e.g. `0..100`).
 - Durations: `<int>(ms|s|m|h)` with no space (e.g. `500ms`, `4s`, `2m`, `1h`).
 - Booleans: `true`, `false`. Strings: `"..."` or `'...'`. Null: `null`.
-- Reserved keywords: `machine`, `data`, `newtype`, `type`, `context`, `events`, `actions`, `guards`, `actors`, `facts`, `ruleset`, `strategy`, `first`, `collect`, `sum`, `max`, `initial`, `state`, `parallel`, `region`, `final`, `entry`, `exit`, `on`, `after`, `invoke`, `onDone`, `onError`, `match`, `is`, `where`, `and`, `or`, `not`, `null`, `true`, `false`.
+- Reserved words and symbols include `machine`, `data`, `newtype`, `type`, `context`, `events`, `actions`, `guards`, `actors`, `facts`, `ruleset`, `initial`, `state`, `parallel`, `region`, `final`, `entry`, `exit`, `on`, `after`, `invoke`, `onDone`, `onError`, `match`, `is`, `where`, `and`, `or`, `not`, `null`, `true`, `false`, and `_`.
+- `strategy`, `first`, `collect`, `sum`, and `max` are contextual keywords. You can use them as names, as in `actions { log first }` or `ruleset max strategy first -> number { _ => ctx.first }` with a numeric context field named `first`. Keep `event.type` for the event tag and `facts.name` for derived facts.
 
 ## 2. Type Declarations (Top-Level or Inside `machine`)
 
@@ -27,7 +28,7 @@ data Decision {
 ```
 
 - Place all top-level types and `services` blocks before the first machine.
-- Use only built-ins or visible `data`, `error`, `newtype`, and `type` declarations. Top-level declarations are shared across .sc files in the same directory. Include all declarations in standalone MCP input. Machine declarations stay in that machine. Forward references work. User types take no type arguments.
+- Use only built-ins or visible `data`, `error`, `newtype`, and `type` declarations. Top-level declarations are shared across .sc files in the same directory. Include all declarations in standalone MCP input. Machine declarations stay in that machine. Forward references work. User types take no type arguments. Top-level and machine-local declarations must not redefine built-in types such as `unknown`, `Option`, or `Result`.
 - No arguments are needed for `string`, `number`, `boolean`, `null`, `undefined`, `void`, `unknown`, `never`, `any`, `object`, `bigint`, `symbol`, `Date`, `Error`, `RegExp`.
 - Supply one argument for `Option`, `Promise`, `PromiseLike`, `Array`, `ReadonlyArray`, `Set`, `ReadonlySet`, `Partial`, `Required`, `Readonly`, `NonNullable`, `Awaited`.
 - Supply two arguments for `Result`, `Record`, `Map`, `ReadonlyMap`, `Pick`, `Omit`, `Exclude`, `Extract`. Nested types like `Promise<Record<string, Money[]>>` are checked at every level. Previously accepted unknown names like `string2` and external names like `SDK.User` now fail validation.

@@ -1,6 +1,6 @@
 # ADR 0007 · 内建 Option、Result 与名义错误
 
-状态为已采纳。TASK-41 以 `147903f` 为基线确定语言契约。TASK-42～46 负责实现与验证。TASK-52 更新了失败子句与 Effect Actor 默认失败类型。
+状态为已采纳。TASK-41 以 `147903f` 为基线确定语言契约。TASK-42～46 负责实现与验证。TASK-52 更新了失败子句与 Effect Actor 默认失败类型。关于同名声明的兼容约定已由 [ADR 0008](0008-reserved-names.md) 替代。
 
 ## 背景与约束
 
@@ -37,7 +37,7 @@
 
 两个判别字段共同确定变体。窄化后才能访问变体专属字段。容器无私有品牌，两份独立生成包的 `Option<string>` 可互传。载荷也须兼容，分别声明的同名 `Timeout` 具有不同品牌，因而两包的 `Result<string, Timeout>` 不可互传。
 
-用户声明优先。旧 `data Result { Ok(id: Key) Failed }` 的 `Result.Ok(Key("x"))` 仍指原声明并保留品牌。同作用域再引用 `Result<string, Timeout>` 或用 `fails Timeout` 引入内建 Result，在使用处报冲突。Option 同理。
+原决策允许用户声明优先，仅在使用内建泛型或 `fails` 时报告冲突。[ADR 0008](0008-reserved-names.md) 改为在声明处拒绝覆盖任何内建类型。旧模型可将自定义的 `Result` 更名为 `PaymentResult`，同步修改指向它的引用，保留自定义变体和品牌。
 
 ### 名义错误与模式
 
@@ -79,7 +79,7 @@ ruleset pay strategy first -> string fails PaymentError {
 
 ## 可重复证据
 
-基线的 [module.test.ts](../../packages/statechart-compiler/tests/module.test.ts) 已有自定义 Result 用例，[seed-export.test.ts](../../packages/statechart-compiler/tests/seed-export.test.ts) 已覆盖标量展开和非法事实参数。以下为后续验收要求，尚未在本决策中验证新功能。
+基线的 [module.test.ts](../../packages/statechart-compiler/tests/module.test.ts) 已有自定义 Result 用例（后来按 ADR 0008 改名为 Outcome），[seed-export.test.ts](../../packages/statechart-compiler/tests/seed-export.test.ts) 已覆盖标量展开和非法事实参数。以下为后续验收要求，尚未在本决策中验证新功能。
 
 1. 在 Linux、Node 26、pnpm 12 干净检出运行 `pnpm install --frozen-lockfile`、`pnpm run verify` 和 `node scripts/check-generated.mjs`。用上述正反例核对 CLI、LSP、outline 的诊断与类型，v5 回归旧语法并明确诊断不支持的特性。
 2. 在 [规则差分测试](../../packages/statechart-compiler/tests/rule-differential.test.ts) 对照浏览器解释器与 AOT 的绑定、值、追踪、缺值和预算错误。向 `toReasonerFacts` 导出 `Result.Err(Timeout())` 时载荷是嵌套对象，整个导出须抛 `TypeError`，原始轨迹仍可读，禁止自动扁平化。

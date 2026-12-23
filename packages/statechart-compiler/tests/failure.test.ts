@@ -79,11 +79,11 @@ test("preserves an explicitly nested Result", async () => {
 })
 
 test.each(["type Result = string machine M {", "machine M { type Result = string"])(
-  "respects a user-defined Result in %s",
+  "rejects a user-defined Result even for an implicit Result in %s",
   async (prefix) => {
     expect(
       await diagnostics(`${prefix} ruleset pay -> string fails string { _ => "paid" } }`),
-    ).toContainEqual(expect.stringMatching(/Result.*conflicts with the built-in/))
+    ).toContainEqual(expect.stringContaining("built-in type 'Result'"))
   },
 )
 

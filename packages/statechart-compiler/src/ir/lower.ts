@@ -57,9 +57,8 @@ export function compileMachineIR(machine: AST.Machine, model?: AST.Model): Modul
   const { services } = getModuleSymbols(model ?? machine.$container)
   const declarations = machineTypes(machine, model)
   const builtins = usedBuiltins(declarations, [machine])
-  // Flattening must neither publish a private error nor capture a module
-  // reference to a built-in, including references between local aliases.
-  const scoped = machine.typeDecls.some((d) => d.$type === "ErrorDecl" || builtins.includes(d.name))
+  // Keep local aliases in scope together so flattening cannot publish a private error.
+  const scoped = machine.typeDecls.some((d) => d.$type === "ErrorDecl")
   return {
     ...(builtins.length && { builtins }),
     ...(services.length && { services: services.map(named) }),

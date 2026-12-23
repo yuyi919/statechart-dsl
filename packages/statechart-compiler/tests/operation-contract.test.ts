@@ -80,6 +80,28 @@ test("existing identifiers remain available", async () => {
   expect(compileModuleIR(model)).not.toHaveProperty("services")
 })
 
+test("strategy words can name consecutive actions, events and states", async () => {
+  const { model, errors } = await inspect(`services { Audit }
+  machine M {
+    events { first }
+    actions { log first collect sum max strategy requires Audit }
+    initial sum
+    state sum { on first -> max / log, first, collect, sum, max, strategy }
+    final max
+  }`)
+  expect(errors).toEqual([])
+  const { slots } = compileModuleIR(model).machines[0]!
+  expect(slots.map((slot) => slot.name)).toEqual([
+    "log",
+    "first",
+    "collect",
+    "sum",
+    "max",
+    "strategy",
+  ])
+  expect(slots.at(-1)).toMatchObject({ requirements: ["Audit"] })
+})
+
 test.each([
   ["services { Audit }", /Duplicate module symbol 'Audit'/],
   ["type Audit = string", /Duplicate module symbol 'Audit'/],
@@ -189,6 +211,25 @@ test("fails and failure are contextual, including adjacent declarations", async 
   expect(ir.rulesets[0]?.returnType).toMatchObject({ kind: "named", name: "string" })
 })
 
+test.each(["actions", "guards", "delays"])(
+  "%s keeps fails as a name when ambiguous declarations are split into blocks",
+  async (section) => {
+    const adjacent = `machine M { ${section} { log fails\nDeclined } }`
+    expect((await inspect(adjacent)).errors).toEqual([])
+    expect((await inspect(adjacent, declarations)).errors).toEqual([
+      expect.stringContaining("cannot specify 'fails'"),
+    ])
+    const split = `machine M { ${section} { log } ${section} { fails } ${section} { Declined } }`
+    const { model, errors } = await inspect(split, declarations)
+    expect(errors).toEqual([])
+    expect(compileModuleIR(model).machines[0]!.slots.map((slot) => slot.name)).toEqual([
+      "log",
+      "fails",
+      "Declined",
+    ])
+  },
+)
+
 test("actors omit business failures and services by default", async () => {
   const { model, errors } = await inspect("machine M { actors { load: Promise<string> } }")
   expect(errors).toEqual([])
@@ -201,10 +242,20 @@ test("actors omit business failures and services by default", async () => {
   })
 })
 
-test("a private type named never cannot shadow the default Effect error", async () => {
+test.each(["unknown", "never"])("rejects a private type named %s before emission", async (name) => {
+  const { errors } = await inspect(`machine M {
+    type ${name} = string
+    actors { load: number fails unknown }
+    initial A
+    state A { invoke load { onError -> A } }
+  }`)
+  expect(errors).toEqual([expect.stringContaining(`built-in type '${name}'`)])
+})
+
+test("a renamed private type preserves explicit unknown and the implicit never", async () => {
   const { model, errors } = await inspect(`machine M {
-    type never = string
-    actors { load: string }
+    type LocalText = string
+    actors { load: string lookup(value: LocalText): number fails unknown }
     initial A
     state A { invoke load { onError -> Failed } }
     final Failed
@@ -213,6 +264,7 @@ test("a private type named never cannot shadow the default Effect error", async 
   const ir = compileModuleIR(model)
   const effect = emitSource(ir, { core: "xstate", services: new Map() })
   expect(effect).toContain("$Effect.Effect<string, never, $actor$load>")
+  expect(effect).toContain("$Effect.Effect<number, unknown, $actor$lookup>")
   expect(effect).toContain("error: $Failure<never>")
   expect(emitSource(ir)).toContain("error: unknown")
 })

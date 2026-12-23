@@ -50,7 +50,11 @@ test("TASK-6.1 validates only first-level event paths across declarations and in
       }),
     )
   }
+})
+
+test("path exceptions do not allow declarations named type or facts", async () => {
   expect((await validateStatechartSource("machine type {}")).ok).toBe(false)
+  expect((await validateStatechartSource("data facts { Ready } machine M {}")).ok).toBe(false)
 })
 
 test("TASK-6.2 permits names shared across machines", async () => {
@@ -102,9 +106,9 @@ test("points at the unknown name inside a nested type and suggests a correction"
 test("resolves forward references and nested built-ins in file and machine declarations", async () => {
   const report = await validateStatechartSource(`
     type Batch = ReadonlyArray<Partial<Item>>
-    data Result { Found(id: Id) }
+    data LookupResult { Found(id: Id) }
     newtype Id = string
-    type Item = { id: Id, result: Result, time?: Date }
+    type Item = { id: Id, result: LookupResult, time?: Date }
     machine A {
       events { GO(ids: Array<LocalId>, items: Batch) }
       actors { fetch: Promise<Record<string, Local>> }

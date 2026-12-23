@@ -159,10 +159,10 @@ test("live and generated matching reject malformed recursive and mapped error pa
   check(Object.assign(Object.create(valid), { _tag: "Failed", reason: "offline" }), false)
 })
 
-test.each(["message", "name"])("declared Error.%s overrides the built-in field", async (field) => {
-  const source = `error Error(${field}: number)
+test.each(["message", "name"])("a custom error can declare a numeric %s field", async (field) => {
+  const source = `error AppError(${field}: number)
   machine M {
-    context { e: Error = Error(1) }
+    context { e: AppError = AppError(1) }
     ruleset msg -> number { _ => ctx.e.${field} }
   }`
   expect((await parse(source.replace("-> number", "-> string"))).errors).toContainEqual(

@@ -19,15 +19,15 @@ test("module links shared types transitively and keeps machine internals private
     documentUri: "file:///a/id.sc",
     validation: true,
   })
-  await parse("data Result { Ok(id: Key) Failed } type Answer = Result", {
+  await parse("data Outcome { Ok(id: Key) Failed } type Answer = Outcome", {
     documentUri: "file:///a/result.sc",
     validation: true,
   })
   await parse("machine Child {} type Other = number", { documentUri: "file:///b/id.sc" })
   const doc = await parse(
     `machine Main {
-    context { value: Answer = Result.Failed }
-    ruleset decide -> Result { _ => Result.Ok(Key("x")) }
+    context { value: Answer = Outcome.Failed }
+    ruleset decide -> Outcome { _ => Outcome.Ok(Key("x")) }
   }`,
     { documentUri: "file:///a/main.sc", validation: true },
   )
@@ -36,14 +36,14 @@ test("module links shared types transitively and keeps machine internals private
   expect(getModuleSymbols(model).machines.map((m) => m.name)).toEqual(["Child", "Main"])
   const code = compileMachineToXState(model.machines[0]!, model)
   expect(code).toContain("$brand$Key")
-  expect(code).toContain("$brand$Result")
+  expect(code).toContain("$brand$Outcome")
   expect(code).toContain("type Answer")
   expect(code).toContain("implementMain")
   expect(code).not.toMatch(/Unused|Local|Other|implementChild/)
   expect(compileMachineToXState(model.machines[0]!)).toBe(code)
   const rollback = compileMachineToXState(model.machines[0]!, model, "v5")
   expect(rollback).toContain("__KeyBrand")
-  expect(rollback).toContain("__ResultBrand")
+  expect(rollback).toContain("__OutcomeBrand")
   expect(rollback).not.toMatch(/Unused|Local|Other|childMachine/)
   const bad = await parse("type A = Local | Other | Child", {
     documentUri: "file:///a/bad.sc",
@@ -93,6 +93,29 @@ test("concurrent single-source entry points do not share declarations", async ()
   ])
   expect(first.ok).toBe(true)
   expect(second.diagnostics.map((d) => d.message)).toEqual(["Unknown type 'Key'."])
+})
+
+test("a shared alias cannot mask a built-in in a dependent document", async () => {
+  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+  await parse("type unknown = string type Reply = unknown type Id = number", {
+    documentUri: "file:///a/shared.sc",
+  })
+  const doc = await parse("machine M { actors { load: number fails Reply } }", {
+    documentUri: "file:///a/main.sc",
+    validation: true,
+  })
+  expect(doc.diagnostics).toEqual([
+    expect.objectContaining({
+      severity: 1,
+      message: expect.stringContaining("built-in type 'unknown'"),
+    }),
+  ])
+  expect(doc.textDocument.getText(doc.diagnostics![0]!.range)).toBe("Reply")
+  const other = await parse("type Key = Id", {
+    documentUri: "file:///a/other.sc",
+    validation: true,
+  })
+  expect(other.diagnostics).toEqual([])
 })
 
 test("an invalid transitive type fails at its use without poisoning unrelated consumers", async () => {

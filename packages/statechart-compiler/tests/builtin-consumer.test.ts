@@ -122,25 +122,27 @@ if (answer._tag === "Err") {
   )
 }, 20000)
 
-test("legacy data Result keeps its own fields and brand without exporting Option", async () => {
+test("renamed data Outcome keeps its own fields and brand without exporting Option", async () => {
   await checkConsumer(
     `newtype Key = string
-data Result { Ok(id: Key) Failed }
-machine Legacy {
-  context { item: Result = Result.Failed }
-  ruleset decide -> Result { _ => Result.Ok(Key("x")) }
+data Outcome { Ok(id: Key) Failed }
+machine Sample {
+  context { item: Outcome = Outcome.Failed }
+  ruleset decide -> Outcome { _ => Outcome.Ok(Key("x")) }
   initial Idle
   state Idle {}
 }`,
-    `import { Result, Key } from "./generated.mjs"
+    `import { Outcome, Key } from "./generated.mjs"
 // @ts-expect-error Option is unused
 import { Option } from "./generated.mjs"
+// @ts-expect-error Result is unused
+import { Result } from "./generated.mjs"
 
-const id: Key = Result.Ok(Key("x")).id
-const failed: Result = Result.Failed
-// @ts-expect-error no builtin Err on legacy Result
-Result.Err(Key("x"))
-// @ts-expect-error the legacy data declaration is nominal
-const forged: Result = { _adt: "Result", _tag: "Ok", id }`,
+const id: Key = Outcome.Ok(Key("x")).id
+const failed: Outcome = Outcome.Failed
+// @ts-expect-error no built-in Err on Outcome
+Outcome.Err(Key("x"))
+// @ts-expect-error the custom data declaration is nominal
+const forged: Outcome = { _adt: "Outcome", _tag: "Ok", id }`,
   )
 }, 20000)

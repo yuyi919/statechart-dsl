@@ -182,9 +182,9 @@ test("legacy slot names and fixed timers do not count as operation clauses or na
 test("only explicit built-in type references count toward generic syntax coverage", async () => {
   const report = await analyzeStatechartGrammarCoverage([
     {
-      name: "legacy",
+      name: "custom",
       source:
-        "data Result { Ok } data Option { None } machine M { events { GO(r:Result, o:Option) } }",
+        "data Outcome { Ok } data Choice { None } machine M { events { GO(r:Outcome, o:Choice) } }",
     },
     {
       name: "sugar",

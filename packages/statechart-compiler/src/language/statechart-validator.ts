@@ -1,5 +1,4 @@
-import { rulesetReturnType } from "./ruleset-result.js"
-import { builtinArities, builtinVariant } from "./builtin-adt.js"
+import { builtinVariant } from "./builtin-adt.js"
 import { childInvoke } from "./child-invokes.js"
 import { builtinTypeArity } from "./value-types.js"
 import {
@@ -71,6 +70,7 @@ import {
   type StatechartAstType,
   type StateNode,
   isTopLevelDecl,
+  type TopLevelDecl,
   type ValueExpr,
 } from "./generated/ast.js"
 import { checkHistory } from "./state-entry.js"
@@ -82,6 +82,7 @@ export function registerValidationChecks(services: StatechartServices): void {
   const validator = services.validation.StatechartValidator
   const checks: ValidationChecks<StatechartAstType> = {
     Model: [validator.checkModuleNames, validator.checkImportedTypes],
+    TopLevelDecl: checkBuiltinTypeName,
     DataDecl: [validator.checkUniqueDataVariants],
     ErrorDecl: [validator.checkErrorFields],
     NamedTypeRef: [validator.checkNamedTypeRef],
@@ -117,6 +118,15 @@ export function registerValidationChecks(services: StatechartServices): void {
     Invoke: [validator.checkInvokeArgCount],
   }
   registry.register(checks, validator)
+}
+
+function checkBuiltinTypeName(node: TopLevelDecl, accept: ValidationAcceptor) {
+  if (builtinTypeArity.has(node.name))
+    accept("error", `Cannot redeclare built-in type '${node.name}'. Choose a different name.`, {
+      node,
+      property: "name",
+      code: "builtin-type-redeclaration",
+    })
 }
 
 function checkFailureClause(node: ActorDecl | RulesetDecl, accept: ValidationAcceptor) {
@@ -220,6 +230,7 @@ export class StatechartValidator {
           })
         }
       }
+      if (isTopLevelDecl(decl)) checkBuiltinTypeName(decl, report)
       if (isErrorDecl(decl)) this.checkErrorFields(decl, report)
       if (isDataDecl(decl)) this.checkUniqueDataVariants(decl, report)
       for (const node of AstUtils.streamAllContents(decl)) {
@@ -242,7 +253,7 @@ export class StatechartValidator {
       return
     }
     const declared = privateType || shared.some((d) => d.name === name)
-    const expected = declared ? 0 : builtinTypeArity.get(name)
+    const expected = builtinTypeArity.get(name) ?? (declared ? 0 : undefined)
     if (expected === undefined) {
       const names = new Set([
         ...builtinTypeArity.keys(),
@@ -251,12 +262,6 @@ export class StatechartValidator {
       const matches = [...names].filter((candidate) => candidate && isOneEditAway(name, candidate))
       const hint = matches.length === 1 ? ` Did you mean '${matches[0]}'?` : ""
       accept("error", `Unknown type '${name}'.${hint}`, { node, property: "name" })
-    } else if (declared && typeArgs.length && builtinArities.has(name)) {
-      accept(
-        "error",
-        `Type '${name}' conflicts with the built-in generic. The user declaration expects 0 type arguments.`,
-        { node, property: "name" },
-      )
     } else if (typeArgs.length !== expected) {
       accept(
         "error",
@@ -453,18 +458,11 @@ export class StatechartValidator {
 
   checkRulesetWildcardPosition = (ruleset: RulesetDecl, accept: ValidationAcceptor): void => {
     const strategy = ruleset.strategy ?? "first"
-    if (ruleset.failure) {
-      if (strategy !== "first") {
-        accept("error", "A ruleset with 'fails' requires strategy 'first'.", {
-          node: ruleset,
-          property: "failure",
-        })
-      }
-      const result = rulesetReturnType(ruleset).members[0]?.base
-      if (isNamedTypeRef(result))
-        this.checkNamedTypeRef(result, (severity, message) =>
-          accept(severity, message, { node: ruleset, property: "failure" }),
-        )
+    if (ruleset.failure && strategy !== "first") {
+      accept("error", "A ruleset with 'fails' requires strategy 'first'.", {
+        node: ruleset,
+        property: "failure",
+      })
     }
     let seenWildcard = false
 

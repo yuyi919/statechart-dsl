@@ -76,9 +76,10 @@ test("MCP system prompt sections compose into a working machine", async () => {
 
 test("MCP manual complete program and contextual fragments validate", async () => {
   const parts = await guide("full-manual", "../../docs/DSL-SYNTAX.md")
-  expect(parts).toHaveLength(14)
+  expect(parts).toHaveLength(15)
   const [
     full,
+    strategyNames,
     payment,
     status,
     facts,
@@ -102,6 +103,7 @@ test("MCP manual complete program and contextual fragments validate", async () =
   await checkExample(routing!, "payment-routing.sc", "implementPaymentRouting")
   await checkExample(status!, "payment-status.sc", "implementPaymentStatus")
   await valid(full!)
+  await valid(strategyNames!)
   for (const source of [full!, full!.replace("collect -> string[]", "collect -> string")]) {
     const rules = await compileFixture<{ evalRule_moodTags(input: unknown): string[] }>(
       source,
