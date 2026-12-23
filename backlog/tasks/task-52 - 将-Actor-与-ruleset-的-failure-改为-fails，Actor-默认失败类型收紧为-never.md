@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-23T03:49:52Z'
-updated_date: '2026-12-23T04:43:00Z'
+updated_date: '2026-12-23T04:51:23Z'
 labels: []
 dependencies:
   - TASK-51
@@ -43,10 +43,14 @@ TASK-51 验收后另开 feat 分支。requires 保持原样。迁移独立语法
 独立 medium 审查 40ee40c 发现无参 fails 后接与类型同名、带参数或 requires 的槽位被误诊。先复现 3 项失败，修复后 operation-contract 34/34。保留显式类型引用的局部解析，文档说明 unknown 遮蔽。隐式 never 即使有同名私有类型仍生成原生 never。首轮 verify 678/678、23/23。Chromium 156 桌面 1280 和移动视口 390 实测 #effect 主备切换、取消、拒绝和恢复，#payment 业务拒绝和重试，#harbor 调频错误，切回支付成功。
 
 独立 medium 复审 9152f1d 对照 origin/master，无阻塞，实际 dist/browser.mjs 13 项通过。修复后 Linux pnpm run verify 70 文件 681/681、任务图 23/23，无超时。pnpm run example:effect 七场景通过。node scripts/smoke-emit-pkg.mjs 与 node scripts/smoke-effect-pkg.mjs 通过，验证实际安装后 JS/DTS、品牌和 E 正负例、根与 rules 依赖隔离、Promise 拒绝、Cause 缺陷及自中断、父取消与迟到结果、资源清理。真实 effect 4.2.1 和 @xstate/effect 1.0.0-beta.6。干净检出 node scripts/check-generated.mjs、git diff --check、backlog doctor 通过。最终构建复测 Chromium 三页双视口通过。
+
+补充审查报告。aa2e0a7 已修复后继带参数或 requires 时的误报。以下两项仍待裁定，已在 2aa6d7e 复现并验证绕法，保持 Draft。DRAFT-9 涉及 actions、guards、delays 中 fails 后接同名类型裸名称的歧义，拆分同类区块可通过，待裁定如何区分标识符与误写子句。DRAFT-10 涉及机内 unknown 遮蔽内建失败类型，私有类型改名后 emit-pkg --effect 生成 E=unknown，待裁定是否对遮蔽增加诊断。两者均不调整本次已验收的语言行为。
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
 Actor 与 first 规则集统一使用 fails，旧子句给出迁移错误。Actor 默认 E 为 never，保留 requires、onError 和 Result.Err 成功通道。已同步语言产物、示例、指南、描述符及测试。Linux 验收通过，未运行 Windows、macOS 或远端 CI。只交付 feat/fails-contract，待维护者确认合并。
+
+暂缓项 DRAFT-9 可拆分区块避开裸名称歧义，待裁定声明消歧规则。DRAFT-10 可重命名机内 unknown 恢复任意失败类型，待裁定同名遮蔽诊断。
 <!-- SECTION:FINAL_SUMMARY:END -->
