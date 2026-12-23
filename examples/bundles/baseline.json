@@ -1,0 +1,30 @@
+{
+  "versions": {
+    "node": "v26.15.0",
+    "zlib": "1.4-02826db",
+    "vitePlus": "1.10.0",
+    "rolldown": "1.4.0"
+  },
+  "entries": {
+    "option": {
+      "bytes": 414,
+      "gzip": 214
+    },
+    "result": {
+      "bytes": 412,
+      "gzip": 218
+    },
+    "rules-lookup": {
+      "bytes": 700,
+      "gzip": 427
+    },
+    "lookup": {
+      "bytes": 102418,
+      "gzip": 33285
+    },
+    "lookup-effect": {
+      "bytes": 198559,
+      "gzip": 64125
+    }
+  }
+}

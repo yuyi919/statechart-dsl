@@ -21,6 +21,10 @@ node packages/statechart-compiler/dist/cli/main.mjs check examples/models/checko
 | [Effect 结账](models/effect-checkout/checkout.sc)                               | 在 Effect 中运行主备支付子机，观察拒付与取消 | [运行](http://127.0.0.1:5173/#effect)   |
 | [雾港回声](models/fog-harbor/fog-harbor.sc)                                     | 调查、收集线索、解码与结局                   | [运行](http://127.0.0.1:5173/#harbor)   |
 
+## 观察按需打包
+
+运行 `pnpm run example:bundles`，对比[五个独立入口](bundles/README.md)与已提交基线的 JS 和 gzip 字节数。可在 `examples/bundles/dist/` 查看本次产物。
+
 ## 在 Node 中运行 Effect 结账
 
 安装工作区依赖后，从仓库根运行 `pnpm run example:effect`。命令会构建编译器和[宿主服务](packages/effect-services/src/index.ts)，从[结账与查询模型](models/effect-checkout)重新生成并构建[三入口包](packages/effect-example)，检查类型并运行 [Node 消费者](packages/effect-consumer/src/checkout.ts)。所有支付都在本地模拟。
