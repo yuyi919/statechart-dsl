@@ -1,11 +1,11 @@
 ---
 id: TASK-53
 title: 调研 Langium 官方方案并为 StateClause 编写 VS Code 扩展
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-23T04:26:15Z'
-updated_date: '2026-12-23T05:05:08Z'
+updated_date: '2026-12-23T05:08:06Z'
 labels:
   - vscode
   - langium
@@ -55,9 +55,9 @@ dependencies: []
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 记录上游对照、实际版本、构建调试与离线安装方法，扩展复用同版 LSP 和高亮。
-- [ ] #2 真实开发宿主与隔离安装 VSIX 实测诊断、编辑、导航、语言关联及生命周期，记录限制。
-- [ ] #3 完整 verify、漂移与独立审查通过。
+- [x] #1 记录上游对照、实际版本、构建调试与离线安装方法，扩展复用同版 LSP 和高亮。
+- [x] #2 真实开发宿主与隔离安装 VSIX 实测诊断、编辑、导航、语言关联及生命周期，记录限制。
+- [x] #3 完整 verify、漂移与独立审查通过。
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -70,4 +70,12 @@ dependencies: []
 
 <!-- SECTION:NOTES:BEGIN -->
 核对 generator-langium 4.5.0 模板与官方语言服务、打包、测试指南。选用 Vite+ 双入口，ESM 服务通过 Node IPC 运行。真实 VS Code 1.151.1 Linux x64，Electron Node 24.22.3。开发宿主实测多根未信任工作区、同目录共享和未保存子机改名，真实安装的 VSIX 还需复验重载。独立审查发现 README 清单漏列、跨文件诊断等待不足，已补充。事件可跳转，子机定义跳转为 0，打开 payment.sc 查文档符号可定位，待裁定范围已登记 DRAFT-11。
+
+复审 6025823 通过。最终 VSIX 在 Code 1.151.1 上实测未信任双根工作区、独立安装空窗口与重载、文本关联优先级、TextMate、迁移诊断范围和编辑清除、撤销、增删移动、异常中断重启、退出无存活服务。切换语言明确触发文档关闭。内置测试模式重载会中止测试，安装模式改用临时观察扩展，重载前后各通过一次。事件定义 1、引用 2、重命名 2、补全 1、文档符号 2、悬停 0。Linux verify 685/685，24/24；最终补充未信任断言后宿主脚本和 vp check 通过，干净检出 check-generated 通过。
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+本地未签名桌面 VSIX 0.1.0，调研及复现见 docs/VSCODE.md。DRAFT-11 待裁定子机导航范围，PaymentFlow 暂无直接跳转，可在 payment.sc 查文档符号。未测最低宿主 1.150、Windows、macOS 或远程环境。未发布。
+<!-- SECTION:FINAL_SUMMARY:END -->

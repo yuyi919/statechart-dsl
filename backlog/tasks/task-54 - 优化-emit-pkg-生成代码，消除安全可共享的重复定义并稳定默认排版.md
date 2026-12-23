@@ -1,11 +1,11 @@
 ---
 id: TASK-54
 title: 优化 emit-pkg 生成代码，消除安全可共享的重复定义并稳定默认排版
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-23T04:26:14Z'
-updated_date: '2026-12-23T05:05:08Z'
+updated_date: '2026-12-23T05:08:07Z'
 labels:
   - compiler
   - emit-pkg
@@ -65,9 +65,9 @@ awk 'length>120 {n++} length>m {m=length} END {print NR,n,m}' "$stage/dual/src/e
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 双目标有可复跑的去重和格式验证，默认输出稳定，保持同步 API。
-- [ ] #2 旧目录安全升级，篡改拒绝，无改动不重写。子机身份和依赖隔离有验证。
-- [ ] #3 verify、example:effect、两套独立烟测、漂移和独立审查通过。
+- [x] #1 双目标有可复跑的去重和格式验证，默认输出稳定，保持同步 API。
+- [x] #2 旧目录安全升级，篡改拒绝，无改动不重写。子机身份和依赖隔离有验证。
+- [x] #3 verify、example:effect、两套独立烟测、漂移和独立审查通过。
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -80,4 +80,12 @@ awk 'length>120 {n++} length>m {m=length} END {print NR,n,m}' "$stage/dual/src/e
 
 <!-- SECTION:NOTES:BEGIN -->
 对照 62602de，双目标同名顶层声明 13→12，完全相同 5→4，其中 $event、$child 缩为单行绑定，$module、$bindings 保持隔离。长行 758→118。采用同步模板排版，未引入 CLI 依赖，未承诺通用 Oxfmt 风格。独立 medium 审查 18 纯目标与 1 双目标的 41 份 TS 文件，排版前后语法树一致，实际旧目录升级与新生成逐字节一致。按建议固定两种旧摘要键序契约。
+
+复审固定键序与两个旧示例相符。Linux verify 685/685，任务 24/24，example:effect 七场景、smoke-emit-pkg、smoke-effect-pkg、干净检出 check-generated、git diff --check 和 vp check 通过。
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+同步排版先于摘要计算。共享计时器事件转换、入队类型及子机校验算法，保留私有品牌和注册表。新旧输出目录已验收。独立格式规则不保证外部 Oxfmt 一致性，勿二次格式化受管文件。未运行 Windows 与 macOS。
+<!-- SECTION:FINAL_SUMMARY:END -->
