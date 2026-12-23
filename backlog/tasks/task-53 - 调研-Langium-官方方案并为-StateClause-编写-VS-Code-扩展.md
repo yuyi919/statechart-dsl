@@ -1,9 +1,11 @@
 ---
-id: DRAFT-8
+id: TASK-53
 title: 调研 Langium 官方方案并为 StateClause 编写 VS Code 扩展
-status: Draft
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2026-12-23T04:26:15Z'
+updated_date: '2026-12-23T05:05:08Z'
 labels:
   - vscode
   - langium
@@ -50,3 +52,22 @@ dependencies: []
 - [ ] 连续打开多个文档、重载窗口、停用与服务异常退出后检查无重复客户端、悬挂进程和残留诊断，错误可从输出通道定位。
 - [ ] 枚举 VSIX 内客户端、服务端、语法和配置，在无仓库依赖的全新用户目录安装并打开夹具，验证同一条诊断链路。保留原有 stdio、MCP 和浏览器隔离测试，运行 pnpm run verify 与 node scripts/check-generated.mjs。CI 需要图形环境时说明 Linux 虚拟显示与 Windows 验证方式。
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 记录上游对照、实际版本、构建调试与离线安装方法，扩展复用同版 LSP 和高亮。
+- [ ] #2 真实开发宿主与隔离安装 VSIX 实测诊断、编辑、导航、语言关联及生命周期，记录限制。
+- [ ] #3 完整 verify、漂移与独立审查通过。
+<!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+核对 generator-langium 4.5.0 模板和官方文档，优先 Vite+/Rolldown，保留 esbuild 禁用脚本策略。测 Electron 内置 Node、IPC 及 ESM 互操作。实现双入口和 TextMate，真实扩展宿主与隔离安装 VSIX 验收，独立审查。
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+核对 generator-langium 4.5.0 模板与官方语言服务、打包、测试指南。选用 Vite+ 双入口，ESM 服务通过 Node IPC 运行。真实 VS Code 1.151.1 Linux x64，Electron Node 24.22.3。开发宿主实测多根未信任工作区、同目录共享和未保存子机改名，真实安装的 VSIX 还需复验重载。独立审查发现 README 清单漏列、跨文件诊断等待不足，已补充。事件可跳转，子机定义跳转为 0，打开 payment.sc 查文档符号可定位，待裁定范围已登记 DRAFT-11。
+<!-- SECTION:NOTES:END -->
