@@ -172,6 +172,18 @@ export function allowsUndefined(type: TypeIR, types: readonly TypeDeclIR[]): boo
 
 export type Bindings = ReadonlyMap<string, string>
 
+// Explicit selector reads, including paths beneath the selection, share its
+// snapshot. A local binding named event or ctx still wins inside its scope.
+export function pathSegments(path: string, bindings?: Bindings) {
+  const keys = path.split(".")
+  if (!bindings?.size || bindings.has(keys[0]!)) return keys
+  for (const key of bindings.keys()) {
+    if (path === key) return [key]
+    if (path.startsWith(key + ".")) return [key, ...path.slice(key.length + 1).split(".")]
+  }
+  return keys
+}
+
 export function value(
   expr: ValueIR,
   owner: { source: SourceSpan },
@@ -181,7 +193,7 @@ export function value(
   renderArgument?: (arg: ValueIR, index: number) => string,
 ): string {
   if (expr.kind === "literal") return JSON.stringify(expr.value)
-  const [root, ...path] = expr.path.split(".")
+  const [root, ...path] = pathSegments(expr.path, expr.kind === "path" ? bindings : undefined)
   if (!root) return unsupported(owner, "empty expression")
   if (expr.kind === "call") {
     const suffix = path.length ? "." + path.join(".") : ""
@@ -217,12 +229,12 @@ export function typedValue(
   expectedTypes = visibleTypes,
 ): string {
   function pathValue(path: string) {
-    const [root, ...keys] = path.split(".")
+    const [root, ...keys] = pathSegments(path, bindings)
     if (!root) return
     let base = bindings?.get(root)
-    // State input has a known shape even in hooks and invoke. Use the same
-    // optional chain as transition arguments, including string.length.
-    if (base === "input") return
+    // Typed host arguments retain strict property checks. Conditions must
+    // treat missing fields as absent even on a state input with a prototype.
+    if (base === "input" && expected) return
     if (!base && (root === "context" || root === "ctx")) base = "context"
     if (!base && root === "event") base = "event"
     if (!base && root === "facts") base = buildingFacts ? "$fact$" + keys.shift() : "facts"

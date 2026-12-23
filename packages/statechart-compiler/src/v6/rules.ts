@@ -2,7 +2,9 @@ import { emitErrorGuards } from "./error-guards.js"
 import { builtinVariant } from "../language/builtin-adt.js"
 import type {
   EdgeIR,
+  InvokeBranchIR,
   MachineIR,
+  MatchArmIR,
   ModuleIR,
   PatternIR,
   RuleExprIR,
@@ -35,6 +37,15 @@ function nestedPattern(p: PatternIR): boolean {
   return children.some(({ pattern }) => pattern.kind === "constructor" || pattern.kind === "record")
 }
 
+function someRouteArm(state: StateIR, test: (arm: MatchArmIR) => boolean): boolean {
+  return (
+    !!state.choice?.arms.some(test) ||
+    state.transitions.some((t) => t.kind === "match" && t.arms.some(test)) ||
+    state.invokes.some((i) => i.branches.some((b) => b.match?.arms.some(test))) ||
+    state.children.some((child) => someRouteArm(child, test))
+  )
+}
+
 function hasNestedPatterns(ir: ModuleIR): boolean {
   function condition(expr: RuleExprIR): boolean {
     switch (expr.kind) {
@@ -49,19 +60,13 @@ function hasNestedPatterns(ir: ModuleIR): boolean {
         return false
     }
   }
-  const nestedArm = (arm: { pattern: PatternIR }) => nestedPattern(arm.pattern)
-  function state(s: StateIR): boolean {
-    return (
-      !!s.choice?.arms.some(nestedArm) ||
-      s.transitions.some((t) => t.kind === "match" && t.arms.some(nestedArm)) ||
-      s.children.some(state)
-    )
-  }
+  const nestedArm = (arm: MatchArmIR) =>
+    nestedPattern(arm.pattern) || !!(arm.where && condition(arm.where))
   return ir.machines.some(
     (m) =>
       m.facts.some((f) => condition(f.expr)) ||
       m.rulesets.some((r) => r.arms.some((a) => a.condition && condition(a.condition))) ||
-      m.states.some(state),
+      m.states.some((state) => someRouteArm(state, nestedArm)),
   )
 }
 
@@ -174,41 +179,152 @@ ${"}".repeat(steps.length)}
 }`
 }
 
-export function emitMatch(
-  machine: MachineIR,
-  edge: Extract<TransitionIR, { kind: "match" }>,
-  types: TypeDeclIR[],
-  renderEdge: (edge: EdgeIR, bindings: Bindings) => string,
-) {
-  const arms = edge.arms.map((arm) =>
-    pattern(machine, types, "$decision", arm.pattern, (b) => renderEdge(arm, b)),
-  )
-  return `{
-const { value: $decision, facts } = ${machine.internalEvents ? "$" : ""}rules${machine.name}.evalRule_${edge.ruleset}WithTrace({ context, event })
-${arms.join("\n")}
-}`
-}
-
 function isCatchAll(pattern: PatternIR | undefined) {
   return pattern?.kind === "wildcard" || pattern?.kind === "binding"
+}
+
+function alwaysMatches(expr: RuleExprIR | undefined) {
+  return !expr || (expr.kind === "is" && isCatchAll(expr.pattern) && !expr.where)
+}
+
+function ruleExpressions(
+  machine: MachineIR,
+  types: TypeDeclIR[],
+  scope: "rule" | "fact" | "route" = "rule",
+) {
+  const visibleTypes = [...machine.types, ...types]
+  function read(expr: ValueIR, bindings: Bindings, expected?: TypeIR, arm?: string): string {
+    return typedValue(
+      expr,
+      machine,
+      visibleTypes,
+      expected,
+      arm ?? machine.name,
+      bindings,
+      scope === "fact",
+    )
+  }
+
+  function guardedPattern(
+    subject: string,
+    arm: Pick<MatchArmIR, "pattern" | "where">,
+    bindings: Bindings,
+    hit: (b: Bindings) => string,
+  ) {
+    return pattern(machine, types, subject, arm.pattern, (b) => {
+      const locals = new Map([...bindings, ...b])
+      return arm.where ? `if (${condition(arm.where, locals)}) { ${hit(locals)} }` : hit(locals)
+    })
+  }
+
+  // The outer arm may have narrowed the selector to one literal. Only
+  // widen the comparison operand, so a nested payload keeps its type.
+  function comparisonOperand(expression: string) {
+    return scope === "route" ? `(${expression} as unknown)` : expression
+  }
+
+  function match(
+    expr: Extract<RuleExprIR, { kind: "is" }>,
+    bindings: Bindings,
+    hit: (b: Bindings) => string,
+  ) {
+    const subject = read(expr.subject, bindings)
+    const ref = expr.pattern.kind === "literal" ? comparisonOperand("$subject") : "$subject"
+    const check = guardedPattern(ref, expr, bindings, hit)
+    return `{ const $subject = ${subject}
+${check}
+}`
+  }
+
+  function condition(expr: RuleExprIR, b: Bindings): string {
+    switch (expr.kind) {
+      case "and":
+      case "or":
+        return `(${condition(expr.left, b)} ${expr.kind === "and" ? "&&" : "||"} ${condition(expr.right, b)})`
+      case "not":
+        return `!(${condition(expr.operand, b)})`
+      case "value":
+        return `globalThis.Boolean(${read(expr.subject, b)})`
+      case "is":
+        return `(() => { ${match(expr, b, () => "return true")} ${alwaysMatches(expr) ? "" : "return false"} })()`
+      case "compare": {
+        const left = read(expr.subject, b),
+          right = read(expr.right, b),
+          op = expr.op
+        if (op === "==" || op === "!=") return `(${comparisonOperand(left)} ${op}= ${right})`
+        return `((a: unknown, b: unknown) => typeof a === "string" && typeof b === "string" ? a ${op} b : globalThis.Number(a) ${op} globalThis.Number(b))(${left}, ${right})`
+      }
+    }
+  }
+
+  return { read, condition, match, guardedPattern }
+}
+
+type RenderEdge = (edge: EdgeIR, bindings: Bindings) => string
+
+function routeArms(
+  machine: MachineIR,
+  types: TypeDeclIR[],
+  arms: MatchArmIR[],
+  scope: Bindings,
+  renderEdge: RenderEdge,
+) {
+  const { guardedPattern } = ruleExpressions(machine, types, "route")
+  return arms.map((arm) =>
+    guardedPattern("$decision", arm, scope, (bindings) => renderEdge(arm, bindings)),
+  )
+}
+
+export function emitMatch(
+  machine: MachineIR,
+  edge: Extract<TransitionIR, { kind: "match" }> | NonNullable<InvokeBranchIR["match"]>,
+  types: TypeDeclIR[],
+  scope: Bindings,
+  renderEdge: RenderEdge,
+) {
+  const bindings = new Map(scope)
+  let select: string
+  if ("selector" in edge) {
+    // Match against a local copy. Narrowing a pattern must not narrow the
+    // independent reference to the original selector in a nested condition.
+    select = `const $selected = ${edge.selector}\nconst $decision = $selected`
+    bindings.set(edge.selector, "$selected")
+  } else {
+    select = `const { value: $decision, facts } = ${machine.internalEvents ? "$" : ""}rules${machine.name}.evalRule_${edge.ruleset}WithTrace({ context, event })`
+  }
+  const arms = routeArms(machine, types, edge.arms, bindings, renderEdge)
+  return `{
+${select}
+${arms.join("\n")}
+}`
 }
 
 export function emitChoice(
   machine: MachineIR,
   state: StateIR,
   types: TypeDeclIR[],
-  renderEdge: (edge: EdgeIR, bindings: Bindings) => string,
+  renderEdge: RenderEdge,
 ) {
   if (!state.choice) unsupported(state, "missing choice")
   const { selector, arms } = state.choice
-  const select = selector.startsWith("ctx.")
-    ? `const $decision = ${value({ kind: "path", path: selector }, state, machine)}`
-    : `const { value: $decision, facts } = $rules${machine.name}.evalRule_${selector}WithTrace({ context, event })`
-  const branches = arms.map((arm) => {
+  for (const arm of arms)
     if (arm.guard || arm.actions.length) unsupported(arm, "choice guards or actions")
-    return pattern(machine, types, "$decision", arm.pattern, (b) => renderEdge(arm, b))
-  })
-  if (!isCatchAll(arms.at(-1)?.pattern))
+  // Keep legacy unguarded choices unchanged. With conditions, reuse the
+  // selected value even when a later arm reads the same path explicitly.
+  const scope = new Map<string, string>()
+  let select: string
+  if (selector.startsWith("ctx.")) {
+    const path = { kind: "path", path: selector } as const
+    if (arms.some((arm) => arm.where)) {
+      scope.set(selector, "$selected")
+      select = `const $selected = ${typedValue(path, machine, types, undefined, machine.name)}\nconst $decision = $selected`
+    } else select = `const $decision = ${value(path, state, machine)}`
+  } else {
+    select = `const { value: $decision, facts } = $rules${machine.name}.evalRule_${selector}WithTrace({ context, event })`
+  }
+  const branches = routeArms(machine, types, arms, scope, renderEdge)
+  const last = arms.at(-1)
+  if (last?.where || !isCatchAll(last?.pattern))
     branches.push(`throw new globalThis.Error("Non-exhaustive choice: ${state.name}")`)
   return [select, ...branches].join("\n")
 }
@@ -255,65 +371,14 @@ function emitMachineRules(machine: MachineIR, types: TypeDeclIR[]) {
   }
 
   const visibleTypes = [...machine.types, ...types]
-  function read(expr: ValueIR, bindings: Bindings, expected?: TypeIR, arm?: string): string {
-    return typedValue(
-      expr,
-      machine,
-      visibleTypes,
-      expected,
-      arm ?? machine.name,
-      bindings,
-      buildingFacts,
-    )
-  }
-
-  function match(
-    expr: Extract<RuleExprIR, { kind: "is" }>,
-    bindings: Bindings,
-    hit: (b: Bindings) => string,
-  ) {
-    const subject = read(expr.subject, bindings)
-    const check = pattern(machine, types, "$subject", expr.pattern, (b) => {
-      const locals = new Map([...bindings, ...b])
-      return expr.where ? `if (${condition(expr.where, locals)}) { ${hit(locals)} }` : hit(locals)
-    })
-    return `{ const $subject = ${subject}
-${check}
-}`
-  }
-
-  function alwaysMatches(expr: RuleExprIR | undefined) {
-    return !expr || (expr.kind === "is" && isCatchAll(expr.pattern) && !expr.where)
-  }
-
-  function condition(expr: RuleExprIR, b: Bindings): string {
-    switch (expr.kind) {
-      case "and":
-      case "or":
-        return `(${condition(expr.left, b)} ${expr.kind === "and" ? "&&" : "||"} ${condition(expr.right, b)})`
-      case "not":
-        return `!(${condition(expr.operand, b)})`
-      case "value":
-        return `globalThis.Boolean(${read(expr.subject, b)})`
-      case "is":
-        return `(() => { ${match(expr, b, () => "return true")} ${alwaysMatches(expr) ? "" : "return false"} })()`
-      case "compare": {
-        const left = read(expr.subject, b),
-          right = read(expr.right, b),
-          op = expr.op
-        if (op === "==" || op === "!=") return `(${left} ${op}= ${right})`
-        return `((a: unknown, b: unknown) => typeof a === "string" && typeof b === "string" ? a ${op} b : globalThis.Number(a) ${op} globalThis.Number(b))(${left}, ${right})`
-      }
-    }
-  }
-
+  const { read, match, condition } = ruleExpressions(machine, types)
+  const fact = ruleExpressions(machine, types, "fact")
   const empty = new Map<string, string>()
-  let buildingFacts = true
   const facts = machine.facts.map((f) => {
-    const rhs = f.expr.kind === "value" ? read(f.expr.subject, empty) : condition(f.expr, empty)
+    const rhs =
+      f.expr.kind === "value" ? fact.read(f.expr.subject, empty) : fact.condition(f.expr, empty)
     return `const $fact$${f.name} = ${rhs}`
   })
-  buildingFacts = false
   const factObject = machine.facts.map((f) => `${f.name}: $fact$${f.name}`).join(", ")
   const compute = `function computeFacts({context,event}: ${input}) {
 ${facts.join("\n")}
@@ -391,7 +456,13 @@ export function emitRules(ir: ModuleIR, hasChildren: boolean) {
   const required =
     hasChildren ||
     ir.machines.some(
-      (m) => m.rulesets.length || m.facts.length || m.slots.length || m.internalEvents || m.emitted,
+      (m) =>
+        m.rulesets.length ||
+        m.facts.length ||
+        m.slots.length ||
+        m.internalEvents ||
+        m.emitted ||
+        m.states.some((state) => someRouteArm(state, (arm) => !!arm.where)),
     )
       ? `
 function $field<T,K extends string>(obj:T,key:K): T extends unknown ? K extends keyof T ? T[K] : undefined : never

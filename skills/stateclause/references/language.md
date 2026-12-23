@@ -61,7 +61,7 @@ A **value** is a literal, a readable path or a constructor with positional value
 
 | Read                                        | Available data                                                                          |
 | ------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `ctx.limit` or `context.limit`              | Declared context fields. Copy creation data here during initialization.                 |
+| `ctx.limit`                                 | Declared context fields. Write `context` as the JSON key for CLI input.                 |
 | `event`, `event.type`, `event.report.score` | Current event and declared payload. Check nested shapes in the host as well.            |
 | `facts.high`                                | A derived value in facts, rules or branches matching a rule.                            |
 | `input.key`                                 | Machine input in context initializers, state input inside its declaring state.          |

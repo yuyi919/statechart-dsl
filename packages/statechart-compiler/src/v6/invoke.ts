@@ -1,6 +1,6 @@
 import { operationContract } from "../ir/model.js"
 import type { stateScope } from "./state.js"
-import type { EdgeIR, InvokeIR, MachineIR, SlotIR, ModuleIR, StateIR } from "../ir/model.js"
+import type { InvokeBranchIR, InvokeIR, MachineIR, SlotIR, ModuleIR, StateIR } from "../ir/model.js"
 import { emitType, enqueueType, fields, schema, unsupported, typedValue } from "./types.js"
 
 type Actor = Extract<SlotIR, { kind: "actor" }>
@@ -178,7 +178,7 @@ export function emitInvokes(
   types: ModuleIR["types"],
   aliases: ReadonlyMap<string, MachineIR>,
   state: ReturnType<typeof stateScope>,
-  renderEdge: (edge: EdgeIR) => string,
+  renderEdge: (edge: InvokeBranchIR) => string,
   effect: boolean,
 ) {
   const calls = invokes.map((invoke) => {

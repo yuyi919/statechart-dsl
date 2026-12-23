@@ -25,6 +25,9 @@ import {
   isCompletionTransition,
   isStateNode,
   type ChoiceState,
+  type MatchArm,
+  type ChoiceArm,
+  type MatchTransitionBody,
   type StateNode,
   isRegion,
   isAfterTransition,
@@ -112,6 +115,15 @@ function outerValue(node: CallOrPathValue) {
 export function isStateArgument(node: CallOrPathValue) {
   const property = outerValue(node).$containerProperty
   return property === "initialArgs" || property === "targetArgs"
+}
+
+// The routing scope already checks state input, the exact event and any
+// pattern bindings that shadow those roots. Skip legacy global checks there.
+export function isRoutingValue(node: CallOrPathValue) {
+  return AstUtils.hasContainerOfType(
+    node,
+    (n) => isMatchArm(n) || isChoiceArm(n) || (isInvokeBranch(n) && !!n.selector),
+  )
 }
 
 function bind(
@@ -230,6 +242,13 @@ function bind(
   visit(pattern, subject)
 }
 
+function usesArmConditions(node: AstNode) {
+  return (
+    (isInvokeBranch(node) && !!node.selector) ||
+    ((isMatchArm(node) || isChoiceArm(node)) && !!node.whereClause)
+  )
+}
+
 // Preserve legacy machines' validation boundary. A machine using any new value
 // feature must initialize context before the event and context scopes exist.
 export function checksInitializers(machine: Machine): boolean {
@@ -244,6 +263,7 @@ export function checksInitializers(machine: Machine): boolean {
     AstUtils.streamAllContents(machine).some(
       (n) =>
         (isInvoke(n) && !!n.child) ||
+        usesArmConditions(n) ||
         isAssignment(n) ||
         isChoiceState(n) ||
         isCompletionTransition(n) ||
@@ -300,9 +320,13 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
   const children = resolveChildren(machine, accept)
   if (children.size) accept = childDiagnostics(children, accept)
   const declarations = machineTypes(machine)
-  const checkConstructors =
-    usedBuiltins(declarations, [machine]).length > 0 || declarations.some(isErrorDecl)
-  const checkInit = checkConstructors || checksInitializers(machine)
+  // A local pattern name must also be rejected in sibling handlers, even
+  // when a plain record result needs no ADT constructors.
+  const checkOperations =
+    usedBuiltins(declarations, [machine]).length > 0 ||
+    declarations.some(isErrorDecl) ||
+    AstUtils.streamAllContents(machine).some(usesArmConditions)
+  const checkInit = checkOperations || checksInitializers(machine)
   for (const section of machine.sections) checkSignatureSection(section, accept)
   const input = machine.sections.find(isInputSection)
   const output = machine.sections.find(isOutputSection)
@@ -457,7 +481,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     check(arg, type, staticScope)
   }
 
-  const subjects = new Map<ChoiceState, ValueType>()
+  const choices: ChoiceState[] = []
   const contextOf = (owner: StateNode): ValueType => [
     { fields: [...entry.contextAt(owner).values()] },
   ]
@@ -505,48 +529,85 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
   }
   let hookPayload: ValueType | undefined
 
-  function checkEdge(edge: Assignment["$container"]) {
+  type Edge = Assignment["$container"]
+  function checkEdge(
+    edge: Exclude<Edge, MatchArm | ChoiceArm> | MatchTransitionBody | ChoiceState,
+  ) {
     const owner = AstUtils.getContainerOfType(edge, isStateNode)!
     const scope = stateScope(owner)
-    const localCtx = scope.get("ctx")!
     const event = AstUtils.getContainerOfType(edge, isEventTransition)?.event.ref
     const fields: { name: string; type: TypeExpr | ValueType }[] = [
       { name: "type", type: [event ? JSON.stringify(event.name) : "string"] },
       ...(event?.params ?? []),
     ]
+    let output: ValueType | undefined
     if (isInvokeBranch(edge)) {
       const child = children.get(edge.$container)
       const type = child
         ? child.sections.find(isOutputSection)?.type
         : edge.$container.actor?.ref?.returnType
-      if (edge.kind === "onDone" && type)
-        fields.push({ name: "output", type: types.resolve(type, !child) })
-      // A missing/ambiguous child already has a diagnostic. Its output is
-      // unresolved, unlike a known machine with no output declaration.
-      else if (edge.kind === "onDone" && edge.$container.child && !child)
-        fields.push({ name: "output", type: ["any"] })
-      if (edge.kind === "onError") fields.push({ name: "error", type: ["unknown"] })
+      if (edge.kind === "onDone") {
+        if (type) output = types.resolve(type, !child)
+        // Missing declarations already have diagnostics. Only a known child
+        // without an output declaration lacks the event.output field.
+        else if (!child) output = ["any"]
+        if (output) fields.push({ name: "output", type: output })
+      } else fields.push({ name: "error", type: ["unknown"] })
     }
     scope.set("event", [{ fields }])
-    if (isMatchArm(edge) || (isChoiceArm(edge) && !edge.$container.selector.includes("."))) {
+
+    function checkArms(arms: (MatchArm | ChoiceArm)[], subject: ValueType) {
+      for (const arm of arms) {
+        const local = new Map(scope)
+        bind(arm.pattern, subject, local, types, accept)
+        // Bindings from a nested 'is' stay inside that pattern's own where.
+        if (arm.whereClause) condition(arm.whereClause, local)
+        checkEffect(arm, local, owner, true)
+      }
+    }
+
+    if (isChoiceState(edge)) {
+      choices.push(edge)
+      if (!edge.selector.includes(".")) scope.set("facts", [{ fields: facts }])
+      return checkArms(edge.arms, checkChoice(edge, machine, scope.get("ctx")!, types, accept))
+    }
+    if (isMatchTransitionBody(edge)) {
+      const rule = edge.ruleset.ref
+      const subject = rule ? selectorResult(rule, types) : ["any"]
+      if (rule) checkCoverage(edge, subject, types, accept)
       scope.set("facts", [{ fields: facts }])
+      return checkArms(edge.arms, subject)
     }
-    if (isMatchArm(edge)) {
-      const rule = edge.$container.ruleset.ref
-      bind(edge.pattern, rule ? selectorResult(rule, types) : ["any"], scope, types, accept)
-    }
-    if (isChoiceArm(edge)) bind(edge.pattern, subjects.get(edge.$container)!, scope, types, accept)
     const checkCalls =
-      checkConstructors ||
+      checkOperations ||
       isCompletionTransition(edge) ||
-      (isInvokeBranch(edge) && edge.$container.child)
-    if (checkCalls && "guard" in edge && edge.guard) {
+      (isInvokeBranch(edge) && !!edge.$container.child)
+    if (checkCalls && edge.guard) {
       const params = edge.guard.guard.ref?.params
       edge.guard.args.forEach((arg, i) => check(arg, params?.[i]?.type, scope))
     }
+    if (isInvokeBranch(edge) && edge.selector) {
+      const info = { node: edge, property: "selector" } as const
+      if (edge.kind !== "onDone")
+        accept("error", "Cannot match onError. Only onDone can match event.output.", info)
+      else if (edge.selector !== "event.output")
+        accept("error", "Invoke match selector must be event.output.", info)
+      else if (!output)
+        accept("error", "Cannot match event.output on a child without an output declaration.", info)
+      else {
+        checkCoverage(edge, output, types, accept)
+        checkArms(edge.arms, output)
+      }
+      return
+    }
+    checkEffect(edge, scope, owner, checkCalls)
+  }
+
+  function checkEffect(edge: Edge, scope: Scope, owner: StateNode, checkCalls: boolean) {
+    // 'context' is reserved. A pattern can bind the 'ctx' shorthand.
+    const localCtx = scope.get("context")!
     if (!isChoiceArm(edge)) {
-      for (const action of edge.actions)
-        if (checkCalls || action.kind || isMatchArm(edge)) checkAction(action, scope)
+      for (const action of edge.actions) if (checkCalls || action.kind) checkAction(action, scope)
     }
     const written = new Map<string, ValueType>()
     for (const node of edge.assignments) {
@@ -564,7 +625,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
         const [root, key] = node.path.split(".")
         if (scope.get(root!) !== localCtx || !key || !written.has(key)) continue
         const hint =
-          isInvokeBranch(edge) && edge.kind === "onDone"
+          AstUtils.getContainerOfType(edge, isInvokeBranch)?.kind === "onDone"
             ? "Pass event.output directly or move"
             : "Move"
         accept(
@@ -578,21 +639,13 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
 
   entry.initialArgs(machine, checkInitial)
   for (const node of AstUtils.streamAllContents(machine)) {
-    if (isMatchTransitionBody(node) && node.ruleset.ref)
-      checkCoverage(node, selectorResult(node.ruleset.ref, types), types, accept)
-    if (isChoiceState(node))
-      subjects.set(node, checkChoice(node, machine, contextOf(node), types, accept))
     if (isCompoundState(node)) entry.declaration(node)
-    if (
-      isActionCall(node) &&
-      (checkConstructors || node.kind) &&
-      isLifecycleHook(node.$container)
-    ) {
+    if (isActionCall(node) && (checkOperations || node.kind) && isLifecycleHook(node.$container)) {
       const scope = stateScope(node.$container.$container)
       scope.set("event", (hookPayload ??= hookEvent()))
       checkAction(node, scope)
     }
-    if (checkConstructors && isInvoke(node) && node.actor?.ref) {
+    if (checkOperations && isInvoke(node) && node.actor?.ref) {
       const scope = stateScope(node.$container)
       scope.set("event", (hookPayload ??= hookEvent()))
       const params = node.actor.ref.params
@@ -601,8 +654,8 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     if (isCompoundState(node) || isRegion(node)) entry.initialArgs(node, checkInitial)
     if (
       isDirectTransitionBody(node) ||
-      isMatchArm(node) ||
-      isChoiceArm(node) ||
+      isMatchTransitionBody(node) ||
+      isChoiceState(node) ||
       isCompletionTransition(node) ||
       isAfterTransition(node) ||
       isInvokeBranch(node)
@@ -638,6 +691,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       !AstUtils.getContainerOfType(node, isRuleArm) &&
       !AstUtils.getContainerOfType(node, isFactDecl) &&
       !childInvoke(node) &&
+      !isRoutingValue(node) &&
       !AstUtils.getContainerOfType(node, isCompletionTransition)
     ) {
       if (AstUtils.getContainerOfType(node, isFieldDecl)) {
@@ -649,8 +703,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
         const arg = outerValue(node)
         const call = arg.$container
         if (isActionCall(call) && call.kind) continue
-        if (checkConstructors && (isActionCall(call) || isGuardCall(call) || isInvoke(call)))
-          continue
+        if (checkOperations && (isActionCall(call) || isGuardCall(call) || isInvoke(call))) continue
         if (isActionCall(call) || isGuardCall(call) || isInvoke(call)) {
           const owner = AstUtils.getContainerOfType(call, isCompoundState)
           const scope = new Map(runtime)
@@ -667,6 +720,6 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       }
     }
   }
-  checkChoiceCycles([...subjects.keys()], accept)
+  checkChoiceCycles(choices, accept)
   entry.start(machine, initialValues)
 }

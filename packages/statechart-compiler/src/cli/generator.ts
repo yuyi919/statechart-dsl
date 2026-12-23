@@ -119,6 +119,11 @@ function assertV5Compatible(machine: Machine): void {
   if (builtins.length)
     throw new Error(`XState v5 does not support built-in ${builtins.join(", ")}. Use --target v6.`)
   for (const node of AstUtils.streamAst(machine)) {
+    if ((isInvokeBranch(node) && node.selector) || (isMatchArm(node) && node.whereClause)) {
+      throw new Error(
+        `XState v5 does not support onDone match or match arm where in machine ${machine.name}. Use --target v6.`,
+      )
+    }
     if (node.$type === "DelaysSection") {
       throw new Error(
         `XState v5 does not support named delays in machine ${machine.name}. Use --target v6.`,

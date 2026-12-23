@@ -13,7 +13,7 @@ import { createRequire, isBuiltin } from "node:module"
 import { join, relative } from "node:path"
 import { runInNewContext } from "node:vm"
 import { build } from "vite-plus"
-import { ambiguous, checkLsp, checkMcp, checkMigration } from "./smoke-protocols.mjs"
+import { ambiguous, checkLsp, checkMcp, checkMigration, routing } from "./smoke-protocols.mjs"
 
 const read = (path) => readFileSync(path, "utf8")
 const manifest = (dir) => JSON.parse(read(join(dir, "package.json")))
@@ -189,6 +189,7 @@ export async function checkBrowser(stage) {
     import {evalStatechartSource, validateStatechartSource} from "@stateclause/compiler/browser"
     export const migration = validateStatechartSource(${JSON.stringify(legacyOrder)})
     export const binding = validateStatechartSource(${JSON.stringify(ambiguous)})
+    export const route = validateStatechartSource(${JSON.stringify(routing)})
     export const result = evalStatechartSource(${JSON.stringify(sample)},${JSON.stringify(input)})
   `,
   )
@@ -200,7 +201,7 @@ export async function checkBrowser(stage) {
     build: { write: false, minify: false, lib: { entry, formats: ["iife"], name: "Smoke" } },
   })
   const [{ output }] = bundle
-  const { result, migration, binding } = runInNewContext(output[0].code + "\nSmoke", {
+  const { result, migration, binding, route } = runInNewContext(output[0].code + "\nSmoke", {
     TextEncoder,
     TextDecoder,
     URL,
@@ -212,6 +213,7 @@ export async function checkBrowser(stage) {
   assert.equal((await result).results.score.value, 7)
   assert.equal((await binding).ok, false)
   assert.equal((await binding).diagnostics[0].code, "ambiguous-error-binding")
+  assert.equal((await route).diagnostics.length, 0)
   checkMigration(await migration)
 }
 
@@ -234,6 +236,14 @@ export async function checkCommands(stage, dest, runtime) {
   }
   // Use only examples installed with the standalone skill and the local CLI.
   const examples = join(dest, "dist/skills/stateclause/examples")
+  const route = join(examples, "route-result.sc")
+  run([bin("cli"), "check", route])
+  run([bin("cli"), "generate", route, "--mermaid", "-d", "routing"])
+  assert.match(read(join(stage, "routing/route-result.machine.ts")), /implementRouteResult/)
+  assert.match(
+    read(join(stage, "routing/route-result.mmd")),
+    /onDone \[event.output => Result.Ok\(n\) where n >= ctx.minimum\]/,
+  )
   const validation = JSON.parse(
     run([bin("cli"), "validate", join(examples, "triage.sc"), "--json"]),
   )

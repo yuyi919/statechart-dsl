@@ -10,7 +10,7 @@
 
 按 [ADR 0007](adr/0007-builtin-adt-errors.md)，默认或显式 `first` 的 `-> T fails E` 等价于 `-> Result<T, E>`。每个分支都要返回完整结果。显式 `collect -> Result<T, E>` 按命中顺序保留每项，包括重复的 Err。first 零命中或执行超出步数预算会中止求值。
 
-规则返回 Err 时可继续匹配。Actor 成功交付 Err 走 `onDone`。Pure 的 Promise 拒绝走 `onError`，拒绝值为 `unknown`。Effect Actor 的 `EffectFailure<E>` 保留原始 Cause，可区分业务失败、缺陷和中断。
+规则返回 Err 时可继续匹配。Actor 成功交付 Err 走 `onDone`，可在 [`match event.output`](DSL-SYNTAX.md#调用结果与分支条件) 中直接解构。分支 `where` 筛选目标，不改变选择规则的结果、`matchedArms` 或贡献。Pure 的 Promise 拒绝走 `onError`，拒绝值为 `unknown`。Effect Actor 的 `EffectFailure<E>` 保留原始 Cause，可区分业务失败、缺陷和中断。
 
 ## 缺失字段
 

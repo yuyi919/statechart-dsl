@@ -1,4 +1,5 @@
 import { ErrorBindingCodeActions } from "./error-binding.js"
+import { StatechartCompletionProvider } from "./statechart-completion.js"
 import { ModuleDocumentBuilder } from "./module-symbols.js"
 import {
   type Module,
@@ -33,6 +34,7 @@ export const StatechartModule: Module<
   PartialLangiumServices & StatechartAddedServices
 > = {
   lsp: {
+    CompletionProvider: (services) => new StatechartCompletionProvider(services),
     CodeActionProvider: (services) =>
       new ErrorBindingCodeActions(
         services,

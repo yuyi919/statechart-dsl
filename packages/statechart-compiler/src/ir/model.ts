@@ -131,6 +131,8 @@ export interface EdgeIR extends Located {
   guard?: CallIR
 }
 
+export type MatchArmIR = EdgeIR & { pattern: PatternIR; where?: RuleExprIR }
+
 type DelayIR = { delayMs: number; delay?: never } | { delay: string; delayMs?: never }
 
 export type TransitionIR =
@@ -141,10 +143,16 @@ export type TransitionIR =
       kind: "match"
       event: string
       ruleset: string
-      arms: (EdgeIR & { pattern: PatternIR })[]
+      arms: MatchArmIR[]
     })
 
-export type InvokeIR = Located & { branches: (EdgeIR & { kind: "onDone" | "onError" })[] } & (
+export type InvokeBranchIR = EdgeIR &
+  (
+    | { kind: "onDone"; match?: { selector: "event.output"; arms: MatchArmIR[] } }
+    | { kind: "onError"; match?: never }
+  )
+
+export type InvokeIR = Located & { branches: InvokeBranchIR[] } & (
     | { actor: string; args: ValueIR[] }
     | { child: string; alias: string; inputs: (Named & { value: ValueIR })[] }
   )
@@ -155,7 +163,7 @@ export interface StateIR extends Named {
   kind: "state" | "parallel" | "region" | "final" | "choice" | "history"
   history?: { mode: "shallow" | "deep"; target: string }
   tags?: string[]
-  choice?: { selector: string; arms: (EdgeIR & { pattern: PatternIR })[] }
+  choice?: { selector: string; arms: MatchArmIR[] }
   onDone?: EdgeIR[]
   initial?: string
   initialArgs?: ValueIR[]

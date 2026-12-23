@@ -1,0 +1,173 @@
+import assert from "node:assert/strict"
+import { setImmediate } from "node:timers/promises"
+import { createActor, toPromise, waitFor } from "xstate"
+import { Effect } from "effect"
+import { createEffectActor, join, send } from "@xstate/effect"
+import {
+  Option, Result, implementCatalog, implementFlag, implementParent, implementPacket, implementQuery,
+  implementStockReservation, rulesStockReservation,
+} from "./src/index.js"
+import {
+  implementCatalogEffect, implementParentEffect, implementPacketEffect, implementQueryEffect,
+  implementStockReservationEffect,
+} from "./src/effect.js"
+
+type Reply = Result<Option<number>, string>
+const cases: [Reply | undefined, string, string[]][] = [
+  [Result.Ok(Option.Some(5)), "accepted", ["mark 0 5", "entry 5 5"]],
+  [Result.Ok(Option.Some(1)), "small", []],
+  [Result.Ok(Option.Some(0)), "empty", []],
+  [Result.Ok(Option.None), "empty", []],
+  [Result.Err("limit"), "refused", ["reject limit"]],
+  [undefined, "offline", []],
+  [Result.Ok(Option.Some(5)), "skipped", []],
+]
+for (const target of ["pure", "effect"]) {
+  for (const [reply, expected, trace] of cases) {
+    let checks = 0
+    const log: string[] = []
+    const actions = {
+      mark(old: number, next: number) { log.push(`mark ${old} ${next}`) },
+      entered(value: number, amount: number) { log.push(`entry ${value} ${amount}`) },
+      reject(reason: string) { log.push(`reject ${reason}`) },
+    }
+    const guards = { permit() { checks++; return expected !== "skipped" } }
+    if (target === "pure") {
+      const logic = implementQuery({
+        actions, guards,
+        actors: { query: async () => {
+          if (!reply) throw new Error("unavailable")
+          return reply
+        } },
+      })
+      const actor = createActor(logic).start()
+      assert.equal(await toPromise(actor), expected)
+    } else {
+      const logic = implementQueryEffect({
+        actions, guards,
+        actors: { query: () => reply ? Effect.succeed(reply) : Effect.fail("unavailable") },
+      })
+      const output = await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+        const actor = yield* createEffectActor(logic)
+        return yield* join(actor)
+      })))
+      assert.equal(output, expected)
+    }
+    assert.equal(checks, reply ? 1 : 0)
+    assert.deepEqual(log, trace)
+  }
+
+  // Cancellation leaves the parent alive. A late successful resolution must
+  // not evaluate the guard, execute a branch or trigger the error fallback.
+  const started = Promise.withResolvers<void>()
+  const released = Promise.withResolvers<void>()
+  const late = Promise.withResolvers<Reply>()
+  const guards = { permit(): boolean { throw new Error("late success") } }
+  const actions = { mark() {}, entered() {}, reject() {} }
+  if (target === "pure") {
+    const logic = implementQuery({ guards, actions, actors: {
+      query: (signal) => {
+        signal.addEventListener("abort", () => released.resolve(), { once: true })
+        started.resolve()
+        return late.promise
+      },
+    } })
+    const actor = createActor(logic).start()
+    await started.promise
+    actor.send({ type: "CANCEL" })
+    await released.promise
+    late.resolve(Result.Err("late"))
+    await setImmediate()
+    assert.equal(actor.getSnapshot().value, "Cancelled")
+    actor.send({ type: "CLOSE" })
+    assert.equal(await toPromise(actor), "closed")
+  } else {
+    const logic = implementQueryEffect({ guards, actions, actors: {
+      query: () => Effect.promise(() => {
+        started.resolve()
+        return late.promise
+      }).pipe(Effect.onInterrupt(() => Effect.sync(() => released.resolve()))),
+    } })
+    await Effect.runPromise(Effect.gen(function* () {
+      const actor = yield* createEffectActor(logic)
+      yield* Effect.promise(() => started.promise)
+      yield* send(actor, { type: "CANCEL" })
+      yield* Effect.promise(() => released.promise)
+      late.resolve(Result.Err("late"))
+      yield* Effect.promise(() => setImmediate())
+      assert.equal(actor.getSnapshot().value, "Cancelled")
+      yield* send(actor, { type: "CLOSE" })
+      assert.equal(yield* join(actor), "closed")
+    }).pipe(Effect.scoped, Effect.timeout("5 seconds")))
+  }
+}
+
+const child = implementParent({ children: { lookup: implementCatalog({}) } })
+assert.equal(await toPromise(createActor(child).start()), 7)
+const effectChild = implementParentEffect({ children: { lookup: implementCatalogEffect({}) } })
+assert.equal(await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+  const actor = yield* createEffectActor(effectChild)
+  return yield* join(actor)
+}))), 7)
+
+// An outer literal pattern narrows the value in TypeScript. A redundant
+// condition is legal in the DSL and must still compile and fall through.
+const flag = createActor(implementFlag({ actors: { probe: async () => true } })).start()
+await toPromise(flag)
+assert.equal(flag.getSnapshot().value, "Normal")
+
+// Missing state-input fields must not resolve through the prototype.
+for (const [packet, expected] of [
+  [{}, "Missing"],
+  [Object.create({ active: true }), "Missing"],
+  [{ active: true }, "Found"],
+] as const) {
+  const actor = createActor(implementPacket({})).start()
+  actor.send({ type: "GO", packet })
+  actor.send({ type: "NEXT" })
+  assert.equal(actor.getSnapshot().value, expected)
+  await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const actor = yield* createEffectActor(implementPacketEffect({}))
+    yield* send(actor, { type: "GO", packet })
+    yield* send(actor, { type: "NEXT" })
+    yield* join(actor)
+    assert.equal(actor.getSnapshot().value, expected)
+  })))
+}
+
+// Both package entries share one rules module. Each event evaluates the
+// selector once, even when several arms need its value and facts.
+let calls = 0
+const offer = rulesStockReservation.evalRule_offerWithTrace
+rulesStockReservation.evalRule_offerWithTrace = (input) => {
+  calls++
+  return offer(input)
+}
+const reserved: number[] = []
+const actions = {
+  reserve(n: number) { reserved.push(n) },
+  reject() { throw new Error("unexpected rejection") },
+}
+const pure = implementStockReservation({ actions, actors: { stock: async () => Result.Ok(2) } })
+const actor = createActor(pure).start()
+await waitFor(actor, (s) => s.value === "Partial", { timeout: 2000 })
+for (const units of [0, 3, 1]) actor.send({ type: "ACCEPT", units })
+assert.equal(actor.getSnapshot().value, "Reserved")
+assert.equal(calls, 3)
+assert.deepEqual(reserved, [1])
+
+const effect = implementStockReservationEffect({ actions, actors: { stock: () => Effect.succeed(Result.Ok(2)) } })
+await Effect.runPromise(Effect.gen(function* () {
+  const actor = yield* createEffectActor(effect)
+  yield* Effect.promise(() => waitFor(actor, (s) => s.value === "Partial", { timeout: 2000 }))
+  for (const units of [0, 3, 1]) yield* send(actor, { type: "ACCEPT", units })
+  yield* join(actor)
+  assert.equal(actor.getSnapshot().value, "Reserved")
+}).pipe(Effect.scoped, Effect.timeout("5 seconds")))
+assert.equal(calls, 6)
+assert.deepEqual(reserved, [1, 1])
+const none = implementStockReservation({ actions, actors: { stock: async () => Result.Ok(0) } })
+const empty = createActor(none).start()
+await toPromise(empty)
+assert.equal(empty.getSnapshot().value, "SoldOut")
+assert.equal(calls, 6)

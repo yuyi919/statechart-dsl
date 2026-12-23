@@ -26,7 +26,7 @@ actor.send(event) // page 80
 console.log(actor.getSnapshot().value) // Alerted
 ```
 
-Use `rulesTriage.evalRule_points(input)` for just the result. The event match uses `route` and does not automatically store `points`. Regeneration replaces the machine and diagram files. Review signatures in existing `.impl.ts` files because the CLI preserves them. Prefer v6 for all examples. The legacy `--target v5` rejects features including state inputs, assignment, choice, built-in Option and Result, nominal errors and named delays.
+Use `rulesTriage.evalRule_points(input)` for just the result. The event match uses `route` and does not automatically store `points`. Regeneration replaces the machine and diagram files. Review signatures in existing `.impl.ts` files because the CLI preserves them. Prefer v6 for all examples. The legacy `--target v5` rejects features including state inputs, assignment, choice, invocation output matching, arm conditions, built-in Option and Result, nominal errors and named delays.
 
 ## Compose a module
 

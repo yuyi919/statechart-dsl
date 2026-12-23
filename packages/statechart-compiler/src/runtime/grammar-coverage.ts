@@ -12,6 +12,7 @@ import {
   isActorsSection,
   isAfterTransition,
   isAssignment,
+  isChoiceArm,
   isChoiceState,
   isCompoundState,
   isCompletionTransition,
@@ -130,6 +131,9 @@ export const TRACKED_GRAMMAR_CONSTRUCTS = [
   "ExitHook",
   "DirectEventTransition",
   "MatchEventTransition",
+  "MatchInvokeOutput",
+  "MatchArmWhere",
+  "ChoiceArmWhere",
   "AfterTransition",
   "GuardedAfterTransition",
   "TimeoutTransition",
@@ -278,7 +282,10 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
     }
     if ((isCompoundState(node) || isParallelState(node)) && node.tags.length) hits.add("StateTags")
     if (isHistoryState(node)) hits.add(node.mode === "deep" ? "DeepHistory" : "ShallowHistory")
-    if (
+    if (isMatchArm(node) && node.whereClause) hits.add("MatchArmWhere")
+    if (isChoiceArm(node) && node.whereClause) hits.add("ChoiceArmWhere")
+    if (isInvokeBranch(node) && node.selector) hits.add("MatchInvokeOutput")
+    else if (
       isDirectTransitionBody(node) ||
       isAfterTransition(node) ||
       isCompletionTransition(node) ||

@@ -15,6 +15,7 @@ async function guide(format: "system-prompt" | "full-manual", file: string) {
   expect(text).toContain("`-> T fails E`")
   expect(text).toContain("`actions { log } actions { fails } actions { Declined }`")
   expect(text).toContain("`Array<string>`")
+  expect(text).toContain("`onDone -> match event.output`")
   return Array.from(text.matchAll(/^\s*`{3}sc\n([\s\S]*?)^\s*`{3}/gm), (match) => match[1])
 }
 async function checkExample(source: string, file: string, factory: string) {
@@ -45,7 +46,7 @@ async function valid(source: string) {
 
 test("MCP system prompt sections compose into a working machine", async () => {
   const parts = await guide("system-prompt", "prompts/statechart-system-prompt.md")
-  expect(parts).toHaveLength(14)
+  expect(parts).toHaveLength(15)
   const [
     types,
     sections,
@@ -59,9 +60,19 @@ test("MCP system prompt sections compose into a working machine", async () => {
     child,
     editor,
     notice,
+    routeResult,
     check,
     order,
   ] = parts
+  const standalone = readFileSync(
+    resolve(import.meta.dirname, "../../../skills/stateclause/examples/route-result.sc"),
+    "utf8",
+  )
+  expect(routeResult!.trim()).toBe(standalone.trim())
+  expect(await compileFixture(routeResult!)).toHaveProperty(
+    "implementRouteResult",
+    expect.any(Function),
+  )
   await checkExample(order!, "order-check.sc", "implementOrderCheck")
   await checkExample(check!, "payment-check.sc", "implementPaymentCheck")
   await checkChildExample(child!)
@@ -78,7 +89,7 @@ test("MCP system prompt sections compose into a working machine", async () => {
 
 test("MCP manual complete program and contextual fragments validate", async () => {
   const parts = await guide("full-manual", "../../docs/DSL-SYNTAX.md")
-  expect(parts).toHaveLength(15)
+  expect(parts).toHaveLength(16)
   const [
     full,
     strategyNames,
@@ -89,6 +100,7 @@ test("MCP manual complete program and contextual fragments validate", async () =
     arm,
     match,
     parallel,
+    stock,
     routing,
     child,
     editor,
@@ -96,6 +108,7 @@ test("MCP manual complete program and contextual fragments validate", async () =
     check,
     order,
   ] = parts
+  await checkExample(stock!, "stock-reservation.sc", "implementStockReservation")
   await checkExample(order!, "order-check.sc", "implementOrderCheck")
   await checkExample(check!, "payment-check.sc", "implementPaymentCheck")
   await checkChildExample(child!)

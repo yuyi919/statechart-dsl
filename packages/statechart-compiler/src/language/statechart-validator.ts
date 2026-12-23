@@ -8,6 +8,7 @@ import {
   checkSignatureSection,
   checksInitializers,
   isStateArgument,
+  isRoutingValue,
 } from "./machine-values.js"
 import {
   collectPatternBindings,
@@ -309,6 +310,7 @@ export class StatechartValidator {
       if (
         AstUtils.getContainerOfType(node, isActionCall)?.kind ||
         childInvoke(node) ||
+        isRoutingValue(node) ||
         isStateArgument(node) ||
         AstUtils.getContainerOfType(node, isCompletionTransition) ||
         (checkInit && AstUtils.getContainerOfType(node, isFieldDecl)) ||
@@ -779,9 +781,8 @@ function collectOutgoingTargets(state: StateNode): StateNode[] {
     }
     for (const inv of state.invokes) {
       for (const br of inv.branches) {
-        if (br.target?.ref) {
-          targets.push(br.target.ref)
-        }
+        if (br.target?.ref) targets.push(br.target.ref)
+        for (const arm of br.arms) if (arm.target?.ref) targets.push(arm.target.ref)
       }
     }
     for (const child of state.children) {

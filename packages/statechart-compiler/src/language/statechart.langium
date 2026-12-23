@@ -250,7 +250,7 @@ ChoiceState:
     '}';
 
 ChoiceArm:
-    '|'? pattern=Pattern '=>' Destination Assignments? Actions?;
+    ArmCondition '=>' Destination Assignments? Actions?;
 
 fragment InitialState:
     'initial' initial=[StateNode:QualifiedName]
@@ -313,7 +313,10 @@ DirectTransitionBody:
     TransitionEffect;
 
 MatchArm:
-    '|'? pattern=Pattern '=>' EdgeTarget;
+    ArmCondition '=>' EdgeTarget;
+
+fragment ArmCondition:
+    '|'? pattern=Pattern ('where' whereClause=RuleExpr)?;
 
 CompletionTransition:
     'onDone' ('[' guard=GuardCall ']')? TransitionEffect;
@@ -335,7 +338,10 @@ ChildInput:
 InvokeBranch:
     kind=('onDone' | 'onError')
     ('[' guard=GuardCall ']')?
-    TransitionEffect;
+    ( '->' ('match' selector=QualifiedName '{' arms+=MatchArm+ '}' | EdgeTarget)
+    | Assignments Actions?
+    | Actions
+    );
 
 fragment TransitionEffect:
     '->' EdgeTarget | Assignments Actions? | Actions;

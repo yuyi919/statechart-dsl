@@ -48,6 +48,8 @@ node "$demo/run.ts"
 
 [支付状态](examples/models/features/payment-status.sc)演示两种数据的区别。失败原因通过 `Failed(event.reason)` 传入，离开该状态后失效。凭据由 `assign` 写入共享上下文，`Settled where { receipt: string }` 要求进入时已有字符串凭据。参见[机器与状态数据术语](docs/GLOSSARY.md)和[状态输入与约束](docs/DSL-SYNTAX.md#状态输入与-typestate-约束)。
 
+[库存预留](examples/models/features/stock-reservation.sc)用 `onDone -> match event.output` 直接处理查询结果。模式命中后还可以用 `where` 筛选，如只接受不超过可用库存的数量。见[调用结果与分支条件](docs/DSL-SYNTAX.md#调用结果与分支条件)。
+
 [支付路由](examples/models/features/payment-routing.sc)用 `choice` 判断是否需要审核。免审或审核通过后，零元订单直接完成，其他订单等扣款和归档都结束才通知宿主。见[纯路由与容器完成](docs/DSL-SYNTAX.md#纯路由与容器完成)。
 
 [订单校验](examples/models/features/order-check.sc)用 `Option.None` 表示查无折扣，订单仍可通过。超限则返回 `Result.Err(PaymentDeclined("limit"))`，由路由分支取出拒付原因。见[查询结果与名义错误](docs/DSL-SYNTAX.md#查询结果与名义错误)。
@@ -188,7 +190,7 @@ JS
 )
 ```
 
-机器输入、终态输出、转移赋值、状态参数、状态约束、`choice`、容器 `onDone`、[超时、无目标转移、重入、历史与标签](docs/DSL-SYNTAX.md#超时无目标转移重入与历史)、[内部事件与对外通知](docs/DSL-SYNTAX.md#公开事件内部事件与对外通知)及[命名延迟](docs/DSL-SYNTAX.md#操作契约与命名延迟)只支持 v6。显式选择 v5 会拒绝生成含这些语法的机器。内建 `Option`、`Result`、名义 `error` 和规则集的 `fails` 也要求 `--target v6`。顶层与机内声明都不能覆盖[内建类型](docs/adr/0008-reserved-names.md)。旧模型需将自定义的 `data Result` 改名为 `data PaymentResult` 等，并同步更新引用。原有的 `ctx.input` 和 `event.output` 等字段访问仍可使用。
+机器输入、终态输出、转移赋值、状态参数、状态约束、`choice`、容器 `onDone`、调用结果匹配、分支 `where`、[超时、无目标转移、重入、历史与标签](docs/DSL-SYNTAX.md#超时无目标转移重入与历史)、[内部事件与对外通知](docs/DSL-SYNTAX.md#公开事件内部事件与对外通知)及[命名延迟](docs/DSL-SYNTAX.md#操作契约与命名延迟)只支持 v6。显式选择 v5 会拒绝生成含这些语法的机器。内建 `Option`、`Result`、名义 `error` 和规则集的 `fails` 也要求 `--target v6`。顶层与机内声明都不能覆盖[内建类型](docs/adr/0008-reserved-names.md)。旧模型需将自定义的 `data Result` 改名为 `data PaymentResult` 等，并同步更新引用。原有的 `ctx.input` 和 `event.output` 等字段访问仍可使用。
 
 需要继续使用旧绑定时，在同一终端用 `--target v5` 重新生成，并在外部消费项目安装 `xstate@5.19.2`。两个目标都导入 `xstate`，仓内的 `xstate-v5` 开发别名仅供测试。
 

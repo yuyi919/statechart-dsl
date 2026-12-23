@@ -35,7 +35,8 @@ Run `statechart-cli check gate.sc`. Expect one validated machine. The final outp
 - Put shared types and services before machines. Put all machine declarations before `initial` and states. Use spaces or newlines between declarations, commas between parameters and no semicolons. See [names, types, expressions and patterns](references/language.md).
 - Keep data across states in `context`. Read creation `input` during context initialization. Pass temporary values into a parameterized state. See [Ticket](examples/ticket.sc) for `assign`, state input, `where`, `raise` and `emit`.
 - Derive a decision with `facts` and a `ruleset`. Use `on REPORT -> match route` to act on the result of an event. [Triage](examples/triage.sc) shows all four strategies.
-- Use `choice` for immediate routing. Give its `first` ruleset a final `_` fallback and cover every result in the choice. Choice arms allow `assign` and forbid `/ actions`. [Lookup](examples/lookup.sc) separates a resolved `Result.Err` from invocation failure.
+- Inside `invoke`, [match a transient reply](examples/route-result.sc) with `onDone -> match event.output`. A branch such as `Result.Ok(n) where n > 0 => Approved` needs another arm for nonpositive values. Only unconditional patterns count towards coverage.
+- Use `choice` for immediate routing. Give its `first` ruleset a final `_` fallback and cover every result in the choice. Choice arms allow `assign` and forbid `/ actions`. [Lookup](examples/lookup.sc) saves the reply because its final states reuse it.
 - Use a compound state for a shared lifecycle and `parallel` to wait for independent regions. See [Fulfillment](examples/fulfillment.sc) and [execution and transitions](references/execution.md).
 - Use [`emit-pkg`](references/packaging.md) for a [parent](examples/delivery/dispatch.sc) invoking a [child](examples/delivery/courier.sc). Add `--effect` for Effect bindings and a standalone rules entry.
 
@@ -64,17 +65,17 @@ statechart-cli generate examples/triage.sc -d out --impl --mermaid
 
 ## Repair common failures
 
-| Diagnostic fragment or symptom                                  | Repair                                                                                                                                                     |
-| --------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Cannot redeclare built-in type` (`builtin-type-redeclaration`) | Rename the conflicting top-level or private declaration and its uses. Keep actual built-ins such as `unknown` intact. Use the code when available.         |
-| `ambiguous-error-binding`                                       | Match only `Timeout()`, ignore the payload with `_`, or rename a binding you read and update its uses.                                                     |
-| `max-without-fallback`                                          | Check whether zero is meaningful when nothing matches, especially for negative inputs. Choose a business fallback or preserve the empty trace.             |
-| `pattern-binding-out-of-scope`                                  | Keep `is` at the top of a rule arm. Move the extra condition into `where`.                                                                                 |
-| `missing-event-field`                                           | Branch on `event.type` before reading a required payload. Check copied facts and individual constructor arguments too.                                     |
-| `The 'failure' clause was removed`                              | Change the Actor or first-rule clause to `fails E` before any `requires`. Preserve identifiers named `failure`.                                            |
-| `declarations cannot specify 'fails'`                           | Remove an illegal failure clause or [split adjacent declarations](references/language.md#ambiguous-operation-names). Newlines do not disambiguate them.    |
-| `Choice ruleset 'next' needs a wildcard '_' fallback`           | Add `_ => ...` to the selected rule itself, even with exhaustive choice arms.                                                                              |
-| `Non-exhaustive choice`                                         | Cover the missing values in the choice itself or add a last `_ => FallbackState`. A wildcard in the selected ruleset cannot cover missing target branches. |
-| `Public contract exposes private error`                         | Move the named error to module scope. Trace aliases and nested containers in the public signature.                                                         |
-| `Unbound identifier` or missing required value                  | Check the branch binding and the triggering event. Guard event-specific results by `event.type`.                                                           |
-| `Use emit-pkg on the module directory`                          | Validate both machines together and [emit the module](references/packaging.md). Selecting a parent with `generate` fails before writing.                   |
+| Diagnostic fragment or symptom                                  | Repair                                                                                                                                                  |
+| --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Cannot redeclare built-in type` (`builtin-type-redeclaration`) | Rename the conflicting top-level or private declaration and its uses. Keep actual built-ins such as `unknown` intact. Use the code when available.      |
+| `ambiguous-error-binding`                                       | Match only `Timeout()`, ignore the payload with `_`, or rename a binding you read and update its uses.                                                  |
+| `max-without-fallback`                                          | Check whether zero is meaningful when nothing matches, especially for negative inputs. Choose a business fallback or preserve the empty trace.          |
+| `pattern-binding-out-of-scope`                                  | Keep `is` at the top of a rule arm. Move the extra condition into `where`.                                                                              |
+| `missing-event-field`                                           | Branch on `event.type` before reading a required payload. Check copied facts and individual constructor arguments too.                                  |
+| `The 'failure' clause was removed`                              | Change the Actor or first-rule clause to `fails E` before any `requires`. Preserve identifiers named `failure`.                                         |
+| `declarations cannot specify 'fails'`                           | Remove an illegal failure clause or [split adjacent declarations](references/language.md#ambiguous-operation-names). Newlines do not disambiguate them. |
+| `Choice ruleset 'next' needs a wildcard '_' fallback`           | Add `_ => ...` to the selected rule itself, even with exhaustive choice arms.                                                                           |
+| `Non-exhaustive choice` or `Non-exhaustive match`               | Cover missing values without `where` or end with `_ => FallbackState`. A fallback inside a selector rule only covers its own result.                    |
+| `Public contract exposes private error`                         | Move the named error to module scope. Trace aliases and nested containers in the public signature.                                                      |
+| `Unbound identifier` or missing required value                  | Check the branch binding and the triggering event. Guard event-specific results by `event.type`.                                                        |
+| `Use emit-pkg on the module directory`                          | Validate both machines together and [emit the module](references/packaging.md). Selecting a parent with `generate` fails before writing.                |

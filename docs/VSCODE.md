@@ -6,6 +6,10 @@
 
 当 `error Timeout` 在当前作用域可见时，选中 `Result.Err(Timeout)` 中的 `Timeout`，使用「快速修复」查看建议。未读取该绑定时，可选 `_` 忽略任意载荷。编辑器还会用当前模块预检 `Timeout()`，若只匹配超时会造成类型冲突或遗漏其他分支，就不提供此选项。已读取时仅提供重命名，连同这一绑定的引用一起修改。
 
+## 调用结果分流
+
+在 `invoke` 内输入 `onDone ->` 可补全 `match`，随后补全 `event.output`。`onError` 和未声明输出的子机不会推荐这种匹配。模式之后可补全 `where`，目标状态支持跳转与查找引用。编辑未保存的分支时，只有带条件的模式仍会触发覆盖错误。补全用例见[路由校验测试](../packages/statechart-compiler/tests/routing-validation.test.ts)。
+
 ## 复现实验
 
 在根目录用仓库固定的 Node 和 pnpm 运行。最后一条命令需要已安装的 VS Code 桌面程序，传入真正的 Electron 可执行文件路径。无图形会话的 Linux 可用 `xvfb-run -a` 启动最后一条命令。Windows 对应 `Code.exe`，未在 Windows 或 macOS 实测。

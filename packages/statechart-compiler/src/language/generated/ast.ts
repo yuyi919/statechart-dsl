@@ -398,6 +398,7 @@ export interface ChoiceArm extends langium.AstNode {
   pattern: Pattern
   target: langium.Reference<StateNode>
   targetArgs: Array<ValueExpr>
+  whereClause?: RuleExpr
 }
 
 export const ChoiceArm = {
@@ -407,6 +408,7 @@ export const ChoiceArm = {
   pattern: "pattern",
   target: "target",
   targetArgs: "targetArgs",
+  whereClause: "whereClause",
 } as const
 
 export function isChoiceArm(item: unknown): item is ChoiceArm {
@@ -896,10 +898,12 @@ export interface InvokeBranch extends langium.AstNode {
   readonly $container: Invoke
   readonly $type: "InvokeBranch"
   actions: Array<ActionCall>
+  arms: Array<MatchArm>
   assignments: Array<Assignment>
   guard?: GuardCall
   kind: "onDone" | "onError"
   reenter: boolean
+  selector?: QualifiedName
   target?: langium.Reference<StateNode>
   targetArgs: Array<ValueExpr>
 }
@@ -907,10 +911,12 @@ export interface InvokeBranch extends langium.AstNode {
 export const InvokeBranch = {
   $type: "InvokeBranch",
   actions: "actions",
+  arms: "arms",
   assignments: "assignments",
   guard: "guard",
   kind: "kind",
   reenter: "reenter",
+  selector: "selector",
   target: "target",
   targetArgs: "targetArgs",
 } as const
@@ -1050,7 +1056,7 @@ export function isMachine(item: unknown): item is Machine {
 }
 
 export interface MatchArm extends langium.AstNode {
-  readonly $container: MatchTransitionBody
+  readonly $container: InvokeBranch | MatchTransitionBody
   readonly $type: "MatchArm"
   actions: Array<ActionCall>
   assignments: Array<Assignment>
@@ -1058,6 +1064,7 @@ export interface MatchArm extends langium.AstNode {
   reenter: boolean
   target: langium.Reference<StateNode>
   targetArgs: Array<ValueExpr>
+  whereClause?: RuleExpr
 }
 
 export const MatchArm = {
@@ -1068,6 +1075,7 @@ export const MatchArm = {
   reenter: "reenter",
   target: "target",
   targetArgs: "targetArgs",
+  whereClause: "whereClause",
 } as const
 
 export function isMatchArm(item: unknown): item is MatchArm {
@@ -1490,7 +1498,14 @@ export function isRuleArm(item: unknown): item is RuleArm {
 }
 
 export interface RuleBinaryExpr extends langium.AstNode {
-  readonly $container: FactDecl | RuleArm | RuleBinaryExpr | RuleCompareOrMatch | RuleUnaryNot
+  readonly $container:
+    | ChoiceArm
+    | FactDecl
+    | MatchArm
+    | RuleArm
+    | RuleBinaryExpr
+    | RuleCompareOrMatch
+    | RuleUnaryNot
   readonly $type: "RuleBinaryExpr"
   left: RuleExpr
   op: "and" | "or"
@@ -1509,7 +1524,14 @@ export function isRuleBinaryExpr(item: unknown): item is RuleBinaryExpr {
 }
 
 export interface RuleCompareOrMatch extends langium.AstNode {
-  readonly $container: FactDecl | RuleArm | RuleBinaryExpr | RuleCompareOrMatch | RuleUnaryNot
+  readonly $container:
+    | ChoiceArm
+    | FactDecl
+    | MatchArm
+    | RuleArm
+    | RuleBinaryExpr
+    | RuleCompareOrMatch
+    | RuleUnaryNot
   readonly $type: "RuleCompareOrMatch"
   compOp?: "!=" | "<" | "<=" | "==" | ">" | ">="
   isMatch: boolean
@@ -1575,7 +1597,14 @@ export function isRuleStrategy(item: unknown): item is RuleStrategy {
 }
 
 export interface RuleUnaryNot extends langium.AstNode {
-  readonly $container: FactDecl | RuleArm | RuleBinaryExpr | RuleCompareOrMatch | RuleUnaryNot
+  readonly $container:
+    | ChoiceArm
+    | FactDecl
+    | MatchArm
+    | RuleArm
+    | RuleBinaryExpr
+    | RuleCompareOrMatch
+    | RuleUnaryNot
   readonly $type: "RuleUnaryNot"
   op: "!" | "not"
   operand: RuleExpr
@@ -2077,6 +2106,10 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           defaultValue: [],
           optional: true,
         },
+        whereClause: {
+          name: ChoiceArm.whereClause,
+          optional: true,
+        },
       },
       superTypes: [],
     },
@@ -2528,6 +2561,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           defaultValue: [],
           optional: true,
         },
+        arms: {
+          name: InvokeBranch.arms,
+          defaultValue: [],
+          optional: true,
+        },
         assignments: {
           name: InvokeBranch.assignments,
           defaultValue: [],
@@ -2543,6 +2581,10 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         reenter: {
           name: InvokeBranch.reenter,
           defaultValue: false,
+          optional: true,
+        },
+        selector: {
+          name: InvokeBranch.selector,
           optional: true,
         },
         target: {
@@ -2687,6 +2729,10 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         targetArgs: {
           name: MatchArm.targetArgs,
           defaultValue: [],
+          optional: true,
+        },
+        whereClause: {
+          name: MatchArm.whereClause,
           optional: true,
         },
       },

@@ -174,7 +174,7 @@ machine PaymentReceipt {
 ```
 
 - **创建**。每台机器至多声明一个 `input` 块，字段间用空白分隔。宿主用 `createActor(logic, { input: { orderId: "A1" } })` 提供必填字段。只有 `context` 初始化表达式可读机器输入。要在后续转移读取订单号，先写 `id: string = input.orderId`，再读 `ctx.id`。
-- **转移**。在目标之后、可选的 `/ 动作` 之前写一个 `assign { 字段 = 值, 字段 = 值 }`。直连事件、`after`、容器 `onDone`、事件 `match` 的各分支和 `invoke` 的 `onDone`、`onError` 都支持这一写法。`match` 分支还可使用模式绑定和 `facts`。左侧只写已声明的顶层上下文字段名。
+- **转移**。在目标之后、可选的 `/ 动作` 之前写一个 `assign { 字段 = 值, 字段 = 值 }`。直连事件、`after`、容器 `onDone`、事件 `match` 的各分支和 `invoke` 的 `onDone`、`onError` 都支持这一写法。`match` 分支可使用模式绑定。只有选择规则集时才有该次求值的 `facts`。左侧只写已声明的顶层上下文字段名。
 - **完成**。机器声明 `output: 类型` 后，至少要有一个顶层 `final`，每个顶层 `final` 都要给出类型兼容的 `output` 值。可返回更新后的上下文字段、字面量或构造值。嵌套终态和未声明输出的机器不能写终态输出。宿主在快照的 `status` 为 `"done"` 时读取 `output`。
 
 **同一次转移读到哪个值？** 所有赋值右侧、转移动作的实参和宿主动作的 `scope.context` 都读取转移前的快照。XState v6 将赋值作为一个浅补丁应用，保留未写字段。例如 `assign { a = ctx.b, b = ctx.a }` 会交换两项。目标态的 `entry` 和终态输出读取更新后的快照。
@@ -309,7 +309,7 @@ ruleset maybeCount -> number | undefined { _ => event.n }
 
 值与路径引用：
 
-- 允许的根对象：`ctx.<field>`（或 `context.<field>`）、`event.<field>`、`facts.<name>`、字面量（`"ok"`、`10`、`true`、`null`）。
+- 允许的根对象：`ctx.<field>`、`event.<field>`、`facts.<name>`、字面量（`"ok"`、`10`、`true`、`null`）。
 - 构造函数：`Mood.Upset("reason", 80)` 或无参 `Mood.Calm`。
 - 通用路径禁止访问 `__proto__`、`constructor`、`prototype` 等原型链键。具名模式和记录模式可以匹配合法声明的同名自有字段，不读取继承属性。
 
@@ -332,7 +332,7 @@ ruleset maybeCount -> number | undefined { _ => event.n }
      ```
      - **跳回自身**：直接写当前状态名（如 `=> idle`）。普通自转移执行转移动作，不重入当前状态，也不重新启动该状态的调用。每次进入 `match` 决策，规则集只求值一次。
      - **穷尽性**：对 `strategy first` 的规则集，`match` 必须覆盖返回类型（如 `Mood`）的全部变体，或者用 `| _ => ...` 兜底；重复分支会报错。
-     - **动作参数绑定**：`/ action(arg)` 里的每个参数可以是字面量（如 `"made_it"`、`10`），若是标识符则必须来自当前分支 `pattern` 绑定的变量（如 `reason`）、`ctx`/`context`/`event`/`facts`、当前状态的 `input.*`，或已声明的 `data`/`newtype` 类型名；**未绑定标识符会被 Validator 直接拦截报错**。
+     - **动作参数绑定**：`/ action(arg)` 里的每个参数可以是字面量（如 `"made_it"`、`10`），若是标识符则必须来自当前分支 `pattern` 绑定的变量（如 `reason`）、`ctx`/`event`/`facts`、当前状态的 `input.*`，或已声明的 `data`/`newtype` 类型名；**未绑定标识符会被 Validator 直接拦截报错**。
 
 嵌套复合状态 / 并行区域（可选进阶）：
 
@@ -350,6 +350,61 @@ parallel Session {
   }
 }
 ```
+
+### 调用结果与分支条件
+
+[库存预留](../examples/models/features/stock-reservation.sc)只需用查询结果决定下一步。在 `invoke` 的成功分支写 `onDone -> match event.output`，无需为整份回复声明上下文字段。库存充足时直接预留，库存不足时只保存数量供后续议价。成功交付 `Result.Err` 仍进匹配，调用失败走 `onError`，取消调用不补发事件。
+
+```sc
+machine StockReservation {
+  context { requested: number = 3 available: number = 0 }
+  events { ACCEPT(units: number) CANCEL }
+  actors { stock: Promise<Result<number, string>> fails unknown }
+  actions { reserve(units: number) reject(reason: string) }
+
+  facts { positive = event.units > 0 }
+  ruleset offer -> Option<number> {
+    | event.type == "ACCEPT" => Option.Some(event.units)
+    | _ => Option.None
+  }
+
+  initial Checking
+  state Checking {
+    invoke stock {
+      onDone -> match event.output {
+        | Result.Ok(n) where n >= ctx.requested => Reserved / reserve(ctx.requested)
+        | Result.Ok(n) => Availability assign { available = n }
+        | Result.Err(reason) => Refused / reject(reason)
+      }
+      onError -> Offline
+    }
+    on CANCEL -> Cancelled
+  }
+  choice Availability {
+    match ctx.available {
+      | _ where ctx.available > 0 => Partial
+      | _ => SoldOut
+    }
+  }
+  state Partial {
+    on ACCEPT -> match offer {
+      | Option.Some(n) where facts.positive and n <= ctx.available => Reserved / reserve(n)
+      | _ => Partial
+    }
+    on CANCEL -> Cancelled
+  }
+  final Reserved
+  final SoldOut
+  final Refused
+  final Offline
+  final Cancelled
+}
+```
+
+- **选择值**。`on ACCEPT -> match offer` 选择规则集，`choice` 可选规则集或 `ctx.*`。`invoke` 的 `onDone` 只允许直接匹配 `event.output`，类型取 Actor 成功值或子机声明的输出。可在箭头前加单个守卫，如 `onDone [ready] -> match event.output`。先判守卫，再读一次选择值。`onError`、无输出的子机和容器完成不提供这种匹配。
+- **分支条件**。三处都可以写 `模式 where 条件 => 目标`。先匹配，再用本臂绑定计算条件。条件为假便继续尝试下一臂。外层模式绑定可在本臂条件和右侧读取。条件内部 `is` 新引入的绑定只供它自己的 `where` 使用。分支条件不会改写上下文，也不替代状态进入约束。
+- **覆盖与执行**。带条件的分支不计入穷尽性证明，连 `_ where ...` 也要有后备分支。删掉第二个 `Result.Ok(n)` 或 `Availability` 中的无条件 `_` 都会报错。传参、赋值和动作实参读取本次决策前的快照，进入目标后才读到更新。两种转移 `match` 允许动作，`choice` 禁止动作和重入。
+- **验证**。CLI `eval` 和浏览器规则求值可核对 `offer` 与 `facts.positive`。例如库存为 2 时，接受 3 件仍得 `Option.Some(3)`，实际 Actor 因 `n <= ctx.available` 不成立而留在 `Partial`。转移由 v6 Actor 执行。显式 v5 生成拒绝调用结果匹配和分支 `where`。
 
 ### 纯路由与容器完成
 
@@ -523,7 +578,7 @@ machine DocumentEditor {
 | 从 `Paused` 发送 `RESUME_STEP` | 深历史恢复到暂停前的 `Draft.Check`，再次运行 `review`               |
 
 - **计时**。普通 `state` 最多声明一次 `timeout`，可与多条 `after` 共存。两者都在进入时开始计时，离开时取消，重新进入时重新计时。写法如 `timeout 30s [expired] -> Paused`。守卫只在到期时判断一次。此处是状态超时，不能写在 `invoke` 内。
-- **无目标转移**。省去整个 `-> 目标`，直接写 `assign`、`/ 动作` 或两者。直连事件、`after`、`timeout`、容器完成和调用分支均可使用。命中后不退出当前活动状态，赋值仍要满足它们的 `where`。普通无参复合态指向自身时，子态可能回到初态。若只想执行动作并保留活动子态，用无目标转移。事件 `match` 和 `choice` 的分支必须有目标。
+- **无目标转移**。省去整个 `-> 目标`，直接写 `assign`、`/ 动作` 或两者。直连事件、`after`、`timeout`、容器完成和调用分支均可使用。命中后不退出当前活动状态，赋值仍要满足它们的 `where`。普通无参复合态指向自身时，子态可能回到初态。若只想执行动作并保留活动子态，用无目标转移。所有 `match` 和 `choice` 的分支必须有目标。
 - **显式重入**。在目标和实参之后、赋值与动作之前写 `reenter`。例如把 `on RESTART -> Check reenter` 改为普通自转移 `on RESTART -> Check`，就不会重新执行 `review`。重入参数化状态必须传全参数。不能用 `reenter` 指向 `choice` 或 `history`，也不能在纯路由分支上使用。
 - **历史与回退**。在复合 `state` 或 `region` 内声明历史，必须指定同层的非历史回退目标。可用 `initial step` 或转移进入历史，尚无记录时按示例回退到 `Draft`。beta.14 只恢复节点，不回滚上下文，也不保存状态参数。浅历史要求可恢复的直接子态无参数，更深层可由 `initial` 传参。深历史要求可恢复的后代都无参数。进入历史不能跳过祖先的必填参数，并须满足所有可能恢复状态的 `where`。
 - **标签与图示**。`state` 和 `parallel` 可用 `tags` 声明逗号分隔的字符串。宿主用 `actor.getSnapshot().hasTag("open")` 查询，编辑期间为真，暂停时为假。Mermaid 把标签和无目标效果（`targetless`）写在状态说明中，箭头标出 `timeout`、`reenter` 和历史回退（`fallback`）。
@@ -575,7 +630,7 @@ actor.send({ type: "PAY", id: "42" })
 
 [支付查询](../examples/models/features/payment-check.sc)从 `Idle` 接收 `LOOKUP(orderId)`。宿主提供查询、记录和计时实现。可用[模拟时钟测试](../packages/statechart-compiler/tests/control-consumer.mts.txt)中的本地 Promise 复现以下路径。
 
-- **查获与查无**。调用完成转移不支持 `onDone -> match`。这里的 `onDone` 将 `event.output` 写入 `ctx.result` 并进入 `Routing`。初始路由 `Classify` 立即匹配该值。`Result.Ok(Option.Some("R-42"))` 把凭据写入 `ctx.receipt` 并进入子终态 `Saved`，随后容器的 `onDone` 读取更新后的凭据，调用 `record` 并进入 `Found`。`Result.Ok(Option.None)` 直接进入 `Missing`。因 `ctx.result` 初值为 `null`，穷尽匹配还须覆盖这一分支，正常的 `Reply` 不会命中它。
+- **查获与查无**。这个例子保留完整回复，并用容器完成转移执行登记。`onDone` 将 `event.output` 写入 `ctx.result` 并进入 `Routing`。初始路由 `Classify` 立即匹配该值。`Result.Ok(Option.Some("R-42"))` 把凭据写入 `ctx.receipt` 并进入子终态 `Saved`，随后容器的 `onDone` 读取更新后的凭据，调用 `record` 并进入 `Found`。`Result.Ok(Option.None)` 直接进入 `Missing`。因 `ctx.result` 初值为 `null`，穷尽匹配还须覆盖这一分支，正常的 `Reply` 不会命中它。
 - **业务拒绝**。成功交付 `Result.Err(Declined("blocked"))` 同样走 `onDone`。嵌套模式把原因写入 `ctx.reason`，进入 `DeclinedPayment`，无需重试。
 - **调用异常**。Promise 首次被拒绝后，`onError` 转入 `Retry`，等待 1500 毫秒后用原订单号再查一次。第二次被拒绝则进入 `Failed`。
 - **超时与取消**。单次调用超过 `deadline` 进入 `TimedOut`。在 `Checking` 或 `Waiting` 发送 `CANCEL` 进入 `Cancelled`。退出状态会中止挂起的调用或取消重试计时器，迟到的回复不会触发记录。
@@ -737,14 +792,14 @@ machine OrderCheck {
 | 无参错误           | `Result.Err(Timeout())`          | 保留括号，去掉括号会把任意错误绑定到 `Timeout`                  |
 | 记录解构           | `{ score: s, note }`             | 匹配包含对应字段的对象（不匹配原型链继承属性）；`note` 同名绑定 |
 
-事件转移用 `on EVENT -> match 规则名` 匹配规则结果。要按异步返回值分流，可像[支付查询](../examples/models/features/payment-check.sc)一样在 `onDone` 用 `assign` 保存结果，再在 `choice` 中匹配上下文字段。[雾港回声](../examples/models/fog-harbor/fog-harbor.sc)演示了如何根据调查进度更新目标并区分线索缺失和解码失败。
+事件转移用 `on EVENT -> match 规则名` 匹配规则结果。只需分流时用 [`onDone -> match event.output`](#调用结果与分支条件)。需要保留回复时，可像[支付查询](../examples/models/features/payment-check.sc)一样在 `onDone` 用 `assign` 保存结果，再在 `choice` 中匹配上下文字段。[雾港回声](../examples/models/fog-harbor/fog-harbor.sc)演示了如何根据调查进度更新目标并区分线索缺失和解码失败。
 
 ## 9. 常见报错速查
 
 | 报错关键词                                               | 原因                                                    | 怎么改                                                                          |
 | -------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | `Unbound identifier 'xxx' in action`                     | `match` 分支动作里用了当前分支没绑定的变量名            | 确认变量名与左侧模式括号里的名字一致，或改用 `ctx.*`/`event.*`/`facts.*`/字面量 |
-| `Non-exhaustive match on ruleset`                        | `match` 漏写了某个 `data` 变体且无 `_` 兜底             | 补齐缺失变体或加 `\| _ => ...`                                                  |
+| `Non-exhaustive match` 或 `Non-exhaustive choice`        | 缺少变体或只列出带 `where` 的分支                       | 补齐无条件分支或加 `\| _ => ...`                                                |
 | `Cyclic dependency in facts: ...`                        | `facts` 里出现循环引用（如 `a` 依赖 `b`，`b` 依赖 `a`） | 拆开或改为单向依赖                                                              |
 | `Duplicate fact 'xxx'`                                   | 同一台机器里写了两个同名 `fact`                         | 改名或合并                                                                      |
 | `strategy 'sum'/'max' must declare return type 'number'` | `sum`/`max` 返回类型不是 `number`                       | 把 `->` 后改成 `number`                                                         |

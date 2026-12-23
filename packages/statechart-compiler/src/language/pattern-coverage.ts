@@ -3,11 +3,13 @@ import type { ValidationAcceptor } from "langium"
 import {
   isChoiceState,
   isConstructorPattern,
+  isInvokeBranch,
   isLiteralPattern,
   isNamedPatternArg,
   isRecordPattern,
   isWildcardPattern,
   type ChoiceState,
+  type InvokeBranch,
   type MatchTransitionBody,
   type Pattern,
   type RulesetDecl,
@@ -140,7 +142,7 @@ function covered(
 }
 
 export function checkCoverage(
-  node: ChoiceState | MatchTransitionBody,
+  node: ChoiceState | MatchTransitionBody | InvokeBranch,
   subject: ValueType,
   types: ValueTypes,
   accept: ValidationAcceptor,
@@ -151,10 +153,14 @@ export function checkCoverage(
   for (const arm of node.arms) {
     const pattern = arm.pattern
     if (fallback) accept("error", `Unreachable ${kind} arm after wildcard '_'.`, { node: arm })
-    else if (isWildcardPattern(pattern)) fallback = true
-    else if (covered(rows, [pattern], [subject], types))
-      accept("error", `Duplicate ${kind} arm for '${key(pattern)}'.`, { node: pattern })
-    rows.push([pattern])
+    else if (isWildcardPattern(pattern) && !arm.whereClause) fallback = true
+    else if (covered(rows, [pattern], [subject], types)) {
+      if (isWildcardPattern(pattern))
+        accept("error", `Unreachable ${kind} arm after exhaustive patterns.`, { node: arm })
+      else accept("error", `Duplicate ${kind} arm for '${key(pattern)}'.`, { node: pattern })
+    }
+    // A condition may fail even when the pattern matches every remaining value.
+    if (!arm.whereClause) rows.push([pattern])
   }
   if (fallback) return
   const missing = alternatives(subject, types).filter((v) => {
@@ -178,8 +184,11 @@ export function checkCoverage(
   if (!missing.length) return
   const label = isChoiceState(node)
     ? `choice '${node.name}'`
-    : `match on ruleset '${node.ruleset.ref?.name}'`
+    : isInvokeBranch(node)
+      ? "match on event.output"
+      : `match on ruleset '${node.ruleset.ref?.name}'`
   const message = `Non-exhaustive ${label}: missing branch(es) ${missing.map((v) => v.name).join(", ")}.`
-  if (isChoiceState(node)) accept("error", message, { node, property: "selector" })
+  if (isChoiceState(node) || isInvokeBranch(node))
+    accept("error", message, { node, property: "selector" })
   else accept("error", message, { node, property: "ruleset" })
 }

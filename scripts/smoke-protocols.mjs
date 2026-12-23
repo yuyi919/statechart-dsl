@@ -18,6 +18,21 @@ machine Check {
   }
 }`
 
+export const routing = `machine Route {
+  actors { load: Option<number> }
+  initial Query
+  state Query {
+    invoke load {
+      onDone -> match event.output {
+        Option.Some(n) where n > 0 => Positive
+        _ => Other
+      }
+    }
+  }
+  final Positive
+  final Other
+}`
+
 export function checkMigration(report) {
   assert.equal(report.ok, false)
   assert.ok(
@@ -213,6 +228,20 @@ export async function checkLsp(cwd, bin, consumer, order, legacyOrder) {
               3,
             ),
           )
+        } else if (step === 8 || step === 9) {
+          if (step === 8) assert.deepEqual(errors, [])
+          else assert.ok(errors.some((error) => /Non-exhaustive match/.test(error.message)))
+          send(
+            message("textDocument/didChange", {
+              textDocument: { uri, version: step - 2 },
+              contentChanges: [
+                {
+                  text:
+                    step === 8 ? routing.replace("_ => Other", "Option.None => Other") : routing,
+                },
+              ],
+            }),
+          )
         } else {
           assert.deepEqual(errors, [])
           send(message("shutdown", null, 2))
@@ -235,7 +264,7 @@ export async function checkLsp(cwd, bin, consumer, order, legacyOrder) {
         )
       } else if (response.id === 2) {
         assert.ok(ready)
-        assert.equal(step, 9)
+        assert.equal(step, 11)
         assert.equal(response.result, null)
         send(message("exit"))
         assert.equal((await closed)[0], 0)

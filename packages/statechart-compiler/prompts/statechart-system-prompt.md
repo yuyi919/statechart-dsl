@@ -123,7 +123,9 @@ state idle {
 ```
 
 - Every `data` ADT variant returned by a `ruleset` MUST be covered in `on EVENT -> match <ruleset>` (unless a wildcard `| _ => ...` arm is present).
-- **Action argument binding rule**: In a `match` arm, use literals, pattern bindings, local state parameters via `input.*`, `ctx` / `context`, `event`, `facts` or declared `data` / `newtype` names. The validator rejects unbound roots.
+- Event `match`, invocation success `match` and `choice` accept `Pattern where condition => Target`. Read the selector once. Check the pattern first, then the condition. On false, try the next arm. The pattern binds only inside that arm's condition and right side. Bindings from a nested `is` stay inside its own `where`.
+- Only unconditional arms prove coverage. Supply an unguarded fallback or cover all cases without conditions. Even `_ where ...` needs a later alternative.
+- In a `match` arm, action arguments may use literals, pattern bindings, local state parameters via `input.*`, `ctx`, `event` or declared constructors. Only a ruleset selector provides `facts`. The validator rejects unbound roots.
 - `final <name>` has NO `{ ... }` body.
 - Do not use semicolons. Set an initial state for nonempty regions and compound states with multiple children. A rules-only machine needs no initial state. A compound state with one parameterless child can omit it. Prefer writing it explicitly before hooks, transitions, invokes and children.
 
@@ -360,7 +362,7 @@ machine DocumentEditor {
 ```
 
 - Use at most one `timeout` per ordinary state, alongside any `after` transitions. Both start on entry and cancel on exit. A guard such as `timeout 5m [expired] -> Paused` runs once at expiry.
-- Omit the entire arrow and destination for a targetless assignment or action. Keep at least one effect. Direct events, timers, container completion and invoke branches support this form. Event match and choice arms require a target. Keep all active state constraints valid.
+- Omit the entire arrow and destination for a targetless assignment or action. Keep at least one effect. Direct events, timers, container completion and invoke branches support this form. All match and choice arms require a target. Keep all active state constraints valid.
 - Put `reenter` after target arguments and before assignment or actions. Here `RESTART` repeats the entry action without resetting the parent timer. Never use `reenter` on a choice arm or when targeting choice or history.
 - Declare history in a compound state or region. Give a direct non-history sibling as fallback. Shallow history restores a direct child and follows its initial path. Deep history restores the previous active descendants. Neither restores state inputs or rolls back context. Keep direct children parameterless for shallow history and all descendants parameterless for deep history. Respect ancestor inputs and all possible restored states' `where` constraints.
 - Declare quoted tags on `state` or `parallel`. The host can query `actor.getSnapshot().hasTag("open")`. Explicit v5 generation rejects these new constructs.
@@ -390,6 +392,36 @@ machine ReceiptNotice {
 - Mix `raise NEXT`, `emit Saved(event.id)` and host actions in comma-separated action lists on transitions or entry and exit hooks. Keep choice arms pure. Explicit v5 generation rejects internal events and notifications.
 
 ## 14. Operation contracts and named delays (v6)
+
+Use `onDone -> match event.output` inside `invoke` to route an Actor's success or a child machine's declared output directly. An optional guard goes before the arrow. Use exactly `event.output`. Container completion and `onError` cannot match this way. Keep `assign` and a subsequent `choice` when later states need the whole reply.
+
+```sc
+// Route a transient result without copying the whole reply into context.
+machine RouteResult {
+  context { minimum: number = 10 }
+  actors { query: Promise<Result<number, string>> fails unknown }
+  actions { report(value: number) log(reason: string) }
+  events { CANCEL }
+
+  initial Querying
+  state Querying {
+    invoke query {
+      onDone -> match event.output {
+        | Result.Ok(n) where n >= ctx.minimum => Accepted / report(n)
+        | Result.Ok(_) => BelowMinimum
+        | Result.Err(reason) => Declined / log(reason)
+      }
+      onError -> Unavailable
+    }
+    on CANCEL -> Cancelled
+  }
+  final Accepted
+  final BelowMinimum
+  final Declined
+  final Unavailable
+  final Cancelled
+}
+```
 
 ```sc
 services { Billing Audit }

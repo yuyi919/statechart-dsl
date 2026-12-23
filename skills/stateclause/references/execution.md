@@ -18,7 +18,7 @@ Read `on CLAIM [allowed(event.name)] -> Assigned(event.name) reenter assign { ow
 
 - Each `on` names one public or internal event. Declare guards such as `guards { allowed(name: string) }`. Brackets call a named synchronous Boolean guard. For the same trigger, try transitions in order. Put one unguarded alternative last. An unhandled event can bubble to a parent.
 - A destination takes positional arguments, then optional `reenter`, one patch and a comma-separated action list. Call zero-argument operations by name, e.g. `entry log, notify` or `exit cleanup`. Match declared arity. Use `/ audit(event.name)` on an edge.
-- Omit the entire arrow and destination for a targetless effect, e.g. `on EDIT assign { dirty = true } / log`. It preserves active children and timers. Use this for direct events, timers, container completion or invocation branches. Event matches and choices always need targets.
+- Omit the entire arrow and destination for a targetless effect, e.g. `on EDIT assign { dirty = true } / log`. It preserves active children and timers. Use this for direct events, timers, container completion or invocation branches. Every match or choice arm needs a target.
 - In `assign { a = ctx.b, b = ctx.a }`, each left side is a distinct top-level context field. All right sides, target arguments, transition action arguments and the action's `scope.context` read the **old snapshot**. A single shallow patch swaps the values and preserves other fields. Destination entry and final output read the **new snapshot**. To audit a new receipt on the same edge use `audit(event.output)`. Reading a just-written field there can produce an old-value warning.
 
 ### State input and constraints
@@ -29,16 +29,21 @@ State input lasts until exit and is visible only within the declaring state. Chi
 
 Write `where { owner: string }` after optional state parameters to narrow an existing context field such as `owner: string | null`. This constrains the context and performs no write or guard check. Supply a compatible value initially or in the incoming patch. Every update must satisfy every still-active state's constraints. In [Ticket](../examples/ticket.sc), removing the write on `CONFIRM` would leave the owner nullable.
 
-## Two places to match
+## Three places to match
 
-| Form                                                                                           | When it runs                                                                   | Arm capabilities                                                        |
-| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------ | ----------------------------------------------------------------------- |
-| `on REPORT -> match route { Route.Queue => Queued \| Route.Escalate(n) => Alerted / page(n) }` | On receipt of one event. Selector is a ruleset name.                           | Target arguments, reentry, assignment and actions using branch bindings |
-| `choice Decide { match ctx.ready { true => Send \| false => Wait } }`                          | Immediately on entering the node. Selector is a ruleset name or a `ctx.` path. | Target arguments and assignment. No `/ actions` or `reenter`.           |
+| Form                                                                                           | When it runs                                                                          | Arm capabilities                                                        |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `on REPORT -> match route { Route.Queue => Queued \| Route.Escalate(n) => Alerted / page(n) }` | On receipt of one event. Selector is a ruleset name.                                  | Target arguments, reentry, assignment and actions using branch bindings |
+| `onDone -> match event.output { Option.Some(n) where n > 0 => Found(n) \| _ => Missing }`      | On successful invocation. Read the Actor result or a child machine’s declared output. | Target arguments, reentry, assignment and actions using branch bindings |
+| `choice Decide { match ctx.ready { true => Send \| false => Wait } }`                          | Immediately on entering the node. Selector is a ruleset name or a `ctx.` path.        | Target arguments and assignment. No `/ actions` or `reenter`.           |
 
-Both evaluate the selector once per decision and take the first matching arm. Cover the whole result, including partial payloads. Use a last `_` for open domains. A choice using a `first` ruleset additionally requires a fallback on the rule itself. Ensure choice chains have an exit and can reach it. Initial choices and completion routes may have no business event payload.
+Evaluate the selector once per decision. After a pattern matches, check its optional `where` condition. A false condition continues to the next arm. The first passing arm wins. Its pattern binds names in the condition and right side. An inner `is` binds names only in its own `where`. Read `facts` only with a ruleset selector.
 
-For [Lookup](../examples/lookup.sc), `onDone -> match` is invalid. Save `event.output` with `assign` on the way to a choice. Its selector reads the updated reply. A resolved `Result.Ok(Option.Some(0))` reaches Found, `Result.Ok(Option.None)` reaches Missing and `Result.Err(Timeout())` reaches Expired. A rejected Promise reaches Unavailable. Run those cases with a mock `query`, synchronous `explain` and a `deadline` returning milliseconds.
+Cover the whole result, including partial payloads, with unconditional arms. A guarded wildcard such as `_ where ctx.ready` cannot prove coverage. Use a last `_` for open domains. A choice using a `first` ruleset additionally requires a fallback on the rule itself. Ensure choice chains have an exit and can reach it. Initial choices and completion routes may have no business event payload.
+
+[RouteResult](../examples/route-result.sc) uses the reply only to pick a branch. Write exactly `event.output` after `match`. A leading `onDone [allowed]` checks the guard before matching. This form is unavailable on `onError`, on container completion or when the invoked child has no output.
+
+[Lookup](../examples/lookup.sc) needs the reply again in its final output. It saves `event.output` with `assign` on the way to a choice. Its selector reads the updated reply. A resolved `Result.Ok(Option.Some(0))` reaches Found, `Result.Ok(Option.None)` reaches Missing and `Result.Err(Timeout())` reaches Expired. A rejected Promise reaches Unavailable. Run those cases with a mock `query`, synchronous `explain` and a `deadline` returning milliseconds.
 
 ## Events and work
 

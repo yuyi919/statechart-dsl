@@ -24,6 +24,7 @@ import {
   eventUnion,
   fields,
   schema,
+  pathSegments,
   typedValue,
   unsupported,
   value,
@@ -73,7 +74,7 @@ function actions(
     // Optional fields such as event.constructor must not fall back to inherited
     // properties. Keep ordinary paths on the strict property-access code path.
     function ownPath(path: string) {
-      const [root, ...keys] = path.split(".")
+      const [root, ...keys] = pathSegments(path, bindings)
       if (!root || !keys.some((key) => Object.hasOwn(Object.prototype, key))) return
       const base = bindings?.get(root) ?? (root === "ctx" ? "context" : root)
       if (!bindings?.has(root) && !["context", "event", "facts"].includes(base)) return
@@ -126,6 +127,10 @@ function renderEdge(
     ...actions(machine, edge.actions, effect, bindings),
     parts.length ? `return { ${parts.join(", ")} }` : "return {}",
   ].join("\n")
+  return guarded(machine, edge, bindings, body)
+}
+
+function guarded(machine: MachineIR, edge: EdgeIR, bindings: Bindings, body: string) {
   if (!edge.guard) return body
   return `if (impl.guards.${edge.guard.name}(${args(machine, edge.guard, bindings).join(", ")})) {\n${body}\n}`
 }
@@ -162,19 +167,26 @@ function stateConfig(
     parentContext,
     effect && machine.slots.some((s) => s.kind === "action"),
   )
-  const render = (edge: EdgeIR, bindings?: Bindings) =>
-    renderEdge(
-      machine,
-      contracts,
-      path,
-      edge,
-      bindings ? new Map([...scope.bindings, ...bindings]) : scope.bindings,
-      effect,
-    )
+  const render = (edge: EdgeIR, bindings: Bindings = scope.bindings) =>
+    renderEdge(machine, contracts, path, edge, bindings, effect)
   if (Object.hasOwn(Object.prototype, state.name)) unsupported(state, state.name)
   const sections: string[] = []
   if (state.invokes.length)
-    sections.push(emitInvokes(machine, state.invokes, types, aliases, scope, render, effect))
+    sections.push(
+      emitInvokes(
+        machine,
+        state.invokes,
+        types,
+        aliases,
+        scope,
+        (edge) => {
+          if (!edge.match) return render(edge)
+          const body = emitMatch(machine, edge.match, types, scope.bindings, render)
+          return guarded(machine, edge, scope.bindings, body)
+        },
+        effect,
+      ),
+    )
   if (state.kind === "final" || state.kind === "parallel") sections.push(`type: "${state.kind}"`)
   if (state.history) {
     const sibling = state.history.target.slice(prefix.length)
@@ -267,7 +279,7 @@ ${render(edge)}
     if (!table.size) continue
     const handlers = Array.from(table, ([key, group]) => {
       const body = group.map((edge) => {
-        if (edge.kind === "match") return emitMatch(machine, edge, types, render)
+        if (edge.kind === "match") return emitMatch(machine, edge, types, scope.bindings, render)
         return render(edge)
       })
       return `${key}: (${params(machine, scope, trigger === "on" ? key : undefined)}) => {\n${trigger === "after" ? normalizeEvent + "\n" : ""}${body.join("\n")}\n}`

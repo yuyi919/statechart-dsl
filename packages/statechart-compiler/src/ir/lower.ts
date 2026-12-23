@@ -26,6 +26,8 @@ import type {
   StateIR,
   TransitionIR,
   InvokeIR,
+  InvokeBranchIR,
+  MatchArmIR,
   EdgeIR,
 } from "./model.js"
 
@@ -341,6 +343,14 @@ function states(machine: AST.Machine): StateIR[] {
     }
   }
 
+  function arm(node: AST.MatchArm | AST.ChoiceArm): MatchArmIR {
+    return {
+      ...edge(node),
+      pattern: pattern(node.pattern),
+      ...(node.whereClause && { where: rule(node.whereClause) }),
+    }
+  }
+
   function transition(node: AST.Transition): TransitionIR {
     if (node.$type === "AfterTransition")
       return {
@@ -359,14 +369,25 @@ function states(machine: AST.Machine): StateIR[] {
       kind: "match",
       event,
       ruleset: body.ruleset.$refText,
-      arms: body.arms.map((a) => ({ ...edge(a), pattern: pattern(a.pattern) })),
+      arms: body.arms.map(arm),
+    }
+  }
+
+  function branch(node: AST.InvokeBranch): InvokeBranchIR {
+    if (!node.selector) return { ...edge(node), kind: node.kind }
+    if (node.kind !== "onDone" || node.selector !== "event.output")
+      throw new Error("Expected an invoke success match on event.output")
+    return {
+      ...edge(node),
+      kind: node.kind,
+      match: { selector: node.selector, arms: node.arms.map(arm) },
     }
   }
 
   function invoke(node: AST.Invoke): InvokeIR {
     const base = {
       source: source(node),
-      branches: node.branches.map((b) => ({ ...edge(b), kind: b.kind })),
+      branches: node.branches.map(branch),
     }
     if (node.actor) return { ...base, actor: node.actor.$refText, args: node.args.map(value) }
     if (!node.child || !node.alias) throw new Error("Missing child machine or alias")
@@ -404,7 +425,7 @@ function states(machine: AST.Machine): StateIR[] {
           kind: "choice",
           choice: {
             selector: node.selector,
-            arms: node.arms.map((a) => ({ ...edge(a), pattern: pattern(a.pattern) })),
+            arms: node.arms.map(arm),
           },
         }
       case "FinalState":

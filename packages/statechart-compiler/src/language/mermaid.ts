@@ -27,6 +27,7 @@ import {
   type Literal,
   type Machine,
   type Pattern,
+  type RuleExpr,
   type StateNode,
 } from "./generated/ast.js"
 import { collectQualifiedStates } from "./statechart-scope.js"
@@ -87,7 +88,7 @@ export function compileMachineToMermaid(machine: Machine): string {
     if (isChoiceState(state)) {
       lines.push(`${indent}state ${from} <<choice>>`)
       for (const arm of state.arms) {
-        const label = `choice ${from} [${state.selector} => ${patternLabel(arm.pattern)}]`
+        const label = `choice ${from} [${state.selector} => ${armLabel(arm)}]`
         emitEdge(arm, label)
       }
       return
@@ -124,7 +125,7 @@ export function compileMachineToMermaid(machine: Machine): string {
           } else if (isMatchTransitionBody(tr.body)) {
             const rsName = tr.body.ruleset.ref?.name ?? "?"
             for (const arm of tr.body.arms) {
-              emitEdge(arm, `${evName} [${rsName} => ${patternLabel(arm.pattern)}]`)
+              emitEdge(arm, `${evName} [${rsName} => ${armLabel(arm)}]`)
             }
           }
         } else {
@@ -137,7 +138,14 @@ export function compileMachineToMermaid(machine: Machine): string {
           : state.completions.length && inv.actor
             ? `invoke ${inv.actor.$refText} `
             : ""
-        for (const br of inv.branches) emitEdge(br, prefix + br.kind)
+        for (const br of inv.branches) {
+          if (!br.selector) emitEdge(br, prefix + br.kind)
+          else {
+            const guard = br.guard ? ` [${br.guard.guard.$refText}]` : ""
+            for (const arm of br.arms)
+              emitEdge(arm, `${prefix}${br.kind}${guard} [${br.selector} => ${armLabel(arm)}]`)
+          }
+        }
       }
     } else if (isParallelState(state)) {
       lines.push(`${indent}state ${from} {`)
@@ -200,6 +208,31 @@ function valueLabel(output: ValueExpr): string {
       return isStringLiteral(output.value) ? "string" : renderLiteralText(output.value)
     case "CallOrPathValue":
       return output.isCall ? `${output.path}(...)` : output.path
+  }
+}
+
+function armLabel(arm: MatchArm | ChoiceArm): string {
+  return (
+    patternLabel(arm.pattern) + (arm.whereClause ? ` where ${conditionLabel(arm.whereClause)}` : "")
+  )
+}
+
+// Use the AST so comments, newlines and arbitrary value strings stay out of edge labels.
+function conditionLabel(expr: RuleExpr): string {
+  switch (expr.$type) {
+    case "RuleBinaryExpr":
+      return `(${conditionLabel(expr.left)} ${expr.op} ${conditionLabel(expr.right)})`
+    case "RuleUnaryNot":
+      return `not (${conditionLabel(expr.operand)})`
+    case "RuleCompareOrMatch": {
+      const subject = valueLabel(expr.subject)
+      if (expr.pattern)
+        return (
+          `${subject} is ${patternLabel(expr.pattern)}` +
+          (expr.whereClause ? ` where ${conditionLabel(expr.whereClause)}` : "")
+        )
+      return expr.right ? `${subject} ${expr.compOp} ${valueLabel(expr.right)}` : subject
+    }
   }
 }
 
