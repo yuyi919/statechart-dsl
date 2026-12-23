@@ -1,10 +1,11 @@
 # 工作区任务编排
 
-四个库和两个应用各有 `build:unit`。两个结账示例包都沿用生成的 `build` 脚本，分别由 Web 和 Effect 消费者调用。以下是 `pnpm exec vp run --dry-run --json verify:workspace` 展开的直接依赖，箭头从前置任务指向消费者。
+四个库和三个应用各有 `build:unit`。两个结账示例包都沿用生成的 `build` 脚本，分别由 Web 和 Effect 消费者调用。以下是 `pnpm exec vp run --dry-run --json verify:workspace` 展开的直接依赖，箭头从前置任务指向消费者。
 
 ```text
 statechart-compiler langium:generate → statechart-compiler build:unit
 contract + shared → server build:unit
+statechart-compiler → stateclause (apps/vscode) build:unit
 statechart-compiler → effect-services → effect-consumer emit:checkout → effect-consumer build:unit
 contract + shared + statechart-compiler + effect-consumer → web compile:statecharts
 statechart-compiler → web emit:checkout → web build:checkout
@@ -15,7 +16,7 @@ build:workspace → check:workspace、test:workspace、smoke:packages
 以上三个前置任务 → verify:workspace（生产冒烟）
 ```
 
-库名均代表其 build:unit。全量构建展开十三个任务，单独 Web 展开十一个，跳过 Server 和 reasoner。任务数与实际执行命令数不同。有些任务包含多个命令。Linux 和 Windows CI 在验收后运行 `node scripts/check-generated.mjs`，检查 `packages`、`apps/web/src/generated` 和 `examples/packages/{npm-example,effect-example}` 下的修改、删除与未忽略的新增文件。
+库名均代表其 build:unit。全量构建展开十四个任务，单独 Web 展开十一个，跳过 Server、VS Code 和 reasoner。任务数与实际执行命令数不同。有些任务包含多个命令。Linux 和 Windows CI 在验收后运行 `node scripts/check-generated.mjs`，检查 `packages`、`apps/web/src/generated` 和 `examples/packages/{npm-example,effect-example}` 下的修改、删除与未忽略的新增文件。
 
 | 需要什么                 | 命令                                                                               |
 | ------------------------ | ---------------------------------------------------------------------------------- |

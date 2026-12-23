@@ -1,0 +1,62 @@
+{
+  "name": "stateclause",
+  "displayName": "StateClause",
+  "version": "0.1.0",
+  "private": true,
+  "description": "StateClause 状态图的语法高亮、诊断和代码导航",
+  "categories": [
+    "Programming Languages"
+  ],
+  "publisher": "stateclause",
+  "files": [
+    "dist/extension.cjs",
+    "dist/server.mjs",
+    "dist/statechart.tmLanguage.json",
+    "language-configuration.json"
+  ],
+  "main": "./dist/extension.cjs",
+  "scripts": {
+    "vsix": "vp run build:unit && vsce package --no-dependencies --allow-missing-repository --skip-license --out stateclause.vsix"
+  },
+  "dependencies": {
+    "@stateclause/compiler": "workspace:*",
+    "vscode-languageclient": "~12.0.0"
+  },
+  "devDependencies": {
+    "@types/vscode": "1.150.0",
+    "@vscode/vsce": "4.1.1"
+  },
+  "contributes": {
+    "languages": [
+      {
+        "id": "statechart",
+        "aliases": [
+          "StateClause",
+          "statechart"
+        ],
+        "extensions": [
+          ".sc"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "statechart",
+        "scopeName": "source.statechart",
+        "path": "./dist/statechart.tmLanguage.json"
+      }
+    ]
+  },
+  "engines": {
+    "vscode": "^1.150.0"
+  },
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": true
+    },
+    "virtualWorkspaces": {
+      "supported": false
+    }
+  }
+}

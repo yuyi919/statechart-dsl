@@ -80,6 +80,7 @@ function verifyImport(pkg: (typeof packages)[number], file: string, id: string):
     return
   }
 
+  if (id === "vscode" && pkg.root.replaceAll("\\", "/") === "apps/vscode") return
   if (isBuiltin(id)) {
     const normRoot = pkg.root.replaceAll("\\", "/")
     if (
@@ -119,7 +120,9 @@ test("each workspace owns its TypeScript and Vite build config", () => {
   expect(byName.size).toBe(packages.length)
   for (const { root } of packages) {
     expect(existsSync(resolve(root, "tsconfig.json")), root).toBe(true)
-    expect(existsSync(resolve(root, "vite.config.ts")), root).toBe(true)
+    const config =
+      root.replaceAll("\\", "/") === "apps/vscode" ? "vite.config.mts" : "vite.config.ts"
+    expect(existsSync(resolve(root, config)), root).toBe(true)
   }
 })
 
@@ -165,6 +168,7 @@ test("policy rejects app imports, undeclared packages, private paths and Node in
   expect(() => verifyImport(web, file, "@stateclause/npm-example/src/index")).toThrow(
     /public export/,
   )
+  expect(() => verifyImport(web, file, "vscode")).toThrow(/undeclared/)
   expect(() => verifyImport(web, file, "unlisted-module")).toThrow(/undeclared/)
   expect(() => verifyImport(web, file, contract.manifest.name + "/src/internal")).toThrow(
     /public export/,

@@ -25,6 +25,7 @@ overrides:
 
 allowBuilds:
   esbuild: false
+  "@vscode/vsce-sign": false
 minimumReleaseAgeExclude:
   - effect@4.2.1
   - "@xstate/effect@1.0.0-beta.6"

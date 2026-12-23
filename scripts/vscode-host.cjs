@@ -1,0 +1,172 @@
+// Loaded by the VS Code Extension Development Host in a temporary directory.
+const assert = require("node:assert/strict")
+const fs = require("node:fs")
+const path = require("node:path")
+const { setTimeout: delay } = require("node:timers/promises")
+const vscode = require("vscode")
+const { workspace, window, commands, languages, Uri } = vscode
+const command = (id, ...args) => commands.executeCommand(id, ...args)
+const file = (...paths) => Uri.file(path.join(__dirname, "..", ...paths))
+const errors = (uri) =>
+  languages.getDiagnostics(uri).filter((d) => d.severity === vscode.DiagnosticSeverity.Error)
+
+async function until(check, label) {
+  for (let i = 0; i < 120; i++) {
+    const result = await check()
+    if (result) return result
+    await delay(100)
+  }
+  throw new Error(
+    label +
+      " " +
+      JSON.stringify(
+        languages.getDiagnostics().map(([uri, items]) => [uri.fsPath, items.map((d) => d.message)]),
+      ),
+  )
+}
+
+async function run() {
+  const dev = process.env.SC_MODE === "development"
+  const report = {
+    version: vscode.version,
+    node: process.versions.node,
+    trusted: workspace.isTrusted,
+    folders: workspace.workspaceFolders?.length ?? 0,
+  }
+  assert.equal(report.folders, dev ? 2 : 0)
+  const ext = vscode.extensions.getExtension("stateclause.stateclause")
+  assert.ok(ext)
+  assert.equal(
+    ext.extensionPath.startsWith(path.join(__dirname, "..", "installed", "extensions") + path.sep),
+    !dev,
+  )
+  const foreign = file("checkout", "foreign.sc")
+  fs.writeFileSync(foreign.fsPath, "not StateClause")
+  assert.equal((await workspace.openTextDocument(foreign)).languageId, "plaintext")
+  const uri = file("checkout", "probe.sc")
+  const source = `error Declined
+machine Probe {
+  events { GO }
+  actors { load: string fails Declined fetch: string failure Declined }
+  initial A
+  state A { on GO -> B }
+  final B
+}`
+  fs.writeFileSync(uri.fsPath, source)
+  const doc = await workspace.openTextDocument(uri)
+  const editor = await window.showTextDocument(doc)
+  assert.equal(doc.languageId, "statechart")
+  const diagnostic = await until(
+    () => errors(uri).find((d) => /failure.*fails/.test(d.message)),
+    "migration",
+  )
+  assert.equal(doc.getText(diagnostic.range), "failure")
+  assert.ok(ext.isActive)
+  const tokens = await command("_workbench.captureSyntaxTokens", uri)
+  assert.ok(
+    tokens.some((t) => t.c === "fails" && t.t.includes("keyword.control.statechart")),
+    JSON.stringify(tokens).slice(0, 1500),
+  )
+  assert.ok(await editor.edit((edit) => edit.replace(diagnostic.range, "fails")))
+  await until(() => !errors(uri).length, "clear migration")
+  await doc.save()
+  const pos = doc.positionAt(doc.getText().indexOf("on GO") + 3)
+  const definitions = await command("vscode.executeDefinitionProvider", uri, pos)
+  assert.equal(definitions.length, 1)
+  assert.equal((definitions[0].targetRange ?? definitions[0].range).start.line, 2)
+  report.refs = (await command("vscode.executeReferenceProvider", uri, pos)).length
+  report.symbols = (await command("vscode.executeDocumentSymbolProvider", uri)).length
+  report.hover = (await command("vscode.executeHoverProvider", uri, pos)).length
+  report.completions = (
+    await command("vscode.executeCompletionItemProvider", uri, pos)
+  ).items.length
+  report.rename =
+    (await command("vscode.executeDocumentRenameProvider", uri, pos, "START"))?.get(uri)?.length ??
+    0
+  assert.equal(errors(foreign).length, 0)
+  for (const name of ["payment", "checkout"]) {
+    const model = await workspace.openTextDocument(file("checkout", name + ".sc"))
+    const symbols = await command("vscode.executeDocumentSymbolProvider", model.uri)
+    assert.ok(symbols.length)
+    assert.deepEqual(errors(model.uri), [])
+  }
+  if (dev) await checkModule()
+  assert.ok(report.refs >= 2 && report.rename === 2 && report.completions > 0 && report.symbols > 0)
+  if (process.platform === "linux") {
+    // Only the language server forked by this test's own host is eligible.
+    const server = () =>
+      fs
+        .readdirSync("/proc")
+        .filter((entry) => /^\d+$/.test(entry))
+        .filter((pid) => {
+          try {
+            const status = fs.readFileSync("/proc/" + pid + "/status", "utf8")
+            if (Number(status.match(/^PPid:\s+(\d+)/m)?.[1]) !== process.pid) return false
+            const args = fs.readFileSync("/proc/" + pid + "/cmdline", "utf8").split("\0")
+            return (
+              args.includes(ext.asAbsolutePath("dist/server.mjs")) &&
+              args.includes("--node-ipc") &&
+              args.includes("--clientProcessId=" + process.pid)
+            )
+          } catch {
+            return false
+          }
+        })
+        .map(Number)
+    assert.equal(server().length, 1)
+    if (dev) {
+      const [first] = server()
+      process.kill(first, "SIGTERM")
+      await until(() => server().length === 1 && server()[0] !== first, "restart server")
+      await until(
+        async () => (await command("vscode.executeDefinitionProvider", uri, pos))?.length === 1,
+        "definition after restart",
+      )
+    }
+    report.server = server()[0]
+  }
+  fs.writeFileSync(process.env.SC_REPORT, JSON.stringify({ ...report, passed: true }))
+}
+
+async function checkModule() {
+  const uri = file("独立 目录", "consumer.sc")
+  const types = file("独立 目录", "types.sc")
+  const moved = file("checkout", "types.sc")
+  fs.writeFileSync(
+    uri.fsPath,
+    "machine Consumer { events { GO(value: Score) } initial A state A { on GO -> A } }",
+  )
+  await window.showTextDocument(await workspace.openTextDocument(uri))
+  const unresolved = () =>
+    until(
+      () => errors(uri).some((d) => d.message.includes("Unknown type 'Score'")),
+      "missing Score",
+    )
+  const valid = () => until(() => !errors(uri).length, "resolve Score")
+  await unresolved()
+  await workspace.fs.writeFile(types, Buffer.from("type Score = number"))
+  await valid()
+  const editor = await window.showTextDocument(await workspace.openTextDocument(types))
+  await editor.edit((edit) => edit.replace(new vscode.Range(0, 5, 0, 10), "Other"))
+  await unresolved()
+  await command("workbench.action.revertAndCloseActiveEditor")
+  await valid()
+  await workspace.fs.rename(types, moved)
+  await unresolved()
+  await workspace.fs.rename(moved, types)
+  await valid()
+  await workspace.fs.delete(types)
+  await unresolved()
+  // Closing a tab can leave the buffer cached. Changing language guarantees didClose.
+  const doc = await workspace.openTextDocument(uri)
+  await languages.setTextDocumentLanguage(doc, "plaintext")
+  await until(() => !errors(uri).length, "closed diagnostics")
+}
+exports.run = async () => {
+  try {
+    await run()
+  } catch (error) {
+    fs.writeFileSync(process.env.SC_REPORT, JSON.stringify({ error: String(error.stack) }))
+    throw error
+  }
+}
