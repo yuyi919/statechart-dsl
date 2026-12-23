@@ -1,6 +1,48 @@
 # StateClause
 
-StateClause 是一门用 `.sc` 编写状态图与决策规则的语言。用 `facts` 计算派生事实，用 `ruleset` 给出判断，再通过 `on … -> match` 选择状态转移。同一份脚本可以编译为 XState v6 的 TypeScript 代码和 Mermaid 图，也可以在浏览器中直接校验和求值。
+用 StateClause 把决策规则和状态转移写在同一份 `.sc` 文件里，生成 XState v6 的 TypeScript 代码和 Mermaid 图。比如，订单金额超过 100 时交给人工审核，其余自动通过。
+
+```sc
+machine Order {
+  events { SUBMIT(amount: number) }
+  ruleset route -> "manual" | "auto" {
+    | event.amount > 100 => "manual"
+    _ => "auto"
+  }
+  initial Draft
+  state Draft {
+    on SUBMIT -> match route {
+      | "manual" => Review
+      | "auto" => Approved
+    }
+  }
+  final Review
+  final Approved
+}
+```
+
+生成 `order.machine.ts` 后，宿主只需发送订单金额。将 `150` 改为 `100`，结果就从 `Review` 变为 `Approved`。
+
+```ts
+import { createActor } from "xstate"
+import { implementOrder } from "./order.machine.ts"
+const order = createActor(implementOrder({})).start()
+order.send({ type: "SUBMIT", amount: 150 })
+console.log(order.getSnapshot().value) // Review
+```
+
+**在本地运行**　按[本地开发](#本地开发)安装依赖并构建。在仓库根目录把两段代码分别保存为 `order.sc` 和 `run.ts`，再运行以下命令。示例借用编译器包已安装的 XState。
+
+```bash
+demo=packages/statechart-compiler/dist/demo
+node packages/statechart-compiler/dist/cli/main.mjs generate order.sc -d "$demo"
+cp run.ts "$demo/"
+node "$demo/run.ts"
+```
+
+编辑本地 `.sc` 文件时，可安装 [VS Code 桌面扩展](apps/vscode/README.md)，在编辑器中查看诊断并跳转到事件声明。
+
+## 更多示例
 
 第一次使用可以从[交通灯](examples/models/basics/traffic-light.sc)了解状态转移，再看[订单风控](examples/models/basics/risk-order.sc)的模式匹配，以及[情绪输入](examples/models/basics/emotion-intake.sc)的多规则聚合。[支付凭据](examples/models/features/payment-receipt.sc)演示如何从机器输入初始化订单号，用 `assign` 保存调用结果并从终态返回凭据。
 
@@ -41,6 +83,8 @@ StateClause 是一门用 `.sc` 编写状态图与决策规则的语言。用 `fa
 pnpm install --frozen-lockfile
 pnpm run build
 ```
+
+**在其他项目使用生成包**　仓库开发和构建使用 Node 26。`generate` 输出 TypeScript 源码。[`emit-pkg`](docs/EMIT-PKG.md#示例) 生成的独立包构建后输出面向 ES2023 的 ESM。宿主需要支持该格式并安装 `xstate@6.0.0-beta.14`。在 Node.js `22.22.0` 下从 JavaScript 导入打包后的订单模型，两条分支均已跑通。该结果仅覆盖此示例，最低 Node 版本尚未确定。
 
 运行 `pnpm run dev` 后打开 <http://127.0.0.1:5173>。本地编辑和求值无需模型密钥。调用外部模型时才需要配置相应提供方。
 
@@ -118,6 +162,9 @@ node packages/statechart-compiler/dist/cli/main.mjs coverage examples/models/bas
 
 `generate`、编译器生成 API 和 Web 默认使用 `xstate@6.0.0-beta.14`。宿主将 `trafficLightMachine.provide(...)` 改为 `implementTrafficLight(...)`，把 `(_, { note }) => ...` 改为位置参数 `(note) => ...`。工厂返回机器逻辑，由宿主创建 Actor。没有槽位时传 `{}`。更多[绑定和上下文默认值](docs/EMIT-PKG.md)也适用于单文件生成。
 
+<details>
+<summary>展开 v6 迁移与 v5 回退脚本及兼容性说明</summary>
+
 完成构建后，以下 Bash 示例在工作区外分别安装两个版本。两次运行都应打印 `red -> green`。
 
 ```bash
@@ -162,6 +209,8 @@ JS
 ```
 
 切换目标会重写同名 `.machine.ts`。`--impl` 保留已有的 `.impl.ts` 并提示检查签名。请在新目录生成骨架，对照迁移或恢复原实现。API 回退可用 `generateFromModel(model, { destination, target: "v5" })`、`compileMachineToXState(machine, model, "v5")` 和 `generateImplStub(machine, "v5")`。`emit-pkg` 仅生成 v6。
+
+</details>
 
 ## 面向 AI Agent 的确定性工具链
 

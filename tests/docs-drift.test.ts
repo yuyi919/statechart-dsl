@@ -1,4 +1,5 @@
-import { existsSync, globSync, readFileSync } from "node:fs"
+import { execFileSync } from "node:child_process"
+import { existsSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { dirname, resolve } from "node:path"
 import { expect, test } from "vite-plus/test"
 
@@ -92,3 +93,31 @@ test("Backlog CLI guidance stays pinned and initialized without external side ef
   }
   expect(config).toMatch(/^browser_hostname: "127\.0\.0\.1"$/m)
 })
+
+test("README order example runs against the generated XState machine", () => {
+  const readme = readFileSync(resolve(ROOT, "README.md"), "utf8")
+  const model = readme.match(/^```sc\r?\n([\s\S]*?)^```/m)?.[1]
+  const caller = readme.match(/^```ts\r?\n([\s\S]*?)^```/m)?.[1]
+  if (!model || !caller) throw new Error("Expected StateClause and TypeScript examples")
+  const compiler = resolve(ROOT, "packages/statechart-compiler")
+  const cwd = mkdtempSync(resolve(compiler, "tests/.readme-"))
+  try {
+    writeFileSync(resolve(cwd, "order.sc"), model)
+    execFileSync(
+      process.execPath,
+      [resolve(compiler, "dist/cli/main.mjs"), "generate", "order.sc", "-d", "."],
+      { cwd },
+    )
+    for (const [source, expected] of [
+      [caller, "Review"],
+      [caller.replace("amount: 150", "amount: 100"), "Approved"],
+    ] as const) {
+      writeFileSync(resolve(cwd, "run.ts"), source)
+      expect(execFileSync(process.execPath, ["run.ts"], { cwd, encoding: "utf8" }).trim()).toBe(
+        expected,
+      )
+    }
+  } finally {
+    rmSync(cwd, { recursive: true, force: true })
+  }
+}, 20000)
