@@ -198,6 +198,12 @@ test.each([
         : transition,
   ).replace("GO(ok: boolean)", kind === "on OTHER" ? "GO(ok: boolean) OTHER" : "GO(ok: boolean)")
   const { diagnostics } = await validateStatechartSource(source)
+  const warnings = diagnostics.filter((d) => d.code === "missing-event-field")
+  if (kind === "on OTHER") {
+    expect(warnings).toEqual([
+      expect.objectContaining({ severity: "warning", message: expect.stringContaining("'OTHER'") }),
+    ])
+  } else expect(warnings).toEqual([])
   const issues = diagnostics.filter((d) => d.severity === "error")
   expect(issues).toEqual([
     expect.objectContaining({

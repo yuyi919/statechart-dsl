@@ -385,7 +385,7 @@ machine ExpenseReview {
 
 - **组合宿主守卫**。`[canRetry and not isLocked]` 等价于 `[canRetry and !isLocked]`。可用括号分组。优先级从高到低为 `not` 或 `!`、`and`、`or`。从左到右短路，实际到达的每次调用只执行一次。上例中 `isLocked` 返回真便跳过其余调用，`hasReceipt` 返回真也会跳过 `exempt` 及其实参。重复写同一调用会按到达次数分别执行。无参守卫只写名称，不加空括号。
 - **独立规则守卫**。`[ruleset needsReview]` 每次尝试本条转移时求值一次，不跨转移缓存。只允许本机默认或显式 `first`、返回 `boolean` 且无 `fails` 的规则集。即使能证明所有输入都已覆盖，规则本身也必须显式写 `_`，否则引用处报 Error。不能取反、加括号、传参或与宿主守卫混写。右侧不能读取该规则内部的 `facts` 和模式绑定。
-- **输入边界**。规则读取此次转移前的上下文。`on EVENT` 传入本次公开或内部事件。定时器、容器完成和调用分支只传 `event.type`，以免把系统的 `output`、`error` 等当成同名业务字段。能证明必填值缺失时在引用处报 `missing-guard-event-field`。要检查调用结果，可用宿主守卫 `onDone [valid(event.output)]` 或下节的直接匹配。
+- **输入边界**。规则读取此次转移前的上下文。`on EVENT` 传入本次公开或内部事件。定时器、容器完成和调用分支只传 `event.type`，以免把系统的 `output`、`error` 等当成同名业务字段。规则声明处的 `missing-event-field` 是警告。若本次触发必然读到缺失的必填值，守卫引用处会报错 `missing-guard-event-field`。要检查调用结果，可用宿主守卫 `onDone [valid(event.output)]` 或下节的直接匹配。
 
 两种新写法均要求 v6。采用后各条转移的实参按实际触发器校验，相邻分支也不能借用其他事件的字段。若动态输入让组合中的某个调用或规则守卫实际返回字符串 `"false"` 等非布尔值，生成代码会抛出 `TypeError`。原有单个 `[ready]` 保持宿主布尔签名和 v5 兼容性。详见 [ADR 0012](adr/0012-guard-composition.md)。
 

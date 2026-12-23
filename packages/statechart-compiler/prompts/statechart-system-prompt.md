@@ -110,7 +110,7 @@ ruleset needsReview -> boolean {
   - Keep a binding-producing `is` at the top of its rule arm. Write `event.t is Tone.Loud(n) where n > 1 => n`. An outer `and` or `or` loses that binding. Use separate arms for independent alternatives.
 - Prefer ending `first` with `_ => ...`. Omitting it warns on the ruleset, and evaluation throws on a miss. An explicit fallback is mandatory for a `first` rule used as a transition guard or `choice` selector.
 - `sum` and `collect` default to `0` and `[]`. A `max` without `_` warns and defaults to `0` on a miss, even for negative candidates. Choose a meaningful fallback or retain the warning for an empty `matchedArms` trace. Fallbacks never compete with actual hits. An explicit fallback adds a wildcard trace and no contribution.
-- With `A(n: number)` and `B`, guard a required result using `event.type == "A" => event.n` and a fallback. A provable missing field warns. Reading it in a required result throws, even through copied facts or a constructor like `Option.Some(event.n)`.
+- With `A(n: number)` and `B`, guard a required result using `event.type == "A" => event.n` and a fallback. A provably missing field warns at the rule read. If a specific transition using `[ruleset ...]` is guaranteed to hit that read without the field, the guard reference is an error. Returning a missing required value throws, even through copied facts or `Option.Some(event.n)`.
 - Avoid reserved ruleset names `rule_contribution` and names starting with `fact_`. Use `event.type` or declared parameters. Invoke branches also expose `event.output` in `onDone` and `event.error` in `onError`.
 
 ## 7. States, Transitions, `entry`/`exit`, `invoke`, and `match`
