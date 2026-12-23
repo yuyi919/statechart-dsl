@@ -335,7 +335,6 @@ export const rulesRiskOrderFlow = (() => {
         ],
       }
     }
-    throw new globalThis.Error("Non-exhaustive ruleset: evaluateOrder")
   }
   function evalRule_evaluateOrder(input: $RiskOrderFlowRuleInput): Decision {
     return evalRule_evaluateOrderWithTrace(input).value

@@ -41,7 +41,6 @@ if (((a: unknown, b: unknown) => typeof a === "string" && typeof b === "string" 
 return { ...$base, value: $result, matchedArms: [{ armIndex: 0, ruleId: "needsReview#0", wildcard: false, bindings: {  }, result: $result }] } }
 { const $result: boolean = false
 return { ...$base, value: $result, matchedArms: [{ armIndex: 1, ruleId: "needsReview#1", wildcard: true, bindings: {  }, result: $result }] } }
-throw new globalThis.Error("Non-exhaustive ruleset: needsReview")
 }
 function evalRule_needsReview(input: $CheckoutRouterInput): boolean { return evalRule_needsReviewWithTrace(input).value }
 return { computeFacts, evalRule_needsReview, evalRule_needsReviewWithTrace }

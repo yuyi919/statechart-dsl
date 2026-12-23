@@ -593,7 +593,6 @@ export const rulesEmotionIntakeEngine = (() => {
         ],
       }
     }
-    throw new globalThis.Error("Non-exhaustive ruleset: evaluateTrigger")
   }
   function evalRule_evaluateTrigger(input: $EmotionIntakeEngineRuleInput): EmotionTrigger {
     return evalRule_evaluateTriggerWithTrace(input).value

@@ -73,6 +73,7 @@ machine Route {
   actions { log(text: string) }
   facts { known = ctx.selected is _ }
   ruleset inspect -> string { ctx.selected is _ => ctx.selected _ => "miss" }
+  ruleset guarded -> string { ctx.selected is _ where ctx.selected != "" => ctx.selected }
   ruleset decide -> Envelope { _ => Envelope.Wrap(Decision.Pick(Ticket("T"), 1)) }
   initial Idle
   state Idle {
@@ -95,11 +96,19 @@ machine Route {
   )
   const [doc] = await loadDocuments([source])
   expect(doc!.diagnostics?.filter((d) => d.severity === 1)).toEqual([])
-  const code = emitSource(compileModuleIR(doc!.parseResult.value))
+  const ir = compileModuleIR(doc!.parseResult.value)
+  const code = emitSource(ir)
   expect(code).not.toMatch(/if\s*\(true\)/)
   expect(code).not.toMatch(/return true\s*}\s*}\s*return false/)
   expect(code).not.toContain("Non-exhaustive choice: Choose")
   expect(code).not.toContain("Non-exhaustive ruleset: inspect")
+  expect(code).not.toContain("Non-exhaustive ruleset: decide")
+  expect(code).toContain("Non-exhaustive ruleset: guarded")
+
+  // The DSL only lowers nested bindings today. Exercise a top-level binding directly in IR.
+  const last = ir.machines[0]!.states.find((s) => s.name === "Choose")!.choice!.arms.at(-1)!
+  last.pattern = { kind: "binding", name: "remaining" }
+  expect(emitSource(ir)).not.toContain("Non-exhaustive choice: Choose")
   writeFileSync(join(stage, "route.mts"), code)
   writeFileSync(
     join(stage, "consumer.mts"),

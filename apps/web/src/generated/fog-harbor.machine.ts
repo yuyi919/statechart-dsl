@@ -540,7 +540,6 @@ const $rulesFogHarbor = (() => {
         ],
       }
     }
-    throw new globalThis.Error("Non-exhaustive ruleset: objective")
   }
   function evalRule_objective(input: $FogHarborRouterInput): JournalEntry {
     return evalRule_objectiveWithTrace(input).value
@@ -575,7 +574,6 @@ const $rulesFogHarbor = (() => {
         ],
       }
     }
-    throw new globalThis.Error("Non-exhaustive ruleset: towerOpen")
   }
   function evalRule_towerOpen(input: $FogHarborRouterInput): boolean {
     return evalRule_towerOpenWithTrace(input).value
@@ -610,7 +608,6 @@ const $rulesFogHarbor = (() => {
         ],
       }
     }
-    throw new globalThis.Error("Non-exhaustive ruleset: canSignal")
   }
   function evalRule_canSignal(input: $FogHarborRouterInput): boolean {
     return evalRule_canSignalWithTrace(input).value
@@ -691,7 +688,6 @@ const $rulesFogHarbor = (() => {
         ],
       }
     }
-    throw new globalThis.Error("Non-exhaustive ruleset: decode")
   }
   function evalRule_decode(input: $FogHarborRouterInput): Result<Option<string>, RadioError> {
     return evalRule_decodeWithTrace(input).value
@@ -763,7 +759,6 @@ const $rulesFogHarbor = (() => {
         ],
       }
     }
-    throw new globalThis.Error("Non-exhaustive ruleset: searchBoat")
   }
   function evalRule_searchBoat(input: $FogHarborRouterInput): Discovery {
     return evalRule_searchBoatWithTrace(input).value

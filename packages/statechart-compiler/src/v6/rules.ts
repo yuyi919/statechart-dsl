@@ -189,6 +189,10 @@ ${arms.join("\n")}
 }`
 }
 
+function isCatchAll(pattern: PatternIR | undefined) {
+  return pattern?.kind === "wildcard" || pattern?.kind === "binding"
+}
+
 export function emitChoice(
   machine: MachineIR,
   state: StateIR,
@@ -204,7 +208,7 @@ export function emitChoice(
     if (arm.guard || arm.actions.length) unsupported(arm, "choice guards or actions")
     return pattern(machine, types, "$decision", arm.pattern, (b) => renderEdge(arm, b))
   })
-  if (arms.at(-1)?.pattern.kind !== "wildcard")
+  if (!isCatchAll(arms.at(-1)?.pattern))
     branches.push(`throw new globalThis.Error("Non-exhaustive choice: ${state.name}")`)
   return [select, ...branches].join("\n")
 }
@@ -279,7 +283,7 @@ ${check}
   }
 
   function alwaysMatches(expr: RuleExprIR | undefined) {
-    return expr?.kind === "is" && expr.pattern.kind === "wildcard" && !expr.where
+    return !expr || (expr.kind === "is" && isCatchAll(expr.pattern) && !expr.where)
   }
 
   function condition(expr: RuleExprIR, b: Bindings): string {
