@@ -14,17 +14,20 @@ StateClause 是一门用 `.sc` 编写状态图与决策规则的语言。用 `fa
 
 ## 工作区与导入路径
 
-根工作区 `@stateclause/workspace` 使用 pnpm 管理以下私有包。仓内依赖使用 `workspace:*`，从包的公开入口导入。
+根工作区 `@stateclause/workspace` 使用 pnpm 管理以下私有包。仓内依赖从包的公开入口导入。手写清单使用 `workspace:*`，生成包的宿主服务版本通过[定向覆盖](docs/EMIT-PKG.md#工作区-effect-结账)链接到本地。
 
-| 包                         | 目录                                        | 用途                                                                                                                      |
-| -------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `@stateclause/compiler`    | [编译器](packages/statechart-compiler)      | Langium 语言服务、静态校验、XState 和 Mermaid 生成器。浏览器从 `@stateclause/compiler/browser` 导入规则求值与热更新 API。 |
-| `@stateclause/reasoner`    | [推理内核](packages/reasoner)               | 独立的 TypeScript 符号推理库，支持多跳查询、证明树和证据追踪。                                                            |
-| `@stateclause/npm-example` | [结账示例包](examples/packages/npm-example) | 从[结账模块](examples/models/checkout)生成，供 Web 绑定主备支付通道。                                                     |
-| `@stateclause/web`         | [Playground](apps/web)                      | 交互运行八个示例，查看规则命中轨迹，编辑并回滚规则。                                                                      |
-| `@stateclause/server`      | [示例服务](apps/server)                     | 提供静态页面、健康检查和问候 API。                                                                                        |
-| `@stateclause/contract`    | [HTTP 契约](packages/contract)              | 共享 API 路径、类型与响应解码。                                                                                           |
-| `@stateclause/shared`      | [共享工具](packages/shared)                 | 提供跨环境的纯函数。                                                                                                      |
+| 包                             | 目录                                        | 用途                                                                                                                      |
+| ------------------------------ | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `@stateclause/compiler`        | [编译器](packages/statechart-compiler)      | Langium 语言服务、静态校验、XState 和 Mermaid 生成器。浏览器从 `@stateclause/compiler/browser` 导入规则求值与热更新 API。 |
+| `@stateclause/reasoner`        | [推理内核](packages/reasoner)               | 独立的 TypeScript 符号推理库，支持多跳查询、证明树和证据追踪。                                                            |
+| `@stateclause/npm-example`     | [结账示例包](examples/packages/npm-example) | 从[结账模块](examples/models/checkout)生成，供 Web 绑定主备支付通道。                                                     |
+| `@stateclause/effect-services` | [服务](examples/packages/effect-services)   | 提供支付通道和审计的 Effect 服务标识。                                                                                    |
+| `@stateclause/effect-example`  | [生成包](examples/packages/effect-example)  | 从[模型](examples/models/effect-checkout)生成根入口、规则与 Effect 入口。                                                 |
+| `@stateclause/effect-consumer` | [消费者](examples/packages/effect-consumer) | 为 Node 和 Playground 提供同一套支付绑定。                                                                                |
+| `@stateclause/web`             | [Playground](apps/web)                      | 交互运行八个示例，查看规则命中轨迹，编辑并回滚规则。                                                                      |
+| `@stateclause/server`          | [示例服务](apps/server)                     | 提供静态页面、健康检查和问候 API。                                                                                        |
+| `@stateclause/contract`        | [HTTP 契约](packages/contract)              | 共享 API 路径、类型与响应解码。                                                                                           |
+| `@stateclause/shared`          | [共享工具](packages/shared)                 | 提供跨环境的纯函数。                                                                                                      |
 
 编译器和推理库可以单独使用。Playground 展示 `toReasonerFacts` 生成的事实种子，宿主决定如何转换和写入推理库。详见[术语](docs/GLOSSARY.md)和[从输入到查询](docs/SEMANTICS.md)。
 
@@ -72,6 +75,10 @@ Web 用生成的机器创建 XState Actor。机器处理事件时用 `assign` �
 打开[支付查询](http://127.0.0.1:5173/#payment)，选择模拟响应并查询订单。对比查获、查无和业务拒绝，三者都完成调用，只有查获会登记凭据。再选「首次调用异常，随后恢复」，在 `Waiting` 时取消，或等 1.5 秒观察自动重试。持续异常会在第二次失败后结束，无响应则超时。
 
 [Web 宿主](apps/web/src/payment-check.ts)模拟查询、登记凭据并提供延迟值。[支付模型](examples/models/features/payment-check.sc)在调用完成时把回复写入 `ctx.result`，由 `Routing` 的初始路由 `Classify` 按结果分流。只有查获时才会到达子终态 `Saved`，触发容器的 `onDone` 登记凭据。详见[调用与重试](docs/DSL-SYNTAX.md#操作契约与命名延迟)。
+
+## 试用 Effect 支付
+
+运行 `pnpm run example:effect` 查看 Node 演示，或启动 Playground 后打开[支付与取消](http://127.0.0.1:5173/#effect)。发起支付后切换备用通道，观察主通道的中断日志，再完成备用扣款。也可以勾选恢复选项后拒绝主通道扣款，对照 `Effect.catchTag` 与 `onError` 的处理结果。两端共享同一套[生成包绑定](examples/packages/effect-consumer/src/bindings.ts)，详见[工作区 Effect 结账](docs/EMIT-PKG.md#工作区-effect-结账)。
 
 ## 试用主备支付
 

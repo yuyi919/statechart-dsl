@@ -3,6 +3,8 @@ packages:
   - "examples/packages/*"
   - "packages/*"
 catalog:
+  effect: "4.2.1"
+  "@xstate/effect": "1.0.0-beta.6"
   "@types/node": "26.6.12"
   typescript: "7.1.2"
   sirv: "3.0.2"
@@ -17,10 +19,13 @@ catalog:
   commander: "^12.1.0"
   chalk: "^5.3.0"
 overrides:
+  "@stateclause/effect-example>@stateclause/effect-services@1.0.0": "workspace:*"
   vite@*: npm:@voidzero-dev/vite-plus-core@8.4.2000
   vitest@*: "5.1.2"
 
 allowBuilds:
   esbuild: false
 minimumReleaseAgeExclude:
+  - effect@4.2.1
+  - "@xstate/effect@1.0.0-beta.6"
   - xstate@6.0.0-beta.14

@@ -112,7 +112,7 @@ actor.stop()
 
 ## 按别名绑定子机
 
-以下 Bash 命令从仓库根目录运行，需先完成上面的工作区构建。它将[结账模块](../examples/models/features/child/child-checkout.sc)打包，随后在另一个临时目录安装并运行宿主。只需 XState，Effect 入口仍限于实验。
+以下 Bash 命令从仓库根目录运行，需先完成上面的工作区构建。它将[结账模块](../examples/models/features/child/child-checkout.sc)打包，随后在另一个临时目录安装并运行宿主。这个纯包示例只需 XState。需要 Effect 时参见[工作区 Effect 结账](#工作区-effect-结账)。
 
 ```bash
 (
@@ -197,6 +197,25 @@ node scripts/smoke-emit-pkg.mjs
 ```
 
 第二条命令独立于工作区验收，需要 pnpm 缓存或网络。它检查重复生成与宿主文件保护，在临时目录构建、打包并安装 tarball，再用相同的类型正负例和真实 Actor 轨迹验证安装包及默认 `generate` 输出。对照用的 v5 机器位于单独目录，只覆盖旧语法。函数式机器导出 JSON 后的限制与纯数据对照见[四层验证](../CONTRIBUTING.md#xstate-v6-四层验证)。
+
+## 工作区 Effect 结账
+
+安装工作区依赖后，在仓库根运行下列命令。第一条完成构建、类型检查和演示。第二条可单独复查已构建的入口与行为。
+
+```sh
+pnpm run example:effect
+pnpm exec vp test run tests/effect-example.test.ts
+```
+
+[结账模型](../examples/models/effect-checkout/checkout.sc)将支付声明为 `charge(id: string): Promise<string> failure PaymentDeclined requires PaymentGateway, Standby`。[模块配置](../examples/models/effect-checkout/stateclause.module.json)把逻辑名 `PaymentGateway` 指向[宿主包](../examples/packages/effect-services/src/index.ts)的 `Gateway`。每个 `Context.Service` 只在宿主包定义一次。生成包的 `./effect` 重新导出同一个值。
+
+映射版本是宿主包的 SemVer `1.0.0`。根 [pnpm 配置](../pnpm-workspace.yaml)仅对生成包的这条依赖应用 `workspace:*` 覆盖，安装时链接本地宿主。更改版本时同步调整映射、宿主清单与覆盖，重新生成并更新锁文件。只修改模型、映射、宿主和消费者。将 [effect-example](../examples/packages/effect-example) 的生成源码、清单、配置和 `.stateclause.json` 一并提交，勿手改，`dist` 不提交。
+
+[共享绑定](../examples/packages/effect-consumer/src/bindings.ts)供 [Playground](http://127.0.0.1:5173/#effect) 和 [Node 演示](../examples/packages/effect-consumer/src/checkout.ts) 使用。[类型用例](../examples/packages/effect-consumer/src/contracts.ts)检查主通道只需要 `Gateway`，备用只需要 `Standby`，父机递归合并两者及自己的 `Audit`。运行时可观察以下区别。
+
+- 主通道通过 `Effect.fail` 拒付。绑定将错误映射为 `PaymentDeclined("limit")`，未恢复时 `onError` 收到保留 Cause 的 `EffectFailure`。启用 `Effect.catchTag` 时，子机返回 `recovered-limit`。
+- 切换和取消都中断主通道的未完成调用。Node 演示等待其清理后再退出作用域，分别得到 `backup-two` 和 `cancelled`。
+- [查询](../examples/models/effect-checkout/lookup.sc)成功返回 `Result.Ok(Option.None)` 或 `Result.Err(Timeout())` 时，两者都走 `onDone`，规则入口也能读取同一结果。
 
 ## Effect 与服务绑定
 

@@ -1,12 +1,12 @@
 # 架构与依赖方向
 
-| 消费者                   | 公开入口与职责                                                                                                               |
-| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
-| apps/server              | 使用 @stateclause/contract 和 @stateclause/shared 处理 HTTP 协议与纯工具。                                                   |
-| apps/web                 | 同样消费协议与工具。构建时生成七个单机示例并构建结账示例包，运行时从 @stateclause/compiler/browser 加载编辑后的规则。        |
-| @stateclause/npm-example | 从 [checkout](../examples/models/checkout) 生成，根入口导出 `implementCheckout`、`implementPaymentFlow` 和 `rulesCheckout`。 |
-| @stateclause/compiler    | 根入口导出语言服务和生成器，另有 ./browser、./cli、./lsp、./mcp。命令为 statechart-cli、statechart-lsp、statechart-mcp。     |
-| @stateclause/reasoner    | 独立的 Term、FactBase 与查询引擎，根入口提供证明和证据 API，不依赖编译器。                                                   |
+| 消费者                   | 公开入口与职责                                                                                                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| apps/server              | 使用 @stateclause/contract 和 @stateclause/shared 处理 HTTP 协议与纯工具。                                                            |
+| apps/web                 | 同样消费协议与工具。构建时生成七个单机示例并构建纯版与 Effect 版结账示例包，运行时从 @stateclause/compiler/browser 加载编辑后的规则。 |
+| @stateclause/npm-example | 从 [checkout](../examples/models/checkout) 生成，根入口导出 `implementCheckout`、`implementPaymentFlow` 和 `rulesCheckout`。          |
+| @stateclause/compiler    | 根入口导出语言服务和生成器，另有 ./browser、./cli、./lsp、./mcp。命令为 statechart-cli、statechart-lsp、statechart-mcp。              |
+| @stateclause/reasoner    | 独立的 Term、FactBase 与查询引擎，根入口提供证明和证据 API，不依赖编译器。                                                            |
 
 Web 当前只展示事实种子，并未写入推理库。种子转 Term、版本管理和证据融合归宿主，长期桥接见 DRAFT-3。参见[术语](GLOSSARY.md)、[语义](SEMANTICS.md)和[任务图](TASKS.md)。
 
@@ -23,7 +23,8 @@ Web 当前只展示事实种子，并未写入推理库。种子转 Term、版�
 - `generate` 与生成 API 默认按机器输出 TypeScript，Web 使用同一目标。[工作区](../pnpm-workspace.yaml)精确锁定 `xstate@6.0.0-beta.14`。只在显式选择 v5 时走旧生成器，消费方需单独提供 5.19.2，见[迁移与回退](../README.md#从-v5-迁移与回退)。
 - [`emit-pkg`](EMIT-PKG.md) 校验整个模块。只有该命令生成独立包。根入口导出共享类型、构造器、各机的 `implement<Name>` 和有规则或事实时的 `rules<Name>`。生成器不自动注册工作区包。
 - [`emit-pkg --effect`](EMIT-PKG.md#effect-与服务绑定) 增加 `./rules` 和 `./effect`。两个目标从同一 IR 生成具体配置，复用内部模块中的规则函数与构造器。根入口和 `./rules` 的 JavaScript 与声明文件均不依赖 Effect、适配器或宿主服务，`./rules` 也不依赖 XState。只有 Effect 绑定通过模块目录中的 `stateclause.module.json` 查找服务值，保留每个槽位和子机别名实际使用的依赖。
-- Web 从 [基础示例](../examples/models/basics)、[调查游戏](../examples/models/fog-harbor)和[支付查询](../examples/models/features/payment-check.sc)生成单机代码与图示。[雾港回声](../examples/models/fog-harbor/fog-harbor.sc)在机器中保存证据并判定结局。调查和查询都运行预编译的 Actor，只有打开动态调规或主备支付时才需要加载浏览器编译器。[查询宿主](../apps/web/src/payment-check.ts)实现模拟 I/O 和计时参数，重试与取消由机器控制。
+- Web 从 [基础示例](../examples/models/basics)、[调查游戏](../examples/models/fog-harbor)和[支付查询](../examples/models/features/payment-check.sc)生成单机代码与图示。[雾港回声](../examples/models/fog-harbor/fog-harbor.sc)在机器中保存证据并判定结局。调查和查询都运行预编译的 Actor，只有打开动态调规、主备支付或 Effect 支付时才需要加载浏览器编译器。[查询宿主](../apps/web/src/payment-check.ts)实现模拟 I/O 和计时参数，重试与取消由机器控制。
+- [Effect 消费者](../examples/packages/effect-consumer)构建共享的主备支付绑定。Node 和 [Playground](../apps/web/src/effect-checkout.ts) 分别为同一份服务标识提供模拟响应。切换演示会关闭 Effect 作用域。
 - [结账示例包](EMIT-PKG.md#工作区结账示例)由 pnpm 的 `examples/packages/*` 匹配。Web 通过 `workspace:*` 消费根入口的 `dist` 制品。[Web 入口](../apps/web/src/main.ts)用 `?raw` 导入两份 DSL 供页面展示。[Web 宿主](../apps/web/src/checkout.ts)负责模拟扣款和响应取消信号。
 - 宿主按机器提供所声明的动作、同步守卫、同步延迟和异步 Actor。工厂检查必填实现并返回绑定后的逻辑，宿主负责创建、启动和停止实例。显式 `reenter` 重新执行退出与进入逻辑。指向已激活的参数化状态时，普通转移保留局部输入，重入则须传入完整的新参数。每个 `match` 决策复用一次求值的结果。
 - [机器输入](DSL-SYNTAX.md#机器输入上下文赋值与终态输出)参与 Actor 上下文初始化。v6 转移返回浅补丁，转移动作沿用旧上下文，目标态和终态输出使用新上下文。显式 v5 回退拒绝机器输入、输出、转移赋值、状态参数、状态约束、`choice` 和容器 `onDone`。

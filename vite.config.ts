@@ -62,6 +62,7 @@ export default defineConfig({
         dependsOn: [
           "@stateclause/web#compile:statecharts",
           "@stateclause/web#build:checkout",
+          "@stateclause/effect-consumer#build:unit",
           "@stateclause/reasoner#build:unit",
         ],
         cache: false,
@@ -75,7 +76,10 @@ export default defineConfig({
     // Generated callbacks have fixed signatures and exhaustive rules keep a fallback.
     overrides: [
       {
-        files: ["examples/packages/npm-example/src/index.ts"],
+        files: [
+          "examples/packages/npm-example/src/index.ts",
+          "examples/packages/effect-example/src/*.ts",
+        ],
         rules: { "no-unused-vars": "off", "no-unreachable": "off" },
       },
     ],
@@ -90,6 +94,7 @@ export default defineConfig({
       "AGENTS.md",
       "backlog/**",
       "examples/packages/npm-example/**",
+      "examples/packages/effect-example/**",
     ],
   },
   test: { include: ["{apps,packages}/*/tests/**/*.test.ts", "tests/**/*.test.ts"] },

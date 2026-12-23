@@ -26,6 +26,7 @@ import riskSc from "../../../examples/models/basics/risk-order.sc?raw"
 import emotionSc from "../../../examples/models/basics/emotion-intake.sc?raw"
 
 import paymentSource from "../../../examples/models/features/payment-check.sc?raw"
+import effectSource from "../../../examples/models/effect-checkout/checkout.sc?raw"
 import checkoutParent from "../../../examples/models/checkout/checkout.sc?raw"
 import checkoutChild from "../../../examples/models/checkout/payment.sc?raw"
 
@@ -44,6 +45,7 @@ type DemoKey =
   | "order"
   | "risk"
   | "emotion"
+  | "effect"
   | "package"
   | "payment"
   | "harbor"
@@ -81,9 +83,9 @@ function showMermaid(source: string | Promise<string>) {
   void renderMermaid(diagramEl, mmdEl, source)
 }
 
-async function checkoutDiagram() {
+async function checkoutDiagram(source: string) {
   const { compileStatechartSourceToMermaid } = await import("@stateclause/compiler/browser")
-  const report = await compileStatechartSourceToMermaid(checkoutSource)
+  const report = await compileStatechartSourceToMermaid(source)
   if (!report.ok) throw new Error(report.error)
   const machines = report.machines.map(
     ({ name, mermaid }) => mermaid.replace(/^stateDiagram-v2/, `state ${name} {`) + "\n}",
@@ -287,12 +289,36 @@ function mountDemo(key: DemoKey) {
     return
   }
 
+  if (key === "effect") {
+    titleEl.textContent = "Effect · 支付与取消"
+    descEl.textContent = "由 Effect 驱动主备支付子机。切换或取消时，在日志中查看中断与资源释放。"
+    stateEl.textContent = "正在加载…"
+    ctxEl.textContent = "{}"
+    dslEl.textContent = effectSource
+    showMermaid(checkoutDiagram(effectSource))
+    let cancelled = false
+    cleanupDemo = () => {
+      cancelled = true
+    }
+    void import("./effect-checkout").then(
+      ({ mountEffectCheckout }) => {
+        if (cancelled) return
+        stateEl.textContent = "待启动"
+        cleanupDemo = mountEffectCheckout(controlsEl, { pushLog, renderSnapshot })
+      },
+      () => {
+        if (!cancelled) stateEl.textContent = "Effect 加载失败，请点 Reset 重试"
+      },
+    )
+    return
+  }
+
   if (key === "package") {
     titleEl.textContent = "Checkout (主备支付)"
     descEl.textContent =
       "金额 > 100 需审核，其余直接扣款。可在模拟扣款完成前切换到备用通道。开始新订单会停止当前流程。"
     dslEl.textContent = checkoutSource
-    showMermaid(checkoutDiagram())
+    showMermaid(checkoutDiagram(checkoutSource))
     cleanupDemo = mountCheckout()
     return
   }

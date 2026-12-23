@@ -5,8 +5,12 @@
   "dependencies": {
     "@stateclause/compiler": "workspace:*",
     "@stateclause/contract": "workspace:*",
+    "@stateclause/effect-consumer": "workspace:*",
+    "@stateclause/effect-example": "workspace:*",
     "@stateclause/npm-example": "workspace:*",
     "@stateclause/shared": "workspace:*",
+    "@xstate/effect": "catalog:",
+    "effect": "catalog:",
     "mermaid": "catalog:",
     "xstate": "catalog:"
   }

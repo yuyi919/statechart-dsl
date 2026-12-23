@@ -9,16 +9,23 @@ node packages/statechart-compiler/dist/cli/main.mjs check examples/models/checko
 
 ## 交互示例
 
-| 模型                                                                            | 可以观察的行为                   | Playground                              |
-| ------------------------------------------------------------------------------- | -------------------------------- | --------------------------------------- |
-| [交通灯](models/basics/traffic-light.sc)                                        | 定时与手动切换、紧急闪烁         | [运行](http://127.0.0.1:5173/#traffic)  |
-| [并行结账](models/basics/checkout-parallel.sc)                                  | 支付与配送并行推进               | [运行](http://127.0.0.1:5173/#parallel) |
-| [异步订单](models/basics/order-flow.sc)                                         | 调用、重试、超时与取消           | [运行](http://127.0.0.1:5173/#order)    |
-| [订单风控](models/basics/risk-order.sc)                                         | 用规则结果和模式匹配分流         | [运行](http://127.0.0.1:5173/#risk)     |
-| [情绪输入](models/basics/emotion-intake.sc)                                     | 聚合多条命中规则，动态更新规则   | [运行](http://127.0.0.1:5173/#emotion)  |
-| [支付查询](models/features/payment-check.sc)                                    | 区分无值、业务拒绝和调用失败     | [运行](http://127.0.0.1:5173/#payment)  |
-| [主备结账](models/checkout/checkout.sc)与[支付子机](models/checkout/payment.sc) | 审核订单，切换支付通道并保存凭据 | [运行](http://127.0.0.1:5173/#package)  |
-| [雾港回声](models/fog-harbor/fog-harbor.sc)                                     | 调查、收集线索、解码与结局       | [运行](http://127.0.0.1:5173/#harbor)   |
+| 模型                                                                            | 可以观察的行为                               | Playground                              |
+| ------------------------------------------------------------------------------- | -------------------------------------------- | --------------------------------------- |
+| [交通灯](models/basics/traffic-light.sc)                                        | 定时与手动切换、紧急闪烁                     | [运行](http://127.0.0.1:5173/#traffic)  |
+| [并行结账](models/basics/checkout-parallel.sc)                                  | 支付与配送并行推进                           | [运行](http://127.0.0.1:5173/#parallel) |
+| [异步订单](models/basics/order-flow.sc)                                         | 调用、重试、超时与取消                       | [运行](http://127.0.0.1:5173/#order)    |
+| [订单风控](models/basics/risk-order.sc)                                         | 用规则结果和模式匹配分流                     | [运行](http://127.0.0.1:5173/#risk)     |
+| [情绪输入](models/basics/emotion-intake.sc)                                     | 聚合多条命中规则，动态更新规则               | [运行](http://127.0.0.1:5173/#emotion)  |
+| [支付查询](models/features/payment-check.sc)                                    | 区分无值、业务拒绝和调用失败                 | [运行](http://127.0.0.1:5173/#payment)  |
+| [主备结账](models/checkout/checkout.sc)与[支付子机](models/checkout/payment.sc) | 审核订单，切换支付通道并保存凭据             | [运行](http://127.0.0.1:5173/#package)  |
+| [Effect 结账](models/effect-checkout/checkout.sc)                               | 在 Effect 中运行主备支付子机，观察拒付与取消 | [运行](http://127.0.0.1:5173/#effect)   |
+| [雾港回声](models/fog-harbor/fog-harbor.sc)                                     | 调查、收集线索、解码与结局                   | [运行](http://127.0.0.1:5173/#harbor)   |
+
+## 在 Node 中运行 Effect 结账
+
+安装工作区依赖后，从仓库根运行 `pnpm run example:effect`。命令会构建编译器和[宿主服务](packages/effect-services/src/index.ts)，从[结账与查询模型](models/effect-checkout)重新生成并构建[三入口包](packages/effect-example)，检查类型并运行 [Node 消费者](packages/effect-consumer/src/checkout.ts)。所有支付都在本地模拟。
+
+依次观察主通道付款、拒付进入 `onError`、`catchTag` 恢复、切换至备用通道以及取消。最后两次查询都进入 `onDone`，输出分别为查无记录的 `Result.Ok(Option.None)` 和业务错误 `Result.Err(Timeout)`。服务映射和生成物维护见[工作区 Effect 结账](../docs/EMIT-PKG.md#工作区-effect-结账)。
 
 ## 语言特性
 

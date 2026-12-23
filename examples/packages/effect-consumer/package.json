@@ -1,0 +1,25 @@
+{
+  "name": "@stateclause/effect-consumer",
+  "private": true,
+  "files": [
+    "dist"
+  ],
+  "type": "module",
+  "exports": {
+    ".": "./dist/bindings.mjs",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@stateclause/effect-example": "workspace:*",
+    "@stateclause/effect-services": "workspace:*",
+    "@xstate/effect": "catalog:",
+    "effect": "catalog:",
+    "xstate": "catalog:"
+  },
+  "devDependencies": {
+    "@stateclause/compiler": "workspace:*",
+    "@types/node": "catalog:",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

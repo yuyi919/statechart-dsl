@@ -1,4 +1,4 @@
-import { existsSync, globSync, readFileSync } from "node:fs"
+import { existsSync, globSync, readFileSync, realpathSync } from "node:fs"
 import { dirname, extname, relative, resolve } from "node:path"
 import { isBuiltin } from "node:module"
 import { expect, test } from "vite-plus/test"
@@ -6,6 +6,7 @@ import ts from "ts-compiler"
 
 type Manifest = {
   name: string
+  version?: string
   private?: boolean
   dependencies?: Record<string, string>
   peerDependencies?: Record<string, string>
@@ -81,6 +82,12 @@ function verifyImport(pkg: (typeof packages)[number], file: string, id: string):
 
   if (isBuiltin(id)) {
     const normRoot = pkg.root.replaceAll("\\", "/")
+    if (
+      normRoot === "examples/packages/effect-consumer" &&
+      file === resolve(pkg.root, "src/checkout.ts") &&
+      id === "node:assert/strict"
+    )
+      return
     if (normRoot !== "apps/server" && normRoot !== "packages/statechart-compiler") {
       throw fail("Node builtins belong to the Node app")
     }
@@ -94,7 +101,15 @@ function verifyImport(pkg: (typeof packages)[number], file: string, id: string):
   const target = workspace.root.replaceAll("\\", "/")
   if (target.startsWith("apps/")) throw fail("apps cannot be imported by other workspaces")
   const entry = "." + id.slice(name.length)
-  if (spec !== "workspace:*" || !workspace.manifest.exports?.[entry]) {
+  // emit-pkg writes a publishable SemVer peer. Only this mapping has a scoped pnpm override.
+  const linkedService =
+    pkg.manifest.name === "@stateclause/effect-example" &&
+    file === resolve(pkg.root, "src/effect.ts") &&
+    id === "@stateclause/effect-services" &&
+    spec === workspace.manifest.version &&
+    spec === pkg.manifest.peerDependencies?.[name] &&
+    realpathSync(resolve(pkg.root, "node_modules", name)) === realpathSync(workspace.root)
+  if ((spec !== "workspace:*" && !linkedService) || !workspace.manifest.exports?.[entry]) {
     throw fail("use workspace:* and a declared public export")
   }
 }

@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "example:effect": "vp run @stateclause/effect-consumer#demo",
     "dev": "vp run dev:stack",
     "build": "vp run build:workspace",
     "test": "vp run test:workspace",

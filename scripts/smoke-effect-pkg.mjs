@@ -11,8 +11,8 @@ import {
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
-import { dirname, join, resolve, sep } from "node:path"
-import ts from "ts-compiler"
+import { join, resolve, sep } from "node:path"
+import { checkClosure } from "./effect-pkg/check-closure.ts"
 
 const root = resolve(import.meta.dirname, "..")
 const fixtures = join(import.meta.dirname, "effect-pkg")
@@ -131,33 +131,6 @@ function buildCheckout() {
   emit()
   assert.deepEqual(snapshot(), built)
   run(output, pnpm, "--silent", "pack", "--out", join(stage, "checkout.tgz"))
-}
-
-// Follow re-exports and shared chunks separately for Node runtime and NodeNext declarations.
-function checkClosure(pkg, entry, allowXState) {
-  const seen = new Set()
-  function visit(path) {
-    if (seen.has(path)) return
-    seen.add(path)
-    const source = read(path)
-    assert.doesNotMatch(
-      source,
-      /effect|@example\/services|PaymentGateway|Standby|Audit|NotUsed/i,
-      path,
-    )
-    if (!allowXState) assert.doesNotMatch(source, /xstate/i, path)
-    const refs = ts.preProcessFile(source, true, true)
-    assert.deepEqual(refs.typeReferenceDirectives, [], path)
-    for (const { fileName } of [...refs.importedFiles, ...refs.referencedFiles]) {
-      if (allowXState && fileName === "xstate") continue
-      assert.ok(fileName.startsWith("."), fileName)
-      const file = resolve(dirname(path), fileName)
-      assert.ok(file.startsWith(pkg + sep), file)
-      visit(path.endsWith(".d.mts") ? file.replace(/\.mjs$/, ".d.mts") : file)
-    }
-  }
-  visit(join(pkg, entry))
-  visit(join(pkg, entry.replace(/\.mjs$/, ".d.mts")))
 }
 
 function consume(target) {

@@ -10,6 +10,9 @@ const changes = execFileSync(
     "packages",
     "apps/web/src/generated",
     "examples/packages/npm-example",
+    "examples/packages/effect-example",
+    "examples/packages/effect-services/package.json",
+    "examples/packages/effect-consumer/package.json",
   ],
   { encoding: "utf8" },
 )

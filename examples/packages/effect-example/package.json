@@ -1,0 +1,50 @@
+{
+  "name": "@stateclause/effect-example",
+  "version": "0.0.0",
+  "private": true,
+  "files": [
+    "dist/index.mjs",
+    "dist/index.d.mts",
+    "dist/effect.mjs",
+    "dist/effect.d.mts",
+    "dist/rules.mjs",
+    "dist/rules.d.mts",
+    "dist/core.mjs",
+    "dist/core.d.mts"
+  ],
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vp pack"
+  },
+  "peerDependencies": {
+    "xstate": "6.0.0-beta.14",
+    "@xstate/effect": "1.0.0-beta.6",
+    "effect": "4.2.1",
+    "@stateclause/effect-services": "1.0.0"
+  },
+  "peerDependenciesMeta": {
+    "@xstate/effect": {
+      "optional": true
+    },
+    "effect": {
+      "optional": true
+    },
+    "@stateclause/effect-services": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "xstate": "6.0.0-beta.14",
+    "@xstate/effect": "1.0.0-beta.6",
+    "effect": "4.2.1",
+    "@stateclause/effect-services": "1.0.0",
+    "vite-plus": "1.10.0",
+    "typescript": "7.1.2"
+  },
+  "exports": {
+    ".": "./dist/index.mjs",
+    "./effect": "./dist/effect.mjs",
+    "./rules": "./dist/rules.mjs",
+    "./package.json": "./package.json"
+  }
+}

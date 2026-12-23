@@ -42,6 +42,9 @@ function expectCheckoutBuild(result: Plan, consumer: string) {
     "apps/web#emit:checkout",
   ])
   expect(result[consumer]?.dependsOn?.map(slash)).toContain("apps/web#build:checkout")
+  expect(result[consumer]?.dependsOn?.map(slash)).toContain(
+    "examples/packages/effect-consumer#build:unit",
+  )
 }
 
 test("development prepares checkout before starting watchers", () => {
@@ -58,6 +61,9 @@ test("one Web build compiles statecharts via compiler package and skips the unre
       "apps/web#emit:checkout",
       "apps/web#build:checkout",
       "apps/web#compile:statecharts",
+      "examples/packages/effect-consumer#build:unit",
+      "examples/packages/effect-consumer#emit:checkout",
+      "examples/packages/effect-services#build:unit",
       "packages/statechart-compiler#langium:generate",
       ...libraries,
     ].sort(),
@@ -72,6 +78,9 @@ test("verification expands one workspace build and waits for all preflight tasks
   const expanded = result["build:workspace"]?.steps?.find((step) => step.plan)?.plan ?? {}
   expect(Object.keys(expanded).map(slash).sort()).toEqual(
     [
+      "examples/packages/effect-consumer#build:unit",
+      "examples/packages/effect-consumer#emit:checkout",
+      "examples/packages/effect-services#build:unit",
       "apps/server#build:unit",
       "packages/reasoner#build:unit",
       "apps/web#build:unit",
@@ -82,6 +91,18 @@ test("verification expands one workspace build and waits for all preflight tasks
       ...libraries,
     ].sort(),
   )
+  const tasks = Object.fromEntries(
+    Object.entries(expanded).map(([key, task]) => [slash(key), task]),
+  )
+  const chain = [
+    "packages/statechart-compiler#build:unit",
+    "examples/packages/effect-services#build:unit",
+    "examples/packages/effect-consumer#emit:checkout",
+    "examples/packages/effect-consumer#build:unit",
+  ]
+  chain.slice(1).forEach((name, index) => {
+    expect(tasks[name]?.dependsOn?.map(slash)).toContain(chain[index])
+  })
   const preflight = ["check:workspace", "smoke:packages", "test:workspace"]
   for (const task of preflight) expect(result[task]?.dependsOn).toEqual(["build:workspace"])
   expect(result["verify:workspace"]?.dependsOn?.sort()).toEqual(preflight)

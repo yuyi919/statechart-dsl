@@ -1,0 +1,15 @@
+{
+  "services": {
+    "PaymentGateway": {
+      "module": "@stateclause/effect-services",
+      "version": "1.0.0",
+      "export": "Gateway"
+    },
+    "Standby": {
+      "module": "@stateclause/effect-services",
+      "version": "1.0.0",
+      "export": "Standby"
+    },
+    "Audit": { "module": "@stateclause/effect-services", "version": "1.0.0", "export": "Audit" }
+  }
+}

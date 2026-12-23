@@ -20,7 +20,12 @@ test("CI reports changed, deleted and untracked generated files", () => {
       cwd,
       encoding: "utf8",
     })
-  const dirs = ["packages/example", "apps/web/src/generated", "examples/packages/npm-example"]
+  const dirs = [
+    "packages/example",
+    "apps/web/src/generated",
+    "examples/packages/npm-example",
+    "examples/packages/effect-example",
+  ]
   try {
     git("init", "--quiet")
     for (const dir of dirs) {
