@@ -1,3 +1,4 @@
+import { exampleCorpus } from "../evals/coverage.js"
 import * as fs from "node:fs"
 import * as path from "node:path"
 import { fileURLToPath } from "node:url"
@@ -148,34 +149,7 @@ describe("Agent deterministic tools (validate / outline / eval / mermaid / cover
   })
 
   test("analyzeStatechartGrammarCoverage reaches 100% across web and compiler examples", async () => {
-    const webDir = path.resolve(PKG_ROOT, "../../apps/web/statecharts")
-    const webFiles = fs
-      .readdirSync(webDir)
-      .filter((f) => f.endsWith(".sc"))
-      .sort()
-      .map((f) => ({
-        name: `apps/web/statecharts/${f}`,
-        source: fs.readFileSync(path.join(webDir, f), "utf-8"),
-      }))
-
-    const sources = [
-      ...webFiles,
-      ...[
-        "full-syntax-tour.sc",
-        "payment-receipt.sc",
-        "payment-status.sc",
-        "payment-routing.sc",
-        "document-editor.sc",
-        "receipt-notice.sc",
-        "payment-check.sc",
-        "order-check.sc",
-        "child/child-checkout.sc",
-      ].map((file) => ({
-        name: "examples/" + file,
-        source: fs.readFileSync(path.resolve(PKG_ROOT, "examples", file), "utf-8"),
-      })),
-    ]
-
+    const sources = exampleCorpus()
     const report = await analyzeStatechartGrammarCoverage(sources)
     for (const file of report.perFile) {
       expect(file.ok, `${file.name} should validate with 0 errors`).toBe(true)
@@ -345,7 +319,10 @@ test("outline reports a transient choice separately from atomic states", async (
 })
 
 test("Mermaid distinguishes primary and backup calls to the same child", async () => {
-  const source = fs.readFileSync(path.join(PKG_ROOT, "examples/child/child-checkout.sc"), "utf8")
+  const source = fs.readFileSync(
+    path.join(PKG_ROOT, "../../examples/models/features/child/child-checkout.sc"),
+    "utf8",
+  )
   const report = await compileStatechartSourceToMermaid(source)
   expect(report.ok).toBe(true)
   expect(report.mermaid).toContain(
@@ -449,7 +426,10 @@ test("Mermaid identifies internal triggers and preserves interleaved effect orde
 })
 
 test("outline separates module services from machine delays and diagrams preserve timer names", async () => {
-  const source = fs.readFileSync(path.resolve(PKG_ROOT, "examples/payment-check.sc"), "utf8")
+  const source = fs.readFileSync(
+    path.resolve(PKG_ROOT, "../../examples/models/features/payment-check.sc"),
+    "utf8",
+  )
   expect(await outlineStatechartSource(source)).toMatchObject({
     ok: true,
     services: ["Billing", "Audit"],

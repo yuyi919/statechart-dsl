@@ -64,7 +64,8 @@ function snapshot() {
 }
 
 function checkGeneration() {
-  cpSync(join(root, "apps/web/statecharts"), source, { recursive: true })
+  for (const dir of ["basics", "fog-harbor"])
+    cpSync(join(root, "examples/models", dir), source, { recursive: true })
   writeFileSync(
     join(source, "gate.sc"),
     `
@@ -138,7 +139,7 @@ machine Session {
     filter: (path) => path !== join(source, "fog-harbor.sc"),
   })
   for (const file of ["payment-receipt.sc", "payment-status.sc", "payment-routing.sc"]) {
-    copyFileSync(join(root, "packages/statechart-compiler/examples", file), join(source, file))
+    copyFileSync(join(root, "examples/models/features", file), join(source, file))
   }
   // Only emit-pkg accepts a module containing a parent with child invokes.
   cpSync(source, standaloneSource, { recursive: true })

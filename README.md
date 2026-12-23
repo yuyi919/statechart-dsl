@@ -2,27 +2,29 @@
 
 StateClause 是一门用 `.sc` 编写状态图与决策规则的语言。用 `facts` 计算派生事实，用 `ruleset` 给出判断，再通过 `on … -> match` 选择状态转移。同一份脚本可以编译为 XState v6 的 TypeScript 代码和 Mermaid 图，也可以在浏览器中直接校验和求值。
 
-第一次使用可以从[交通灯](apps/web/statecharts/traffic-light.sc)了解状态转移，再看[订单风控](apps/web/statecharts/risk-order.sc)的模式匹配，以及[情绪输入](apps/web/statecharts/emotion-intake.sc)的多规则聚合。[支付凭据](packages/statechart-compiler/examples/payment-receipt.sc)演示如何从机器输入初始化订单号，用 `assign` 保存调用结果并从终态返回凭据。
+第一次使用可以从[交通灯](examples/models/basics/traffic-light.sc)了解状态转移，再看[订单风控](examples/models/basics/risk-order.sc)的模式匹配，以及[情绪输入](examples/models/basics/emotion-intake.sc)的多规则聚合。[支付凭据](examples/models/features/payment-receipt.sc)演示如何从机器输入初始化订单号，用 `assign` 保存调用结果并从终态返回凭据。
 
-[支付状态](packages/statechart-compiler/examples/payment-status.sc)演示两种数据的区别。失败原因通过 `Failed(event.reason)` 传入，离开该状态后失效。凭据由 `assign` 写入共享上下文，`Settled where { receipt: string }` 要求进入时已有字符串凭据。参见[机器与状态数据术语](docs/GLOSSARY.md)和[状态输入与约束](docs/dsl-syntax.md#状态输入与-typestate-约束)。
+[支付状态](examples/models/features/payment-status.sc)演示两种数据的区别。失败原因通过 `Failed(event.reason)` 传入，离开该状态后失效。凭据由 `assign` 写入共享上下文，`Settled where { receipt: string }` 要求进入时已有字符串凭据。参见[机器与状态数据术语](docs/GLOSSARY.md)和[状态输入与约束](docs/DSL-SYNTAX.md#状态输入与-typestate-约束)。
 
-[支付路由](packages/statechart-compiler/examples/payment-routing.sc)用 `choice` 判断是否需要审核。免审或审核通过后，零元订单直接完成，其他订单等扣款和归档都结束才通知宿主。见[纯路由与容器完成](docs/dsl-syntax.md#纯路由与容器完成)。
+[支付路由](examples/models/features/payment-routing.sc)用 `choice` 判断是否需要审核。免审或审核通过后，零元订单直接完成，其他订单等扣款和归档都结束才通知宿主。见[纯路由与容器完成](docs/DSL-SYNTAX.md#纯路由与容器完成)。
 
-[订单校验](packages/statechart-compiler/examples/order-check.sc)用 `Option.None` 表示查无折扣，订单仍可通过。超限则返回 `Result.Err(PaymentDeclined("limit"))`，由路由分支取出拒付原因。见[查询结果与名义错误](docs/dsl-syntax.md#查询结果与名义错误)。
+[订单校验](examples/models/features/order-check.sc)用 `Option.None` 表示查无折扣，订单仍可通过。超限则返回 `Result.Err(PaymentDeclined("limit"))`，由路由分支取出拒付原因。见[查询结果与名义错误](docs/DSL-SYNTAX.md#查询结果与名义错误)。
+
+[示例索引](examples/README.md)按功能列出了全部模型、运行方式和 Playground 入口。
 
 ## 工作区与导入路径
 
 根工作区 `@stateclause/workspace` 使用 pnpm 管理以下私有包。仓内依赖使用 `workspace:*`，从包的公开入口导入。
 
-| 包                         | 目录                                   | 用途                                                                                                                      |
-| -------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `@stateclause/compiler`    | [编译器](packages/statechart-compiler) | Langium 语言服务、静态校验、XState 和 Mermaid 生成器。浏览器从 `@stateclause/compiler/browser` 导入规则求值与热更新 API。 |
-| `@stateclause/reasoner`    | [推理内核](packages/reasoner)          | 独立的 TypeScript 符号推理库，支持多跳查询、证明树和证据追踪。                                                            |
-| `@stateclause/npm-example` | [结账示例包](examples/npm-example)     | 从[结账模块](examples/checkout)生成，供 Web 绑定主备支付通道。                                                            |
-| `@stateclause/web`         | [Playground](apps/web)                 | 交互运行八个示例，查看规则命中轨迹，编辑并回滚规则。                                                                      |
-| `@stateclause/server`      | [示例服务](apps/server)                | 提供静态页面、健康检查和问候 API。                                                                                        |
-| `@stateclause/contract`    | [HTTP 契约](packages/contract)         | 共享 API 路径、类型与响应解码。                                                                                           |
-| `@stateclause/shared`      | [共享工具](packages/shared)            | 提供跨环境的纯函数。                                                                                                      |
+| 包                         | 目录                                        | 用途                                                                                                                      |
+| -------------------------- | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `@stateclause/compiler`    | [编译器](packages/statechart-compiler)      | Langium 语言服务、静态校验、XState 和 Mermaid 生成器。浏览器从 `@stateclause/compiler/browser` 导入规则求值与热更新 API。 |
+| `@stateclause/reasoner`    | [推理内核](packages/reasoner)               | 独立的 TypeScript 符号推理库，支持多跳查询、证明树和证据追踪。                                                            |
+| `@stateclause/npm-example` | [结账示例包](examples/packages/npm-example) | 从[结账模块](examples/models/checkout)生成，供 Web 绑定主备支付通道。                                                     |
+| `@stateclause/web`         | [Playground](apps/web)                      | 交互运行八个示例，查看规则命中轨迹，编辑并回滚规则。                                                                      |
+| `@stateclause/server`      | [示例服务](apps/server)                     | 提供静态页面、健康检查和问候 API。                                                                                        |
+| `@stateclause/contract`    | [HTTP 契约](packages/contract)              | 共享 API 路径、类型与响应解码。                                                                                           |
+| `@stateclause/shared`      | [共享工具](packages/shared)                 | 提供跨环境的纯函数。                                                                                                      |
 
 编译器和推理库可以单独使用。Playground 展示 `toReasonerFacts` 生成的事实种子，宿主决定如何转换和写入推理库。详见[术语](docs/GLOSSARY.md)和[从输入到查询](docs/SEMANTICS.md)。
 
@@ -39,20 +41,20 @@ pnpm run build
 
 运行 `pnpm run dev` 后打开 <http://127.0.0.1:5173>。本地编辑和求值无需模型密钥。调用外部模型时才需要配置相应提供方。
 
-| 命令                                                             | 用途                                                          |
-| ---------------------------------------------------------------- | ------------------------------------------------------------- |
-| `pnpm run build`                                                 | 构建四个库和结账示例包，生成七个单机示例，打包两个应用。      |
-| `pnpm exec vp run build:full`                                    | 跳过任务缓存重新构建。                                        |
-| `pnpm exec vp run compile:statecharts`                           | 从 `apps/web/statecharts` 和 `payment-check.sc` 生成 TS、图。 |
-| `pnpm exec vp run '@stateclause/web#build:checkout'`             | 刷新并构建主备支付的工作区包。                                |
-| `pnpm run test`                                                  | 构建后运行工作区测试。                                        |
-| `pnpm run verify`                                                | 执行构建、静态检查、测试、隔离制品验证和生产冒烟测试。        |
-| `pnpm run lsp` / `pnpm run mcp`                                  | 构建后通过标准输入输出启动对应的语言服务或 MCP 服务。         |
-| `pnpm exec vp run fuzz:openai` / `pnpm exec vp run fuzz:minimax` | 使用指定模型进行脚本生成与诊断修复实验，会调用外部服务。      |
+| 命令                                                             | 用途                                                     |
+| ---------------------------------------------------------------- | -------------------------------------------------------- |
+| `pnpm run build`                                                 | 构建四个库和结账示例包，生成七个单机示例，打包两个应用。 |
+| `pnpm exec vp run build:full`                                    | 跳过任务缓存重新构建。                                   |
+| `pnpm exec vp run compile:statecharts`                           | 从基础示例、雾港回声和支付查询生成 TS 与状态图。         |
+| `pnpm exec vp run '@stateclause/web#build:checkout'`             | 刷新并构建主备支付的工作区包。                           |
+| `pnpm run test`                                                  | 构建后运行工作区测试。                                   |
+| `pnpm run verify`                                                | 执行构建、静态检查、测试、隔离制品验证和生产冒烟测试。   |
+| `pnpm run lsp` / `pnpm run mcp`                                  | 构建后通过标准输入输出启动对应的语言服务或 MCP 服务。    |
+| `pnpm exec vp run fuzz:openai` / `pnpm exec vp run fuzz:minimax` | 使用指定模型进行脚本生成与诊断修复实验，会调用外部服务。 |
 
 ## 试玩雾港回声
 
-Playground 默认展示交通灯。在「更多示例」中选择「雾港回声」，或直接打开[雾港回声](http://127.0.0.1:5173/#harbor)。先试着登塔。塔门锁着，你仍在码头。连续调查两次，线索只记一条。点「查看运行轨迹」，对照 [DSL 源码](apps/web/statecharts/fog-harbor.sc)和规则命中明细查看原因。切到「状态图」并点「查看原图」可以定位高亮的当前状态。切换示例会保留这局调查，重置游戏或刷新页面会清空进度。
+Playground 默认展示交通灯。在「更多示例」中选择「雾港回声」，或直接打开[雾港回声](http://127.0.0.1:5173/#harbor)。先试着登塔。塔门锁着，你仍在码头。连续调查两次，线索只记一条。点「查看运行轨迹」，对照 [DSL 源码](examples/models/fog-harbor/fog-harbor.sc)和规则命中明细查看原因。切到「状态图」并点「查看原图」可以定位高亮的当前状态。切换示例会保留这局调查，重置游戏或刷新页面会清空进度。
 
 <details>
 <summary>展开调频步骤与三种结局（含剧透）</summary>
@@ -69,50 +71,50 @@ Web 用生成的机器创建 XState Actor。机器处理事件时用 `assign` �
 
 打开[支付查询](http://127.0.0.1:5173/#payment)，选择模拟响应并查询订单。对比查获、查无和业务拒绝，三者都完成调用，只有查获会登记凭据。再选「首次调用异常，随后恢复」，在 `Waiting` 时取消，或等 1.5 秒观察自动重试。持续异常会在第二次失败后结束，无响应则超时。
 
-[Web 宿主](apps/web/src/payment-check.ts)模拟查询、登记凭据并提供延迟值。[支付模型](packages/statechart-compiler/examples/payment-check.sc)在调用完成时把回复写入 `ctx.result`，由 `Routing` 的初始路由 `Classify` 按结果分流。只有查获时才会到达子终态 `Saved`，触发容器的 `onDone` 登记凭据。详见[调用与重试](docs/dsl-syntax.md#操作契约与命名延迟)。
+[Web 宿主](apps/web/src/payment-check.ts)模拟查询、登记凭据并提供延迟值。[支付模型](examples/models/features/payment-check.sc)在调用完成时把回复写入 `ctx.result`，由 `Routing` 的初始路由 `Classify` 按结果分流。只有查获时才会到达子终态 `Saved`，触发容器的 `onDone` 登记凭据。详见[调用与重试](docs/DSL-SYNTAX.md#操作契约与命名延迟)。
 
 ## 试用主备支付
 
-打开 Playground 的 **主备支付**。页面展示 [Checkout](examples/checkout/checkout.sc) 和 [PaymentFlow](examples/checkout/payment.sc) 的只读源码。扣款由浏览器模拟。
+打开 Playground 的 **主备支付**。页面展示 [Checkout](examples/models/checkout/checkout.sc) 和 [PaymentFlow](examples/models/checkout/payment.sc) 的只读源码。扣款由浏览器模拟。
 
 1. 默认订单 `demo-01` 金额为 150。金额大于 100 时进入 `Review`，页面显示传给该状态的金额。点「通过 APPROVE」进入主通道。
 2. 在扣款完成前点「切换备用 SWITCH」，日志会显示主通道已取消。点「完成模拟扣款」，在 `Settled` 查看通道 `backup` 和凭据 `receipt-backup-demo-01`。点「完成订单 CLOSE」，终态输出同一凭据。
 3. 把订单号改为 `demo-02`、金额改为 100，点「开始新订单」。这次直接进入主通道，点「完成模拟扣款」可看到 `receipt-primary-demo-02`。
 4. 点「Reset」恢复默认订单，再点「拒绝 DECLINE」，终态输出 `null`。重置和开始新订单都会停止上一流程。
 
-修改结账模型后，按[工作区示例包指南](docs/emit-pkg.md#工作区结账示例)刷新。
+修改结账模型后，按[工作区示例包指南](docs/EMIT-PKG.md#工作区结账示例)刷新。
 
 ## 从仓库根目录运行 CLI
 
 完成上面的构建后，可直接复制以下 Bash 命令，无需全局安装 `statechart-cli`。
 
 ```bash
-node packages/statechart-compiler/dist/cli/main.mjs check apps/web/statecharts/traffic-light.sc
-node packages/statechart-compiler/dist/cli/main.mjs generate apps/web/statecharts/traffic-light.sc -d dist/example --mermaid --impl
-node packages/statechart-compiler/dist/cli/main.mjs generate packages/statechart-compiler/examples/payment-receipt.sc -d dist/example --mermaid
-node packages/statechart-compiler/dist/cli/main.mjs validate apps/web/statecharts/emotion-intake.sc --json
-node packages/statechart-compiler/dist/cli/main.mjs outline apps/web/statecharts/checkout-parallel.sc --json
-node packages/statechart-compiler/dist/cli/main.mjs eval apps/web/statecharts/emotion-intake.sc -r arousalDelta -i '{"context":{"trust":35,"fatigue":40},"event":{"type":"STIMULUS","kind":"insult","intensity":80}}' --json
-node packages/statechart-compiler/dist/cli/main.mjs coverage apps/web/statecharts packages/statechart-compiler/examples --json
+node packages/statechart-compiler/dist/cli/main.mjs check examples/models/basics/traffic-light.sc
+node packages/statechart-compiler/dist/cli/main.mjs generate examples/models/basics/traffic-light.sc -d dist/example --mermaid --impl
+node packages/statechart-compiler/dist/cli/main.mjs generate examples/models/features/payment-receipt.sc -d dist/example --mermaid
+node packages/statechart-compiler/dist/cli/main.mjs validate examples/models/basics/emotion-intake.sc --json
+node packages/statechart-compiler/dist/cli/main.mjs outline examples/models/basics/checkout-parallel.sc --json
+node packages/statechart-compiler/dist/cli/main.mjs eval examples/models/basics/emotion-intake.sc -r arousalDelta -i '{"context":{"trust":35,"fatigue":40},"event":{"type":"STIMULUS","kind":"insult","intensity":80}}' --json
+node packages/statechart-compiler/dist/cli/main.mjs coverage examples/models/basics examples/models/fog-harbor examples/models/features examples/models/features/child --json
 ```
 
-- 按 [ADR 0005](docs/adr/0005-module-binding.md)，同目录 `.sc` 共享顶层类型，宿主逐台机器绑定实现。用 [`emit-pkg <dir> -d <outDir>`](docs/emit-pkg.md#按别名绑定子机) 生成独立包，按 `children.primary` 和 `children.backup` 为[同一子机](packages/statechart-compiler/examples/child/child-checkout.sc)绑定不同实现。加上 [`--effect`](docs/emit-pkg.md#effect-与服务绑定) 可同时生成 `./rules` 和 `./effect` 入口。
+- 按 [ADR 0005](docs/adr/0005-module-binding.md)，同目录 `.sc` 共享顶层类型，宿主逐台机器绑定实现。用 [`emit-pkg <dir> -d <outDir>`](docs/EMIT-PKG.md#按别名绑定子机) 生成独立包，按 `children.primary` 和 `children.backup` 为[同一子机](examples/models/features/child/child-checkout.sc)绑定不同实现。加上 [`--effect`](docs/EMIT-PKG.md#effect-与服务绑定) 可同时生成 `./rules` 和 `./effect` 入口。
 - `check <file>` 解析并静态校验，不生成文件。`generate <file> -d <outDir> --mermaid --impl` 输出 XState TypeScript、Mermaid 图和实现骨架，已有的 `.impl.ts` 会保留。单文件或目录 `generate` 只要选中了调用子机的父机，就会在写入前整体报错并提示改用 `emit-pkg`。仍可单独生成没有子机调用的文件。
-- 支付示例的 Mermaid 转移标签列出 `assign` 写入的字段，终态连到结束节点的边标注 `output`。同一转移的动作读取旧上下文，目标态的 `entry` 和终态输出读取更新后的值。见[赋值时序](docs/dsl-syntax.md#机器输入上下文赋值与终态输出)。
+- 支付示例的 Mermaid 转移标签列出 `assign` 写入的字段，终态连到结束节点的边标注 `output`。同一转移的动作读取旧上下文，目标态的 `entry` 和终态输出读取更新后的值。见[赋值时序](docs/DSL-SYNTAX.md#机器输入上下文赋值与终态输出)。
 - `validate` 返回诊断，`outline` 列出顶层状态及类型。每台机器的 [`structure` 报告](CONTRIBUTING.md#读取结构投影)说明能否交给 XState 的纯数据 CLI 验证，并列出需要的宿主实现。普通叶状态为 `atomic`，含子状态的普通状态为 `compound`，路由、并行态和终态分别为 `choice`、`parallel` 和 `final`。
 - `eval -i` 接受 JSON 或 `@input.json`。顶层仅允许 `context`、`event` 两个可选对象。脚本里的 `ctx.trust` 对应输入的 `context.trust`。省略 `-r` 会求值全部规则集。
 - `coverage` 分开统计两种一元非写法。`!` 命中 `RuleUnaryBang`，`not` 命中 `RuleUnaryNot`。
 
 ## 从 v5 迁移与回退
 
-`generate`、编译器生成 API 和 Web 默认使用 `xstate@6.0.0-beta.14`。宿主将 `trafficLightMachine.provide(...)` 改为 `implementTrafficLight(...)`，把 `(_, { note }) => ...` 改为位置参数 `(note) => ...`。工厂返回机器逻辑，由宿主创建 Actor。没有槽位时传 `{}`。更多[绑定和上下文默认值](docs/emit-pkg.md)也适用于单文件生成。
+`generate`、编译器生成 API 和 Web 默认使用 `xstate@6.0.0-beta.14`。宿主将 `trafficLightMachine.provide(...)` 改为 `implementTrafficLight(...)`，把 `(_, { note }) => ...` 改为位置参数 `(note) => ...`。工厂返回机器逻辑，由宿主创建 Actor。没有槽位时传 `{}`。更多[绑定和上下文默认值](docs/EMIT-PKG.md)也适用于单文件生成。
 
 完成构建后，以下 Bash 示例在工作区外分别安装两个版本。两次运行都应打印 `red -> green`。
 
 ```bash
 stage=$(mktemp -d)
 cli=packages/statechart-compiler/dist/cli/main.mjs
-model=apps/web/statecharts/traffic-light.sc
+model=examples/models/basics/traffic-light.sc
 node "$cli" generate "$model" -d "$stage/current" --impl
 (
   cd "$stage/current" || exit 1
@@ -129,7 +131,7 @@ JS
 )
 ```
 
-机器输入、终态输出、转移赋值、状态参数、状态约束、`choice`、容器 `onDone`、[超时、无目标转移、重入、历史与标签](docs/dsl-syntax.md#超时无目标转移重入与历史)、[内部事件与对外通知](docs/dsl-syntax.md#公开事件内部事件与对外通知)及[命名延迟](docs/dsl-syntax.md#操作契约与命名延迟)只支持 v6。显式选择 v5 会拒绝生成含这些语法的机器。内建 `Option`、`Result`、名义 `error` 和规则集的 `failure` 也要求 `--target v6`。旧模型自定义的 `data Result` 仍按原声明解析。原有的 `ctx.input` 和 `event.output` 等字段访问仍可使用。
+机器输入、终态输出、转移赋值、状态参数、状态约束、`choice`、容器 `onDone`、[超时、无目标转移、重入、历史与标签](docs/DSL-SYNTAX.md#超时无目标转移重入与历史)、[内部事件与对外通知](docs/DSL-SYNTAX.md#公开事件内部事件与对外通知)及[命名延迟](docs/DSL-SYNTAX.md#操作契约与命名延迟)只支持 v6。显式选择 v5 会拒绝生成含这些语法的机器。内建 `Option`、`Result`、名义 `error` 和规则集的 `failure` 也要求 `--target v6`。旧模型自定义的 `data Result` 仍按原声明解析。原有的 `ctx.input` 和 `event.output` 等字段访问仍可使用。
 
 需要继续使用旧绑定时，在同一终端用 `--target v5` 重新生成，并在外部消费项目安装 `xstate@5.19.2`。两个目标都导入 `xstate`，仓内的 `xstate-v5` 开发别名仅供测试。
 
@@ -157,6 +159,6 @@ JS
 - **MCP Server（stdio）**：构建后在 Claude Code / Cursor / Gemini CLI 等 MCP 客户端中配置 `node packages/statechart-compiler/dist/mcp/main.mjs` 即可调用 `validate_sc`、`outline_sc`、`eval_sc_ruleset`、`compile_mermaid` 和 `get_sc_syntax_guide`。
 - **Descriptor / System Prompt / Eval 套件**：语言描述位于 [statechart.descriptor.yml](packages/statechart-compiler/statechart.descriptor.yml)，对齐 System Prompt 位于 [statechart-system-prompt.md](packages/statechart-compiler/prompts/statechart-system-prompt.md)；运行 `pnpm exec vpx packages/statechart-compiler/evals/run-evals.ts`（默认 `--mode=reference` 离线基线；设置 `OPENAI_API_KEY` 后可加 `--mode=llm` 评测模型一次通过率）。
 
-想知道哪些 XState 能力能直接写进 `.sc`，请查阅 [XState v6 能力对照表](docs/xstate-coverage.md)。需要 Effect 时，请从 [双目标包及服务绑定](docs/emit-pkg.md#effect-与服务绑定)开始。后续计划见[路线图](docs/ROADMAP.md)。
+想知道哪些 XState 能力能直接写进 `.sc`，请查阅 [XState v6 能力对照表](docs/XSTATE-COVERAGE.md)。需要 Effect 时，请从 [双目标包及服务绑定](docs/EMIT-PKG.md#effect-与服务绑定)开始。后续计划见[路线图](docs/ROADMAP.md)。
 
-`.sc` 语法速查与完整示例见 [docs/dsl-syntax.md](docs/dsl-syntax.md)；更多协作与构建约定见 [AGENTS.md](AGENTS.md)、[CONTRIBUTING.md](CONTRIBUTING.md) 与 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)；TypeScript 7 的双版本共存约定见 [docs/typescript-7-upgrade.md](docs/typescript-7-upgrade.md)。
+`.sc` 语法速查与完整示例见 [docs/DSL-SYNTAX.md](docs/DSL-SYNTAX.md)；更多协作与构建约定见 [AGENTS.md](AGENTS.md)、[CONTRIBUTING.md](CONTRIBUTING.md) 与 [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)。

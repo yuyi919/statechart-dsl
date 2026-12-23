@@ -161,7 +161,7 @@ function generator(seed: number) {
 
 async function sample(target: "v5" | "v6", name: "emotion-intake" | "risk-order") {
   const text = readFileSync(
-    join(import.meta.dirname, "../../../apps/web/statecharts", name + ".sc"),
+    join(import.meta.dirname, "../../../examples/models/basics", name + ".sc"),
     "utf8",
   )
   const aot = await compileFixture<RuleModule>(text, target)

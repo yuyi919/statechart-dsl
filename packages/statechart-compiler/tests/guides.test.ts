@@ -13,7 +13,10 @@ async function guide(format: "system-prompt" | "full-manual", file: string) {
   return Array.from(text.matchAll(/^\s*`{3}sc\n([\s\S]*?)^\s*`{3}/gm), (match) => match[1])
 }
 async function checkExample(source: string, file: string, factory: string) {
-  const example = readFileSync(resolve(import.meta.dirname, "../examples", file), "utf8")
+  const example = readFileSync(
+    resolve(import.meta.dirname, "../../../examples/models/features", file),
+    "utf8",
+  )
   expect(source.trim()).toBe(example.trim())
   const result = await validateStatechartSource(source)
   expect(result.diagnostics).toEqual([])
@@ -22,7 +25,7 @@ async function checkExample(source: string, file: string, factory: string) {
 
 async function checkChildExample(source: string) {
   const example = readFileSync(
-    resolve(import.meta.dirname, "../examples/child/child-checkout.sc"),
+    resolve(import.meta.dirname, "../../../examples/models/features/child/child-checkout.sc"),
     "utf8",
   )
   expect(source.trim()).toBe(example.trim())
@@ -69,7 +72,7 @@ test("MCP system prompt sections compose into a working machine", async () => {
 })
 
 test("MCP manual complete program and contextual fragments validate", async () => {
-  const parts = await guide("full-manual", "../../docs/dsl-syntax.md")
+  const parts = await guide("full-manual", "../../docs/DSL-SYNTAX.md")
   expect(parts).toHaveLength(14)
   const [
     full,
@@ -143,7 +146,10 @@ test("semicolon after initial is invalid", async () => {
 })
 
 test("the order guide routes discounts and preserves both business failures", async () => {
-  const source = readFileSync(resolve(import.meta.dirname, "../examples/order-check.sc"), "utf8")
+  const source = readFileSync(
+    resolve(import.meta.dirname, "../../../examples/models/features/order-check.sc"),
+    "utf8",
+  )
   const { implementOrderCheck } = await compileFixture<{
     implementOrderCheck: (bindings: Record<string, never>) => AnyActorLogic
   }>(source)

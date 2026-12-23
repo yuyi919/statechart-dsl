@@ -11,7 +11,7 @@ pnpm run verify
 - 静态检查从根运行 `vp check`，设置、格式及测试收集集中在根 Vite 配置；各包以自己的 `tsconfig.json` 继承 `tsconfig.base.json`。
 - `test` 运行 Vitest 测试，并校验包的配置、依赖方向、循环、公开入口与 Node/共享源码边界。
 - `build` 通过 `vp run -r build:unit` 按工作区依赖先构建共享包，再构建应用。浏览器用 `vp build`、Node 应用用 `vp pack`；共享包统一使用自身 Vite 配置中的 `pack`，默认 `unbundle: true` 并生成声明。
-- `exports.enabled: true` 由 pack 更新清单；增删公开入口只改 `pack.entry`，重新 pack 后提交机器生成的清单差异。`pnpm run build:packages` 只构建 `packages/*`。更新[结账示例包](docs/emit-pkg.md#工作区结账示例)用 `pnpm exec vp run '@stateclause/web#build:checkout'`。CI 复跑并检查清单无漂移，不手填产物路径。
+- `exports.enabled: true` 由 pack 更新清单；增删公开入口只改 `pack.entry`，重新 pack 后提交机器生成的清单差异。`pnpm run build:packages` 只构建 `packages/*`。更新[结账示例包](docs/EMIT-PKG.md#工作区结账示例)用 `pnpm exec vp run '@stateclause/web#build:checkout'`。CI 复跑并检查清单无漂移，不手填产物路径。
 - `test:packages` 在临时目录按清单复制制品、编译器资源与运行依赖，无工作区源码或链接。验证 JS、声明、推理查询、编译生成、浏览器打包与求值、CLI JSON、LSP 和 MCP。负例在临时副本逐项移除入口和指南，并注入间接 Node 内置依赖。
 - `test:production` 把两份制品复制到无工作区、无依赖目录的临时位置，用真实 Node 进程验证 HTML、JS/CSS MIME、HTTP 正反例和关闭。
 - `.gitattributes` 在 Windows 检出时也保留文本 LF；不复写 Vite+ 已有的 LF 默认值。LF 文件提交前保持 `pnpm exec vp fmt --check` 通过。
@@ -25,7 +25,7 @@ pnpm run verify
 
 ## XState v6 四层验证
 
-在已提交的干净检出中，从仓库根目录运行以下命令。工作区验收覆盖[Web 目录](apps/web/statecharts)下的六台单机、[支付查询](apps/web/tests/payment-check.test.ts)、[主备支付示例](apps/web/tests/checkout.test.ts)和调用消费者，无需 `STATECLAUSE_V6_DIR`。漂移检查与独立包安装单独执行，后者需要 pnpm 缓存或网络。最后一组命令使用实验自己的锁文件。
+在已提交的干净检出中，从仓库根目录运行以下命令。工作区验收覆盖[基础示例](examples/models/basics)的五台单机、[雾港回声](examples/models/fog-harbor)、[支付查询](apps/web/tests/payment-check.test.ts)、[主备支付示例](apps/web/tests/checkout.test.ts)和调用消费者，无需 `STATECLAUSE_V6_DIR`。漂移检查与独立包安装单独执行，后者需要 pnpm 缓存或网络。最后一组命令使用实验自己的锁文件。
 
 ```bash
 pnpm install --frozen-lockfile
@@ -47,7 +47,7 @@ node scripts/smoke-effect-pkg.mjs
 | TypeScript 契约 | `verify` 检查生成源码与调用签名。[独立包脚本](scripts/smoke-emit-pkg.mjs)真正构建、打包和安装 tarball，在外部消费者对安装后的声明和默认单机输出运行类型正负例。                                                                                                                                                                  |
 | 真实 Actor      | [模拟测试](packages/statechart-compiler/tests/simulate.test.ts)用受控时钟核对 DoorLock 的 30 秒边界和旧定时器取消。[调用测试](packages/statechart-compiler/tests/invoke.test.ts)覆盖完成、失败与中止。独立包脚本把两种 v6 输出分别与隔离的 v5 对照，比较状态、上下文、动作与时序。                                               |
 
-更新基线时同步[能力表](docs/xstate-coverage.md)。`check-generated.mjs` 检查 `packages`、`apps/web/src/generated` 和 `examples/npm-example` 的 Git 状态，未提交的指南改动也会触发它。
+更新基线时同步[能力表](docs/XSTATE-COVERAGE.md)。`check-generated.mjs` 检查 `packages`、`apps/web/src/generated` 和 `examples/packages/npm-example` 的 Git 状态，未提交的指南改动也会触发它。
 
 ### 查询与失败的验收
 

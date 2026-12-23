@@ -12,7 +12,7 @@ StateClause 是使用 Node 26 和 pnpm 12 的 TypeScript 状态图语言工作�
 | 起步、端口、包名与命令 | [README](README.md) |
 | 构建、测试、隔离产物验证 | [CONTRIBUTING](CONTRIBUTING.md) |
 | 跨包边界、增包、共享包导出 | [架构](docs/ARCHITECTURE.md) 和 [ADR 0002](docs/adr/0002-packed-shared-packages.md) |
-| Langium 语法、编译、LSP、`.sc` 或 AI 工具链 | [Skill 路由](.agents/skills/README.md) 和 [DSL 语法手册](docs/dsl-syntax.md) |
+| Langium 语法、编译、LSP、`.sc` 或 AI 工具链 | [Skill 路由](.agents/skills/README.md) 和 [DSL 语法手册](docs/DSL-SYNTAX.md) |
 | Vite+、锁文件、任务编排、CI | [Vite+ Skill](.agents/skills/vite-plus-workflow/SKILL.md) 和 [任务图](docs/TASKS.md) |
 | 查找、分派或交接内部任务 | [Backlog.md Skill](.agents/skills/backlog-workflow/SKILL.md) |
 | 分诊 GitHub Issue 或审查 PR | [外环检查规则](docs/REVIEW.md) |

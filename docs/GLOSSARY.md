@@ -25,4 +25,4 @@
 | Proof Path · 推导证明路径         | 成功推导的证明树。同一结论可直接命中物化事实，也可经规则和前提得出。                                      |
 | Base Evidence · 基础证据          | 按物化支持关系递归展开后的基础事实 ID。alice 的三条路径可共享同一个 ID。独立性和融合权重由宿主判断。      |
 
-机器数据示例见[机器输入与输出](dsl-syntax.md#机器输入上下文赋值与终态输出)和[状态输入与约束](dsl-syntax.md#状态输入与-typestate-约束)。推理术语参见[求值语义](SEMANTICS.md)和 [ADR 0004](adr/0004-rule-results-and-evidence.md)。
+机器数据示例见[机器输入与输出](DSL-SYNTAX.md#机器输入上下文赋值与终态输出)和[状态输入与约束](DSL-SYNTAX.md#状态输入与-typestate-约束)。推理术语参见[求值语义](SEMANTICS.md)和 [ADR 0004](adr/0004-rule-results-and-evidence.md)。

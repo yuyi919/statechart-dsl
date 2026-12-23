@@ -75,7 +75,7 @@ export default defineConfig({
     // Generated callbacks have fixed signatures and exhaustive rules keep a fallback.
     overrides: [
       {
-        files: ["examples/npm-example/src/index.ts"],
+        files: ["examples/packages/npm-example/src/index.ts"],
         rules: { "no-unused-vars": "off", "no-unreachable": "off" },
       },
     ],
@@ -85,7 +85,12 @@ export default defineConfig({
     // LAI 0.5.2 reads this JSONC file with JSON.parse after removing comments.
     overrides: [{ files: ["**/lai.config.jsonc"], options: { trailingComma: "none" } }],
     singleQuote: false,
-    ignorePatterns: [".agents/skills/**", "AGENTS.md", "backlog/**", "examples/npm-example/**"],
+    ignorePatterns: [
+      ".agents/skills/**",
+      "AGENTS.md",
+      "backlog/**",
+      "examples/packages/npm-example/**",
+    ],
   },
   test: { include: ["{apps,packages}/*/tests/**/*.test.ts", "tests/**/*.test.ts"] },
 })

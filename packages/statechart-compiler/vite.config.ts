@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
+import { parse, stringify } from "yaml"
 import { defineConfig } from "vite-plus"
 
 export default defineConfig({
@@ -30,11 +31,51 @@ export default defineConfig({
     ],
     plugins: [
       {
-        name: "statechart-syntax-manual",
+        name: "statechart-resources",
         buildStart() {
-          const file = resolve(import.meta.dirname, "../../docs/dsl-syntax.md")
-          this.addWatchFile(file)
-          this.emitFile({ type: "asset", fileName: "dsl-syntax.md", source: readFileSync(file) })
+          const read = (path: string) => {
+            const file = resolve(import.meta.dirname, path)
+            this.addWatchFile(file)
+            return readFileSync(file, "utf8")
+          }
+          const asset = (fileName: string, source: string) =>
+            this.emitFile({ type: "asset", fileName, source })
+          const descriptor = "statechart.descriptor.yml"
+          const corpus = parse(read(descriptor))
+          // The installed package exposes compiled services and omits the workspace test suite.
+          delete corpus.tests
+          const service = (file: string) => file.replace("./src/", "./").replace(/\.ts$/, ".mjs")
+          corpus.services.module = service(corpus.services.module)
+          corpus.services.scope_provider = service(corpus.services.scope_provider)
+          for (const validator of corpus.services.validators)
+            validator.path = service(validator.path)
+          const config = JSON.parse(read(corpus.langiumConfig))
+          for (const language of corpus.languages) {
+            const grammar = language.grammar.replace("./src/", "")
+            asset(grammar, read(language.grammar))
+            language.grammar = "./" + grammar
+          }
+          for (const language of config.languages) {
+            language.grammar = language.grammar.replace("src/", "")
+            language.textMate.out = "../" + language.textMate.out
+          }
+          config.out = config.out.replace("src/", "")
+          asset("langium-config.json", JSON.stringify(config, null, 2))
+          for (const example of corpus.examples) {
+            const file = example.file.replace(/^\.\.\/\.\.\//, "")
+            asset(file, read(example.file))
+            example.file = "./" + file
+          }
+          for (const doc of corpus.documentation) {
+            if (doc.src.startsWith("./prompts/")) {
+              doc.src = "." + doc.src
+              continue
+            }
+            const file = doc.src.split("/").at(-1)
+            asset(file, read(doc.src))
+            doc.src = "./" + file
+          }
+          asset(descriptor, stringify(corpus))
         },
       },
     ],

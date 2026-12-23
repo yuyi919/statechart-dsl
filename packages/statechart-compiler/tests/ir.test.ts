@@ -12,16 +12,9 @@ import {
 } from "../src/index.js"
 
 test("CLI models lower to one serializable module with traceable declarations and edges", async () => {
-  const files = [
-    "checkout-parallel",
-    "emotion-intake",
-    "fog-harbor",
-    "order-flow",
-    "risk-order",
-    "traffic-light",
-  ]
+  const files = ["checkout-parallel", "emotion-intake", "order-flow", "risk-order", "traffic-light"]
   const docs = await loadDocuments(
-    files.map((name) => join(import.meta.dirname, "../../../apps/web/statecharts", name + ".sc")),
+    files.map((name) => join(import.meta.dirname, "../../../examples/models/basics", name + ".sc")),
   )
   const ir = compileModuleIR(docs[0]!.parseResult.value)
   expect(ir).toStrictEqual(JSON.parse(JSON.stringify(ir)))
@@ -36,13 +29,18 @@ test("CLI models lower to one serializable module with traceable declarations an
   expect(ir.machines.map((m) => m.name)).toEqual([
     "CheckoutFlow",
     "EmotionIntakeEngine",
-    "FogHarbor",
     "OrderFlow",
     "RiskOrderFlow",
     "TrafficLight",
   ])
-  const [checkout, emotion, harbor, order, risk, traffic] = ir.machines
-  expect(excerpt(harbor!.rulesets[0]!)).toContain("ruleset progress strategy sum")
+  const [checkout, emotion, order, risk, traffic] = ir.machines
+  const [harbor] = await loadDocuments([
+    join(import.meta.dirname, "../../../examples/models/fog-harbor/fog-harbor.sc"),
+  ])
+  docs.push(harbor!)
+  const game = compileModuleIR(harbor!.parseResult.value)
+  expect(game.machines.map((m) => m.name)).toEqual(["FogHarbor"])
+  expect(excerpt(game.machines[0]!.rulesets[0]!)).toContain("ruleset progress strategy sum")
   for (const node of [...ir.types, ...ir.machines]) expect(excerpt(node)).toContain(node.name)
   expect(checkout!.states[0]!.children[0]!.children[0]!.transitions[0]).toMatchObject({
     kind: "event",

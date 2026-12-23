@@ -43,7 +43,10 @@ function imports(source: string, path: string): SourceImport[] {
   return result
 }
 
-const packages = globSync("{apps,examples,packages}/*/package.json").map((path) => ({
+const packages = globSync([
+  "{apps,packages}/*/package.json",
+  "examples/packages/*/package.json",
+]).map((path) => ({
   path,
   root: dirname(path),
   manifest: JSON.parse(readFileSync(path, "utf8")) as Manifest,
@@ -62,6 +65,14 @@ function verifyImport(pkg: (typeof packages)[number], file: string, id: string):
   if (id.startsWith(".")) {
     const cleanId = id.split("?")[0] ?? id
     const dest = relative(resolve(pkg.root), resolve(dirname(file), cleanId)).replaceAll("\\", "/")
+    // Playground reads model text from a data directory outside the package graph.
+    if (
+      pkg.manifest.name === "@stateclause/web" &&
+      dest.startsWith("../../examples/models/") &&
+      id === cleanId + "?raw" &&
+      cleanId.endsWith(".sc")
+    )
+      return
     if (dest.startsWith("../") || dest === ".." || dest.startsWith("node_modules/")) {
       throw fail("use a public workspace entry, not a relative import")
     }
@@ -129,6 +140,12 @@ test("policy rejects app imports, undeclared packages, private paths and Node in
   const file = resolve(web.root, "src", "fixture.ts")
   expect(() => verifyImport(app, file, server.manifest.name)).toThrow(/apps cannot/)
   expect(byName.get("@stateclause/npm-example")?.manifest.exports?.["."]).toBe("./dist/index.mjs")
+  const model = "../../../examples/models/basics/traffic-light.sc"
+  expect(() => verifyImport(web, file, model + "?raw")).not.toThrow()
+  expect(() => verifyImport(web, file, model)).toThrow(/relative import/)
+  expect(() => verifyImport(web, file, "../../../examples/models/../packages/test.sc?raw")).toThrow(
+    /relative import/,
+  )
   expect(() => verifyImport(web, file, "@stateclause/npm-example")).not.toThrow()
   expect(() => verifyImport(web, file, "@stateclause/npm-example/src/index")).toThrow(
     /public export/,

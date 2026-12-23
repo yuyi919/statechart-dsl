@@ -1,0 +1,63 @@
+# StateClause 与 XState v6 能力对照表
+
+基线包含双目标包、静态结构检查与 TASK-37 的恢复实验。[工作区版本配置](../pnpm-workspace.yaml)和[锁文件](../pnpm-lock.yaml)固定 **xstate@6.0.0-beta.14**。`generate`、Web 与 [`emit-pkg`](EMIT-PKG.md) 共用 [v6 生成器](../packages/statechart-compiler/src/v6/emit.ts)。[显式 v5 回退](../README.md#从-v5-迁移与回退)和 [Phase 0 手写 IR 实验](adr/0006-checkout-generation.md)另行验证。
+
+本表从 [`.sc` 语法](DSL-SYNTAX.md)出发。**支持**表示语法和生成器均有实现，**部分**只覆盖列出的形式，**缺口**表示缺少专用声明，**宿主**表示由消费项目负责。表中的缺口仅描述 StateClause，不能据此判断上游 beta 的支持范围。
+
+## 状态与转移
+
+| 能力                     | 状态 | 当前映射和限制                                                                                             | 核对入口                                                                                                                     |
+| ------------------------ | ---- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 原子态、复合态、初始态   | 支持 | 嵌套 `state` 生成 `states` 和 `initial`。只有一个子态的普通复合态可补初始态                                | [IR 转换](../packages/statechart-compiler/src/ir/lower.ts)                                                                   |
+| 并行态                   | 支持 | `parallel` 生成 `type: "parallel"`，每个 region 对应一个含初始态的子节点                                   | [并行结账](../examples/models/basics/checkout-parallel.sc)                                                                   |
+| 终态                     | 支持 | `final` 生成 `type: "final"`，不能声明出边或钩子                                                           | [结账产物](../apps/web/src/generated/checkout-flow.machine.ts)                                                               |
+| 容器完成                 | 支持 | 复合态在直接子态进入终态时触发 `onDone`，并行态等全部区域完成。嵌套终态不能声明输出                        | [支付路由](../examples/models/features/payment-routing.sc)                                                                   |
+| 容器行为                 | 部分 | 普通 state 可声明 entry、exit、on、after、timeout、invoke。机器根、parallel 和 region 不能直接声明这些行为 | `stateConfig`                                                                                                                |
+| 事件转移与守卫           | 支持 | 同事件按源码顺序尝试。守卫通过才将动作入队并返回目标，全部拒绝时事件可继续冒泡                             | [轨迹对照](../scripts/compare-emitted-actors.mjs)                                                                            |
+| 事件描述符               | 部分 | 引用已声明事件，缺少通配和显式禁止转移                                                                     | `EventTransition`                                                                                                            |
+| 目标寻址                 | 部分 | 支持同级、直接子态及限定路径。无自定义节点 ID 或多目标数组                                                 | `renderEdge`                                                                                                                 |
+| 自转移、重入与无目标转移 | 支持 | 无目标转移保留活动子态。普通自转移不重跑本态生命周期，参数化自转移保留输入。显式 reenter 需传全目标参数    | [控制流测试](../packages/statechart-compiler/tests/control-consumer.mts.txt)                                                 |
+| 延迟转移                 | 部分 | after 支持 ms、s、m、h 和本机命名延迟，按毫秒或名称分组。宿主同步计算毫秒数                                | [交通灯](../examples/models/basics/traffic-light.sc)、[计时事件测试](../packages/statechart-compiler/tests/emit-pkg.test.ts) |
+| 状态超时                 | 支持 | 每个普通 state 最多一条固定或命名 timeout，生成 timeout 和 onTimeout。可与 after 共存，退出时取消          | [文档编辑器](../examples/models/features/document-editor.sc)                                                                 |
+| 纯路由                   | 支持 | `choice` 每次进入只求值一次规则集或上下文路径。分支必须确定目标，可传参和赋值，禁止动作                    | [路由测试](../packages/statechart-compiler/tests/choice-actor.test.ts)                                                       |
+| 无事件转移               | 缺口 | 普通状态无 `always`。`after 0ms` 仍走定时器                                                                | `Transition`                                                                                                                 |
+| 历史状态                 | 支持 | 复合态和 region 可声明浅深历史与同层回退。仅恢复节点，不能跳过状态输入与 where                             | [控制流测试](../packages/statechart-compiler/tests/control-consumer.mts.txt)                                                 |
+
+## 数据、守卫与动作
+
+| 能力               | 状态 | 当前映射和限制                                                                                                                                                       | 核对入口                                                                      |
+| ------------------ | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| 类型与上下文       | 部分 | `setup` 的 `schemas` 描述 context 和 events。每个 Actor 独立初始化。直接声明的 string、number、boolean 有默认值，允许 undefined 的联合和别名可省略，其余须提供默认值 | [生成目标测试](../packages/statechart-compiler/tests/generate-target.test.ts) |
+| 机器输入与输出     | 支持 | 机器 `input` 只用于初始化 context。声明 `output` 时，所有顶层终态都要提供结果                                                                                        | [支付凭据](../examples/models/features/payment-receipt.sc)                    |
+| 状态参数与约束     | 支持 | 普通 state 可声明局部参数。initial 传常量，外部转移按位置传参。`where` 窄化上下文，写入仍需 `assign`                                                                 | [支付状态](../examples/models/features/payment-status.sc)                     |
+| 事件载荷           | 部分 | 按事件声明字段。跨事件的钩子与调用输入可能缺字段，读取必填参数时检查缺失值。宿主仍需验证外部输入                                                                     | [字段读取](../packages/statechart-compiler/src/v6/types.ts)                   |
+| 参数化守卫、动作   | 支持 | `implement<Name>` 接收同步 boolean 守卫和 void 动作。按声明顺序传参，有上下文字段时末尾追加含只读 context 和 event 的作用域                                          | [订单产物](../apps/web/src/generated/order-flow.machine.ts)                   |
+| 守卫组合与状态判断 | 缺口 | 每个直接转移只能引用一个守卫。规则里的布尔运算只用于规则表达式                                                                                                       | `GuardCall`、`RuleExpr`                                                       |
+| 上下文更新         | 支持 | 事件、定时、match、容器完成和 invoke 分支支持 `assign` 浅补丁。所有右值和转移动作读旧快照，entry 和终态输出读新快照                                                  | [运行测试](../packages/statechart-compiler/tests/assignment-actor.test.ts)    |
+| 内部事件与取消     | 部分 | internalEvents 只能由 raise 触发，按入队顺序处理。无显式 cancel                                                                                                      | [事件消费者](../packages/statechart-compiler/tests/event-consumer.mts.txt)    |
+| 消息与动态子 Actor | 缺口 | 无消息转发、动态 spawn 或显式 stopChild。invoke 随调用状态启停                                                                                                       | `ActionCall`                                                                  |
+| 动作编排和对外事件 | 部分 | emitted 声明通知类型，emit 交给 actor.on 监听器，不触发本机转移。无专用 log                                                                                          | [付款通知](../examples/models/features/receipt-notice.sc)                     |
+| 标签与元数据       | 部分 | state 和 parallel 可声明 tags，由快照 hasTag 查询。无 meta 或 description                                                                                            | [控制流测试](../packages/statechart-compiler/tests/control-consumer.mts.txt)  |
+
+## Actor 与运行环境
+
+| 能力                     | 状态 | 当前映射和限制                                                                                               | 核对入口                                                                                                                   |
+| ------------------------ | ---- | ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------- |
+| 异步调用                 | 部分 | `createAsyncLogic` 将 input 元组展开为位置参数，末尾追加 AbortSignal。宿主返回 Promise，退出状态时须响应取消 | [调用生成器](../packages/statechart-compiler/src/v6/invoke.ts)                                                             |
+| 完成与失败               | 支持 | invoke 内的 onDone、onError 可用守卫与动作。成功交付 Err 走 onDone。Pure 拒绝值为 unknown，Effect 保留 Cause | [调用测试](../packages/statechart-compiler/tests/invoke.test.ts)                                                           |
+| Effect 入口              | 支持 | `emit-pkg --effect` 生成独立子路径。按槽位限制服务，按别名推导实际依赖，最多十条调用边                       | [绑定手册](EMIT-PKG.md#effect-与服务绑定)、[安装验收](../scripts/smoke-effect-pkg.mjs)                                     |
+| 操作契约                 | 支持 | Actor 可声明 failure。Actor 和 Action 的 requires 限制 Effect 服务，Guard 和 Delay 保持纯同步                | [支付查询](DSL-SYNTAX.md#操作契约与命名延迟)、[契约测试](../packages/statechart-compiler/tests/operation-contract.test.ts) |
+| 身份与快照               | 缺口 | 无自定义调用 id、systemId 或 onSnapshot。children 别名仅用于绑定                                             | `Invoke`                                                                                                                   |
+| 子机复用与其他逻辑       | 部分 | 仅 emit-pkg 支持同目录子机。具名传参，按别名绑定，退出调用态取消。无跨目录或任意外部逻辑来源                 | [子机消费者](../packages/statechart-compiler/tests/child-consumer.mts.txt)                                                 |
+| 启动、订阅、持久化与检查 | 宿主 | 工厂返回绑定逻辑。宿主创建和停止实例、订阅并管理快照。尚无异步子机跨重启恢复保证                             | [模拟时钟](../packages/statechart-compiler/tests/simulate.test.ts)、[恢复探针](../experiments/xstate-v6/probes/README.md)  |
+
+[恢复实验](../experiments/xstate-v6/probes/README.md)仅验证同一进程内的 JSON 往返。在父子机完成竞态中，完整 Durable 检查点能保留排队的完成事件，单独保存快照可能丢失该事件。中断并恢复挂起的调用可能重复外部写入。版本不匹配的快照会被拒绝，直接重放旧事件仍可能产生不同结果。
+
+## StateClause 扩展与验证边界
+
+- `outline` 与 MCP 的 `outline_sc` 共享[结构检查](../CONTRIBUTING.md#读取结构投影)。只为可用纯数据表达的简单扁平机器提供 JSON 定义，`dataOnly` 不代表已验证宿主行为。需要实现槽时，诊断指出名称与源码位置。见[真实 Actor 对照](../packages/statechart-compiler/tests/structure.test.ts)。
+- [订单风控](../examples/models/basics/risk-order.sc)和[情绪输入](../examples/models/basics/emotion-intake.sc)使用 facts、ruleset 及模式匹配。[规则生成器](../packages/statechart-compiler/src/v6/rules.ts)支持 first、collect、sum、max。每次进入 `match` 决策只求值一次，分支判断和动作绑定复用同一结果。不同决策各自求值。
+- [订单校验](../examples/models/features/order-check.sc)用 `choice` 解构嵌套的查询结果与业务错误。内建泛型、名义 `error` 和 first 的 `failure` 签名要求 v6。v5 仍支持[同名用户声明](../packages/statechart-compiler/tests/builtin-adt.test.ts)。
+- [静态诊断](../packages/statechart-compiler/tests/machine-values.test.ts)检查机器输入、赋值与终态结果，重复写键报错，转移动作读取同一补丁写入的字段时警告。显式 v5 拒绝这些新增语法以及[状态输入与约束](DSL-SYNTAX.md#状态输入与-typestate-约束)、[纯路由与容器完成](DSL-SYNTAX.md#纯路由与容器完成)、[声明式控制流](DSL-SYNTAX.md#超时无目标转移重入与历史)、[内部事件与对外通知](DSL-SYNTAX.md#公开事件内部事件与对外通知)及[命名延迟](DSL-SYNTAX.md#操作契约与命名延迟)。
+- [规则差分测试](../packages/statechart-compiler/tests/rule-differential.test.ts)对照 AOT 与[浏览器解释器](../packages/statechart-compiler/src/runtime/live-rules.ts)。函数式机器导出含 `@code` 的 JSON 后，XState CLI 返回 `EVALUATOR_REQUIRED`。复现纯数据对照、类型正负例与 Actor 轨迹见[四层验证](../CONTRIBUTING.md#xstate-v6-四层验证)。
+- 升级 XState 或修改[语法](../packages/statechart-compiler/src/language/statechart.langium)、[校验器](../packages/statechart-compiler/src/language/statechart-validator.ts)或生成器时同步复核基线。新增支持附可编译样例或产物，涉及时序、退出和取消时附运行断言。

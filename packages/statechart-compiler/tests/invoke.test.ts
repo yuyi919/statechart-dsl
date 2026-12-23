@@ -12,7 +12,7 @@ test("invoke handles string lengths, typed guards, outputs and rejection paths",
   const stage = mkdtempSync(join(import.meta.dirname, ".invoke-"))
   onTestFinished(() => rmSync(stage, { recursive: true, force: true }))
   copyFileSync(
-    join(import.meta.dirname, "../../../apps/web/statecharts/order-flow.sc"),
+    join(import.meta.dirname, "../../../examples/models/basics/order-flow.sc"),
     join(stage, "order-flow.sc"),
   )
   const lookup = join(stage, "lookup.sc")

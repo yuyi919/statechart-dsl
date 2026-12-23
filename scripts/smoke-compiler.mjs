@@ -35,6 +35,25 @@ export function stageCompiler(stage) {
   for (const file of ["package.json", ...pkg.files]) {
     cpSync(join(source, file), join(dest, file), { recursive: true })
   }
+  // Read YAML with the workspace devDependency, never with an installed runtime dependency.
+  const { parse } = createRequire(join(source, "package.json"))("yaml")
+  const dist = join(dest, "dist")
+  const descriptor = parse(read(join(dist, "statechart.descriptor.yml")))
+  const original = parse(read(join(source, "statechart.descriptor.yml")))
+  assert.equal(descriptor.examples.length, original.examples.length)
+  for (const [index, example] of descriptor.examples.entries()) {
+    assert.equal(read(join(dist, example.file)), read(join(source, original.examples[index].file)))
+  }
+  const { services, languages, documentation, langiumConfig } = descriptor
+  for (const file of [
+    langiumConfig,
+    services.module,
+    services.scope_provider,
+    ...services.validators.map((v) => v.path),
+    ...languages.map((l) => l.grammar),
+    ...documentation.map((d) => d.src),
+  ])
+    assert.ok(read(join(dist, file)).length, file)
   copyDependencies(source, modules)
   return dest
 }
@@ -232,7 +251,7 @@ export async function checkCommands(stage, dest, runtime) {
         "../packages/statechart-compiler/prompts/statechart-system-prompt.md",
       ),
     ),
-    "full-manual": read(join(import.meta.dirname, "../docs/dsl-syntax.md")),
+    "full-manual": read(join(import.meta.dirname, "../docs/DSL-SYNTAX.md")),
   }
   const mcp = (missing) => checkMcp(run, bin("mcp"), guides, missing, scenario)
   mcp()
@@ -247,7 +266,7 @@ export async function checkCommands(stage, dest, runtime) {
   }
   await without(resolve(pkg.name + "/browser"), () => checkBrowser(stage), /browser/i)
   await without(prompt, () => mcp("system-prompt"))
-  await without(join(dest, "dist/dsl-syntax.md"), () => mcp("full-manual"))
+  await without(join(dest, "dist/DSL-SYNTAX.md"), () => mcp("full-manual"))
 
   const browser = resolve(pkg.name + "/browser")
   const source = read(browser)

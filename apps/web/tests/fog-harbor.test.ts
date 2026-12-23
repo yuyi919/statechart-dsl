@@ -123,7 +123,10 @@ test("listening before the chart works, and repeated searches keep the same evid
 })
 
 test("live rules and the generated machine agree on every tuning outcome and progress", async () => {
-  const source = readFileSync(new URL("../statecharts/fog-harbor.sc", import.meta.url), "utf8")
+  const source = readFileSync(
+    new URL("../../../examples/models/fog-harbor/fog-harbor.sc", import.meta.url),
+    "utf8",
+  )
   const loaded = await loadLiveRules(source)
   if (!loaded.ok) throw new Error(JSON.stringify(loaded.errors))
   const { bundle } = loaded

@@ -266,7 +266,7 @@ importers:
         version: link:../../packages/contract
       '@stateclause/npm-example':
         specifier: workspace:*
-        version: link:../../examples/npm-example
+        version: link:../../examples/packages/npm-example
       '@stateclause/shared':
         specifier: workspace:*
         version: link:../../packages/shared
@@ -277,7 +277,7 @@ importers:
         specifier: 'catalog:'
         version: 6.0.0-beta.14
 
-  examples/npm-example:
+  examples/packages/npm-example:
     devDependencies:
       typescript:
         specifier: 7.1.2

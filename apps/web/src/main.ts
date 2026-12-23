@@ -19,11 +19,15 @@ import {
   type RiskInput,
 } from "./generated/risk-order-flow.machine.js"
 
-import trafficSc from "../statecharts/traffic-light.sc?raw"
-import checkoutSc from "../statecharts/checkout-parallel.sc?raw"
-import orderSc from "../statecharts/order-flow.sc?raw"
-import riskSc from "../statecharts/risk-order.sc?raw"
-import emotionSc from "../statecharts/emotion-intake.sc?raw"
+import trafficSc from "../../../examples/models/basics/traffic-light.sc?raw"
+import checkoutSc from "../../../examples/models/basics/checkout-parallel.sc?raw"
+import orderSc from "../../../examples/models/basics/order-flow.sc?raw"
+import riskSc from "../../../examples/models/basics/risk-order.sc?raw"
+import emotionSc from "../../../examples/models/basics/emotion-intake.sc?raw"
+
+import paymentSource from "../../../examples/models/features/payment-check.sc?raw"
+import checkoutParent from "../../../examples/models/checkout/checkout.sc?raw"
+import checkoutChild from "../../../examples/models/checkout/payment.sc?raw"
 
 import paymentDiagram from "./generated/payment-check.mmd?raw"
 import trafficMmd from "./generated/traffic-light.mmd?raw"
@@ -31,6 +35,8 @@ import checkoutMmd from "./generated/checkout-flow.mmd?raw"
 import orderMmd from "./generated/order-flow.mmd?raw"
 import riskMmd from "./generated/risk-order-flow.mmd?raw"
 import emotionMmd from "./generated/emotion-intake-engine.mmd?raw"
+
+const checkoutSource = [checkoutParent, checkoutChild].join("\n")
 
 type DemoKey =
   | "traffic"
@@ -77,7 +83,7 @@ function showMermaid(source: string | Promise<string>) {
 
 async function checkoutDiagram() {
   const { compileStatechartSourceToMermaid } = await import("@stateclause/compiler/browser")
-  const report = await compileStatechartSourceToMermaid(__CHECKOUT_SOURCE__)
+  const report = await compileStatechartSourceToMermaid(checkoutSource)
   if (!report.ok) throw new Error(report.error)
   const machines = report.machines.map(
     ({ name, mermaid }) => mermaid.replace(/^stateDiagram-v2/, `state ${name} {`) + "\n}",
@@ -117,7 +123,7 @@ function mountDemo(key: DemoKey) {
     titleEl.textContent = "PaymentCheck · 支付查询"
     descEl.textContent =
       "选择模拟响应，观察查无凭据、业务拒绝和调用异常的区别。只有调用异常会自动重试一次。"
-    dslEl.textContent = __PAYMENT_SOURCE__
+    dslEl.textContent = paymentSource
     showMermaid(paymentDiagram)
     cleanupDemo = mountPaymentCheck({ controlsEl, pushLog, renderSnapshot })
     return
@@ -285,7 +291,7 @@ function mountDemo(key: DemoKey) {
     titleEl.textContent = "Checkout (主备支付)"
     descEl.textContent =
       "金额 > 100 需审核，其余直接扣款。可在模拟扣款完成前切换到备用通道。开始新订单会停止当前流程。"
-    dslEl.textContent = __CHECKOUT_SOURCE__
+    dslEl.textContent = checkoutSource
     showMermaid(checkoutDiagram())
     cleanupDemo = mountCheckout()
     return

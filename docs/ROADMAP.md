@@ -1,14 +1,14 @@
 # StateClause 路线图
 
-同目录模块、语义 IR 与显式独立包已交付。默认生成目标和 Web 已切换到 XState v6。[支付凭据](../packages/statechart-compiler/examples/payment-receipt.sc)演示机器输入、输出和显式上下文赋值。[支付状态](../packages/statechart-compiler/examples/payment-status.sc)演示状态参数与 Typestate 约束。[支付路由](../packages/statechart-compiler/examples/payment-routing.sc)演示纯 `choice` 路由与容器完成（TASK-30）。[结账示例](emit-pkg.md#按别名绑定子机)演示同目录子机调用与按别名组合绑定（TASK-31）。[文档编辑器](../packages/statechart-compiler/examples/document-editor.sc)演示状态超时、浅深历史、无目标转移、显式重入与标签（TASK-32）。[付款通知](../packages/statechart-compiler/examples/receipt-notice.sc)演示公开事件、内部事件 `raise` 和对外通知 `emit`（TASK-33）。[支付查询](dsl-syntax.md#操作契约与命名延迟)演示 Actor 业务失败、服务权限、宿主映射与命名延迟（TASK-34）。
+同目录模块、语义 IR 与显式独立包已交付。默认生成目标和 Web 已切换到 XState v6。[支付凭据](../examples/models/features/payment-receipt.sc)演示机器输入、输出和显式上下文赋值。[支付状态](../examples/models/features/payment-status.sc)演示状态参数与 Typestate 约束。[支付路由](../examples/models/features/payment-routing.sc)演示纯 `choice` 路由与容器完成（TASK-30）。[结账示例](EMIT-PKG.md#按别名绑定子机)演示同目录子机调用与按别名组合绑定（TASK-31）。[文档编辑器](../examples/models/features/document-editor.sc)演示状态超时、浅深历史、无目标转移、显式重入与标签（TASK-32）。[付款通知](../examples/models/features/receipt-notice.sc)演示公开事件、内部事件 `raise` 和对外通知 `emit`（TASK-33）。[支付查询](DSL-SYNTAX.md#操作契约与命名延迟)演示 Actor 业务失败、服务权限、宿主映射与命名延迟（TASK-34）。
 
-[ADR 0006](adr/0006-checkout-generation.md) 记录 Phase 0 的实测结果。[扩展包](emit-pkg.md#effect-与服务绑定)通过同一 IR 分别生成两套绑定，共用名义类型、构造器和纯规则。各个子机别名独立推导服务需求。
+[ADR 0006](adr/0006-checkout-generation.md) 记录 Phase 0 的实测结果。[扩展包](EMIT-PKG.md#effect-与服务绑定)通过同一 IR 分别生成两套绑定，共用名义类型、构造器和纯规则。各个子机别名独立推导服务需求。
 
 [Backlog](../backlog/tasks/) 记录执行进度。[ADR 0005](adr/0005-module-binding.md) 定义模块与绑定边界，[讨论记录](discussions/2026-12-22-xstate-v6-effect.md) 保留备选方案和反例。
 
 ## 当前基线
 
-- 基于 Langium 4.5 的编译器已支持命名类型校验、XState 6.0.0-beta.14 AOT 代码生成、Mermaid、CLI、LSP 和 MCP。现有语法见[手册](dsl-syntax.md)，覆盖范围见 [XState 能力表](xstate-coverage.md)。
+- 基于 Langium 4.5 的编译器已支持命名类型校验、XState 6.0.0-beta.14 AOT 代码生成、Mermaid、CLI、LSP 和 MCP。现有语法见[手册](DSL-SYNTAX.md)，覆盖范围见 [XState 能力表](XSTATE-COVERAGE.md)。
 - 规则层支持 data、newtype、type、[内建 Option 和 Result、名义错误](adr/0007-builtin-adt-errors.md)、无环 facts、多策略 ruleset 和求值轨迹。浏览器入口 `@stateclause/compiler/browser` 保持零 eval，符号推理由 `@stateclause/reasoner` 提供。
 - [显式回退](../README.md#从-v5-迁移与回退)使用 5.19.2。[四层验证](../CONTRIBUTING.md#xstate-v6-四层验证)覆盖 DSL、纯数据、类型和 Actor。持续运行 AOT 与浏览器规则差分、模拟时钟轨迹、[隔离制品验收](adr/0002-packed-shared-packages.md)和跨平台生成文件漂移检查。
 

@@ -135,7 +135,7 @@ machine Greeting {
 
 ### 机器输入、上下文赋值与终态输出
 
-下面的[支付示例](../packages/statechart-compiler/examples/payment-receipt.sc)从创建参数取得订单号。扣款成功时，机器保存并返回凭据，审计动作直接接收本次扣款结果。扣款失败时，机器清空凭据并返回 `null`。
+下面的[支付示例](../examples/models/features/payment-receipt.sc)从创建参数取得订单号。扣款成功时，机器保存并返回凭据，审计动作直接接收本次扣款结果。扣款失败时，机器清空凭据并返回 `null`。
 
 ```sc
 machine PaymentReceipt {
@@ -173,7 +173,7 @@ machine PaymentReceipt {
 
 ### 状态输入与 Typestate 约束
 
-[支付状态](../packages/statechart-compiler/examples/payment-status.sc)把失败原因留在失败态，把凭据写入共享上下文。
+[支付状态](../examples/models/features/payment-status.sc)把失败原因留在失败态，把凭据写入共享上下文。
 
 ```sc
 machine PaymentStatus {
@@ -214,7 +214,7 @@ machine PaymentStatus {
 - **保留输入**。普通自转移或子态指向已激活的参数化祖先时只写目标名，如 `-> Failed`。原输入保留，转移动作仍可执行，目标不重跑 `exit`、`entry` 或 `invoke`。活动子态也会保留。若要更换输入并重启生命周期，写 `on FAIL -> Failed(event.reason) reenter`。省略 `reenter` 却重新传参，或写了 `reenter` 却漏传参数，都会报错。
 - **进入约束**。`where { receipt: string }` 将已声明的 `ctx.receipt` 从 `string | null` 窄化为 `string`。可在状态参数列表后写 `where`，多个字段用空白分隔。初始进入或转移更新后的上下文必须满足所有激活状态的约束。删掉示例中的 `assign` 或改写为 `receipt = null` 都会报错。`where` 不赋值，也不代替守卫。
 
-状态参数和状态约束仅支持 v6。Mermaid 在状态上标出 `input` 参数名与 `where` 字段名，在边上区分传参和 `assign` 写入。宿主访问方式见[独立包示例](emit-pkg.md#按状态读取快照)。
+状态参数和状态约束仅支持 v6。Mermaid 在状态上标出 `input` 参数名与 `where` 字段名，在边上区分传参和 `assign` 写入。宿主访问方式见[独立包示例](EMIT-PKG.md#按状态读取快照)。
 
 ## 5. `facts`：单轮无环派生特征
 
@@ -339,7 +339,7 @@ parallel Session {
 
 ### 纯路由与容器完成
 
-`choice` 可作初态或转移目标。进入后立即按顺序匹配，选中第一条命中分支，无需等待事件或启动定时器。[支付路由](../packages/statechart-compiler/examples/payment-routing.sc)先决定是否需要审核，审核通过或免审后再按金额分流。
+`choice` 可作初态或转移目标。进入后立即按顺序匹配，选中第一条命中分支，无需等待事件或启动定时器。[支付路由](../examples/models/features/payment-routing.sc)先决定是否需要审核，审核通过或免审后再按金额分流。
 
 ```sc
 machine PaymentRouting {
@@ -406,7 +406,7 @@ Mermaid 用 `<<choice>>` 标记路由节点，出边列出选择值和模式，�
 
 ### 同目录子机调用
 
-[结账示例](../packages/statechart-compiler/examples/child/child-checkout.sc)从主通道开始扣款。收到 `SWITCH` 时，父机离开 `charging`，取消主通道的调用，再通过备用通道发起一次独立调用。
+[结账示例](../examples/models/features/child/child-checkout.sc)从主通道开始扣款。收到 `SWITCH` 时，父机离开 `charging`，取消主通道的调用，再通过备用通道发起一次独立调用。
 
 ```sc
 // Generate this module with emit-pkg. Bind each alias to its own PaymentFlow logic.
@@ -461,11 +461,11 @@ machine PaymentFlow {
 - **绑定**。同一父机可以在多处复用别名，不能将同一别名指向不同子机。宿主按 `children.primary`、`children.backup` 分别传入 `implementPaymentFlow(...)` 返回的逻辑。每次调用创建新实例。父子同名动作各自绑定。跨机共享的 `data` 和 `newtype` 在模块顶层声明一次。
 - **完成**。子机到达任一顶层终态都会触发父机调用的 `onDone`。示例中扣款拒绝由子机处理，`final failed output null` 使父机收到 `event.output` 为 `null`。只有子机声明了 `output` 才能读取完成值。调用本身报错时在 `onError` 中处理类型为 `unknown` 的 `event.error`。退出调用状态或停止父机都会停止仍在运行的子机。
 
-仅 [`emit-pkg` 生成 v6 组合](emit-pkg.md#按别名绑定子机)。单文件或目录 `generate` 选中任何含子机调用的机器都会在写入前整体报错并提示 `emit-pkg`。拆分后可单独 `generate PaymentFlow.sc`。
+仅 [`emit-pkg` 生成 v6 组合](EMIT-PKG.md#按别名绑定子机)。单文件或目录 `generate` 选中任何含子机调用的机器都会在写入前整体报错并提示 `emit-pkg`。拆分后可单独 `generate PaymentFlow.sc`。
 
 ### 超时、无目标转移、重入与历史
 
-[文档编辑器](../packages/statechart-compiler/examples/document-editor.sc)在打开四分钟后提醒，五分钟后暂停。先发送 `REVIEW` 进入检查步骤，再发送 `PAUSE`。此时选择不同的恢复事件，可以观察两种历史的区别。
+[文档编辑器](../examples/models/features/document-editor.sc)在打开四分钟后提醒，五分钟后暂停。先发送 `REVIEW` 进入检查步骤，再发送 `PAUSE`。此时选择不同的恢复事件，可以观察两种历史的区别。
 
 ```sc
 machine DocumentEditor {
@@ -517,7 +517,7 @@ machine DocumentEditor {
 
 ### 公开事件、内部事件与对外通知
 
-[付款通知](../packages/statechart-compiler/examples/receipt-notice.sc)把一次付款分成两个步骤。宿主发送 `PAY`，机器进入 `Checking` 后处理内部事件 `CONFIRM`，再通知订阅者 `Paid`。宿主只需发送一次事件。
+[付款通知](../examples/models/features/receipt-notice.sc)把一次付款分成两个步骤。宿主发送 `PAY`，机器进入 `Checking` 后处理内部事件 `CONFIRM`，再通知订阅者 `Paid`。宿主只需发送一次事件。
 
 ```sc
 machine ReceiptNotice {
@@ -558,7 +558,7 @@ actor.send({ type: "PAY", id: "42" })
 
 ### 操作契约与命名延迟
 
-[支付查询](../packages/statechart-compiler/examples/payment-check.sc)从 `Idle` 接收 `LOOKUP(orderId)`。宿主提供查询、记录和计时实现。可用[模拟时钟测试](../packages/statechart-compiler/tests/control-consumer.mts.txt)中的本地 Promise 复现以下路径。
+[支付查询](../examples/models/features/payment-check.sc)从 `Idle` 接收 `LOOKUP(orderId)`。宿主提供查询、记录和计时实现。可用[模拟时钟测试](../packages/statechart-compiler/tests/control-consumer.mts.txt)中的本地 Promise 复现以下路径。
 
 - **查获与查无**。调用完成转移不支持 `onDone -> match`。这里的 `onDone` 将 `event.output` 写入 `ctx.result` 并进入 `Routing`。初始路由 `Classify` 立即匹配该值。`Result.Ok(Option.Some("R-42"))` 把凭据写入 `ctx.receipt` 并进入子终态 `Saved`，随后容器的 `onDone` 读取更新后的凭据，调用 `record` 并进入 `Found`。`Result.Ok(Option.None)` 直接进入 `Missing`。因 `ctx.result` 初值为 `null`，穷尽匹配还须覆盖这一分支，正常的 `Reply` 不会命中它。
 - **业务拒绝**。成功交付 `Result.Err(Declined("blocked"))` 同样走 `onDone`。嵌套模式把原因写入 `ctx.reason`，进入 `DeclinedPayment`，无需重试。
@@ -695,7 +695,7 @@ machine OrderCheck {
 }
 ```
 
-把[完整示例](../packages/statechart-compiler/examples/order-check.sc)保存到独立目录。未过期且金额为 500 时，会员得到 `Result.Ok(10)`，非会员查无折扣，沿用初值并得到 `Result.Ok(0)`。金额为 501 时返回 `Result.Err(PaymentDeclined("limit"))`。过期优先返回 `Result.Err(Timeout())`。
+把[完整示例](../examples/models/features/order-check.sc)保存到独立目录。未过期且金额为 500 时，会员得到 `Result.Ok(10)`，非会员查无折扣，沿用初值并得到 `Result.Ok(0)`。金额为 501 时返回 `Result.Err(PaymentDeclined("limit"))`。过期优先返回 `Result.Err(Timeout())`。
 
 `match` 与 `choice` 每次决策只求值一次。`Result.Err(PaymentDeclined(why))` 把原因绑定给当前分支。写成 `PaymentDeclined("limit")` 只能覆盖该原因。无参错误的构造与位置模式都要写 `Timeout()`，`Result.Err(Timeout)` 会把任意错误绑定给名为 `Timeout` 的变量。Actor 成功交付 `Result.Err(...)` 时仍走 `onDone`。
 
@@ -719,7 +719,7 @@ machine OrderCheck {
 | 无参错误           | `Result.Err(Timeout())`          | 保留括号，去掉括号会把任意错误绑定到 `Timeout`                  |
 | 记录解构           | `{ score: s, note }`             | 匹配包含对应字段的对象（不匹配原型链继承属性）；`note` 同名绑定 |
 
-事件转移用 `on EVENT -> match 规则名` 匹配规则结果。要按异步返回值分流，可像[支付查询](../packages/statechart-compiler/examples/payment-check.sc)一样在 `onDone` 用 `assign` 保存结果，再在 `choice` 中匹配上下文字段。[雾港回声](../apps/web/statecharts/fog-harbor.sc)演示了如何根据调查进度更新目标并区分线索缺失和解码失败。
+事件转移用 `on EVENT -> match 规则名` 匹配规则结果。要按异步返回值分流，可像[支付查询](../examples/models/features/payment-check.sc)一样在 `onDone` 用 `assign` 保存结果，再在 `choice` 中匹配上下文字段。[雾港回声](../examples/models/fog-harbor/fog-harbor.sc)演示了如何根据调查进度更新目标并区分线索缺失和解码失败。
 
 ## 9. 常见报错速查
 

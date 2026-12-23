@@ -33,72 +33,72 @@ tests:
 examples:
   - name: Traffic Light
     description: Minimal finite state machine with events, actions, and timed `after` transitions.
-    file: ../../apps/web/statecharts/traffic-light.sc
+    file: ../../examples/models/basics/traffic-light.sc
     tags: [beginner, states, timers, actions]
   - name: Checkout Parallel Flow
     description: Parallel state with orthogonal `payment` and `shipping` regions and final states.
-    file: ../../apps/web/statecharts/checkout-parallel.sc
+    file: ../../examples/models/basics/checkout-parallel.sc
     tags: [intermediate, parallel, regions, final]
   - name: Order Flow with Async Actor
     description: Guarded transitions, `entry` hooks, `after` timeout, and `invoke` actor `onDone`/`onError` retry branches.
-    file: ../../apps/web/statecharts/order-flow.sc
+    file: ../../examples/models/basics/order-flow.sc
     tags: [intermediate, guards, actors, invoke, timers]
   - name: Risk Order Ruleset & ADTs
     description: Top-level `newtype`, `data` ADTs, structural `type` unions/records, pattern-matching `ruleset` with `is`/`where`, and exhaustive `on EVENT -> match`.
-    file: ../../apps/web/statecharts/risk-order.sc
+    file: ../../examples/models/basics/risk-order.sc
     tags: [advanced, adt, newtype, ruleset, pattern-matching]
   - name: Emotion Intake Multi-Strategy Rulesets
     description: Out-of-order `facts` (topologically sorted), all four `ruleset` strategies (`sum`, `max`, `collect`, `first`), negative numeric literals, and ADT payload destructuring.
-    file: ../../apps/web/statecharts/emotion-intake.sc
+    file: ../../examples/models/basics/emotion-intake.sc
     tags: [advanced, facts, ruleset, strategies, adt]
   - name: Fog Harbor
     description: Count distinct clues with sum, recover from tuning errors through nested Result and Option patterns, and route to three endings.
-    file: ../../apps/web/statecharts/fog-harbor.sc
+    file: ../../examples/models/fog-harbor/fog-harbor.sc
     tags: [advanced, Option, Result, error, failure, sum, choice, assign]
   - name: Full Syntax Tour (Grammar Coverage Fixture)
     description: Exercises machine-scoped type declarations, array/parenthesized/optional record types, `null` values/patterns, `not` negation, named pattern args, nested compound states, `exit` hooks, and guarded `after` transitions.
-    file: ./examples/full-syntax-tour.sc
+    file: ../../examples/models/features/full-syntax-tour.sc
     tags: [advanced, coverage, nested-states, named-patterns, hooks]
   - name: Payment Receipt
     description: Initializes context from input, writes the receipt on success and clears it on failure before returning final output.
-    file: ./examples/payment-receipt.sc
+    file: ../../examples/models/features/payment-receipt.sc
     tags: [intermediate, input, output, assign, invoke]
   - name: Payment Status
     description: Passes currency and failure details as state inputs. Settlement requires a string receipt in context.
-    file: ./examples/payment-status.sc
+    file: ../../examples/models/features/payment-status.sc
     tags: [intermediate, state-input, typestate, assign]
   - name: Payment Routing
     description: Routes by ruleset and context, passes a state input, and waits for both parallel regions before writing a receipt.
-    file: ./examples/payment-routing.sc
+    file: ../../examples/models/features/payment-routing.sc
     tags: [advanced, choice, onDone, parallel, assign]
   - name: Checkout with Child Machines
     description: Bind primary and backup aliases to separate PaymentFlow implementations with emit-pkg. SWITCH cancels the first call and starts the backup.
-    file: ./examples/child/child-checkout.sc
+    file: ../../examples/models/features/child/child-checkout.sc
     tags: [advanced, invoke, child-machine, input, output, emit-pkg]
   - name: Document Editor
     description: Warn before pausing, mark edits without resetting the timeout, reenter the review step and resume from shallow or deep history.
-    file: ./examples/document-editor.sc
+    file: ../../examples/models/features/document-editor.sc
     tags: [intermediate, timeout, history, tags, targetless, reenter]
   - name: Receipt Notice
     description: A public PAY triggers internal confirmation and a typed Paid notification for subscribers.
-    file: ./examples/receipt-notice.sc
+    file: ../../examples/models/features/receipt-notice.sc
     tags: [intermediate, events, internalEvents, emitted, raise, emit]
   - name: Payment Check
     description: Route a resolved lookup by context and record a receipt on compound state completion. Retry a rejected call once and support timeout and cancellation.
-    file: ./examples/payment-check.sc
+    file: ../../examples/models/features/payment-check.sc
     tags:
       [advanced, services, requires, failure, delays, invoke, Option, Result, error, choice, onDone]
   - name: Order Check
     description: Look up a member discount and match a first rule's Result against a union of nominal errors.
-    file: ./examples/order-check.sc
+    file: ../../examples/models/features/order-check.sc
     tags: [advanced, Option, Result, error, failure, choice]
 
 documentation:
-  - src: ../../docs/dsl-syntax.md
+  - src: ../../docs/DSL-SYNTAX.md
     description: Complete StateClause (.sc) syntax manual verified via blind-tester review
     priority: high
   - src: ./prompts/statechart-system-prompt.md
-    description: Concise LLM system prompt aligned with statechart.langium and docs/dsl-syntax.md
+    description: Concise LLM system prompt aligned with statechart.langium and docs/DSL-SYNTAX.md
     priority: high
   - src: ../../.agents/skills/write-statechart/SKILL.md
     description: Agent authoring skill for writing and validating .sc statecharts

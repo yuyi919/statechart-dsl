@@ -1,7 +1,7 @@
 import { createActor } from "xstate"
 import { implementFogHarbor, rulesFogHarbor as rules } from "../generated/fog-harbor.machine.js"
 import { highlightState, renderMermaid } from "../mermaid-view"
-import source from "../../statecharts/fog-harbor.sc?raw"
+import source from "../../../../examples/models/fog-harbor/fog-harbor.sc?raw"
 import diagram from "../generated/fog-harbor.mmd?raw"
 import scene from "./scene.html?raw"
 import "./style.css"

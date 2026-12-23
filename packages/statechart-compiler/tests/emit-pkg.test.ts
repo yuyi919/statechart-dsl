@@ -148,14 +148,18 @@ test("generated packages reject unowned dist contents and unexpected exports", a
   expect(readFileSync(path, "utf8")).toBe(custom)
 })
 
-test("the entire Web module emits all machines with rules and actors", async () => {
+test("the Web example modules emit all machines with rules and actors", async () => {
   const [harbor] = await loadDocuments([
-    join(import.meta.dirname, "../../../apps/web/statecharts/fog-harbor.sc"),
+    join(import.meta.dirname, "../../../examples/models/fog-harbor/fog-harbor.sc"),
   ])
-  const ir = compileModuleIR(harbor!.parseResult.value)
-  expect(ir.machines).toHaveLength(6)
+  const game = emitSource(compileModuleIR(harbor!.parseResult.value))
+  expect(game).toContain("rulesFogHarbor")
+  const [basic] = await loadDocuments([
+    join(import.meta.dirname, "../../../examples/models/basics/traffic-light.sc"),
+  ])
+  const ir = compileModuleIR(basic!.parseResult.value)
+  expect(ir.machines).toHaveLength(5)
   const source = emitSource(ir)
-  expect(source).toContain("rulesFogHarbor")
   for (const machine of ir.machines) {
     expect(source).toContain("implement" + machine.name)
     for (const state of machine.states) expect(source).toContain(state.name + ": {")
@@ -165,14 +169,17 @@ test("the entire Web module emits all machines with rules and actors", async () 
   expect(source.indexOf("impl.guards.isHighValue(event.amount")).toBeLessThan(
     source.indexOf("#OrderFlow.charging"),
   )
-  const [tour] = await loadDocuments([join(import.meta.dirname, "../examples/full-syntax-tour.sc")])
+  const [tour] = await loadDocuments([
+    join(import.meta.dirname, "../../../examples/models/features/full-syntax-tour.sc"),
+  ])
   const example = emitSource(compileModuleIR(tour!.parseResult.value))
   expect(example).toContain("implementFullSyntaxTour")
   const stage = mkdtempSync(join(import.meta.dirname, ".structures-"))
   try {
     writeFileSync(join(stage, "trees.mts"), source)
     writeFileSync(join(stage, "example.mts"), example)
-    typeCheck(join(stage, "trees.mts"), join(stage, "example.mts"))
+    writeFileSync(join(stage, "game.mts"), game)
+    typeCheck(join(stage, "trees.mts"), join(stage, "example.mts"), join(stage, "game.mts"))
   } finally {
     rmSync(stage, { recursive: true, force: true })
   }

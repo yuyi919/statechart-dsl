@@ -20,7 +20,7 @@ test("CI reports changed, deleted and untracked generated files", () => {
       cwd,
       encoding: "utf8",
     })
-  const dirs = ["packages/example", "apps/web/src/generated", "examples/npm-example"]
+  const dirs = ["packages/example", "apps/web/src/generated", "examples/packages/npm-example"]
   try {
     git("init", "--quiet")
     for (const dir of dirs) {
@@ -69,14 +69,15 @@ test("re-emitting the built checkout keeps the generated files and pack exports 
   ]
   try {
     mkdirSync(join(cwd, "src"))
-    for (const file of files) copyFileSync(join("examples/npm-example", file), join(cwd, file))
+    for (const file of files)
+      copyFileSync(join("examples/packages/npm-example", file), join(cwd, file))
     const emit = () =>
       spawnSync(
         process.execPath,
         [
           "packages/statechart-compiler/dist/cli/main.mjs",
           "emit-pkg",
-          "examples/checkout",
+          "examples/models/checkout",
           "-d",
           cwd,
           "--name",
@@ -88,7 +89,7 @@ test("re-emitting the built checkout keeps the generated files and pack exports 
     expect(result.status, result.stderr).toBe(0)
     for (const file of files) {
       expect(readFileSync(join(cwd, file), "utf8")).toBe(
-        readFileSync(join("examples/npm-example", file), "utf8"),
+        readFileSync(join("examples/packages/npm-example", file), "utf8"),
       )
     }
 

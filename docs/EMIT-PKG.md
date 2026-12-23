@@ -4,25 +4,25 @@
 
 ## 工作区结账示例
 
-[Playground 主备支付](../README.md#试用主备支付)把 [Checkout](../examples/checkout/checkout.sc) 和 [PaymentFlow](../examples/checkout/payment.sc) 编译成同一个包。[Web 宿主](../apps/web/src/checkout.ts)从 `@stateclause/npm-example` 导入两个工厂，分别为 `primary` 和 `backup` 绑定模拟扣款。切换通道会中止主通道的请求。子机完成时，父机用一次 `assign` 写入凭据与通道，进入 `Settled where { receipt: string }`。
+[Playground 主备支付](../README.md#试用主备支付)把 [Checkout](../examples/models/checkout/checkout.sc) 和 [PaymentFlow](../examples/models/checkout/payment.sc) 编译成同一个包。[Web 宿主](../apps/web/src/checkout.ts)从 `@stateclause/npm-example` 导入两个工厂，分别为 `primary` 和 `backup` 绑定模拟扣款。切换通道会中止主通道的请求。子机完成时，父机用一次 `assign` 写入凭据与通道，进入 `Settled where { receipt: string }`。
 
-只改 `examples/checkout` 下的模型。安装依赖后，在仓库根运行以下命令，依次构建编译器、运行 `emit-pkg`、执行生成包自带的 `tsc --noEmit && vp pack`。
+只改 `examples/models/checkout` 下的模型。安装依赖后，在仓库根运行以下命令，依次构建编译器、运行 `emit-pkg`、执行生成包自带的 `tsc --noEmit && vp pack`。
 
 ```sh
 pnpm exec vp run '@stateclause/web#build:checkout'
-git status --short -- examples/checkout examples/npm-example
+git status --short -- examples/models/checkout examples/packages/npm-example
 ```
 
-核对并提交 [examples/npm-example](../examples/npm-example) 的生成文件和 `.stateclause.json`，忽略 `dist`。若摘要校验失败，先检查差异，将宿主改动移到包外，恢复受保护文件后再生成。不要手改摘要或生成脚本。开发服务器已在运行时，重启 `pnpm run dev` 可同时刷新包和页面上的 DSL。
+核对并提交 [examples/packages/npm-example](../examples/packages/npm-example) 的生成文件和 `.stateclause.json`，忽略 `dist`。若摘要校验失败，先检查差异，将宿主改动移到包外，恢复受保护文件后再生成。不要手改摘要或生成脚本。开发服务器已在运行时，重启 `pnpm run dev` 可同时刷新包和页面上的 DSL。
 
 ## 示例
 
-在仓库根使用 Node 26 和 pnpm 12，先安装依赖并运行 `pnpm run build:packages`。以下 Bash 示例将交通灯、[支付凭据](../packages/statechart-compiler/examples/payment-receipt.sc)和[支付状态](../packages/statechart-compiler/examples/payment-status.sc)放入同一临时模块。
+在仓库根使用 Node 26 和 pnpm 12，先安装依赖并运行 `pnpm run build:packages`。以下 Bash 示例将交通灯、[支付凭据](../examples/models/features/payment-receipt.sc)和[支付状态](../examples/models/features/payment-status.sc)放入同一临时模块。
 
 ```bash
 stage=$(mktemp -d)
 mkdir "$stage/model"
-cp apps/web/statecharts/traffic-light.sc packages/statechart-compiler/examples/payment-{receipt,status}.sc "$stage/model/"
+cp examples/models/basics/traffic-light.sc examples/models/features/payment-{receipt,status}.sc "$stage/model/"
 node packages/statechart-compiler/dist/cli/main.mjs emit-pkg "$stage/model" \
   -d "$stage/lights" --name @example/lights
 (
@@ -79,7 +79,7 @@ actor.subscribe((snapshot) => {
 actor.start()
 ```
 
-`input.orderId` 只在上下文初始化时可读。转移上的 `assign` 一次性合并所有写入，赋值右侧、转移动作实参和动作末尾的 `scope.context` 都读取旧快照。支付成功时用 `audit(event.output)` 直接传入凭据。目标态的 `entry` 和终态输出读取新快照。详见[语法手册](dsl-syntax.md#机器输入上下文赋值与终态输出)。
+`input.orderId` 只在上下文初始化时可读。转移上的 `assign` 一次性合并所有写入，赋值右侧、转移动作实参和动作末尾的 `scope.context` 都读取旧快照。支付成功时用 `audit(event.output)` 直接传入凭据。目标态的 `entry` 和终态输出读取新快照。详见[语法手册](DSL-SYNTAX.md#机器输入上下文赋值与终态输出)。
 
 ## 按状态读取快照
 
@@ -112,14 +112,14 @@ actor.stop()
 
 ## 按别名绑定子机
 
-以下 Bash 命令从仓库根目录运行，需先完成上面的工作区构建。它将[结账模块](../packages/statechart-compiler/examples/child/child-checkout.sc)打包，随后在另一个临时目录安装并运行宿主。只需 XState，Effect 入口仍限于实验。
+以下 Bash 命令从仓库根目录运行，需先完成上面的工作区构建。它将[结账模块](../examples/models/features/child/child-checkout.sc)打包，随后在另一个临时目录安装并运行宿主。只需 XState，Effect 入口仍限于实验。
 
 ```bash
 (
   set -e
   stage=$(mktemp -d)
   node packages/statechart-compiler/dist/cli/main.mjs emit-pkg \
-    packages/statechart-compiler/examples/child -d "$stage/pkg" --name @example/checkout
+    examples/models/features/child -d "$stage/pkg" --name @example/checkout
   cd "$stage/pkg"
   pnpm install --prefer-offline
   pnpm run build
@@ -169,13 +169,13 @@ JS
 
 `children` 的每个别名都必须提供同一生成包中对应工厂返回的已绑定逻辑。传入运行实例、普通对象、其他机器的逻辑或另一份生成包中的同名逻辑都会报错。父机和子机各自绑定本机动作，即使同名也互不覆盖。每次调用都启动独立实例，停止父机也会取消活动的子机。需要共享 `data` 或 `newtype` 时，在模块顶层声明一次，父子机使用同一类型身份。
 
-仅 `emit-pkg` 支持[同目录子机调用](dsl-syntax.md#同目录子机调用)。无论传文件还是目录，`generate` 选中任何含子机调用的机器都会在写入前整体报错并提示 `emit-pkg`。若把示例拆成两个文件，仍可单独生成没有子机调用的 `PaymentFlow.sc`。
+仅 `emit-pkg` 支持[同目录子机调用](DSL-SYNTAX.md#同目录子机调用)。无论传文件还是目录，`generate` 选中任何含子机调用的机器都会在写入前整体报错并提示 `emit-pkg`。若把示例拆成两个文件，仍可单独生成没有子机调用的 `PaymentFlow.sc`。
 
 宿主再导出含私有 ADT 品牌的已绑定逻辑时，生成自身的 `.d.ts` 可能报 TS4023，可显式标注类型，如 `const primary: ReturnType<typeof implementPaymentFlow> = ...`。
 
 ## 折扣查询与订单失败
 
-将 [order-check.sc](../packages/statechart-compiler/examples/order-check.sc) 放进一个空目录，按上面的命令对该目录执行 `emit-pkg`，使用 v6 生成包。`implementOrderCheck({})` 创建机器逻辑，输入与结果见[语法手册](dsl-syntax.md#折扣查询与订单校验v6)。`rulesOrderCheck.evalRule_check` 的返回类型是 `Result<number, PaymentError>`，也就是 `number failure PaymentError` 的展开形式。
+将 [order-check.sc](../examples/models/features/order-check.sc) 放进一个空目录，按上面的命令对该目录执行 `emit-pkg`，使用 v6 生成包。`implementOrderCheck({})` 创建机器逻辑，输入与结果见[语法手册](DSL-SYNTAX.md#折扣查询与订单校验v6)。`rulesOrderCheck.evalRule_check` 的返回类型是 `Result<number, PaymentError>`，也就是 `number failure PaymentError` 的展开形式。
 
 生成器按需导出 `Option` 和 `Result`。两者使用 `_adt` 和 `_tag` 区分变体，`Some` 和 `Ok` 的载荷在 `value`，`Err` 的载荷在 `error`。先按标签窄化再读载荷。不同生成包的 `Option<number>` 或 `Result<number, string>` 可以互传。两份包独立声明的 `PaymentDeclined` 各有编译期品牌，包含它们的 Result 不能直接互传。顶层错误的 `PaymentDeclined.is(value)` 检查运行时形状，无法证明来源。
 
@@ -185,7 +185,7 @@ Actor 成功返回 `Result.Err(...)` 时走 `onDone`。在 Effect 实现中，�
 
 支持顶层 `type` 别名、普通状态、终态、嵌套状态、并行区域、entry、exit、事件和定时转移。相同触发器按源码顺序尝试，守卫通过后才将动作入队。全部拒绝时事件可继续冒泡。参数支持字面量、事件与上下文字段。每个 Actor 独立初始化上下文，支持机器输入、字面量和构造器作为初值。省略默认值时，直接声明的 `string`、`number`、`boolean` 分别初始化为空字符串、0、false。允许 `undefined` 的类型及其别名（如 `type Maybe = string | undefined`）初始化为 `undefined`。其他类型须显式给出默认值，例如 `newtype OrderId = string` 对应 `context { id: OrderId = OrderId("pending") }`。缺失时生成失败，不会自动切换目标。
 
-支持共享与机内声明的 `type`、`data`、`newtype`、`error`，以及 `first`、`collect`、`sum`、`max` 四种规则策略。[支付路由](dsl-syntax.md#纯路由与容器完成)的 `choice` 可用模式绑定传参和赋值，不能执行动作。事件 `match` 对每次决策求值一次，按声明顺序匹配并将绑定值传给动作。以 `RiskOrderFlow` 为例，`rulesRiskOrderFlow.evalRule_evaluateOrderWithTrace({ context, event })` 返回结果、派生事实与命中分支，`evalRule_evaluateOrder` 只返回结果。上下文可从 Actor 的 `getSnapshot().context` 取得。
+支持共享与机内声明的 `type`、`data`、`newtype`、`error`，以及 `first`、`collect`、`sum`、`max` 四种规则策略。[支付路由](DSL-SYNTAX.md#纯路由与容器完成)的 `choice` 可用模式绑定传参和赋值，不能执行动作。事件 `match` 对每次决策求值一次，按声明顺序匹配并将绑定值传给动作。以 `RiskOrderFlow` 为例，`rulesRiskOrderFlow.evalRule_evaluateOrderWithTrace({ context, event })` 返回结果、派生事实与命中分支，`evalRule_evaluateOrder` 只返回结果。上下文可从 Actor 的 `getSnapshot().context` 取得。
 
 本机异步 Actor 通过工厂参数中的 `actors` 绑定。实现接收声明的位置参数，最后一个参数是 `AbortSignal`，返回 Promise。退出调用状态时应监听取消信号，释放外部资源。完成值可通过 `event.output` 传递，拒绝值 `event.error` 为 `unknown`，宿主需先检查类型。普通自转移不会重新进入状态。例如 `OrderFlow` 选中 `canRetry` 分支时只执行转移动作，仍停留在 `charging`，不会再次发起扣款。
 
@@ -212,7 +212,7 @@ node scripts/smoke-emit-pkg.mjs
 
 ```sh
 stage="$(mktemp -d)"
-node packages/statechart-compiler/dist/cli/main.mjs emit-pkg examples/checkout \
+node packages/statechart-compiler/dist/cli/main.mjs emit-pkg examples/models/checkout \
   --name @example/checkout --effect -d "$stage/checkout"
 (cd "$stage/checkout" && pnpm install && pnpm run build)
 ```

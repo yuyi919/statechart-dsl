@@ -133,7 +133,9 @@ machine Split {
   const [doc] = await loadDocuments([source])
   expect(doc!.diagnostics?.filter((d) => d.severity === 1)).toEqual([])
   writeFileSync(join(stage, "machines.mts"), emitSource(compileModuleIR(doc!.parseResult.value)))
-  const [example] = await loadDocuments([join(import.meta.dirname, "../examples/payment-check.sc")])
+  const [example] = await loadDocuments([
+    join(import.meta.dirname, "../../../examples/models/features/payment-check.sc"),
+  ])
   generateFromModel(example!.parseResult.value, { destination: stage, emitImplStub: true })
   copyFileSync(join(import.meta.dirname, "control-consumer.mts.txt"), join(stage, "consumer.mts"))
   execFileSync(

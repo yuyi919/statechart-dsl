@@ -9,7 +9,7 @@ const changes = execFileSync(
     "--",
     "packages",
     "apps/web/src/generated",
-    "examples/npm-example",
+    "examples/packages/npm-example",
   ],
   { encoding: "utf8" },
 )

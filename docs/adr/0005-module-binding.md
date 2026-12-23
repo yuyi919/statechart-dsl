@@ -1,6 +1,6 @@
 # ADR 0005 · 模块编译与机器绑定边界
 
-状态：采纳。默认目标已切换至 XState 6.0.0-beta.14。已交付同目录模块、语义 IR、按机器绑定及独立包中的[子机组合](../emit-pkg.md#按别名绑定子机)。通过 [emit-pkg --effect](../emit-pkg.md#effect-与服务绑定) 显式启用服务映射及双目标生成。
+状态：采纳。默认目标已切换至 XState 6.0.0-beta.14。已交付同目录模块、语义 IR、按机器绑定及独立包中的[子机组合](../EMIT-PKG.md#按别名绑定子机)。通过 [emit-pkg --effect](../EMIT-PKG.md#effect-与服务绑定) 显式启用服务映射及双目标生成。
 
 ## 背景与约束
 
@@ -18,7 +18,7 @@
 - **Implementation** 只要求本机必填槽位和 children 中按调用别名提供的已绑定子机逻辑。保留具体泛型，首版父子使用同一目标。Guard 和 Delay 同步纯计算。Action 返回 void 或后台 Effect<void, never, R>。需要等待或处理业务失败的工作使用 Actor，其 OperationContract 记录 input、success、failure、requirements。纯目标 Promise 拒绝值为 unknown，Effect 目标保留 Cause 并区分失败、缺陷和中断。
 - **Service** 在模型中使用逻辑名，绑定表显式映射宿主模块、导出及值身份。生成 Effect 目标缺失映射时报错，禁止伪造 Service。仅 ./effect 可依赖 Effect 生态和宿主服务，根入口与 ./rules 的 JS 和 DTS 都遵守隔离。仅 Effect 目标拒绝超过实测安全推导深度的依赖链。
 - 最小 IR 保留领域语义。事件 match 允许动作、单次决策单次求值，choice 纯路由。浏览器保留零 eval 边界。
-- **[机器与状态数据](../GLOSSARY.md)** 由两个生命周期管理。机器输入用于初始化共享上下文，顶层终态提供机器输出。状态输入只在本次激活期间有效。普通自转移和子态指向已激活参数化祖先的转移保留输入，禁止重新传参，也不重跑目标的退出、进入或调用。`where` 只窄化共享上下文字段，更新由转移显式赋值。见[进入规则](../dsl-syntax.md#状态输入与-typestate-约束)。
+- **[机器与状态数据](../GLOSSARY.md)** 由两个生命周期管理。机器输入用于初始化共享上下文，顶层终态提供机器输出。状态输入只在本次激活期间有效。普通自转移和子态指向已激活参数化祖先的转移保留输入，禁止重新传参，也不重跑目标的退出、进入或调用。`where` 只窄化共享上下文字段，更新由转移显式赋值。见[进入规则](../DSL-SYNTAX.md#状态输入与-typestate-约束)。
 
 ## 双目标包的实现
 

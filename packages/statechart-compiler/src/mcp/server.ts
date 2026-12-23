@@ -131,7 +131,7 @@ export const STATECHART_MCP_TOOLS: readonly McpToolDefinition[] = Object.freeze(
           type: "string",
           enum: ["system-prompt", "full-manual"],
           description:
-            "Guide format: 'system-prompt' (concise LLM prompt, default) or 'full-manual' (complete docs/dsl-syntax.md manual).",
+            "Guide format: 'system-prompt' (concise LLM prompt, default) or 'full-manual' (complete docs/DSL-SYNTAX.md manual).",
         },
       },
       additionalProperties: false,
@@ -147,7 +147,7 @@ function readSyntaxGuide(format: "system-prompt" | "full-manual"): McpToolCallRe
       ? path.resolve(base, "../prompts/statechart-system-prompt.md")
       : path.resolve(
           base,
-          path.basename(base) === "src" ? "../../../docs/dsl-syntax.md" : "dsl-syntax.md",
+          path.basename(base) === "src" ? "../../../docs/DSL-SYNTAX.md" : "DSL-SYNTAX.md",
         )
   try {
     return textResult(fs.readFileSync(file, "utf8"))
