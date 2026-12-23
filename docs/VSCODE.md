@@ -1,0 +1,42 @@
+# StateClause 桌面扩展
+
+[安装和 F5 调试](../apps/vscode/README.md)使用本地、未签名的 VSIX。扩展只启动自带的语言服务，不会执行模型、工作区脚本或自动生成代码。首次打开本地 StateClause 文件时激活。浏览器、远程宿主和无路径缓冲区不在本版范围内。
+
+## 复现实验
+
+在根目录用仓库固定的 Node 和 pnpm 运行。最后一条命令需要已安装的 VS Code 桌面程序，传入真正的 Electron 可执行文件路径。无图形会话的 Linux 可用 `xvfb-run -a` 启动最后一条命令。Windows 对应 `Code.exe`，未在 Windows 或 macOS 实测。
+
+```sh
+pnpm install --frozen-lockfile
+pnpm --dir apps/vscode run vsix
+unzip -l apps/vscode/stateclause.vsix
+node scripts/smoke-vscode.mjs /opt/VSCode-linux-x64/code
+```
+
+[启动脚本](../scripts/smoke-vscode.mjs)创建临时用户和扩展目录。先以开发扩展打开未信任的双根工作区，再向另一空目录安装 VSIX，在仓库外打开单个文件。探针核对实际扩展路径，避免开发副本代替安装包。Linux 还按父进程、服务路径和 IPC 客户端编号定位本次测试的子进程，模拟异常退出并验证重启、导航与退出清理。桌面验收独立于日常 `verify`，后者构建两份入口并检查打包边界。
+
+## 上游对照
+
+```sh
+tmp=$(mktemp -d)
+curl -fsSL https://registry.npmjs.org/generator-langium/-/generator-langium-4.5.0.tgz | tar -xz -C "$tmp"
+ls "$tmp/package/templates/packages/extension"
+```
+
+核对 [generator-langium 4.5.0 模板](https://github.com/eclipse-langium/langium/tree/dc0cf2be7698ee6ad3e5c6f80c74886c212687ac/packages/generator-langium/templates/packages/extension)的清单、语言配置、两个 main.ts 和 esbuild.mjs。另见 VS Code 官方[语言服务指南](https://code.visualstudio.com/api/language-extensions/language-server-extension-guide)、[打包指南](https://code.visualstudio.com/api/working-with-extensions/bundling-extension)和[扩展测试指南](https://code.visualstudio.com/api/working-with-extensions/testing-extension)。
+
+| 事项 | 模板                                            | 本仓实现与实证                                                                                                                                                                          |
+| ---- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 宿主 | VS Code ^1.123.0，vscode-languageclient ~12.0.0 | 清单声明 ^1.150.0，类型使用 1.150.0。实测 Linux x64 VS Code 1.151.1，宿主 Node 24.22.3，满足 Langium 4.5.0 的 ^22.22.2、^24.15.0 或 >=26。没有实测 1.150.0。仓库开发使用 Node 26.15.0。 |
+| 启动 | run/debug 均用 IPC，等待 start，停用时 stop     | 用扩展绝对路径定位服务，单客户端启动和释放。保留 CLI 的 stdio 隔离验证。服务端沿用编译器公开 ./lsp 入口，不另建语言实现。                                                               |
+| 打包 | esbuild 双 CJS 入口，外置 vscode                | Vite+ 与 Rolldown 将客户端打为 CJS，服务为 ESM。沿用 esbuild 安装脚本禁用策略。仅客户端可外置 vscode，另允许 Node 内建模块。直接复制未合并的编译器入口会遗漏相对模块。                  |
+| 资源 | 复制 TextMate，提供括号与注释                   | 使用编译器清单定位同次生成的 TextMate。VSIX 八项含两个入口、语法、语言配置、清单、说明和两项 VSIX 元数据，无 node_modules、源码映射或工作区链接。                                       |
+| 关联 | 按语言 ID 和任意 scheme 匹配                    | 只匹配 statechart 和 file。用户指定 foreign.sc 为 plaintext 时不显示 StateClause 诊断。同目录索引仍按扩展名读取，混用语言请分目录。                                                     |
+
+配置文件最初使用 .ts，按 CJS 加载后无法使用 import.meta.resolve，改用 .mts。只指定客户端包名曾使 vscode-languageclient/node 留在产物中，改为明确打包子路径并在构建时检查外部导入和额外分块。
+
+## 宿主行为
+
+- 在包含旧子句的文件中，TextMate 将 `fails` 标为关键字。迁移诊断精确覆盖 `failure`，未保存改为 `fails` 后清除。测试调用 VS Code 内部的 `_workbench.captureSyntaxTokens`，升级宿主时应核对该命令。
+- 对探针中的 `on GO`，跳转返回事件声明，引用两处、重命名两处、文档符号两项、补全一项。该位置悬停为空。这里验证了事件引用，`checkout.sc` 的子机 `PaymentFlow` 尚无定义跳转。可打开 `payment.sc`，在文档符号中定位它。子机导航范围见 DRAFT-11。
+- 同时打开 checkout.sc 和 payment.sc，等待符号返回，再在未保存的 payment.sc 中改名 PaymentFlow，验证 checkout.sc 报错并在撤销后清除。第二个根目录包含空格和中文，测试新增类型、未保存改名、撤销并关闭、移至其他根、移回和删除。切换为纯文本会触发文档关闭并清理诊断。关闭标签页时编辑器可能暂时保留缓冲区。

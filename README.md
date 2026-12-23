@@ -66,6 +66,7 @@ node "$demo/run.ts"
 | `@stateclause/effect-services` | [服务](examples/packages/effect-services)   | 提供支付通道和审计的 Effect 服务标识。                                                                                    |
 | `@stateclause/effect-example`  | [生成包](examples/packages/effect-example)  | 从[模型](examples/models/effect-checkout)生成根入口、规则与 Effect 入口。                                                 |
 | `@stateclause/effect-consumer` | [消费者](examples/packages/effect-consumer) | 为 Node 和 Playground 提供同一套支付绑定。                                                                                |
+| `stateclause`                  | [VS Code 扩展](apps/vscode)                 | 为桌面编辑器打包客户端、语言服务器与语法高亮。                                                                            |
 | `@stateclause/web`             | [Playground](apps/web)                      | 交互运行九个示例，查看规则命中轨迹，编辑并回滚规则。                                                                      |
 | `@stateclause/server`          | [示例服务](apps/server)                     | 提供静态页面、健康检查和问候 API。                                                                                        |
 | `@stateclause/contract`        | [HTTP 契约](packages/contract)              | 共享 API 路径、类型与响应解码。                                                                                           |
@@ -88,16 +89,16 @@ pnpm run build
 
 运行 `pnpm run dev` 后打开 <http://127.0.0.1:5173>。本地编辑和求值无需模型密钥。调用外部模型时才需要配置相应提供方。
 
-| 命令                                                             | 用途                                                     |
-| ---------------------------------------------------------------- | -------------------------------------------------------- |
-| `pnpm run build`                                                 | 构建四个库和结账示例包，生成七个单机示例，打包两个应用。 |
-| `pnpm exec vp run build:full`                                    | 跳过任务缓存重新构建。                                   |
-| `pnpm exec vp run compile:statecharts`                           | 从基础示例、雾港回声和支付查询生成 TS 与状态图。         |
-| `pnpm exec vp run '@stateclause/web#build:checkout'`             | 刷新并构建主备支付的工作区包。                           |
-| `pnpm run test`                                                  | 构建后运行工作区测试。                                   |
-| `pnpm run verify`                                                | 执行构建、静态检查、测试、隔离制品验证和生产冒烟测试。   |
-| `pnpm run lsp` / `pnpm run mcp`                                  | 构建后通过标准输入输出启动对应的语言服务或 MCP 服务。    |
-| `pnpm exec vp run fuzz:openai` / `pnpm exec vp run fuzz:minimax` | 使用指定模型进行脚本生成与诊断修复实验，会调用外部服务。 |
+| 命令                                                             | 用途                                                                    |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| `pnpm run build`                                                 | 构建四个库和结账示例包，生成七个单机示例，构建 Web、Server 和桌面扩展。 |
+| `pnpm exec vp run build:full`                                    | 跳过任务缓存重新构建。                                                  |
+| `pnpm exec vp run compile:statecharts`                           | 从基础示例、雾港回声和支付查询生成 TS 与状态图。                        |
+| `pnpm exec vp run '@stateclause/web#build:checkout'`             | 刷新并构建主备支付的工作区包。                                          |
+| `pnpm run test`                                                  | 构建后运行工作区测试。                                                  |
+| `pnpm run verify`                                                | 执行构建、静态检查、测试、隔离制品验证和生产冒烟测试。                  |
+| `pnpm run lsp` / `pnpm run mcp`                                  | 构建后通过标准输入输出启动对应的语言服务或 MCP 服务。                   |
+| `pnpm exec vp run fuzz:openai` / `pnpm exec vp run fuzz:minimax` | 使用指定模型进行脚本生成与诊断修复实验，会调用外部服务。                |
 
 ## 试玩雾港回声
 

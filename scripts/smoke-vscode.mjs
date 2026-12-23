@@ -2,6 +2,7 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { setTimeout as delay } from "node:timers/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
@@ -12,7 +13,7 @@ const stage = mkdtempSync(join(tmpdir(), "stateclause editor-"))
 const probe = join(stage, "probe")
 const runner = join(probe, "run.cjs")
 
-function launch(mode) {
+async function launch(mode) {
   const root = join(stage, mode)
   const settings = join(root, "profile/User")
   mkdirSync(settings, { recursive: true })
@@ -60,7 +61,7 @@ function launch(mode) {
     "--disable-updates",
     "--disable-extension=github.copilot-chat",
     "--extensionDevelopmentPath=" + (dev ? extension : probe),
-    "--extensionTestsPath=" + runner,
+    ...(dev ? ["--extensionTestsPath=" + runner] : []),
     ...process.argv.slice(3),
   ]
   if (dev) args.push(join(stage, "sample.code-workspace"))
@@ -73,7 +74,20 @@ function launch(mode) {
   const result = JSON.parse(readFileSync(report, "utf8"))
   console.log(mode, result)
   assert.equal(result.passed, true)
-  if (result.server) assert.throws(() => process.kill(result.server, 0), { code: "ESRCH" })
+  if (!dev) assert.ok(result.beforeReload, "Installed window must reload")
+  for (const pid of [result.beforeReload?.server, result.server].filter(Boolean)) {
+    // A container init may not reap a terminated child immediately.
+    for (let n = 0; n <= 50; n++) {
+      try {
+        if (/^State:\s+Z/m.test(readFileSync("/proc/" + pid + "/status", "utf8"))) break
+      } catch (error) {
+        if (error.code === "ENOENT") break
+        throw error
+      }
+      assert.ok(n < 50, "Language server still running: " + pid)
+      await delay(100)
+    }
+  }
 }
 
 try {
@@ -82,9 +96,11 @@ try {
     join(probe, "package.json"),
     JSON.stringify({
       name: "probe",
+      main: "./run.cjs",
+      activationEvents: ["onStartupFinished"],
       publisher: "local",
       version: "0.0.1",
-      engines: { vscode: "*" },
+      engines: { vscode: "^1.150.0" },
     }),
   )
   cpSync("scripts/vscode-host.cjs", runner)
@@ -94,8 +110,8 @@ try {
     join(stage, "sample.code-workspace"),
     JSON.stringify({ folders: [{ path: "checkout" }, { path: "独立 目录" }] }),
   )
-  launch("development")
-  launch("installed")
+  await launch("development")
+  await launch("installed")
 } finally {
   rmSync(stage, { recursive: true, force: true })
 }

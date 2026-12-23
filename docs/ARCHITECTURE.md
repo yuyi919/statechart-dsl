@@ -2,6 +2,7 @@
 
 | 消费者                   | 公开入口与职责                                                                                                                        |
 | ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| apps/vscode              | [桌面扩展](VSCODE.md)通过 IPC 启动独立的 @stateclause/compiler/lsp 服务，客户端只对本地 StateClause 文件提供语言服务。                |
 | apps/server              | 使用 @stateclause/contract 和 @stateclause/shared 处理 HTTP 协议与纯工具。                                                            |
 | apps/web                 | 同样消费协议与工具。构建时生成七个单机示例并构建纯版与 Effect 版结账示例包，运行时从 @stateclause/compiler/browser 加载编辑后的规则。 |
 | @stateclause/npm-example | 从 [checkout](../examples/models/checkout) 生成，根入口导出 `implementCheckout`、`implementPaymentFlow` 和 `rulesCheckout`。          |

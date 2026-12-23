@@ -27,6 +27,8 @@ async function until(check, label) {
 
 async function run() {
   const dev = process.env.SC_MODE === "development"
+  const marker = process.env.SC_REPORT + ".reload"
+  const reloaded = fs.existsSync(marker)
   const report = {
     version: vscode.version,
     node: process.versions.node,
@@ -43,7 +45,7 @@ async function run() {
   const foreign = file("checkout", "foreign.sc")
   fs.writeFileSync(foreign.fsPath, "not StateClause")
   assert.equal((await workspace.openTextDocument(foreign)).languageId, "plaintext")
-  const uri = file("checkout", "probe.sc")
+  const uri = file(reloaded ? "独立 目录" : "checkout", "probe.sc")
   const source = `error Declined
 machine Probe {
   events { GO }
@@ -84,13 +86,34 @@ machine Probe {
     (await command("vscode.executeDocumentRenameProvider", uri, pos, "START"))?.get(uri)?.length ??
     0
   assert.equal(errors(foreign).length, 0)
-  for (const name of ["payment", "checkout"]) {
-    const model = await workspace.openTextDocument(file("checkout", name + ".sc"))
-    const symbols = await command("vscode.executeDocumentSymbolProvider", model.uri)
-    assert.ok(symbols.length)
-    assert.deepEqual(errors(model.uri), [])
+  const payment = await workspace.openTextDocument(file("checkout", "payment.sc"))
+  const checkout = await workspace.openTextDocument(file("checkout", "checkout.sc"))
+  for (const model of [payment, checkout]) {
+    await until(
+      async () => (await command("vscode.executeDocumentSymbolProvider", model.uri))?.length,
+      "symbols",
+    )
   }
-  if (dev) await checkModule()
+  const childPos = checkout.positionAt(checkout.getText().indexOf("PaymentFlow"))
+  report.childDefinitions = (
+    await command("vscode.executeDefinitionProvider", checkout.uri, childPos)
+  ).length
+  if (dev && !reloaded) {
+    const paymentEditor = await window.showTextDocument(payment)
+    const start = payment.positionAt(payment.getText().indexOf("PaymentFlow"))
+    await paymentEditor.edit((edit) =>
+      edit.replace(new vscode.Range(start, start.translate(0, 11)), "Renamed"),
+    )
+    await until(
+      () => errors(checkout.uri).some((d) => d.message.includes("PaymentFlow")),
+      "child dependency",
+    )
+    await command("workbench.action.revertAndCloseActiveEditor")
+    await until(() => !errors(checkout.uri).length, "restore child")
+  }
+  assert.deepEqual(errors(checkout.uri), [])
+  assert.deepEqual(errors(payment.uri), [])
+  if (dev && !reloaded) await checkModule()
   assert.ok(report.refs >= 2 && report.rename === 2 && report.completions > 0 && report.symbols > 0)
   if (process.platform === "linux") {
     // Only the language server forked by this test's own host is eligible.
@@ -104,7 +127,7 @@ machine Probe {
             if (Number(status.match(/^PPid:\s+(\d+)/m)?.[1]) !== process.pid) return false
             const args = fs.readFileSync("/proc/" + pid + "/cmdline", "utf8").split("\0")
             return (
-              args.includes(ext.asAbsolutePath("dist/server.mjs")) &&
+              args.includes(path.join(ext.extensionPath, "dist", "server.mjs")) &&
               args.includes("--node-ipc") &&
               args.includes("--clientProcessId=" + process.pid)
             )
@@ -114,7 +137,7 @@ machine Probe {
         })
         .map(Number)
     assert.equal(server().length, 1)
-    if (dev) {
+    if (dev && !reloaded) {
       const [first] = server()
       process.kill(first, "SIGTERM")
       await until(() => server().length === 1 && server()[0] !== first, "restart server")
@@ -125,6 +148,13 @@ machine Probe {
     }
     report.server = server()[0]
   }
+  if (!dev && !reloaded) {
+    fs.writeFileSync(marker, JSON.stringify(report))
+    await command("workbench.action.reloadWindow")
+    await delay(20000)
+    throw new Error("Window did not reload")
+  }
+  if (reloaded) report.beforeReload = JSON.parse(fs.readFileSync(marker, "utf8"))
   fs.writeFileSync(process.env.SC_REPORT, JSON.stringify({ ...report, passed: true }))
 }
 
@@ -169,4 +199,13 @@ exports.run = async () => {
     fs.writeFileSync(process.env.SC_REPORT, JSON.stringify({ error: String(error.stack) }))
     throw error
   }
+}
+
+// In --extensionTestsPath mode Code exits as soon as the host stops. Use
+// a separate observer extension for a real window reload of the installed VSIX.
+exports.activate = () => {
+  void exports
+    .run()
+    .catch((error) => console.error(error))
+    .finally(() => command("workbench.action.quit"))
 }

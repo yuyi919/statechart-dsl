@@ -453,6 +453,15 @@ test("package layout follows nested states and shares only target-independent he
   writePackage(ir, dest, "checkout")
   writePackage(ir, join(root, "dual"), "checkout", model)
   const read = (file: string) => readFileSync(join(root, file), "utf8")
+  // The previous writer checks these keys in insertion order, including after pack.
+  const previousKeys = ["package.json", "tsconfig.json", "vite.config.ts", "src/index.ts"]
+  expect(Object.keys(JSON.parse(read("generated/.stateclause.json")))).toEqual(previousKeys)
+  expect(Object.keys(JSON.parse(read("dual/.stateclause.json")))).toEqual([
+    ...previousKeys,
+    "src/effect.ts",
+    "src/rules.ts",
+    "src/core.ts",
+  ])
   const pure = read("generated/src/index.ts")
   const index = read("dual/src/index.ts")
   const effect = read("dual/src/effect.ts")
