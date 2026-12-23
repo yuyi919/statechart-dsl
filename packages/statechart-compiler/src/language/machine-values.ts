@@ -479,6 +479,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
         : result
     for (const arm of rule.arms) {
       const scope = arm.condition ? condition(arm.condition, rules) : rules
+      if (!arm.result) continue
       const actual = check(arm.result, undefined, scope)
       if (actual && !types.accepts(expected, actual))
         accept(

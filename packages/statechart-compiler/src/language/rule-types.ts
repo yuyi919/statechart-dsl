@@ -64,7 +64,9 @@ export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): Type
       collectArrays.add(rule.returnType)
       expected = item.element
     }
-    rule.arms.forEach((arm, index) => visit(arm.result, `${rule.name}#${index}`, expected))
+    rule.arms.forEach((arm, index) => {
+      if (arm.result) visit(arm.result, `${rule.name}#${index}`, expected)
+    })
   }
   return { constructors: runtime, collectArrays, requiredPaths }
 }

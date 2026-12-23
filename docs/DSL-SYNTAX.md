@@ -86,7 +86,7 @@ machine Greeting {
 | 分隔符与结尾  | 语句间靠空白/换行分隔，**不允许分号**；record 字段 `{ a: number, b?: string }` 用逗号分隔（允许尾逗号） |
 | 数组类型      | 推荐用 `string[]`、`number[][]` 等后缀写法，适用于 `actions`、`events` 参数和 `ruleset` 返回类型        |
 
-[ADR 0008](adr/0008-reserved-names.md) 列出了现行保留字、上下文关键字和限定路径的例外。`strategy`、`first`、`collect`、`sum`、`max` 可以用作名称。下例的 `max` 是规则集名，`strategy first` 指定取首次命中，`ctx.first` 读取同名字段。`type` 和 `facts` 仍是保留字，可按原有路径规则写 `event.type`、`facts.ready`。
+[ADR 0008](adr/0008-reserved-names.md) 列出了现行保留字、上下文关键字和限定路径的例外。`strategy`、`first`、`collect`、`sum`、`max`、`count` 可以用作名称。下例的 `max` 是规则集名，`strategy first` 指定取首次命中，`ctx.first` 读取同名字段。`type` 和 `facts` 仍是保留字，可按原有路径规则写 `event.type`、`facts.ready`。
 
 ```sc
 machine Stats {
@@ -248,7 +248,7 @@ facts {
 - **多事件共享提醒**：如果机器里有多个载荷不同的事件（如 `WAIT_TICK(minutes)` 与 `FRIEND_MSG(kind, text)`），在 `facts` 里访问某个事件独有字段时，另一事件上该字段会是 `undefined`（`undefined >= 30` 为 `false`，不会直接崩溃，但逻辑上要留意）。
 - `facts` 只做**单轮特征计算**，不保留跨轮历史记忆；不支持 `+ - * /` 或 `if/else`。
 
-## 6. `ruleset`：规则表与 4 种命中策略
+## 6. `ruleset` 规则表与五种命中策略
 
 ```text
 ruleset <规则名> [strategy first | collect | sum | max] -> <返回类型> [fails <错误类型>] {
@@ -258,20 +258,21 @@ ruleset <规则名> [strategy first | collect | sum | max] -> <返回类型> [fa
 }
 ```
 
-注意：`strategy` 后面是**空格**加策略名（如 `strategy sum`），不要加括号；不写时默认 `first`。
+`strategy` 后用空格接策略名，例如 `strategy sum`。省略时默认 `first`。上面的写法适用于带右值的四种策略，[`count`](#计数策略-count) 只写条件。
 
 | 策略            | 行为                             | 典型用途                         | 注意点                                                                                                  |
 | --------------- | -------------------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `first`（默认） | 按顺序返回**第一条**命中分支     | 最终状态分类（如 `Mood`）        | 建议以 `\| _ => ...` 结尾，否则全不命中时运行期会抛错（Validator 会警告）；`_` 后的分支不可达并触发警告 |
 | `collect`       | 收集**所有**命中分支的结果为数组 | 打标签（如 `tags -> string[]`）  | 无命中默认值为 `[]`，写 `_ => "neutral"` 则为 `["neutral"]`                                             |
 | `sum`           | 对所有命中分支求和               | 累加增量（如 `scoreDelta`）      | 返回类型必须是 `number`，无命中时默认返回 `0`                                                           |
+| `count`         | 统计命中的条件臂数               | 统计已找到的线索                 | 必须写 `-> number`，不写 `=>` 或顶层 `_`，无命中返回 `0`                                                |
 | `max`           | 取所有命中分支最大值             | 取情绪峰值（如 `peakIntensity`） | 返回类型必须是 `number`。缺少 `_` 时在声明处警告（Warning），无命中时默认返回 `0`                       |
 
 `collect` 支持两种声明方式。写 `strategy collect -> string`（元素类型）或上例的 `strategy collect -> string[]`（数组类型），每个命中分支都返回一个字符串，最终得到 `string[]`。数组声明只剥去一层来检查分支类型。
 
 `first`（含默认策略）写 `-> T` 时直接返回 `T`。仅该策略支持 `-> T fails E`，等价于 `-> Result<T, E>`。每一臂都要返回完整的 Result，编译器不会自动补 `Ok`。`collect` 可显式写 `-> Result<T, E>`，按顺序收集各次命中的结果并保留重复值。规则返回 `Err` 仍算命中，不触发 `onError`。零命中的 `first` 和耗尽求值预算仍会报错。
 
-`sum` 可省略冗余的 `_ => 0`。多命中策略只在没有条件命中时使用显式兜底。例如 `max` 命中 -20、-10 时，即使写了 `_ => 10` 仍返回 -10。若所有分支都未命中，隐式的 `0` 可能大于任何有效样本。遇到 `max-without-fallback`，先确认业务上如何表示缺少样本。需要保留空的 `matchedArms` 时可接受警告。显式写 `_ => 0` 会多一条 wildcard 轨迹。两种兜底均不导出贡献。
+`sum` 可省略冗余的 `_ => 0`。`sum`、`max` 和 `collect` 只在没有条件命中时使用显式兜底。例如 `max` 命中 -20、-10 时，即使写了 `_ => 10` 仍返回 -10。若所有分支都未命中，隐式的 `0` 可能大于任何有效样本。遇到 `max-without-fallback`，先确认业务上如何表示缺少样本。需要保留空的 `matchedArms` 时可接受警告。显式写 `_ => 0` 会多一条 wildcard 轨迹。两种兜底均不导出贡献。
 
 规则集名称不能重复或占用 `rule_contribution`、`fact_` 前缀。
 
@@ -312,6 +313,29 @@ ruleset maybeCount -> number | undefined { _ => event.n }
 - 允许的根对象：`ctx.<field>`、`event.<field>`、`facts.<name>`、字面量（`"ok"`、`10`、`true`、`null`）。
 - 构造函数：`Mood.Upset("reason", 80)` 或无参 `Mood.Calm`。
 - 通用路径禁止访问 `__proto__`、`constructor`、`prototype` 等原型链键。具名模式和记录模式可以匹配合法声明的同名自有字段，不读取继承属性。
+
+### 计数策略 count
+
+`strategy count -> number` 逐条检查条件，每命中一臂加一。下面两条规则对同一批输入给出相同的值和命中位置。`score` 达到 70 且 `repeat` 为真时得 2，只满足一项得 1，均不满足得 0。
+
+```sc
+machine Signals {
+  events { REPORT(score: number, repeat: boolean) }
+  facts { high = event.score >= 70 }
+  ruleset count strategy count -> number {
+    | facts.high
+    | event.repeat
+  }
+  ruleset equivalent strategy sum -> number {
+    | facts.high => 1
+    | event.repeat => 1
+  }
+}
+```
+
+至少写一条条件。第一臂可省略 `|`，从第二臂起必须用 `|` 分隔，换行和注释不能代替它。`ctx.a | (ctx.b)` 是两个条件，`ctx.a (ctx.b)` 会按一次构造器调用解析。可以使用 `is` 和 `where`，例如[雾港](../examples/models/fog-harbor/fog-harbor.sc)用 `ctx.chart is Option.Some(_)` 判断是否找到海图。`_` 可在模式里忽略载荷。计数臂不接受顶层兜底、`=>` 右值或 `fails`。需要权重或自定义空值时用 `sum`。v5 生成前也需改用上面的 `sum` 写法。
+
+重复的条件分别计数。上例两项都命中时，`matchedArms` 依次记录 `count#0` 和 `count#1`，每条的 `result` 和导出的 `rule_contribution` 值都是 `1`。无命中时保留主结果 `0`，`matchedArms` 为空，不产生贡献。见 [ADR 0013](adr/0013-count-strategy.md)。
 
 ## 7. 状态、转移、`entry`/`exit` 与 `match` 绑定规则
 
@@ -834,13 +858,13 @@ machine OrderCheck {
 
 ## 9. 常见报错速查
 
-| 报错关键词                                               | 原因                                                    | 怎么改                                                                          |
-| -------------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| `Unbound identifier 'xxx' in action`                     | `match` 分支动作里用了当前分支没绑定的变量名            | 确认变量名与左侧模式括号里的名字一致，或改用 `ctx.*`/`event.*`/`facts.*`/字面量 |
-| `Non-exhaustive match` 或 `Non-exhaustive choice`        | 缺少变体或只列出带 `where` 的分支                       | 补齐无条件分支或加 `\| _ => ...`                                                |
-| `Cyclic dependency in facts: ...`                        | `facts` 里出现循环引用（如 `a` 依赖 `b`，`b` 依赖 `a`） | 拆开或改为单向依赖                                                              |
-| `Duplicate fact 'xxx'`                                   | 同一台机器里写了两个同名 `fact`                         | 改名或合并                                                                      |
-| `strategy 'sum'/'max' must declare return type 'number'` | `sum`/`max` 返回类型不是 `number`                       | 把 `->` 后改成 `number`                                                         |
-| `Unreachable rule arm after wildcard '_'`                | `first` 规则集里 `_` 后面又写了分支                     | 把 `\| _ => ...` 移到最后一行                                                   |
-| `Cannot redeclare built-in type`                         | 顶层或机内类型名与内建类型相同                          | 改用业务名称并更新指向它的引用，保留真正的内建类型引用                          |
-| 保留字段 `_tag` / `_adt` 报错                            | 在 `{ ... }` record 里用了保留名                        | 改用其他字段名                                                                  |
+| 报错关键词                                        | 原因                                                    | 怎么改                                                                          |
+| ------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------- |
+| `Unbound identifier 'xxx' in action`              | `match` 分支动作里用了当前分支没绑定的变量名            | 确认变量名与左侧模式括号里的名字一致，或改用 `ctx.*`/`event.*`/`facts.*`/字面量 |
+| `Non-exhaustive match` 或 `Non-exhaustive choice` | 缺少变体或只列出带 `where` 的分支                       | 补齐无条件分支或加 `\| _ => ...`                                                |
+| `Cyclic dependency in facts: ...`                 | `facts` 里出现循环引用（如 `a` 依赖 `b`，`b` 依赖 `a`） | 拆开或改为单向依赖                                                              |
+| `Duplicate fact 'xxx'`                            | 同一台机器里写了两个同名 `fact`                         | 改名或合并                                                                      |
+| `must declare return type 'number'`               | `sum`、`max` 或 `count` 返回类型不是 `number`           | 把 `->` 后改成 `number`                                                         |
+| `Unreachable rule arm after wildcard '_'`         | `first` 规则集里 `_` 后面又写了分支                     | 把 `\| _ => ...` 移到最后一行                                                   |
+| `Cannot redeclare built-in type`                  | 顶层或机内类型名与内建类型相同                          | 改用业务名称并更新指向它的引用，保留真正的内建类型引用                          |
+| 保留字段 `_tag` / `_adt` 报错                     | 在 `{ ... }` record 里用了保留名                        | 改用其他字段名                                                                  |

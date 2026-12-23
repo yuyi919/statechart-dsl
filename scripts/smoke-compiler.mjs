@@ -183,12 +183,12 @@ function rejectNode(stage) {
 
 export async function checkBrowser(stage) {
   const entry = join(stage, "browser.mjs")
-  const fulfillment = read(
-    join(
-      stage,
-      "node_modules/@stateclause/compiler/dist/skills/stateclause/examples/fulfillment.sc",
-    ),
+  const examples = join(
+    stage,
+    "node_modules/@stateclause/compiler/dist/skills/stateclause/examples",
   )
+  const fulfillment = read(join(examples, "fulfillment.sc"))
+  const triageFile = join(examples, "triage.sc")
   writeFileSync(
     entry,
     `
@@ -197,6 +197,7 @@ export async function checkBrowser(stage) {
     export const binding = validateStatechartSource(${JSON.stringify(ambiguous)})
     export const route = validateStatechartSource(${JSON.stringify(routing)})
     export const resume = evalStatechartSource(${JSON.stringify(fulfillment)}, { event: { type: "RESUME", approved: true } })
+    export const triage = input => evalStatechartSource(${JSON.stringify(read(triageFile))}, input)
     export const result = evalStatechartSource(${JSON.stringify(sample)},${JSON.stringify(input)})
   `,
   )
@@ -208,7 +209,7 @@ export async function checkBrowser(stage) {
     build: { write: false, minify: false, lib: { entry, formats: ["iife"], name: "Smoke" } },
   })
   const [{ output }] = bundle
-  const { result, migration, binding, route, resume } = runInNewContext(
+  const { result, migration, binding, route, resume, triage } = runInNewContext(
     output[0].code + "\nSmoke",
     {
       TextEncoder,
@@ -227,12 +228,51 @@ export async function checkBrowser(stage) {
   assert.equal((await binding).diagnostics[0].code, "ambiguous-error-binding")
   assert.equal((await route).diagnostics.length, 0)
   checkMigration(await migration)
+
+  // Compare the entire trace (including source lines and step budgets) across realms.
+  const cli = createRequire(entry).resolve("@stateclause/compiler/cli")
+  for (const [score, repeat, hits, total] of [
+    [80, true, [0, 1], 12],
+    [70, false, [0], 10],
+    [69, true, [1], 2],
+    [69, false, [], 0],
+  ]) {
+    const payload = { context: { limit: 70 }, event: { type: "REPORT", score, repeat } }
+    const args = [cli, "eval", triageFile, "-i", JSON.stringify(payload), "--json"]
+    const report = JSON.parse(runNode(stage, args))
+    const live = await triage(payload)
+    assert.ok(report.ok && live.ok)
+    assert.deepEqual(structuredClone(live.results), report.results)
+    const { points, count } = report.results
+    assert.equal(points.value, total)
+    assert.deepEqual(
+      points.matchedArms.map((arm) => arm.ruleId),
+      hits.map((i) => "points#" + i),
+    )
+    assert.equal(count.strategy, "count")
+    assert.equal(count.value, hits.length)
+    assert.deepEqual(count.facts, { high: score >= 70, urgent: score >= 70 && repeat })
+    assert.deepEqual(
+      count.matchedArms.map((arm) => [arm.ruleId, arm.result]),
+      hits.map((i) => ["count#" + i, 1]),
+    )
+  }
 }
 
 function checkResume(report) {
   assert.equal(report.ok, true)
   assert.equal(report.results.canResume.value, true)
   assert.equal(report.results.canResume.matchedArms[0].ruleId, "canResume#0")
+}
+
+function runNode(stage, args, input) {
+  return execFileSync(process.execPath, args, {
+    cwd: stage,
+    input,
+    stdio: "pipe",
+    encoding: "utf8",
+    timeout: 30000,
+  })
 }
 
 export async function checkCommands(stage, dest, runtime) {
@@ -243,15 +283,7 @@ export async function checkCommands(stage, dest, runtime) {
     assert.equal(path, pkg.exports[`./${name}`])
     return resolve(pkg.name + "/" + name)
   }
-  function run(args, input) {
-    return execFileSync(process.execPath, args, {
-      cwd: stage,
-      input,
-      stdio: "pipe",
-      encoding: "utf8",
-      timeout: 30000,
-    })
-  }
+  const run = (args, input) => runNode(stage, args, input)
   // Use only examples installed with the standalone skill and the local CLI.
   const examples = join(dest, "dist/skills/stateclause/examples")
   const fulfillment = join(examples, "fulfillment.sc")
@@ -276,24 +308,6 @@ export async function checkCommands(stage, dest, runtime) {
   assert.deepEqual(
     validation.files[0].diagnostics.map(({ code }) => code),
     ["max-without-fallback"],
-  )
-  const triage = JSON.parse(
-    run([
-      bin("cli"),
-      "eval",
-      join(examples, "triage.sc"),
-      "-i",
-      JSON.stringify({
-        context: { limit: 70 },
-        event: { type: "REPORT", score: 80, repeat: true },
-      }),
-      "--json",
-    ]),
-  )
-  assert.equal(triage.results.points.value, 12)
-  assert.deepEqual(
-    triage.results.points.matchedArms.map((arm) => arm.ruleId),
-    ["points#0", "points#1"],
   )
   run([bin("cli"), "emit-pkg", join(examples, "delivery"), "--effect", "-d", "delivery"])
   assert.match(read(join(stage, "delivery/src/effect.ts")), /implementDispatchEffect/)

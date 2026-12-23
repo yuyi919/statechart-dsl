@@ -223,7 +223,7 @@ function summarizeMachine(machine: Machine, error?: LiveDiagnostic): MachineOutl
   const rulesets: RulesetOutline[] = machine.rulesets.map((rs) =>
     Object.freeze({
       name: rs.name ?? "",
-      strategy: (rs.strategy ?? "first") as RuleStrategyKind,
+      strategy: rs.strategy ?? "first",
       returnType: renderTypeExpr(rulesetReturnType(rs)),
       armCount: rs.arms.length,
       hasWildcard: rs.arms.some((a) => Boolean(a.wildcard)),

@@ -248,7 +248,8 @@ function machineIR(node: AST.Machine, types = node.typeDecls.map(declaration)): 
       arms: rs.arms.map((a) => ({
         source: source(a),
         ...(a.condition && { condition: rule(a.condition) }),
-        result: value(a.result),
+        // Only count omits the result. Share the unit contribution with both emitters.
+        result: rs.strategy === "count" ? { kind: "literal", value: 1 } : value(a.result!),
       })),
     })),
     ...initialState(node),

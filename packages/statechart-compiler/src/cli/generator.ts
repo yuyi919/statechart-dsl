@@ -114,6 +114,11 @@ export function assertGenerateCompatible(machines: Machine[], target: GenerateTa
 }
 
 function assertV5Compatible(machine: Machine): void {
+  const count = machine.rulesets.find((rule) => rule.strategy === "count")
+  if (count)
+    throw new Error(
+      `XState v5 does not support strategy count in ruleset ${machine.name}.${count.name}. Use --target v6 or strategy sum with => 1 per arm.`,
+    )
   const declarations = machineTypes(machine)
   const error = declarations.find(isErrorDecl)
   if (error) throw new Error(`XState v5 does not support error '${error.name}'. Use --target v6.`)
@@ -543,7 +548,8 @@ function renderRulesetFunction(
 ): CompositeGeneratorNode {
   const fnName = rulesetFnName(ruleset.name)
   const traceFnName = `${fnName}WithTrace`
-  const strategy = (ruleset.strategy ?? "first") as "first" | "collect" | "sum" | "max"
+  // The v5 preflight rejects count, so each arm here has an explicit result.
+  const strategy = ruleset.strategy ?? "first"
   const retType = resolveRulesetReturnType(ruleset, registry)
   const factsInit = hasFacts
     ? `const facts: Record<string, any> = computeFacts_${machine.name}({ context, event });`
@@ -558,7 +564,7 @@ function renderRulesetFunction(
               (arm, idx) => {
                 const ruleId = `${ruleset.name}#${idx}`
                 if (arm.wildcard) {
-                  const res = renderValueExpr(arm.result, new Set(), registry)
+                  const res = renderValueExpr(arm.result!, new Set(), registry)
                   return expandToNode`
                     {
                         const __res = ${res};
@@ -567,7 +573,7 @@ function renderRulesetFunction(
                   `
                 }
                 return arm.condition
-                  ? renderFirstArmCheck(arm.condition, arm.result, ruleset.name, idx, registry)
+                  ? renderFirstArmCheck(arm.condition, arm.result!, ruleset.name, idx, registry)
                   : ""
               },
               { appendNewLineIfNotEmpty: true },
@@ -607,7 +613,7 @@ function renderRulesetFunction(
               nonWildcardArms,
               ({ arm, idx }) =>
                 arm.condition
-                  ? renderArmCheck(arm.condition, arm.result, ruleset.name, idx, "multi", registry)
+                  ? renderArmCheck(arm.condition, arm.result!, ruleset.name, idx, "multi", registry)
                   : "",
               { appendNewLineIfNotEmpty: true },
             )}
@@ -615,7 +621,7 @@ function renderRulesetFunction(
               fallbackEntry
                 ? expandToNode`
                     if (__matched.length === 0) {
-                        const __res = ${renderValueExpr(fallbackEntry.arm.result, new Set(), registry)};
+                        const __res = ${renderValueExpr(fallbackEntry.arm.result!, new Set(), registry)};
                         __matched.push({ armIndex: ${fallbackEntry.idx}, ruleId: '${ruleset.name}#${fallbackEntry.idx}', wildcard: true, bindings: {}, result: __res });
                     }
                   `

@@ -111,7 +111,7 @@ export type RuleExprIR =
   | { kind: "value"; subject: ValueIR }
 
 export interface RulesetIR extends Named {
-  strategy: "first" | "collect" | "sum" | "max"
+  strategy: "first" | "collect" | "sum" | "max" | "count"
   returnType: TypeIR
   arms: (Located & { condition?: RuleExprIR; result: ValueIR })[]
 }

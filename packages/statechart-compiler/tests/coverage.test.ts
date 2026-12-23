@@ -17,6 +17,7 @@ test("descriptor corpus covers grammar rules independently of domain features", 
   for (const fragment of [
     "Requirements",
     "FailureClause",
+    "RuleReturn",
     "ActionParams",
     "EdgeTarget",
     "ArmCondition",
@@ -28,9 +29,9 @@ test("descriptor corpus covers grammar rules independently of domain features", 
     expect(report.scope.excluded).toContain(fragment)
     expect(report.grammar.usage).not.toHaveProperty(fragment)
   }
-  expect(report.grammar.total).toBe(110)
+  expect(report.grammar.total).toBe(113)
   expect(report.grammar.diversity.entropy).toBeGreaterThan(0)
-  expect(report.domain.totalConstructs).toBe(87)
+  expect(report.domain.totalConstructs).toBe(88)
   const expense = report.domain.perFile.find((f) => f.name.endsWith("expense-review.sc"))
   expect(expense?.covered).toEqual(
     expect.arrayContaining(["GuardBinaryAndOr", "GuardUnaryBang", "GuardUnaryNot", "RulesetGuard"]),
@@ -46,12 +47,16 @@ test("descriptor corpus covers grammar rules independently of domain features", 
       "OptionType",
       "ErrorDecl",
       "RulesetFailure",
-      "RulesetStrategySum",
+      "RulesetStrategyCount",
       "ChoiceRuleset",
       "ChoiceContext",
       "Assignment",
       "FinalOutput",
     ]),
+  )
+  const tour = report.domain.perFile.find((f) => f.name.endsWith("full-syntax-tour.sc"))
+  expect(tour?.covered).toEqual(
+    expect.arrayContaining(["RulesetStrategyCount", "RulesetStrategySum"]),
   )
   const order = report.domain.perFile.find((f) => f.name.endsWith("order-check.sc"))
   expect(order?.covered).toEqual(
@@ -130,6 +135,17 @@ test("ordinary identifiers do not count as input, output or assignment", async (
     { name: "legacy", source: "machine input { actions { assign } initial output final output }" },
   ])
   expect(report.covered).toEqual(["ActionsSection", "FinalState"])
+})
+
+test("count as a rule name is distinct from the count strategy", async () => {
+  const report = await analyzeStatechartGrammarCoverage([
+    { name: "named", source: "machine M { ruleset count strategy sum -> number { true => 1 } }" },
+    { name: "strategy", source: "machine M { ruleset total strategy count -> number { true } }" },
+  ])
+  expect(report.perFile.map((file) => file.covered)).toEqual([
+    ["RulesetStrategySum"],
+    ["RulesetStrategyCount"],
+  ])
 })
 
 test("a guarded timeout is distinct from after and control keywords used as names", async () => {

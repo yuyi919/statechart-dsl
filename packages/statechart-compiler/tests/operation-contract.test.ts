@@ -84,9 +84,9 @@ test("strategy words can name consecutive actions, events and states", async () 
   const { model, errors } = await inspect(`services { Audit }
   machine M {
     events { first }
-    actions { log first collect sum max strategy requires Audit }
+    actions { log first collect sum max count strategy requires Audit }
     initial sum
-    state sum { on first -> max / log, first, collect, sum, max, strategy }
+    state sum { on first -> max / log, first, collect, sum, max, count, strategy }
     final max
   }`)
   expect(errors).toEqual([])
@@ -97,6 +97,7 @@ test("strategy words can name consecutive actions, events and states", async () 
     "collect",
     "sum",
     "max",
+    "count",
     "strategy",
   ])
   expect(slots.at(-1)).toMatchObject({ requirements: ["Audit"] })
@@ -214,19 +215,24 @@ test("fails and failure are contextual, including adjacent declarations", async 
 test.each(["actions", "guards", "delays"])(
   "%s keeps fails as a name when ambiguous declarations are split into blocks",
   async (section) => {
-    const adjacent = `machine M { ${section} { log fails\nDeclined } }`
-    expect((await inspect(adjacent)).errors).toEqual([])
-    expect((await inspect(adjacent, declarations)).errors).toEqual([
-      expect.stringContaining("cannot specify 'fails'"),
-    ])
-    const split = `machine M { ${section} { log } ${section} { fails } ${section} { Declined } }`
-    const { model, errors } = await inspect(split, declarations)
-    expect(errors).toEqual([])
-    expect(compileModuleIR(model).machines[0]!.slots.map((slot) => slot.name)).toEqual([
-      "log",
-      "fails",
-      "Declined",
-    ])
+    for (const [name, shared] of [
+      ["Declined", declarations],
+      ["count", "error count"],
+    ] as const) {
+      const adjacent = `machine M { ${section} { log fails /* gap */\n${name} } }`
+      expect((await inspect(adjacent)).errors).toEqual([])
+      expect((await inspect(adjacent, shared)).errors).toEqual([
+        expect.stringContaining("cannot specify 'fails'"),
+      ])
+      const split = `machine M { ${section} { log } ${section} { fails } ${section} { ${name} } }`
+      const { model, errors } = await inspect(split, shared)
+      expect(errors).toEqual([])
+      expect(compileModuleIR(model).machines[0]!.slots.map((slot) => slot.name)).toEqual([
+        "log",
+        "fails",
+        name,
+      ])
+    }
   },
 )
 

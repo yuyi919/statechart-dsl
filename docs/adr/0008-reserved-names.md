@@ -34,9 +34,9 @@ TASK-56、TASK-57 以 `a61ef65` 为基线。本决策替代 [ADR 0007](0007-buil
 
 ### 可用作标识符的上下文关键字
 
-`Identifier` 通过 `ActionName` 接受 `input`、`output`、`assign`、`choice`、`tags`、`timeout`、`history`、`deep`、`shallow`、`reenter`、`internalEvents`、`emitted`、`raise`、`emit`、`services`、`fails`、`delays`、`error`、`strategy`、`first`、`collect`、`sum`、`max`，另接受 `requires`。旧拼写 `failure` 经 `LEGACY_FAILURE` 仍可作名称，仅在旧失败子句位置提示改用 `fails`。
+`Identifier` 通过 `ActionName` 接受 `input`、`output`、`assign`、`choice`、`tags`、`timeout`、`history`、`deep`、`shallow`、`reenter`、`internalEvents`、`emitted`、`raise`、`emit`、`services`、`fails`、`delays`、`error`、`strategy`、`first`、`collect`、`sum`、`max`、`count`，另接受 `requires`。旧拼写 `failure` 经 `LEGACY_FAILURE` 仍可作名称，仅在旧失败子句位置提示改用 `fails`。
 
-五个策略词在 `ActionName` 中通过 `'strategy' | RuleStrategy` 统一接入。只改 `Identifier` 会使 `actions { first }` 通过而 `actions { log first }` 失败，因为后续动作直接使用 `ActionName`。`PathSegment` 通过 `Identifier` 接受这些词，去掉原来重复的字面量分支可以消除前瞻歧义。新增 `RuleStrategy` 取值也会同时扩大可用名称，需复查解析兼容性。
+[ADR 0013](0013-count-strategy.md) 加入 `count` 后，`strategy` 和五个策略名在 `ActionName` 中通过 `'strategy' | RuleStrategy` 统一接入。只改 `Identifier` 会使 `actions { first }` 通过而 `actions { log first }` 失败，因为后续动作直接使用 `ActionName`。`PathSegment` 通过 `Identifier` 接受这些词，去掉原来重复的字面量分支可以消除前瞻歧义。新增 `RuleStrategy` 取值也会同时扩大可用名称，需复查解析兼容性。
 
 - Actor 和 `strategy first` 规则集可声明 `fails E`。在 `actions`、`guards`、`delays` 中，若无参且无服务要求的 `fails` 前面已有声明，后面紧跟一个与可见类型同名的裸名称，[校验器](../../packages/statechart-compiler/src/language/operations.ts)会报错。可见类型包括内建、同目录顶层和本机类型。后继声明有参数或服务要求时不触发此诊断。
 - 若确实要按顺序声明三个动作，写 `actions { log } actions { fails } actions { Declined }`。守卫、延迟同理。仅将 `Declined` 移到下一行无效。

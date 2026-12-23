@@ -117,7 +117,7 @@ Playground 默认展示交通灯。在「更多示例」中选择「雾港回声
 
 </details>
 
-Web 用生成的机器创建 XState Actor。机器处理事件时用 `assign` 保存每条 `Option<string>` 线索。`progress` 用 `sum` 对每个 `Some` 计一分，开门和发信号分别检验电文、海图。`objective` 根据已收集的证据更新目标和提示，三个终态直接输出含标题和正文的 `JournalEntry.Ending`。当前表达式不支持用 `+` 累加数字或拼接频率，`decode` 核实两条线索后直接比较输入的字符串。玩家根据吃水与海图选航道，模型判定结局。
+Web 用生成的机器创建 XState Actor。机器处理事件时用 `assign` 保存每条 `Option<string>` 线索。`progress` 用 [`strategy count`](docs/DSL-SYNTAX.md#计数策略-count) 统计匹配 `Some` 的线索数，开门和发信号分别检验电文、海图。`objective` 根据已收集的证据更新目标和提示，三个终态直接输出含标题和正文的 `JournalEntry.Ending`。当前表达式不支持用 `+` 累加数字或拼接频率，`decode` 核实两条线索后直接比较输入的字符串。玩家根据吃水与海图选航道，模型判定结局。
 
 ## 试用支付查询
 

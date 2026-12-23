@@ -1,9 +1,17 @@
-import { AstUtils, GrammarAST, GrammarUtils, type ReferenceInfo } from "langium"
+import {
+  AstUtils,
+  GrammarAST,
+  GrammarUtils,
+  type LangiumDocument,
+  type ReferenceInfo,
+} from "langium"
 import {
   DefaultCompletionProvider,
   type CompletionAcceptor,
   type CompletionContext,
+  type NextFeature,
 } from "langium/lsp"
+import type { Position } from "vscode-languageserver"
 import {
   GuardDecl,
   isInvokeBranch,
@@ -27,6 +35,38 @@ function canMatch(branch: InvokeBranch) {
 }
 
 export class StatechartCompletionProvider extends DefaultCompletionProvider {
+  protected override *buildContexts(document: LangiumDocument, position: Position) {
+    for (const context of super.buildContexts(document, position)) {
+      const rule = AstUtils.getContainerOfType(context.node, isRulesetDecl)
+      if (rule?.strategy === "count") {
+        const arrow = GrammarUtils.findNodeForKeyword(rule.$cstNode, "->")
+        const open = GrammarUtils.findNodeForKeyword(rule.$cstNode, "{")
+        if (arrow && context.tokenOffset >= arrow.end && (!open || context.offset <= open.offset)) {
+          // Only the type identifier belongs here. The shared grammar also
+          // admits contextual names, composites and a failure clause.
+          const result = rule.returnType?.$cstNode
+          if (result && context.tokenOffset > result.offset) continue
+          const id = context.features.find(
+            ({ feature }) => GrammarAST.isRuleCall(feature) && feature.rule.ref?.name === "ID",
+          )
+          if (id) yield { ...context, features: [id], countResult: true }
+          continue
+        }
+      }
+      yield context
+    }
+  }
+
+  protected override completionFor(
+    context: CompletionContext,
+    next: NextFeature,
+    accept: CompletionAcceptor,
+  ) {
+    if ("countResult" in context)
+      return accept(context, { label: "number", detail: "Count result" })
+    return super.completionFor(context, next, accept)
+  }
+
   protected override getReferenceCandidates(info: ReferenceInfo, context: CompletionContext) {
     const candidates = super.getReferenceCandidates(info, context)
     if (!isRulesetGuard(info.container)) return candidates
@@ -34,6 +74,13 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
   }
 
   protected override filterKeyword(context: CompletionContext, keyword: GrammarAST.Keyword) {
+    if (keyword.value === "|") {
+      // The same token can introduce a union member or a routing arm.
+      return (
+        context.tokenOffset === context.offset &&
+        AstUtils.getContainerOfType(context.node, isRulesetDecl)?.strategy === "count"
+      )
+    }
     if (keyword.value === "!" || keyword.value === "(") {
       // Offer punctuation only where a host call could start. After typing
       // "!" or "(", complete the next operand instead of replacing the symbol.

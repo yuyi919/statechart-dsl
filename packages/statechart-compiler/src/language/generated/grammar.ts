@@ -97,7 +97,7 @@ export const StatechartGrammar = (): Grammar =>
         "terminal": {
           "$type": "RuleCall",
           "rule": {
-            "$ref": "#/rules@110"
+            "$ref": "#/rules@114"
           },
           "arguments": []
         }
@@ -163,7 +163,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -239,7 +239,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -284,7 +284,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -360,7 +360,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -404,7 +404,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -624,7 +624,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@114"
+                "$ref": "#/rules@118"
               },
               "arguments": []
             }
@@ -761,7 +761,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -811,7 +811,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@105"
+                "$ref": "#/rules@109"
               },
               "arguments": []
             }
@@ -848,7 +848,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -914,7 +914,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@71"
+              "$ref": "#/rules@75"
             },
             "arguments": [],
             "cardinality": "?"
@@ -926,7 +926,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@68"
+                "$ref": "#/rules@72"
               },
               "arguments": []
             },
@@ -1393,7 +1393,7 @@ export const StatechartGrammar = (): Grammar =>
         "terminal": {
           "$type": "RuleCall",
           "rule": {
-            "$ref": "#/rules@110"
+            "$ref": "#/rules@114"
           },
           "arguments": []
         }
@@ -1489,7 +1489,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -1505,7 +1505,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@46"
+                "$ref": "#/rules@50"
               },
               "arguments": []
             }
@@ -1529,7 +1529,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -1564,7 +1564,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@62"
+                    "$ref": "#/rules@66"
                   },
                   "arguments": []
                 }
@@ -1591,7 +1591,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -1667,7 +1667,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -1713,7 +1713,7 @@ export const StatechartGrammar = (): Grammar =>
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@111"
+                        "$ref": "#/rules@115"
                       },
                       "arguments": []
                     }
@@ -1852,7 +1852,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -1924,7 +1924,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -2036,7 +2036,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@117"
+                    "$ref": "#/rules@121"
                   },
                   "arguments": []
                 }
@@ -2078,7 +2078,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -2097,7 +2097,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@110"
+                    "$ref": "#/rules@114"
                   },
                   "arguments": []
                 }
@@ -2123,7 +2123,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -2167,33 +2167,142 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
           },
           {
-            "$type": "Group",
+            "$type": "Alternatives",
             "elements": [
               {
-                "$type": "Keyword",
-                "value": "strategy"
+                "$type": "Group",
+                "elements": [
+                  {
+                    "$type": "Keyword",
+                    "value": "strategy"
+                  },
+                  {
+                    "$type": "Assignment",
+                    "feature": "strategy",
+                    "operator": "=",
+                    "terminal": {
+                      "$type": "Keyword",
+                      "value": "count"
+                    }
+                  },
+                  {
+                    "$type": "RuleCall",
+                    "rule": {
+                      "$ref": "#/rules@44"
+                    },
+                    "arguments": []
+                  },
+                  {
+                    "$type": "Keyword",
+                    "value": "{"
+                  },
+                  {
+                    "$type": "Assignment",
+                    "feature": "arms",
+                    "operator": "+=",
+                    "terminal": {
+                      "$type": "RuleCall",
+                      "rule": {
+                        "$ref": "#/rules@48"
+                      },
+                      "arguments": []
+                    }
+                  },
+                  {
+                    "$type": "Assignment",
+                    "feature": "arms",
+                    "operator": "+=",
+                    "terminal": {
+                      "$type": "RuleCall",
+                      "rule": {
+                        "$ref": "#/rules@49"
+                      },
+                      "arguments": []
+                    },
+                    "cardinality": "*"
+                  },
+                  {
+                    "$type": "Keyword",
+                    "value": "}"
+                  }
+                ]
               },
               {
-                "$type": "Assignment",
-                "feature": "strategy",
-                "operator": "=",
-                "terminal": {
-                  "$type": "RuleCall",
-                  "rule": {
-                    "$ref": "#/rules@44"
+                "$type": "Group",
+                "elements": [
+                  {
+                    "$type": "Group",
+                    "elements": [
+                      {
+                        "$type": "Keyword",
+                        "value": "strategy"
+                      },
+                      {
+                        "$type": "Assignment",
+                        "feature": "strategy",
+                        "operator": "=",
+                        "terminal": {
+                          "$type": "RuleCall",
+                          "rule": {
+                            "$ref": "#/rules@46"
+                          },
+                          "arguments": []
+                        }
+                      }
+                    ],
+                    "cardinality": "?"
                   },
-                  "arguments": []
-                }
+                  {
+                    "$type": "RuleCall",
+                    "rule": {
+                      "$ref": "#/rules@44"
+                    },
+                    "arguments": []
+                  },
+                  {
+                    "$type": "Keyword",
+                    "value": "{"
+                  },
+                  {
+                    "$type": "Assignment",
+                    "feature": "arms",
+                    "operator": "+=",
+                    "terminal": {
+                      "$type": "RuleCall",
+                      "rule": {
+                        "$ref": "#/rules@47"
+                      },
+                      "arguments": []
+                    },
+                    "cardinality": "+"
+                  },
+                  {
+                    "$type": "Keyword",
+                    "value": "}"
+                  }
+                ]
               }
-            ],
-            "cardinality": "?"
-          },
+            ]
+          }
+        ]
+      },
+      "entry": false,
+      "fragment": false,
+      "parameters": []
+    },
+    {
+      "$type": "ParserRule",
+      "fragment": true,
+      "name": "RuleReturn",
+      "definition": {
+        "$type": "Group",
+        "elements": [
           {
             "$type": "Keyword",
             "value": "->"
@@ -2217,27 +2326,29 @@ export const StatechartGrammar = (): Grammar =>
             },
             "arguments": [],
             "cardinality": "?"
-          },
+          }
+        ]
+      },
+      "entry": false,
+      "parameters": []
+    },
+    {
+      "$type": "ParserRule",
+      "name": "RuleStrategy",
+      "dataType": "string",
+      "definition": {
+        "$type": "Alternatives",
+        "elements": [
           {
-            "$type": "Keyword",
-            "value": "{"
-          },
-          {
-            "$type": "Assignment",
-            "feature": "arms",
-            "operator": "+=",
-            "terminal": {
-              "$type": "RuleCall",
-              "rule": {
-                "$ref": "#/rules@45"
-              },
-              "arguments": []
+            "$type": "RuleCall",
+            "rule": {
+              "$ref": "#/rules@46"
             },
-            "cardinality": "+"
+            "arguments": []
           },
           {
             "$type": "Keyword",
-            "value": "}"
+            "value": "count"
           }
         ]
       },
@@ -2247,7 +2358,7 @@ export const StatechartGrammar = (): Grammar =>
     },
     {
       "$type": "ParserRule",
-      "name": "RuleStrategy",
+      "name": "ExplicitResultStrategy",
       "dataType": "string",
       "definition": {
         "$type": "Alternatives",
@@ -2304,7 +2415,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@46"
+                    "$ref": "#/rules@50"
                   },
                   "arguments": []
                 }
@@ -2322,7 +2433,72 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@62"
+                "$ref": "#/rules@66"
+              },
+              "arguments": []
+            }
+          }
+        ]
+      },
+      "entry": false,
+      "fragment": false,
+      "parameters": []
+    },
+    {
+      "$type": "ParserRule",
+      "name": "FirstCountArm",
+      "inferredType": {
+        "$type": "InferredType",
+        "name": "RuleArm"
+      },
+      "definition": {
+        "$type": "Group",
+        "elements": [
+          {
+            "$type": "Keyword",
+            "value": "|",
+            "cardinality": "?"
+          },
+          {
+            "$type": "Assignment",
+            "feature": "condition",
+            "operator": "=",
+            "terminal": {
+              "$type": "RuleCall",
+              "rule": {
+                "$ref": "#/rules@50"
+              },
+              "arguments": []
+            }
+          }
+        ]
+      },
+      "entry": false,
+      "fragment": false,
+      "parameters": []
+    },
+    {
+      "$type": "ParserRule",
+      "name": "CountArm",
+      "inferredType": {
+        "$type": "InferredType",
+        "name": "RuleArm"
+      },
+      "definition": {
+        "$type": "Group",
+        "elements": [
+          {
+            "$type": "Keyword",
+            "value": "|"
+          },
+          {
+            "$type": "Assignment",
+            "feature": "condition",
+            "operator": "=",
+            "terminal": {
+              "$type": "RuleCall",
+              "rule": {
+                "$ref": "#/rules@50"
               },
               "arguments": []
             }
@@ -2343,7 +2519,7 @@ export const StatechartGrammar = (): Grammar =>
       "definition": {
         "$type": "RuleCall",
         "rule": {
-          "$ref": "#/rules@47"
+          "$ref": "#/rules@51"
         },
         "arguments": []
       },
@@ -2364,7 +2540,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@48"
+              "$ref": "#/rules@52"
             },
             "arguments": []
           },
@@ -2396,7 +2572,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@48"
+                    "$ref": "#/rules@52"
                   },
                   "arguments": []
                 }
@@ -2423,7 +2599,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@49"
+              "$ref": "#/rules@53"
             },
             "arguments": []
           },
@@ -2455,7 +2631,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@49"
+                    "$ref": "#/rules@53"
                   },
                   "arguments": []
                 }
@@ -2482,14 +2658,14 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@50"
+              "$ref": "#/rules@54"
             },
             "arguments": []
           },
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@51"
+              "$ref": "#/rules@55"
             },
             "arguments": []
           }
@@ -2530,7 +2706,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@49"
+                "$ref": "#/rules@53"
               },
               "arguments": []
             }
@@ -2561,7 +2737,7 @@ export const StatechartGrammar = (): Grammar =>
               {
                 "$type": "RuleCall",
                 "rule": {
-                  "$ref": "#/rules@46"
+                  "$ref": "#/rules@50"
                 },
                 "arguments": []
               },
@@ -2574,7 +2750,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@52"
+              "$ref": "#/rules@56"
             },
             "arguments": []
           }
@@ -2597,7 +2773,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@62"
+                "$ref": "#/rules@66"
               },
               "arguments": []
             }
@@ -2624,7 +2800,7 @@ export const StatechartGrammar = (): Grammar =>
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@53"
+                        "$ref": "#/rules@57"
                       },
                       "arguments": []
                     }
@@ -2643,7 +2819,7 @@ export const StatechartGrammar = (): Grammar =>
                         "terminal": {
                           "$type": "RuleCall",
                           "rule": {
-                            "$ref": "#/rules@46"
+                            "$ref": "#/rules@50"
                           },
                           "arguments": []
                         }
@@ -2697,7 +2873,7 @@ export const StatechartGrammar = (): Grammar =>
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@62"
+                        "$ref": "#/rules@66"
                       },
                       "arguments": []
                     }
@@ -2722,28 +2898,28 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@54"
-            },
-            "arguments": []
-          },
-          {
-            "$type": "RuleCall",
-            "rule": {
-              "$ref": "#/rules@55"
-            },
-            "arguments": []
-          },
-          {
-            "$type": "RuleCall",
-            "rule": {
-              "$ref": "#/rules@56"
-            },
-            "arguments": []
-          },
-          {
-            "$type": "RuleCall",
-            "rule": {
               "$ref": "#/rules@58"
+            },
+            "arguments": []
+          },
+          {
+            "$type": "RuleCall",
+            "rule": {
+              "$ref": "#/rules@59"
+            },
+            "arguments": []
+          },
+          {
+            "$type": "RuleCall",
+            "rule": {
+              "$ref": "#/rules@60"
+            },
+            "arguments": []
+          },
+          {
+            "$type": "RuleCall",
+            "rule": {
+              "$ref": "#/rules@62"
             },
             "arguments": []
           }
@@ -2782,7 +2958,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@105"
+                "$ref": "#/rules@109"
               },
               "arguments": []
             }
@@ -2822,7 +2998,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@57"
+                    "$ref": "#/rules@61"
                   },
                   "arguments": []
                 }
@@ -2841,7 +3017,7 @@ export const StatechartGrammar = (): Grammar =>
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@57"
+                        "$ref": "#/rules@61"
                       },
                       "arguments": []
                     }
@@ -2880,7 +3056,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -2899,7 +3075,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@53"
+                    "$ref": "#/rules@57"
                   },
                   "arguments": []
                 }
@@ -2926,7 +3102,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@114"
+                "$ref": "#/rules@118"
               },
               "arguments": []
             }
@@ -2953,7 +3129,7 @@ export const StatechartGrammar = (): Grammar =>
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@59"
+                        "$ref": "#/rules@63"
                       },
                       "arguments": []
                     }
@@ -2972,7 +3148,7 @@ export const StatechartGrammar = (): Grammar =>
                         "terminal": {
                           "$type": "RuleCall",
                           "rule": {
-                            "$ref": "#/rules@59"
+                            "$ref": "#/rules@63"
                           },
                           "arguments": []
                         }
@@ -3005,14 +3181,14 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@60"
+              "$ref": "#/rules@64"
             },
             "arguments": []
           },
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@61"
+              "$ref": "#/rules@65"
             },
             "arguments": []
           }
@@ -3035,7 +3211,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -3051,7 +3227,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@53"
+                "$ref": "#/rules@57"
               },
               "arguments": []
             }
@@ -3072,7 +3248,7 @@ export const StatechartGrammar = (): Grammar =>
         "terminal": {
           "$type": "RuleCall",
           "rule": {
-            "$ref": "#/rules@53"
+            "$ref": "#/rules@57"
           },
           "arguments": []
         }
@@ -3090,21 +3266,21 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@63"
+              "$ref": "#/rules@67"
             },
             "arguments": []
           },
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@64"
+              "$ref": "#/rules@68"
             },
             "arguments": []
           },
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@65"
+              "$ref": "#/rules@69"
             },
             "arguments": []
           }
@@ -3124,7 +3300,7 @@ export const StatechartGrammar = (): Grammar =>
         "terminal": {
           "$type": "RuleCall",
           "rule": {
-            "$ref": "#/rules@105"
+            "$ref": "#/rules@109"
           },
           "arguments": []
         }
@@ -3162,7 +3338,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@114"
+                "$ref": "#/rules@118"
               },
               "arguments": []
             }
@@ -3189,7 +3365,7 @@ export const StatechartGrammar = (): Grammar =>
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@62"
+                        "$ref": "#/rules@66"
                       },
                       "arguments": []
                     }
@@ -3208,7 +3384,7 @@ export const StatechartGrammar = (): Grammar =>
                         "terminal": {
                           "$type": "RuleCall",
                           "rule": {
-                            "$ref": "#/rules@62"
+                            "$ref": "#/rules@66"
                           },
                           "arguments": []
                         }
@@ -3241,14 +3417,14 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@68"
+              "$ref": "#/rules@72"
             },
             "arguments": []
           },
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@67"
+              "$ref": "#/rules@71"
             },
             "arguments": []
           }
@@ -3293,7 +3469,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -3309,12 +3485,12 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "CrossReference",
               "type": {
-                "$ref": "#/rules@66"
+                "$ref": "#/rules@70"
               },
               "terminal": {
                 "$type": "RuleCall",
                 "rule": {
-                  "$ref": "#/rules@114"
+                  "$ref": "#/rules@118"
                 },
                 "arguments": []
               },
@@ -3337,20 +3513,6 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@72"
-            },
-            "arguments": []
-          },
-          {
-            "$type": "RuleCall",
-            "rule": {
-              "$ref": "#/rules@73"
-            },
-            "arguments": []
-          },
-          {
-            "$type": "RuleCall",
-            "rule": {
               "$ref": "#/rules@76"
             },
             "arguments": []
@@ -3358,7 +3520,21 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@69"
+              "$ref": "#/rules@77"
+            },
+            "arguments": []
+          },
+          {
+            "$type": "RuleCall",
+            "rule": {
+              "$ref": "#/rules@80"
+            },
+            "arguments": []
+          },
+          {
+            "$type": "RuleCall",
+            "rule": {
+              "$ref": "#/rules@73"
             },
             "arguments": []
           }
@@ -3385,7 +3561,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -3405,7 +3581,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@114"
+                "$ref": "#/rules@118"
               },
               "arguments": []
             }
@@ -3421,7 +3597,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@70"
+                "$ref": "#/rules@74"
               },
               "arguments": []
             },
@@ -3450,7 +3626,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@84"
+              "$ref": "#/rules@88"
             },
             "arguments": []
           },
@@ -3461,14 +3637,14 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@92"
+              "$ref": "#/rules@96"
             },
             "arguments": []
           },
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@93"
+              "$ref": "#/rules@97"
             },
             "arguments": [],
             "cardinality": "?"
@@ -3476,7 +3652,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@94"
+              "$ref": "#/rules@98"
             },
             "arguments": [],
             "cardinality": "?"
@@ -3505,12 +3681,12 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "CrossReference",
               "type": {
-                "$ref": "#/rules@66"
+                "$ref": "#/rules@70"
               },
               "terminal": {
                 "$type": "RuleCall",
                 "rule": {
-                  "$ref": "#/rules@114"
+                  "$ref": "#/rules@118"
                 },
                 "arguments": []
               },
@@ -3532,7 +3708,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@62"
+                    "$ref": "#/rules@66"
                   },
                   "arguments": []
                 }
@@ -3551,7 +3727,7 @@ export const StatechartGrammar = (): Grammar =>
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@62"
+                        "$ref": "#/rules@66"
                       },
                       "arguments": []
                     }
@@ -3588,7 +3764,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -3682,7 +3858,7 @@ export const StatechartGrammar = (): Grammar =>
               {
                 "$type": "RuleCall",
                 "rule": {
-                  "$ref": "#/rules@71"
+                  "$ref": "#/rules@75"
                 },
                 "arguments": [],
                 "cardinality": "?"
@@ -3693,7 +3869,7 @@ export const StatechartGrammar = (): Grammar =>
                   {
                     "$type": "RuleCall",
                     "rule": {
-                      "$ref": "#/rules@74"
+                      "$ref": "#/rules@78"
                     },
                     "arguments": []
                   },
@@ -3704,7 +3880,7 @@ export const StatechartGrammar = (): Grammar =>
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@77"
+                        "$ref": "#/rules@81"
                       },
                       "arguments": []
                     }
@@ -3716,7 +3892,7 @@ export const StatechartGrammar = (): Grammar =>
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@78"
+                        "$ref": "#/rules@82"
                       },
                       "arguments": []
                     }
@@ -3728,7 +3904,7 @@ export const StatechartGrammar = (): Grammar =>
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@85"
+                        "$ref": "#/rules@89"
                       },
                       "arguments": []
                     }
@@ -3740,7 +3916,7 @@ export const StatechartGrammar = (): Grammar =>
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@87"
+                        "$ref": "#/rules@91"
                       },
                       "arguments": []
                     }
@@ -3752,7 +3928,7 @@ export const StatechartGrammar = (): Grammar =>
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@66"
+                        "$ref": "#/rules@70"
                       },
                       "arguments": []
                     }
@@ -3790,7 +3966,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -3805,7 +3981,7 @@ export const StatechartGrammar = (): Grammar =>
               {
                 "$type": "RuleCall",
                 "rule": {
-                  "$ref": "#/rules@74"
+                  "$ref": "#/rules@78"
                 },
                 "arguments": []
               },
@@ -3816,7 +3992,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@85"
+                    "$ref": "#/rules@89"
                   },
                   "arguments": []
                 }
@@ -3831,7 +4007,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@75"
+                "$ref": "#/rules@79"
               },
               "arguments": []
             }
@@ -3842,7 +4018,7 @@ export const StatechartGrammar = (): Grammar =>
               {
                 "$type": "RuleCall",
                 "rule": {
-                  "$ref": "#/rules@74"
+                  "$ref": "#/rules@78"
                 },
                 "arguments": []
               },
@@ -3853,7 +4029,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@75"
+                    "$ref": "#/rules@79"
                   },
                   "arguments": []
                 }
@@ -3865,7 +4041,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@85"
+                    "$ref": "#/rules@89"
                   },
                   "arguments": []
                 }
@@ -3901,7 +4077,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@120"
+                "$ref": "#/rules@124"
               },
               "arguments": []
             }
@@ -3920,7 +4096,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@120"
+                    "$ref": "#/rules@124"
                   },
                   "arguments": []
                 }
@@ -3950,7 +4126,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -3962,7 +4138,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@71"
+              "$ref": "#/rules@75"
             },
             "arguments": [],
             "cardinality": "?"
@@ -3974,7 +4150,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@66"
+                "$ref": "#/rules@70"
               },
               "arguments": []
             },
@@ -4007,7 +4183,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -4026,7 +4202,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@62"
+                    "$ref": "#/rules@66"
                   },
                   "arguments": []
                 }
@@ -4071,7 +4247,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@96"
+                "$ref": "#/rules@100"
               },
               "arguments": []
             }
@@ -4090,7 +4266,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@96"
+                    "$ref": "#/rules@100"
                   },
                   "arguments": []
                 }
@@ -4113,14 +4289,14 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@79"
+              "$ref": "#/rules@83"
             },
             "arguments": []
           },
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@86"
+              "$ref": "#/rules@90"
             },
             "arguments": []
           }
@@ -4152,7 +4328,7 @@ export const StatechartGrammar = (): Grammar =>
               "terminal": {
                 "$type": "RuleCall",
                 "rule": {
-                  "$ref": "#/rules@110"
+                  "$ref": "#/rules@114"
                 },
                 "arguments": []
               },
@@ -4167,7 +4343,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@80"
+                "$ref": "#/rules@84"
               },
               "arguments": []
             }
@@ -4187,14 +4363,14 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@81"
+              "$ref": "#/rules@85"
             },
             "arguments": []
           },
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@82"
+              "$ref": "#/rules@86"
             },
             "arguments": []
           }
@@ -4230,7 +4406,7 @@ export const StatechartGrammar = (): Grammar =>
               "terminal": {
                 "$type": "RuleCall",
                 "rule": {
-                  "$ref": "#/rules@110"
+                  "$ref": "#/rules@114"
                 },
                 "arguments": []
               },
@@ -4249,7 +4425,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@83"
+                "$ref": "#/rules@87"
               },
               "arguments": []
             },
@@ -4285,7 +4461,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@97"
+                    "$ref": "#/rules@101"
                   },
                   "arguments": []
                 }
@@ -4300,7 +4476,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@90"
+              "$ref": "#/rules@94"
             },
             "arguments": []
           }
@@ -4319,7 +4495,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@84"
+              "$ref": "#/rules@88"
             },
             "arguments": []
           },
@@ -4330,7 +4506,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@91"
+              "$ref": "#/rules@95"
             },
             "arguments": []
           }
@@ -4359,7 +4535,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@53"
+                "$ref": "#/rules@57"
               },
               "arguments": []
             }
@@ -4378,7 +4554,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@46"
+                    "$ref": "#/rules@50"
                   },
                   "arguments": []
                 }
@@ -4415,7 +4591,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@97"
+                    "$ref": "#/rules@101"
                   },
                   "arguments": []
                 }
@@ -4430,7 +4606,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@90"
+              "$ref": "#/rules@94"
             },
             "arguments": []
           }
@@ -4474,14 +4650,14 @@ export const StatechartGrammar = (): Grammar =>
                 {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@116"
+                    "$ref": "#/rules@120"
                   },
                   "arguments": []
                 },
                 {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@110"
+                    "$ref": "#/rules@114"
                   },
                   "arguments": []
                 }
@@ -4502,7 +4678,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@97"
+                    "$ref": "#/rules@101"
                   },
                   "arguments": []
                 }
@@ -4517,7 +4693,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@90"
+              "$ref": "#/rules@94"
             },
             "arguments": []
           }
@@ -4550,7 +4726,7 @@ export const StatechartGrammar = (): Grammar =>
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@110"
+                        "$ref": "#/rules@114"
                       },
                       "arguments": []
                     }
@@ -4566,7 +4742,7 @@ export const StatechartGrammar = (): Grammar =>
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@110"
+                        "$ref": "#/rules@114"
                       },
                       "arguments": []
                     }
@@ -4588,7 +4764,7 @@ export const StatechartGrammar = (): Grammar =>
                             "terminal": {
                               "$type": "RuleCall",
                               "rule": {
-                                "$ref": "#/rules@88"
+                                "$ref": "#/rules@92"
                               },
                               "arguments": []
                             }
@@ -4607,7 +4783,7 @@ export const StatechartGrammar = (): Grammar =>
                                 "terminal": {
                                   "$type": "RuleCall",
                                   "rule": {
-                                    "$ref": "#/rules@88"
+                                    "$ref": "#/rules@92"
                                   },
                                   "arguments": []
                                 }
@@ -4642,7 +4818,7 @@ export const StatechartGrammar = (): Grammar =>
                       "terminal": {
                         "$type": "RuleCall",
                         "rule": {
-                          "$ref": "#/rules@110"
+                          "$ref": "#/rules@114"
                         },
                         "arguments": []
                       },
@@ -4664,7 +4840,7 @@ export const StatechartGrammar = (): Grammar =>
                         "terminal": {
                           "$type": "RuleCall",
                           "rule": {
-                            "$ref": "#/rules@62"
+                            "$ref": "#/rules@66"
                           },
                           "arguments": []
                         }
@@ -4683,7 +4859,7 @@ export const StatechartGrammar = (): Grammar =>
                             "terminal": {
                               "$type": "RuleCall",
                               "rule": {
-                                "$ref": "#/rules@62"
+                                "$ref": "#/rules@66"
                               },
                               "arguments": []
                             }
@@ -4713,7 +4889,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@89"
+                "$ref": "#/rules@93"
               },
               "arguments": []
             },
@@ -4742,7 +4918,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -4758,7 +4934,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@62"
+                "$ref": "#/rules@66"
               },
               "arguments": []
             }
@@ -4807,7 +4983,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@97"
+                    "$ref": "#/rules@101"
                   },
                   "arguments": []
                 }
@@ -4846,7 +5022,7 @@ export const StatechartGrammar = (): Grammar =>
                             "terminal": {
                               "$type": "RuleCall",
                               "rule": {
-                                "$ref": "#/rules@114"
+                                "$ref": "#/rules@118"
                               },
                               "arguments": []
                             }
@@ -4862,7 +5038,7 @@ export const StatechartGrammar = (): Grammar =>
                             "terminal": {
                               "$type": "RuleCall",
                               "rule": {
-                                "$ref": "#/rules@83"
+                                "$ref": "#/rules@87"
                               },
                               "arguments": []
                             },
@@ -4877,7 +5053,7 @@ export const StatechartGrammar = (): Grammar =>
                       {
                         "$type": "RuleCall",
                         "rule": {
-                          "$ref": "#/rules@91"
+                          "$ref": "#/rules@95"
                         },
                         "arguments": []
                       }
@@ -4891,14 +5067,14 @@ export const StatechartGrammar = (): Grammar =>
                   {
                     "$type": "RuleCall",
                     "rule": {
-                      "$ref": "#/rules@93"
+                      "$ref": "#/rules@97"
                     },
                     "arguments": []
                   },
                   {
                     "$type": "RuleCall",
                     "rule": {
-                      "$ref": "#/rules@94"
+                      "$ref": "#/rules@98"
                     },
                     "arguments": [],
                     "cardinality": "?"
@@ -4908,7 +5084,7 @@ export const StatechartGrammar = (): Grammar =>
               {
                 "$type": "RuleCall",
                 "rule": {
-                  "$ref": "#/rules@94"
+                  "$ref": "#/rules@98"
                 },
                 "arguments": []
               }
@@ -4937,7 +5113,7 @@ export const StatechartGrammar = (): Grammar =>
               {
                 "$type": "RuleCall",
                 "rule": {
-                  "$ref": "#/rules@91"
+                  "$ref": "#/rules@95"
                 },
                 "arguments": []
               }
@@ -4949,14 +5125,14 @@ export const StatechartGrammar = (): Grammar =>
               {
                 "$type": "RuleCall",
                 "rule": {
-                  "$ref": "#/rules@93"
+                  "$ref": "#/rules@97"
                 },
                 "arguments": []
               },
               {
                 "$type": "RuleCall",
                 "rule": {
-                  "$ref": "#/rules@94"
+                  "$ref": "#/rules@98"
                 },
                 "arguments": [],
                 "cardinality": "?"
@@ -4966,7 +5142,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@94"
+              "$ref": "#/rules@98"
             },
             "arguments": []
           }
@@ -4985,7 +5161,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@92"
+              "$ref": "#/rules@96"
             },
             "arguments": []
           },
@@ -5002,7 +5178,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@93"
+              "$ref": "#/rules@97"
             },
             "arguments": [],
             "cardinality": "?"
@@ -5010,7 +5186,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@94"
+              "$ref": "#/rules@98"
             },
             "arguments": [],
             "cardinality": "?"
@@ -5034,12 +5210,12 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "CrossReference",
               "type": {
-                "$ref": "#/rules@66"
+                "$ref": "#/rules@70"
               },
               "terminal": {
                 "$type": "RuleCall",
                 "rule": {
-                  "$ref": "#/rules@114"
+                  "$ref": "#/rules@118"
                 },
                 "arguments": []
               },
@@ -5061,7 +5237,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@62"
+                    "$ref": "#/rules@66"
                   },
                   "arguments": []
                 }
@@ -5080,7 +5256,7 @@ export const StatechartGrammar = (): Grammar =>
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@62"
+                        "$ref": "#/rules@66"
                       },
                       "arguments": []
                     }
@@ -5122,7 +5298,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@95"
+                "$ref": "#/rules@99"
               },
               "arguments": []
             }
@@ -5141,7 +5317,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@95"
+                    "$ref": "#/rules@99"
                   },
                   "arguments": []
                 }
@@ -5176,7 +5352,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@96"
+                "$ref": "#/rules@100"
               },
               "arguments": []
             }
@@ -5195,7 +5371,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@96"
+                    "$ref": "#/rules@100"
                   },
                   "arguments": []
                 }
@@ -5221,7 +5397,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@110"
+                "$ref": "#/rules@114"
               },
               "arguments": []
             }
@@ -5237,7 +5413,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@62"
+                "$ref": "#/rules@66"
               },
               "arguments": []
             }
@@ -5290,7 +5466,7 @@ export const StatechartGrammar = (): Grammar =>
                       "terminal": {
                         "$type": "RuleCall",
                         "rule": {
-                          "$ref": "#/rules@110"
+                          "$ref": "#/rules@114"
                         },
                         "arguments": []
                       },
@@ -5312,7 +5488,7 @@ export const StatechartGrammar = (): Grammar =>
                   "terminal": {
                     "$type": "RuleCall",
                     "rule": {
-                      "$ref": "#/rules@110"
+                      "$ref": "#/rules@114"
                     },
                     "arguments": []
                   },
@@ -5336,7 +5512,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@62"
+                    "$ref": "#/rules@66"
                   },
                   "arguments": []
                 }
@@ -5355,7 +5531,7 @@ export const StatechartGrammar = (): Grammar =>
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@62"
+                        "$ref": "#/rules@66"
                       },
                       "arguments": []
                     }
@@ -5385,14 +5561,14 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@98"
+              "$ref": "#/rules@102"
             },
             "arguments": []
           },
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@99"
+              "$ref": "#/rules@103"
             },
             "arguments": []
           }
@@ -5424,7 +5600,7 @@ export const StatechartGrammar = (): Grammar =>
               "terminal": {
                 "$type": "RuleCall",
                 "rule": {
-                  "$ref": "#/rules@110"
+                  "$ref": "#/rules@114"
                 },
                 "arguments": []
               },
@@ -5451,7 +5627,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@100"
+              "$ref": "#/rules@104"
             },
             "arguments": []
           },
@@ -5483,7 +5659,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@100"
+                    "$ref": "#/rules@104"
                   },
                   "arguments": []
                 }
@@ -5510,7 +5686,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@101"
+              "$ref": "#/rules@105"
             },
             "arguments": []
           },
@@ -5542,7 +5718,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@101"
+                    "$ref": "#/rules@105"
                   },
                   "arguments": []
                 }
@@ -5569,21 +5745,21 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@103"
+              "$ref": "#/rules@107"
             },
             "arguments": []
           },
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@102"
+              "$ref": "#/rules@106"
             },
             "arguments": []
           },
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@104"
+              "$ref": "#/rules@108"
             },
             "arguments": []
           }
@@ -5610,7 +5786,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@99"
+                "$ref": "#/rules@103"
               },
               "arguments": []
             }
@@ -5656,7 +5832,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@101"
+                "$ref": "#/rules@105"
               },
               "arguments": []
             }
@@ -5685,7 +5861,7 @@ export const StatechartGrammar = (): Grammar =>
               "terminal": {
                 "$type": "RuleCall",
                 "rule": {
-                  "$ref": "#/rules@110"
+                  "$ref": "#/rules@114"
                 },
                 "arguments": []
               },
@@ -5707,7 +5883,7 @@ export const StatechartGrammar = (): Grammar =>
                 "terminal": {
                   "$type": "RuleCall",
                   "rule": {
-                    "$ref": "#/rules@62"
+                    "$ref": "#/rules@66"
                   },
                   "arguments": []
                 }
@@ -5726,7 +5902,7 @@ export const StatechartGrammar = (): Grammar =>
                     "terminal": {
                       "$type": "RuleCall",
                       "rule": {
-                        "$ref": "#/rules@62"
+                        "$ref": "#/rules@66"
                       },
                       "arguments": []
                     }
@@ -5756,21 +5932,21 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@106"
+              "$ref": "#/rules@110"
             },
             "arguments": []
           },
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@107"
+              "$ref": "#/rules@111"
             },
             "arguments": []
           },
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@108"
+              "$ref": "#/rules@112"
             },
             "arguments": []
           }
@@ -5790,7 +5966,7 @@ export const StatechartGrammar = (): Grammar =>
         "terminal": {
           "$type": "RuleCall",
           "rule": {
-            "$ref": "#/rules@120"
+            "$ref": "#/rules@124"
           },
           "arguments": []
         }
@@ -5822,7 +5998,7 @@ export const StatechartGrammar = (): Grammar =>
             "terminal": {
               "$type": "RuleCall",
               "rule": {
-                "$ref": "#/rules@119"
+                "$ref": "#/rules@123"
               },
               "arguments": []
             }
@@ -5843,7 +6019,7 @@ export const StatechartGrammar = (): Grammar =>
         "terminal": {
           "$type": "RuleCall",
           "rule": {
-            "$ref": "#/rules@109"
+            "$ref": "#/rules@113"
           },
           "arguments": []
         }
@@ -5883,7 +6059,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@111"
+              "$ref": "#/rules@115"
             },
             "arguments": []
           },
@@ -5907,7 +6083,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@118"
+              "$ref": "#/rules@122"
             },
             "arguments": []
           },
@@ -5978,7 +6154,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@117"
+              "$ref": "#/rules@121"
             },
             "arguments": []
           },
@@ -5997,7 +6173,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@44"
+              "$ref": "#/rules@45"
             },
             "arguments": []
           }
@@ -6017,7 +6193,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@110"
+              "$ref": "#/rules@114"
             },
             "arguments": []
           },
@@ -6041,7 +6217,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@112"
+              "$ref": "#/rules@116"
             },
             "arguments": []
           },
@@ -6065,7 +6241,7 @@ export const StatechartGrammar = (): Grammar =>
           {
             "$type": "RuleCall",
             "rule": {
-              "$ref": "#/rules@112"
+              "$ref": "#/rules@116"
             },
             "arguments": []
           },
@@ -6079,7 +6255,7 @@ export const StatechartGrammar = (): Grammar =>
               {
                 "$type": "RuleCall",
                 "rule": {
-                  "$ref": "#/rules@113"
+                  "$ref": "#/rules@117"
                 },
                 "arguments": []
               }

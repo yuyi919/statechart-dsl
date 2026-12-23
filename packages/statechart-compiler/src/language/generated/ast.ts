@@ -49,6 +49,7 @@ export type StatechartKeywordNames =
   | "choice"
   | "collect"
   | "context"
+  | "count"
   | "data"
   | "deep"
   | "delays"
@@ -695,6 +696,12 @@ export const EventTransitionBody = {
 
 export function isEventTransitionBody(item: unknown): item is EventTransitionBody {
   return reflection.isInstance(item, EventTransitionBody.$type)
+}
+
+export type ExplicitResultStrategy = "collect" | "first" | "max" | "sum"
+
+export function isExplicitResultStrategy(item: unknown): item is ExplicitResultStrategy {
+  return item === "first" || item === "collect" || item === "sum" || item === "max"
 }
 
 export interface FactDecl extends langium.AstNode {
@@ -1581,7 +1588,7 @@ export interface RuleArm extends langium.AstNode {
   readonly $container: RulesetDecl
   readonly $type: "RuleArm"
   condition?: RuleExpr
-  result: ValueExpr
+  result?: ValueExpr
   wildcard: boolean
 }
 
@@ -1672,7 +1679,7 @@ export interface RulesetDecl extends langium.AstNode {
   legacyFailure?: string
   name: Identifier
   returnType: TypeExpr
-  strategy?: RuleStrategy
+  strategy?: "count" | ExplicitResultStrategy
 }
 
 export const RulesetDecl = {
@@ -1704,10 +1711,10 @@ export function isRulesetGuard(item: unknown): item is RulesetGuard {
   return reflection.isInstance(item, RulesetGuard.$type)
 }
 
-export type RuleStrategy = "collect" | "first" | "max" | "sum"
+export type RuleStrategy = "count" | ExplicitResultStrategy
 
 export function isRuleStrategy(item: unknown): item is RuleStrategy {
-  return item === "first" || item === "collect" || item === "sum" || item === "max"
+  return isExplicitResultStrategy(item) || item === "count"
 }
 
 export interface RuleUnaryNot extends langium.AstNode {
@@ -3181,6 +3188,7 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         },
         result: {
           name: RuleArm.result,
+          optional: true,
         },
         wildcard: {
           name: RuleArm.wildcard,
@@ -3258,6 +3266,7 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         arms: {
           name: RulesetDecl.arms,
           defaultValue: [],
+          optional: true,
         },
         failure: {
           name: RulesetDecl.failure,

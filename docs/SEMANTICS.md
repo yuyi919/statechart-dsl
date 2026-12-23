@@ -1,8 +1,8 @@
 # 从输入到查询
 
 1. 浏览器先解析、链接、校验。lexer 和 parser 的错误已经进入 Langium 文档诊断。对外行列从 1 开始，结束列指向末字符之后的位置。有诊断码时，浏览器和 CLI JSON 通过 `code` 返回。无效更新保留当前 bundle 和版本，成功更新可回滚。事件路径按本机事件参数并集校验。若能确定某种事件会在命中臂缺少必填字段，校验器发出警告，运行时仍检查实际值。
-2. 本轮 facts 按依赖顺序计算，环为错误。条件按声明顺序匹配。first 取首项，collect 保留重复项，sum 累加，max 在实际命中值中取最大。无命中默认值及警告详见[语法手册](DSL-SYNTAX.md)。显式兜底在轨迹中可见。
-3. `toReasonerFacts` 返回待转换的种子。sum 的 25 和 15 对应一条 40 和两条贡献，max 也保留未胜出的贡献。无命中时 sum 依然导出 0。collect 空数组没有主事实。不可表示的值抛出 TypeError，保留求值轨迹。
+2. 本轮 facts 按依赖顺序计算，环为错误。条件按声明顺序匹配。first 取首项，collect 保留重复项，sum 累加，max 在实际命中值中取最大，count 统计命中的条件臂。无命中默认值及警告详见[语法手册](DSL-SYNTAX.md)。显式兜底在轨迹中可见。
+3. `toReasonerFacts` 返回待转换的种子。sum 的 25 和 15 对应一条 40 和两条贡献，max 也保留未胜出的贡献。count 每条命中贡献 1，即使两个条件相同也保留各自的 ruleId。无命中时 sum 和 count 依然导出 0。collect 空数组没有主事实。不可表示的值抛出 TypeError，保留求值轨迹。
 4. 宿主决定何时将标量转换为 Term 并断言。事实库不自动同步规则版本。物化后 alice 的三条 withdraw 路径与 bob 的一条路径默认产生两个结论。`dedupe: "none"` 逐路径返回。在两次 `stopReason` 都是 `exhausted` 时比较答案集合。主证明取首次发现者。
 5. `collectProofFactIds` 提取证明叶节点，`collectBaseEvidenceIds` 要使用同一事实库。缺失与环路见 `unresolvedIds`。撤回不自动清除下游物化结果。
 

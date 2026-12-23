@@ -91,7 +91,7 @@ test("MCP system prompt sections compose into a working machine", async () => {
 
 test("MCP manual complete program and contextual fragments validate", async () => {
   const parts = await guide("full-manual", "../../docs/DSL-SYNTAX.md")
-  expect(parts).toHaveLength(17)
+  expect(parts).toHaveLength(18)
   const [
     full,
     strategyNames,
@@ -100,6 +100,7 @@ test("MCP manual complete program and contextual fragments validate", async () =
     facts,
     counts,
     arm,
+    signals,
     match,
     parallel,
     expense,
@@ -135,6 +136,17 @@ test("MCP manual complete program and contextual fragments validate", async () =
     expect(rules.evalRule_moodTags({ context, event: { type: "RESET" } })).toEqual(["neutral"])
   }
   await valid(`machine Counts { events { A(n: number) B } ${counts} }`)
+  const rules = await compileFixture<{
+    evalRule_count(input: unknown): number
+    evalRule_equivalent(input: unknown): number
+  }>(signals!, "v6")
+  for (const score of [69, 70]) {
+    for (const repeat of [true, false]) {
+      const input = { context: {}, event: { type: "REPORT", score, repeat } }
+      expect(rules.evalRule_count(input)).toBe(Number(score >= 70) + Number(repeat))
+      expect(rules.evalRule_count(input)).toBe(rules.evalRule_equivalent(input))
+    }
+  }
   await valid(`data Tone { Harsh(level:number) }
  machine Check { events { MSG(kind:string,intensity:number) } context { tone:Tone trust:number }
  ${facts} ruleset severity strategy max -> number { ${arm} } }`)

@@ -17,7 +17,7 @@
 | 求值错误                          | 缺少必填载荷、first 零命中或超出步数预算时求值中止，不产生业务结果。                                      |
 | 单轮派生事实                      | `facts` 从本轮 context、event 和其他派生项算出，随本次求值结束，不自动进入事实库。                        |
 | Evaluation Result · 规范求值结果  | `evaluation.value`。例如 sum 得到 40，collect 保留有序重复值。                                            |
-| Rule Contribution · 规则分支贡献  | sum 或 max 的非兜底命中。25 和 15 分别有自己的 ruleId。                                                   |
+| Rule Contribution · 规则分支贡献  | sum、max 或 count 的非兜底命中。count 各臂均贡献 1，按 ruleId 区分。                                      |
 | 事实种子                          | `toReasonerFacts` 从本轮轨迹导出的谓词、参数及来源等数据，由宿主决定是否转换并入库。                      |
 | 持久事实                          | FactBase 中独立编号的记录，跨查询存在，直到显式撤回或丢弃实例。当前只驻留内存。                           |
 | 查询绑定                          | 一条解中查询变量到 Term 的映射，例如 x 绑定 alice。                                                       |

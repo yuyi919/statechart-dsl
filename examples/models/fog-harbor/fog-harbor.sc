@@ -30,12 +30,12 @@ machine FogHarbor {
   }
   output: JournalEntry
 
-  ruleset progress strategy sum -> number {
-    | ctx.dockClue is Option.Some(_) => 1
-    | ctx.boatClue is Option.Some(_) => 1
-    | ctx.message is Option.Some(_) => 1
-    | ctx.chart is Option.Some(_) => 1
-    | ctx.distress is Option.Some(_) => 1
+  ruleset progress strategy count -> number {
+    | ctx.dockClue is Option.Some(_)
+    | ctx.boatClue is Option.Some(_)
+    | ctx.message is Option.Some(_)
+    | ctx.chart is Option.Some(_)
+    | ctx.distress is Option.Some(_)
   }
   ruleset objective -> JournalEntry {
     | ctx.dockClue is Option.None and ctx.boatClue is Option.None => JournalEntry.Objective("搜集识别码", "调查码头和船坞，先去哪一处都行。")

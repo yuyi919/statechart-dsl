@@ -61,7 +61,7 @@
 ## StateClause 扩展与验证边界
 
 - `outline` 与 MCP 的 `outline_sc` 共享[结构检查](../CONTRIBUTING.md#读取结构投影)。只为可用纯数据表达的简单扁平机器提供 JSON 定义，`dataOnly` 不代表已验证宿主行为。需要实现槽时，诊断指出名称与源码位置。见[真实 Actor 对照](../packages/statechart-compiler/tests/structure.test.ts)。
-- [订单风控](../examples/models/basics/risk-order.sc)和[情绪输入](../examples/models/basics/emotion-intake.sc)使用 facts、ruleset 及模式匹配。[规则生成器](../packages/statechart-compiler/src/v6/rules.ts)支持 first、collect、sum、max。每次进入 `match` 决策只求值一次，分支判断和动作绑定复用同一结果。不同决策各自求值。
+- [订单风控](../examples/models/basics/risk-order.sc)和[情绪输入](../examples/models/basics/emotion-intake.sc)使用 facts、ruleset 及模式匹配。[规则生成器](../packages/statechart-compiler/src/v6/rules.ts)支持 first、collect、sum、max 和 [count](../examples/models/fog-harbor/fog-harbor.sc)。v5 拒绝 count，需要回退时将每个条件改为 `sum` 的 `条件 => 1`。每次进入 `match` 决策只求值一次，分支判断和动作绑定复用同一结果。不同决策各自求值。
 - [订单校验](../examples/models/features/order-check.sc)用 `choice` 解构嵌套的查询结果与业务错误。内建泛型、名义 `error` 和 first 的 `fails` 签名要求 v6。v5 也拒绝生成调用结果匹配和分支 `where`。两种目标都禁止覆盖内建类型。
 - [静态诊断](../packages/statechart-compiler/tests/machine-values.test.ts)检查机器输入、赋值与终态结果，重复写键报错，转移动作读取同一补丁写入的字段时警告。显式 v5 拒绝这些新增语法以及[状态输入与约束](DSL-SYNTAX.md#状态输入与-typestate-约束)、[纯路由与容器完成](DSL-SYNTAX.md#纯路由与容器完成)、[声明式控制流](DSL-SYNTAX.md#超时无目标转移重入与历史)、[内部事件与对外通知](DSL-SYNTAX.md#公开事件内部事件与对外通知)及[命名延迟](DSL-SYNTAX.md#操作契约与命名延迟)。
 - [规则差分测试](../packages/statechart-compiler/tests/rule-differential.test.ts)对照 AOT 与[浏览器解释器](../packages/statechart-compiler/src/runtime/live-rules.ts)。函数式机器导出含 `@code` 的 JSON 后，XState CLI 返回 `EVALUATOR_REQUIRED`。复现纯数据对照、类型正负例与 Actor 轨迹见[四层验证](../CONTRIBUTING.md#xstate-v6-四层验证)。

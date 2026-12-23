@@ -370,6 +370,13 @@ function collectItemType(type: TypeIR, types: TypeDeclIR[]): TypeIR {
   return current.kind === "array" ? current.element : type
 }
 
+const aggregateValue = {
+  collect: "$matched.map(m => m.result)",
+  count: "$matched.length",
+  sum: "$matched.reduce((a,m) => a + globalThis.Number(m.result), 0)",
+  max: "$matched.length ? $matched.reduce((a,m) => globalThis.Number(m.result) > a ? globalThis.Number(m.result) : a, globalThis.Number($matched[0]!.result)) : 0",
+}
+
 function emitMachineRules(machine: MachineIR, types: TypeDeclIR[]) {
   const { name } = machine
   const context = `$${name}Context`
@@ -440,17 +447,15 @@ ${first ? `return { ...$base, value: $result, matchedArms: [${trace}] }` : `$mat
     if (!first && fallback >= 0) checks.push(arm(fallback))
     if (first && stop < 0)
       checks.push(`throw new globalThis.Error("Non-exhaustive ruleset: ${rule.name}")`)
-    const aggregate =
-      strategy === "collect"
-        ? "$matched.map(m => m.result)"
-        : strategy === "sum"
-          ? "$matched.reduce((a,m) => a + globalThis.Number(m.result), 0)"
-          : "$matched.length ? $matched.reduce((a,m) => globalThis.Number(m.result) > a ? globalThis.Number(m.result) : a, globalThis.Number($matched[0]!.result)) : 0"
-    return `function ${fn}WithTrace({context,event}: ${input}): $Trace<${resultType}, ${item}, globalThis.ReturnType<typeof computeFacts>> {
+    // A new count rule must not widen the strategy union on other public rules.
+    const trace = `$Trace<${resultType}, ${item}, globalThis.ReturnType<typeof computeFacts>>`
+    const traceType =
+      strategy === "count" ? `globalThis.Omit<${trace}, "strategy"> & { strategy: "count" }` : trace
+    return `function ${fn}WithTrace({context,event}: ${input}): ${traceType} {
 const facts = computeFacts({context,event})
 const $base = { ruleset: "${rule.name}", strategy: "${strategy}", facts } as const
 ${first ? "" : `const $matched: $Arm<${item}>[] = []`}
-${checks.join("\n")}${first ? "" : `\nreturn { ...$base, value: ${aggregate}, matchedArms: $matched }`}
+${checks.join("\n")}${first ? "" : `\nreturn { ...$base, value: ${aggregateValue[strategy]}, matchedArms: $matched }`}
 }
 function ${fn}(input: ${input}): ${resultType} { return ${fn}WithTrace(input).value }`
   }

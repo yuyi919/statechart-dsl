@@ -1,0 +1,62 @@
+import assert from "node:assert/strict"
+import { createActor, toPromise } from "xstate"
+import { Effect } from "effect"
+import { createEffectActor, join, send } from "@xstate/effect"
+import { implementCounter, rulesCounter as pure } from "./src/index.js"
+import { implementCounterEffect, rulesCounter as effect } from "./src/effect.js"
+import { Option, rulesCounter, rulesFogHarbor, rulesReference } from "./src/rules.js"
+
+assert.equal(pure, rulesCounter)
+assert.equal(effect, rulesCounter)
+
+// Every combination of the original five clues, including an empty string payload.
+for (let mask = 0; mask < 32; ++mask) {
+  const clue = (i: number) => mask & (1 << i) ? Option.Some("") : Option.None
+  const context = {
+    dockClue: clue(0), boatClue: clue(1), message: clue(2),
+    chart: clue(3), distress: clue(4), feedback: "",
+  }
+  const trace = rulesFogHarbor.evalRule_progressWithTrace({ context, event: { type: "INSPECT" } })
+  const hits = [0, 1, 2, 3, 4].filter(i => mask & (1 << i))
+  assert.equal(trace.strategy, "count")
+  assert.equal(trace.value, hits.length)
+  assert.deepEqual(trace.matchedArms, hits.map(armIndex => ({
+    armIndex, ruleId: "progress#" + armIndex, wildcard: false, bindings: {}, result: 1,
+  })))
+}
+
+for (const [repeat, value, indices, state] of [
+  [false, 0, [], "Empty"],
+  [false, 7, [2], "One"],
+  [true, -2, [0, 1], "Two"],
+  [true, 3, [0, 1, 2], "All"],
+] as const) {
+  const event = { type: "CHECK", repeat, value } as const
+  const input = { context: {}, event }
+  const trace = rulesCounter.evalRule_countWithTrace(input)
+  const reference = rulesReference.evalRule_countWithTrace(input)
+  // Adding a sibling machine with count must not widen an old rule's contract.
+  const legacyStrategy: "first" | "sum" | "max" | "collect" = reference.strategy
+  const strategy: "count" = trace.strategy
+  const total: number = rulesCounter.evalRule_count(input)
+  assert.equal(total, indices.length)
+  assert.equal(strategy, "count")
+  assert.equal(legacyStrategy, "sum")
+  assert.deepEqual(trace, { ...reference, strategy: "count" })
+  assert.deepEqual(trace.facts, { repeat })
+  assert.deepEqual(trace.matchedArms, indices.map((armIndex) => ({
+    armIndex, ruleId: "count#" + armIndex, wildcard: false,
+    bindings: armIndex === 2 ? { value } : {}, result: 1,
+  })))
+
+  const actor = createActor(implementCounter({})).start()
+  actor.send(event)
+  await toPromise(actor)
+  assert.equal(actor.getSnapshot().value, state)
+  await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const worker = yield* createEffectActor(implementCounterEffect({}))
+    yield* send(worker, event)
+    yield* join(worker)
+    assert.equal(worker.getSnapshot().value, state)
+  })))
+}

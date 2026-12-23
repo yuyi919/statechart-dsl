@@ -25,12 +25,13 @@ import {
   type RuleArm,
   type RuleExpr,
   type RulesetDecl,
+  type RuleStrategy,
   type ValueExpr,
 } from "../language/generated/ast.js"
 import { compileMachineToMermaid } from "../language/mermaid.js"
 import { createStatechartServices, type StatechartServices } from "../language/statechart-module.js"
 
-export type RuleStrategyKind = "first" | "collect" | "sum" | "max"
+export type RuleStrategyKind = RuleStrategy
 
 export interface LiveDiagnostic {
   readonly code?: string | number
@@ -443,7 +444,7 @@ function createImmutableRuleBundle(
     }
     const budget: StepBudget = { count: 0, maxSteps }
     const facts = computeFactsWithBudget(input, budget)
-    const strategy = (ruleset.strategy ?? "first") as RuleStrategyKind
+    const strategy = ruleset.strategy ?? "first"
 
     if (strategy === "first") {
       for (let i = 0; i < ruleset.arms.length; i++) {
@@ -500,7 +501,7 @@ function createImmutableRuleBundle(
 
     if (matchedArms.length === 0 && fallbackArm) {
       tick(budget)
-      const fallbackVal = evaluateValueExpr(fallbackArm.arm.result, input, facts, {}, types, budget)
+      const fallbackVal = evaluateRuleResult(fallbackArm.arm, input, facts, {}, types, budget)
       matchedArms.push(
         Object.freeze({
           armIndex: fallbackArm.index,
@@ -516,6 +517,8 @@ function createImmutableRuleBundle(
     let value: unknown
     if (strategy === "collect") {
       value = matchedArms.map((m) => m.result)
+    } else if (strategy === "count") {
+      value = matchedArms.length
     } else if (strategy === "sum") {
       value = matchedArms.reduce((acc, m) => acc + Number(m.result), 0)
     } else {
@@ -576,6 +579,23 @@ function evaluateFactExpr(
   return evaluateRuleExpr(fact.expr, input, facts, {}, types, budget)
 }
 
+function evaluateRuleResult(
+  arm: RuleArm,
+  input: LiveEvalInput,
+  facts: Record<string, unknown>,
+  bindings: Record<string, unknown>,
+  types: LiveTypes,
+  budget: StepBudget,
+): unknown {
+  if (arm.$container.strategy === "count") {
+    // Charge exactly the same step as the literal in a sum arm ending in => 1.
+    tick(budget)
+    return 1
+  }
+  if (!arm.result) throw new Error(`Missing result in ruleset '${arm.$container.name}'.`)
+  return evaluateValueExpr(arm.result, input, facts, bindings, types, budget)
+}
+
 function evaluateRuleArm(
   arm: RuleArm,
   input: LiveEvalInput,
@@ -584,7 +604,7 @@ function evaluateRuleArm(
   budget: StepBudget,
 ): { matched: boolean; bindings: Record<string, unknown>; value?: unknown } {
   if (arm.wildcard) {
-    const value = evaluateValueExpr(arm.result, input, facts, {}, types, budget)
+    const value = evaluateRuleResult(arm, input, facts, {}, types, budget)
     return { matched: true, bindings: {}, value }
   }
   if (!arm.condition) {
@@ -603,7 +623,7 @@ function evaluateRuleArm(
       const passed = evaluateRuleExpr(direct.whereClause, input, facts, bindings, types, budget)
       if (!passed) return { matched: false, bindings: {} }
     }
-    const value = evaluateValueExpr(arm.result, input, facts, bindings, types, budget)
+    const value = evaluateRuleResult(arm, input, facts, bindings, types, budget)
     return { matched: true, bindings, value }
   }
 
@@ -611,7 +631,7 @@ function evaluateRuleArm(
   if (!matched) {
     return { matched: false, bindings: {} }
   }
-  const value = evaluateValueExpr(arm.result, input, facts, {}, types, budget)
+  const value = evaluateRuleResult(arm, input, facts, {}, types, budget)
   return { matched: true, bindings: {}, value }
 }
 

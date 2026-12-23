@@ -153,15 +153,30 @@ Param:
 
 // Lightweight Pattern-Matching Ruleset with Multi-Hit Strategy
 RulesetDecl:
-    'ruleset' name=Identifier ('strategy' strategy=RuleStrategy)? '->' returnType=TypeExpr FailureClause? '{'
-        arms+=RuleArm+
-    '}';
+    'ruleset' name=Identifier (
+        'strategy' strategy='count' RuleReturn '{' arms+=FirstCountArm arms+=CountArm* '}'
+        | ('strategy' strategy=ExplicitResultStrategy)? RuleReturn '{' arms+=RuleArm+ '}'
+    );
+
+fragment RuleReturn:
+    '->' returnType=TypeExpr FailureClause?;
 
 RuleStrategy returns string:
+    ExplicitResultStrategy | 'count';
+
+ExplicitResultStrategy returns string:
     'first' | 'collect' | 'sum' | 'max';
 
 RuleArm:
     '|'? (wildcard?='_' | condition=RuleExpr) '=>' result=ValueExpr;
+
+// Without a result, an adjacent parenthesized condition could become a
+// constructor argument. Keep every separator inside its arm's source span.
+FirstCountArm infers RuleArm:
+    '|'? condition=RuleExpr;
+
+CountArm infers RuleArm:
+    '|' condition=RuleExpr;
 
 RuleExpr infers RuleExpr:
     RuleOrExpr;

@@ -326,9 +326,12 @@ const $rulesFogHarbor = /*#__PURE__*/ (() => {
   function evalRule_progressWithTrace({
     context,
     event,
-  }: $FogHarborRouterInput): $Trace<number, number, globalThis.ReturnType<typeof computeFacts>> {
+  }: $FogHarborRouterInput): globalThis.Omit<
+    $Trace<number, number, globalThis.ReturnType<typeof computeFacts>>,
+    "strategy"
+  > & { strategy: "count" } {
     const facts = computeFacts({ context, event })
-    const $base = { ruleset: "progress", strategy: "sum", facts } as const
+    const $base = { ruleset: "progress", strategy: "count", facts } as const
     const $matched: $Arm<number>[] = []
     {
       const $subject = $field(context, "dockClue")
@@ -395,11 +398,7 @@ const $rulesFogHarbor = /*#__PURE__*/ (() => {
         })
       }
     }
-    return {
-      ...$base,
-      value: $matched.reduce((a, m) => a + globalThis.Number(m.result), 0),
-      matchedArms: $matched,
-    }
+    return { ...$base, value: $matched.length, matchedArms: $matched }
   }
   function evalRule_progress(input: $FogHarborRouterInput): number {
     return evalRule_progressWithTrace(input).value

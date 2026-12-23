@@ -15,7 +15,7 @@ Names are case-sensitive ASCII identifiers matching `[A-Za-z_][A-Za-z0-9_]*`, ex
 
 Paths also admit `facts` as a segment and `type` after a dot, as in `facts.ready` and `event.type`.
 
-The contextual words `input output assign choice tags timeout history deep shallow reenter internalEvents emitted raise emit services fails delays error requires` can serve as names. So can **all five** of `strategy first collect sum max`. For example, `ruleset max strategy first -> number { _ => ctx.first }` reads a numeric field named `first`. The old spelling `failure` remains a valid name.
+The contextual words `input output assign choice tags timeout history deep shallow reenter internalEvents emitted raise emit services fails delays error requires` can serve as names. The same applies to `strategy first collect sum max count`. For example, `ruleset max strategy first -> number { _ => ctx.first }` reads a numeric field named `first`. The old spelling `failure` remains a valid name.
 
 Keep generated TypeScript bindings clear of JS and TS reserved names. Avoid Object prototype keys such as `toString` and `constructor` for states, events, operations and delays. Generation checks additional restrictions beyond parsing.
 
@@ -85,16 +85,19 @@ Patterns work recursively in `is` and `match`.
 
 Declare each fact once inside `facts { high = event.score >= ctx.limit }`. Dependencies through `facts.name` are sorted automatically. Forward references work, missing names and cycles fail. Values are recomputed for each evaluation. Store persistent history in context.
 
-Write `ruleset name strategy first -> T { | condition => value | _ => fallback }`. Branch bars are optional. Use at least one arm, a unique ruleset name and at most one trailing fallback. Avoid `rule_contribution` and the prefix `fact_`. In [Triage](../examples/triage.sc), try inputs that satisfy both, one and neither condition.
+Write `ruleset name strategy first -> T { | condition => value | _ => fallback }`. Prefer `|` before each arm. Use at least one arm and a unique ruleset name. Only the four strategies with explicit results allow a single trailing fallback. Avoid `rule_contribution` and the prefix `fact_`. In [Triage](../examples/triage.sc), try inputs that satisfy both, one and neither condition.
 
 | Strategy          | Result                                                                                                                                                   | No conditional hit without fallback                                    |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | `first` (default) | First matching value in source order                                                                                                                     | Warning at declaration, throws on a miss, invalid as a choice selector |
 | `collect`         | All matching values in order, including duplicates. Both `-> string` and `-> string[]` take string arms and return an array. Strip just one array layer. | `[]`                                                                   |
 | `sum`             | Add matching numbers. Declare exactly `-> number`.                                                                                                       | `0`                                                                    |
+| `count`           | One unit per matching condition, including repeats. Declare exactly `-> number`.                                                                         | `0` and no matched arms                                                |
 | `max`             | Largest matching number. Declare exactly `-> number`.                                                                                                    | Warning at declaration, `0` on a miss                                  |
 
-For the last three strategies a wildcard supplies a value **only on a miss**. A collect fallback contributes one array element. Neither fallback nor default competes with a negative maximum. Explicit fallback records a wildcard trace. A default leaves the match list empty.
+Write `ruleset count strategy count -> number { | facts.high | event.repeat }`. Only the first `|` may be omitted. A newline cannot separate count arms. Never add `=>`, `fails` or a top-level `_`. Patterns such as `is Option.Some(_)` and `where` conditions work. The trace preserves source order, zero-based rule IDs (`count#0`, `count#1`), facts and bindings. Each hit has `result: 1`. To route on the total, use `on REPORT -> match count { 2 => Review _ => Skip }` with those states declared. For weights, a custom default or v5 generation use `sum` with explicit values instead.
+
+For `collect`, `sum` and `max` a wildcard supplies a value **only on a miss**. A collect fallback contributes one array element. Neither fallback nor default competes with a negative maximum. Explicit fallback records a wildcard trace. A default leaves the match list empty.
 
 Only `first` supports `-> T fails E`, equivalent to `-> Result<T, E>`. Each arm must supply the whole Result, for example `Result.Err(Timeout())`, `Result.Ok(10)` or an already typed result. There is no implicit `Ok` wrapping. An `Err` counts as a hit. To collect multiple results use explicit `strategy collect -> Result<T, E>`. Rules cannot trigger `onError`.
 

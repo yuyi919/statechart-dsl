@@ -40,7 +40,7 @@ test("CLI models lower to one serializable module with traceable declarations an
   docs.push(harbor!)
   const game = compileModuleIR(harbor!.parseResult.value)
   expect(game.machines.map((m) => m.name)).toEqual(["FogHarbor"])
-  expect(excerpt(game.machines[0]!.rulesets[0]!)).toContain("ruleset progress strategy sum")
+  expect(excerpt(game.machines[0]!.rulesets[0]!)).toContain("ruleset progress strategy count")
   for (const node of [...ir.types, ...ir.machines]) expect(excerpt(node)).toContain(node.name)
   expect(checkout!.states[0]!.children[0]!.children[0]!.transitions[0]).toMatchObject({
     kind: "event",

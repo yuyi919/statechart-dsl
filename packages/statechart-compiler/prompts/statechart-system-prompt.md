@@ -10,7 +10,7 @@ You write valid, idiomatic **StateClause (`.sc`)** programs that parse cleanly w
 - Durations: `<int>(ms|s|m|h)` with no space (e.g. `500ms`, `4s`, `2m`, `1h`).
 - Booleans: `true`, `false`. Strings: `"..."` or `'...'`. Null: `null`.
 - Reserved words and symbols include `machine`, `data`, `newtype`, `type`, `context`, `events`, `actions`, `guards`, `actors`, `facts`, `ruleset`, `initial`, `state`, `parallel`, `region`, `final`, `entry`, `exit`, `on`, `after`, `invoke`, `onDone`, `onError`, `match`, `is`, `where`, `and`, `or`, `not`, `null`, `true`, `false`, and `_`.
-- `strategy`, `first`, `collect`, `sum`, and `max` are contextual keywords. You can use them as names, as in `actions { log first }` or `ruleset max strategy first -> number { _ => ctx.first }` with a numeric context field named `first`. Keep `event.type` for the event tag and `facts.name` for derived facts.
+- `strategy`, `first`, `collect`, `sum`, `max`, and `count` are contextual keywords. You can use them as names, as in `actions { log first }` or `ruleset max strategy first -> number { _ => ctx.first }` with a numeric context field named `first`. Keep `event.type` for the event tag and `facts.name` for derived facts.
 
 ## 2. Type Declarations (Top-Level or Inside `machine`)
 
@@ -92,6 +92,10 @@ ruleset scoreDelta strategy sum -> number {
   | facts.isHostile => 25
   | facts.isStrong  => 15
 }
+ruleset signalCount strategy count -> number {
+  | facts.isHostile
+  | facts.isStrong
+}
 ruleset needsReview -> boolean {
   | facts.escalated => true
   | _ => false
@@ -102,6 +106,7 @@ ruleset needsReview -> boolean {
   - `first` (default when omitted): first matching arm wins.
   - `collect`: both `-> string` and `-> string[]` take string arms and produce a string array. Returns an array of all matching arm results (falls back to `_` only when no conditional arm matches).
   - `sum`: sums all matching numeric arm results (**return type MUST be `number`**).
+  - `count` requires `-> number` and at least one condition. Write `| condition` for every arm. Only the first bar is optional. Never add `=>` or a top-level `_` fallback. Each matching occurrence contributes 1, including duplicates. A miss returns 0 with no matched arms. Patterns like `is Option.Some(_)` are valid. Use `sum` for weights or a custom fallback.
   - `max`: maximum of all matching numeric arm results (**return type MUST be `number`**).
 - Boolean operators: `or` < `and` < `!` / `not`, plus parentheses `(...)`.
 - Comparisons: `==`, `!=`, `>=`, `<=`, `>`, `<`.
@@ -110,6 +115,7 @@ ruleset needsReview -> boolean {
   - Keep a binding-producing `is` at the top of its rule arm. Write `event.t is Tone.Loud(n) where n > 1 => n`. An outer `and` or `or` loses that binding. Use separate arms for independent alternatives.
 - Prefer ending `first` with `_ => ...`. Omitting it warns on the ruleset, and evaluation throws on a miss. An explicit fallback is mandatory for a `first` rule used as a transition guard or `choice` selector.
 - `sum` and `collect` default to `0` and `[]`. A `max` without `_` warns and defaults to `0` on a miss, even for negative candidates. Choose a meaningful fallback or retain the warning for an empty `matchedArms` trace. Fallbacks never compete with actual hits. An explicit fallback adds a wildcard trace and no contribution.
+- For CLI `eval` supply `context` and `event` explicitly. Machine initializers do not run. Arm indexes start at 0. The first hit in `signalCount` above has ID `signalCount#0` if `facts.isHostile` is true.
 - With `A(n: number)` and `B`, guard a required result using `event.type == "A" => event.n` and a fallback. A provably missing field warns at the rule read. If a specific transition using `[ruleset ...]` is guaranteed to hit that read without the field, the guard reference is an error. Returning a missing required value throws, even through copied facts or `Option.Some(event.n)`.
 - Avoid reserved ruleset names `rule_contribution` and names starting with `fact_`. Use `event.type` or declared parameters. Invoke branches also expose `event.output` in `onDone` and `event.error` in `onError`.
 
@@ -567,5 +573,5 @@ machine OrderCheck {
 2. **No arithmetic expressions** (`ctx.x + 1` is not in the grammar): use `ruleset strategy sum` for additive scoring.
 3. **No unreferenced/undeclared actions, guards, events, or states**: declare every symbol in its section before using it.
 4. **No duplicate state, event, fact, or ruleset names** within the same machine.
-5. **No `sum`/`max` ruleset returning non-`number`** (e.g. `-> string` or `-> Mood` is a static error).
+5. **No `sum`/`max`/`count` ruleset returning non-`number`** (e.g. `-> string` or `-> Mood` is a static error).
 6. **Verify before finishing**: when CLI or MCP tools are available, run `validate_sc` (or `statechart-cli validate --json`) and `eval_sc_ruleset` to confirm zero errors and expected runtime outputs.

@@ -59,6 +59,12 @@ machine FullSyntaxTour {
     _ => 0
   }
 
+  ruleset count strategy count -> number {
+    | facts.isActive
+    | event.score >= 80
+    | ctx.alert is Alert.Elevated(lvl, _) where lvl >= 50
+  }
+
   ruleset peakScore strategy max -> number {
     | event.score > 0 => event.score
     _ => 0

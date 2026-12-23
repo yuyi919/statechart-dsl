@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2026-12-23T18:27:20Z'
-updated_date: '2026-12-23T18:28:02Z'
+updated_date: '2026-12-23T18:46:51Z'
 labels:
   - dsl
   - syntax
@@ -41,4 +41,10 @@ ordinal: 75000
 
 <!-- SECTION:NOTES:BEGIN -->
 2c898b6 基线下，count 同时作 context 字段、事件、动作、规则名与状态名均无诊断，事件、目标和动作分别指向同名声明。sum 读取 ctx.count 时 true/false 各得 1/0 和 [count#0]/[]。原 progress 五条 Option.Some(_) 均返回 1。改成 strategy count 并省去右值时旧文法报策略及缺少 => 错误。
+
+解析试验发现，若 count 所有臂都能省 |，ctx.a (ctx.b) 在存在同名 data ctx { a(x: boolean) } 时会落成一次构造器调用，两个假值也计 1。显式 ctx.a | (ctx.b) 得 0。带参数的文法还会让合法的 Option.Some(true) 输出歧义提示。现用 FirstCountArm 与 CountArm 产生同一 RuleArm，保留条件和 | 的源码位置，仅首臂可省 |。顶层 _ 和 => 为语法错误，旧四策略不变。独立工作树对照 28 份旧模型的语法树无变化，28 组边界探针通过。
+
+雾港五条线索的 32 个子集对照旧 sum。逐个核对值、命中顺序、来源、facts、同一步数预算与 reasoner 贡献。双入口共用 AOT 规则，实跑 Pure 和 Effect Actor 的 0 至 3 次命中及绑定与重复条件。手册、提示词、描述符和独立 Skill 已同步。只读提示词与只读 Skill 两组隔离首稿均能通过 CLI 校验及生成，另以真实 Actor 各跑四组输入，计数、加权值和终态一致。
+
+专项 17 文件 257 项通过，含文档漂移、语法指南、独立 Skill、雾港可达性与路由。首次并行打包 VSIX 时重建 dist 与 Web 导入重叠，串行重跑全部通过。解包 stateclause.vsix 后，TextMate 文件逐字节一致，直接启动 server.mjs，以 stdio 连续发送 6 版未保存文档。确认结果类型只补全 number，条件后可补 |，缺 |、顶层 _、显式 => 的诊断定位正确，修复后清零。未启动 VS Code 图形界面。另用双文件 CLI 验证 v5 在建目录前拒绝，提示改 v6 或 sum，v6 输出两机各 3 文件。
 <!-- SECTION:NOTES:END -->

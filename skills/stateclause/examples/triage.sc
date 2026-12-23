@@ -13,6 +13,10 @@ machine Triage {
     | facts.high => 10
     | event.repeat => 2
   }
+  ruleset count strategy count -> number {
+    | facts.high
+    | event.repeat
+  }
   // Intentional warning. An empty matchedArms distinguishes no sample from a measured zero.
   ruleset peak strategy max -> number {
     | facts.high => -2

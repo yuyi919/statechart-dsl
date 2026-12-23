@@ -8,11 +8,13 @@ TASK-66 承接 DRAFT-11 的计数部分。`2c898b6` 的[雾港进度](../../exam
 
 ## 决策与取舍
 
-- `ruleset progress strategy count -> number { | ctx.a | ctx.b }` 至少有一个条件臂。沿用规则条件、模式绑定和 `where`，推荐每臂写 `|`。按源码顺序检查所有条件，重复出现的条件分别计数。与 `sum`、`max` 一样要求直接声明 `number`，不能声明 `fails`。
-- 每条命中等价于 `sum` 的 `条件 => 1`。保留 [ADR 0004](0004-rule-results-and-evidence.md) 的 `facts`、`matchedArms`、`ruleId`、绑定和来源，命中结果及 `rule_contribution` 的值都是 `1`。策略名和策略标签为 `count`。无命中仍导出主结果 `0`，轨迹为空，没有贡献。
+- `ruleset progress strategy count -> number { | ctx.a | ctx.b }` 至少有一个条件臂。沿用规则条件、模式绑定和 `where`，第一臂可省略 `|`，从第二臂起必须用 `|` 分隔。按源码顺序检查所有条件，重复出现的条件分别计数。与 `sum`、`max` 一样要求直接声明 `number`，不能声明 `fails`。
+- 每条命中等价于 `sum` 的 `条件 => 1`。保留 [ADR 0004](0004-rule-results-and-evidence.md) 的 `facts`、`matchedArms`、`ruleId`、绑定和来源，命中结果及 `rule_contribution` 的值都是 `1`。策略名和策略标签为 `count`。解释器为每次命中扣除与字面量 `1` 相同的一步预算。无命中仍导出主结果 `0`，轨迹为空，没有贡献。
 - 拒绝顶层 `_` 兜底和显式 `=>`。裸 `_` 若贡献 1 会把空集计为一次，若贡献 0 又会增加一条没有发生过的命中。需要自定义空值、显式兜底轨迹或权重时保留 `sum`。模式内部的 `_` 不受影响。拒绝新增计数专用证据结构。
 
 ## 兼容与验收
+
+实测让 `count` 沿用所有臂都可省 `|` 的旧约定，会让 Chevrotain 在调用和构造器模式处报告前瞻歧义。若有 `data ctx { a(x: boolean) }` 和两个值为假的布尔字段，`ctx.a (ctx.b)` 是一次构造器调用，得到真值，计为 1。`ctx.a | (ctx.b)` 才是两条条件，结果为 0。故仅在计数臂之间要求 `|`。空格、换行与注释均不改变调用含义。
 
 沿用 [ADR 0008](0008-reserved-names.md)，`count` 仅在策略槽有特殊含义，仍能作普通名称、路径和无分隔符声明中的首项或后续项。旧策略仍需右值。保留现有类型、保留字、参数和槽位消歧规则。暂不改变数值词法或表达式优先级。
 

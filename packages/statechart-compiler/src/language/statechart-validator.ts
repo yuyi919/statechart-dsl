@@ -435,7 +435,7 @@ export class StatechartValidator {
         if (arm.condition) {
           extractFactReferencesFromRuleExpr(arm.condition, refs)
         }
-        extractFactReferencesFromValue(arm.result, refs)
+        if (arm.result) extractFactReferencesFromValue(arm.result, refs)
         for (const refName of refs) {
           if (!declared.has(refName)) {
             accept(
@@ -475,7 +475,7 @@ export class StatechartValidator {
     }
     let seenWildcard = false
 
-    if ((strategy === "sum" || strategy === "max") && ruleset.returnType) {
+    if ((strategy === "sum" || strategy === "max" || strategy === "count") && ruleset.returnType) {
       const members = ruleset.returnType.members
       const single = members.length === 1 ? members[0] : undefined
       const isPlainNumber =
