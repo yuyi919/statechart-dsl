@@ -1,11 +1,11 @@
 ---
 id: TASK-64
 title: 语法演进第二阶段 · 支持 invoke 成功结果分流与 match、choice 分支 where
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-23T10:46:32Z'
-updated_date: '2026-12-23T11:07:59Z'
+updated_date: '2026-12-23T11:10:31Z'
 labels:
   - dsl
   - syntax
@@ -25,11 +25,11 @@ ordinal: 74000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 invoke 成功分支可直接匹配 event.output，覆盖 Actor、子机、错误通道、取消与容器完成边界。
-- [ ] #2 事件、调用结果和 choice 支持分支 where。绑定作用域、条件失败继续、无条件穷尽和已有动作限制均有回归。
-- [ ] #3 Pure / Effect 真实运行验证选择次数、动作、赋值、状态输入和分支一致性，规则和浏览器零 eval 验证各自的边界。
-- [ ] #4 同步 IR、CLI、LSP、图示、目标兼容诊断、手册、提示词与独立 Skill 并记录守卫提案。
-- [ ] #5 独立审查后通过专项、build:packages、verify 和 check-generated。
+- [x] #1 invoke 成功分支可直接匹配 event.output，覆盖 Actor、子机、错误通道、取消与容器完成边界。
+- [x] #2 事件、调用结果和 choice 支持分支 where。绑定作用域、条件失败继续、无条件穷尽和已有动作限制均有回归。
+- [x] #3 Pure / Effect 真实运行验证选择次数、动作、赋值、状态输入和分支一致性，规则和浏览器零 eval 验证各自的边界。
+- [x] #4 同步 IR、CLI、LSP、图示、目标兼容诊断、手册、提示词与独立 Skill 并记录守卫提案。
+- [x] #5 独立审查后通过专项、build:packages、verify 和 check-generated。
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -50,4 +50,12 @@ ordinal: 74000
 pnpm --dir apps/vscode run vsix 产出 8 项。通过打包后的 server.mjs 实测 stdio 未保存诊断、应用 Quick Fix 与重验、分支目标定义和引用、match/where/event.output 补全和 onError 排除。未运行 VS Code 桌面 GUI。DRAFT-10 与 ADR 0012 保留守卫选项，现有两种替代方法已用 Pure Actor 验证。
 
 最终 pnpm run build:packages 通过。路由、Actor、文档与提示词等专项 14 文件 114 项通过。pnpm run verify 24/24 步通过，79 文件 786 项通过，格式、lint、类型、隔离包 CLI / LSP / MCP、浏览器和生产冒烟通过。重新生成前后 TextMate 及既有示例包无变动。
+
+提交 c707a57 后 node scripts/check-generated.mjs 通过。在全新 worktree 离线冻结安装，重新执行 pnpm run build:packages、pnpm run verify 与 node scripts/check-generated.mjs 后工作树仍干净，79 文件 786 项通过。
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+实现 ADR 0011 的 invoke 成功分流及事件、调用、choice 分支 where，覆盖类型、穷尽、单次求值、取消与快照行为。同步双目标生成、CLI、LSP、手册、示例、系统提示词与独立 Skill。独立复审反例均已修复。组合守卫与规则守卫保留在 DRAFT-10 和 ADR 0012 等待裁定。
+<!-- SECTION:FINAL_SUMMARY:END -->
