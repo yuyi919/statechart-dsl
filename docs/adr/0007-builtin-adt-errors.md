@@ -1,6 +1,8 @@
 # ADR 0007 · 内建 Option、Result 与名义错误
 
-状态为已采纳。TASK-41 以 `147903f` 为基线确定语言契约。TASK-42～46 负责实现与验证。TASK-52 更新了失败子句与 Effect Actor 默认失败类型。关于同名声明的兼容约定已由 [ADR 0008](0008-reserved-names.md) 替代。
+状态 `Accepted`
+
+TASK-41 以 `147903f` 为基线确定语言契约。TASK-42～46 负责实现与验证。TASK-52 更新了失败子句与 Effect Actor 默认失败类型。关于同名声明的兼容约定已由 [ADR 0008](0008-reserved-names.md) 替代。
 
 ## 背景与约束
 

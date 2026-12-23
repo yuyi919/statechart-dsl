@@ -11,11 +11,45 @@ pnpm run verify
 - 静态检查从根运行 `vp check`，设置、格式及测试收集集中在根 Vite 配置；各包以自己的 `tsconfig.json` 继承 `tsconfig.base.json`。
 - `test` 运行 Vitest 测试，并校验包的配置、依赖方向、循环、公开入口与 Node/共享源码边界。
 - `build` 通过 `vp run -r build:unit` 按工作区依赖先构建共享包，再构建应用。浏览器用 `vp build`、Node 应用用 `vp pack`；共享包统一使用自身 Vite 配置中的 `pack`，默认 `unbundle: true` 并生成声明。
-- `exports.enabled: true` 由 pack 更新清单；增删公开入口只改 `pack.entry`，重新 pack 后提交机器生成的清单差异。`pnpm run build:packages` 只构建 `packages/*`。更新[结账示例包](docs/EMIT-PKG.md#工作区结账示例)用 `pnpm exec vp run '@stateclause/web#build:checkout'`。CI 复跑并检查清单无漂移，不手填产物路径。
 - `test:packages` 在临时目录按清单复制制品、编译器资源与运行依赖，无工作区源码或链接。验证 JS、声明、推理查询、编译生成、浏览器打包与求值、CLI JSON、LSP 和 MCP。负例在临时副本逐项移除入口和指南，并注入间接 Node 内置依赖。
 - `test:production` 把两份制品复制到无工作区、无依赖目录的临时位置，用真实 Node 进程验证 HTML、JS/CSS MIME、HTTP 正反例和关闭。
 - `.gitattributes` 在 Windows 检出时也保留文本 LF；不复写 Vite+ 已有的 LF 默认值。LF 文件提交前保持 `pnpm exec vp fmt --check` 通过。
 - 维护工作区流程时先读仓内 [Vite+ Skill](.agents/skills/vite-plus-workflow/SKILL.md)。确认 `vp` 的内置命令与命名任务，以及命令实际运行的包目录。
+
+## 生成物与手工资产
+
+### 由工具写入
+
+在仓库根运行下列命令。修改输入或生成器，核对并提交受版本控制的产物差异。禁止手改生成文件或摘要。
+
+| 受管路径或字段                                                                                         | 输入与刷新方式                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `packages/statechart-compiler/` 下的 `src/language/generated/*`、`syntaxes/statechart.tmLanguage.json` | 修改 [文法](packages/statechart-compiler/src/language/statechart.langium) 或 [Langium 配置](packages/statechart-compiler/langium-config.json)，运行 `pnpm exec vp run '@stateclause/compiler#langium:generate'` |
+| `package.json` 的 `exports` 字段（仅限 `exports.enabled: true`）                                       | 修改手工配置的 `pack.entry` 或生成模板，运行 `pnpm run build` 让 `vp pack` 刷新。只构建 `packages/*` 可用 `pnpm run build:packages`                                                                             |
+| `apps/web/src/generated/*` 的 TypeScript 和 Mermaid                                                    | 按 [Web 输入清单](apps/web/vite.config.ts) 修改 `examples/models/` 中的模型，运行 `pnpm exec vp run compile:statecharts`                                                                                        |
+| `examples/packages/npm-example/*`                                                                      | 修改[结账模型](examples/models/checkout/)，运行 `pnpm exec vp run '@stateclause/web#build:checkout'`                                                                                                            |
+| `examples/packages/effect-example/*`                                                                   | 修改 [Effect 模型和服务映射](examples/models/effect-checkout/)，运行 `pnpm exec vp run '@stateclause/effect-consumer#build:unit'`                                                                               |
+| `backlog/**/*.md`                                                                                      | 仅通过 [Backlog CLI](AGENTS.md#记录放在哪里) 的 `draft create`、`draft edit`、`task create`、`task edit` 等命令写入，用 `view` 回读。构建不会刷新这些记录                                                       |
+
+两个示例包的源码、清单、构建配置和 `.stateclause.json` 均由 `emit-pkg` 与 `vp pack` 管理。摘要冲突时按[旧目录升级说明](docs/EMIT-PKG.md#默认排版与旧目录升级)处理。VS Code 扩展打包时复制编译器的 TextMate 语法。
+
+### 手工维护
+
+- 编译器关闭了自动导出，按平台手工维护 [package.json 的公开子路径](packages/statechart-compiler/package.json)，由 `pnpm run test:packages` 验证隔离消费。
+- [statechart.descriptor.yml](packages/statechart-compiler/statechart.descriptor.yml) 维护语言服务、示例和文档索引。[descriptor.test.ts](packages/statechart-compiler/tests/descriptor.test.ts) 核对配置与资源路径，[coverage.test.ts](packages/statechart-compiler/tests/coverage.test.ts) 检查语料覆盖。打包时重写的 `dist` 副本由构建生成。
+- [README.md](README.md) 与 `docs/` 按[记录分工](AGENTS.md#记录放在哪里)维护。修改语言契约前按[语法与语义变更 Skill](.agents/skills/dsl-syntax-evolution/SKILL.md) 提案。[docs-drift.test.ts](tests/docs-drift.test.ts) 检查相对链接、协作入口并运行 README 示例。
+
+### 系统提示词维护
+
+[statechart-system-prompt.md](packages/statechart-compiler/prompts/statechart-system-prompt.md) 是手工维护的 `.sc` 生成指南。仓库保留 [lai.config.jsonc](packages/statechart-compiler/lai.config.jsonc) 和 `langium-ai-tools` 供辅助编写和评测。提示词不是确定性构建产物，发布包直接收录原文。
+
+日常随语法和语义变更增量修订规则与示例。[guides.test.ts](packages/statechart-compiler/tests/guides.test.ts) 核对 MCP 返回的两份指南，校验其中的 `.sc` 片段并编译示例。构建编译器后运行 `pnpm exec vp test run packages/statechart-compiler/tests/guides.test.ts tests/docs-drift.test.ts`。
+
+积累多次语言变更后，在大里程碑复查提示词结构。按以下步骤重蒸馏，验收通过后才替换原文。
+
+1. **起草**。以最新 [statechart.langium](packages/statechart-compiler/src/language/statechart.langium)、[语法手册](docs/DSL-SYNTAX.md) 和[有效 ADR](docs/adr/) 为依据，参考 [lai-gen-sysprompt](.agents/skills/lai-gen-sysprompt/SKILL.md)，在临时工作树的同一路径生成候选稿。逐项核对既有语义约束、反例和迁移诊断，清除已失效的说法。
+2. **对照评测**。在原稿与候选稿上运行上述测试。保持模型、参数和题集一致，运行 `pnpm exec vpx packages/statechart-compiler/evals/run-evals.ts --mode=llm` 比较通过率和逐题行为。该模式需配置 `OPENAI_API_KEY`。默认 `--mode=reference` 只检查参考答案，不能替代 LLM eval。
+3. **隔离盲测**。给独立子代理相同题目，每组只看分配到的一版提示词，隔离源码、测试、仓内示例和其他组答案。由主持者用 CLI 校验生成的 `.sc` 并对照预期行为。将版本、结果和失败用例记入任务。三项验收均无退化后再替换，缺少证据时保留原稿。
 
 ## 复现探索与查询
 

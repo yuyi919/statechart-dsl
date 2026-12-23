@@ -1,6 +1,9 @@
 # 讨论记录
 
-仅记录影响实现或使用者的讨论。按日期追加背景、依据、已确认项和未决项。
-讨论不是交付；正式决策写入 ADR，执行状态留在项目唯一的任务系统。
+`docs/discussions/` 保留影响实现或使用者的开放讨论与备选方案对比。按日期追加背景、依据、已确认项和未决项。讨论稿不构成正式契约。
+
+需要裁定的想法和[审查暂缓项](../REVIEW.md#待裁定问题)存入 [Backlog 草稿](../../backlog/drafts/)。立项后，执行计划、验收证据与交付总结归入[任务](../../backlog/tasks/)。两者只用 [Backlog CLI](../../AGENTS.md#记录放在哪里) 写入。
+
+语言与架构提案按 [ADR 模板](../adr/0000-template.md) 留在 `docs/adr/`，记录采纳和否决的理由。采纳后将面向用户的用法和迁移说明同步到 `docs/*.md`。讨论、ADR 和任务互相引用，不在 `backlog/docs/` 或 `backlog/decisions/` 另存一份。
 
 - [2026-12-22 · 从 XState v5 能力补齐到 v6 模块编译与 Effect 绑定](2026-12-22-xstate-v6-effect.md) · [ADR 0005](../adr/0005-module-binding.md)

@@ -1,6 +1,8 @@
 # ADR 0005 · 模块编译与机器绑定边界
 
-状态：采纳。默认目标已切换至 XState 6.0.0-beta.14。已交付同目录模块、语义 IR、按机器绑定及独立包中的[子机组合](../EMIT-PKG.md#按别名绑定子机)。通过 [emit-pkg --effect](../EMIT-PKG.md#effect-与服务绑定) 显式启用服务映射及双目标生成。
+状态 `Accepted`
+
+默认目标已切换至 XState 6.0.0-beta.14。已交付同目录模块、语义 IR、按机器绑定及独立包中的[子机组合](../EMIT-PKG.md#按别名绑定子机)。通过 [emit-pkg --effect](../EMIT-PKG.md#effect-与服务绑定) 显式启用服务映射及双目标生成。
 
 ## 背景与约束
 

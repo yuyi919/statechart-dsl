@@ -1,6 +1,8 @@
 # ADR 0006 · Checkout 的双目标生成策略
 
-状态：采纳。TASK-21 的手写 IR 优先使用共享配置工厂，保留双 emit 作为备选。实验时 `.sc` 编译器生成 XState 5.19.2。当前默认目标及已交付范围见 [ADR 0005](0005-module-binding.md)。
+状态 `Accepted`
+
+TASK-21 的手写 IR 优先使用共享配置工厂，保留双 emit 作为备选。实验时 `.sc` 编译器生成 XState 5.19.2。当前默认目标及已交付范围见 [ADR 0005](0005-module-binding.md)。
 
 ## 背景与约束
 

@@ -8,7 +8,7 @@
 - **用户要求挑战已有方案**时使用 [grilling](grilling/SKILL.md)，先核实代码能回答的问题。
 - **划分领域概念**时使用 [domain-modeling](domain-modeling/SKILL.md)，例如区分规则贡献、聚合结果与推理事实。
 
-- **任务、共享计划、决策记录与归档**：使用 [backlog-workflow](backlog-workflow/SKILL.md)。
+- **草稿、任务与归档**使用 [backlog-workflow](backlog-workflow/SKILL.md)。讨论与决策遵循[本仓记录分工](../../AGENTS.md#记录放在哪里)。
 - **Vite+、工作区构建、迁移、CLI 或 CI**：先读 [vite-plus-workflow](vite-plus-workflow/SKILL.md)，按需读它的 [集成参考](vite-plus-workflow/references/integrations.md)。仓库固定工具版本与运行命令见 [CONTRIBUTING](../../CONTRIBUTING.md)；通用 Skill 里的升级或创建命令不替代本仓库的锁文件和本地配置。
 
 ## Effect
@@ -17,6 +17,7 @@
 
 ## 项目专用 Skill
 
+- **提议、评审或实施 `.sc` 语法、保留字、上下文关键字、类型或运行时语义变更**时，先用 [dsl-syntax-evolution](dsl-syntax-evolution/SKILL.md) 核对提案、影响和验收范围。
 - **本仓 StateClause 工程约定**（语法架构、ScopeProvider、Validator、XState 代码生成、LSP、Fuzzing/Lanzer）：先读 [langium-dsl-engineering](langium-dsl-engineering/SKILL.md)。
 - **编写或修改 `.sc` 状态图样例**（`examples/models/**/*.sc`）或生成测试语料：参考 [write-statechart](write-statechart/SKILL.md) 与 [DSL 语法手册](../../docs/DSL-SYNTAX.md)（本仓已有专用语言 Skill，故不重复引入上游 `lai-gen-language-skill`）。
 
@@ -26,7 +27,7 @@
 
 - **Langium 4.x 通用参考与排错**（`.langium` 语法、Scoping、Validation、LSP 特性、测试与多语言）：[langium](langium/SKILL.md)（按需查阅其 `references/` 目录）。
 - **LAI CLI 工作流参考**（Descriptor / System Prompt / Eval 迭代闭环）：[lai](lai/SKILL.md)。
-- **生成或优化 `language.descriptor.yml`**：[lai-gen-descriptor](lai-gen-descriptor/SKILL.md)。
-- **生成或优化 DSL 系统提示词**：[lai-gen-sysprompt](lai-gen-sysprompt/SKILL.md)。
+- **语言描述文件**手工维护 [statechart.descriptor.yml](../../packages/statechart-compiler/statechart.descriptor.yml)，可参考 [lai-gen-descriptor](lai-gen-descriptor/SKILL.md)。
+- **系统提示词**按[本仓维护约定](../../CONTRIBUTING.md#系统提示词维护)日常手工增量更新，里程碑重蒸馏时参考 [lai-gen-sysprompt](lai-gen-sysprompt/SKILL.md)。
 - **生成或扩展 DSL 评测套件（Evals）**：[lai-gen-evals](lai-gen-evals/SKILL.md)。
 - **生成 Langium DSL MCP 服务**：[lai-gen-mcp](lai-gen-mcp/SKILL.md)。

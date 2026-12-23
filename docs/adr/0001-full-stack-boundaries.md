@@ -1,6 +1,8 @@
 # 0001 · 浏览器构建和 Node 制品分离
 
-状态：原始职责分离仍适用；共享包的构建选择由 [0002](0002-packed-shared-packages.md) 替代。
+状态 `Accepted`
+
+原始职责分离仍适用。共享包的构建选择由 [0002](0002-packed-shared-packages.md) 替代。
 
 Web 使用 Vite 构建；Server 使用 Vite+ pack；协议与纯工具仍是私有源包。
 这样保留真正不同的运行时边界，同时不为同一个应用生成重复的中间制品。

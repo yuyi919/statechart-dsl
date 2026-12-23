@@ -1,6 +1,8 @@
 # 0002 · 共享包统一 pack，公开入口自动生成
 
-状态：采纳；更新 [0001](0001-full-stack-boundaries.md) 的源码包约定。
+状态 `Accepted`
+
+更新 [0001](0001-full-stack-boundaries.md) 的源码包约定。
 
 ## 决策
 

@@ -1,6 +1,8 @@
 # ADR 0008 · 保留字、上下文关键字与内建类型名
 
-状态为已采纳。TASK-56、TASK-57 以 `a61ef65` 为基线。本决策替代 [ADR 0007](0007-builtin-adt-errors.md) 中允许自定义类型覆盖内建类型的约定。
+状态 `Accepted`
+
+TASK-56、TASK-57 以 `a61ef65` 为基线。本决策替代 [ADR 0007](0007-builtin-adt-errors.md) 中允许自定义类型覆盖内建类型的约定。
 
 ## 背景与约束
 
