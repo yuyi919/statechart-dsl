@@ -1,11 +1,11 @@
 ---
 id: TASK-67
 title: 语法演进第三阶段 · 实测数值表达式与规则臂边界并起草决策
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-23T18:48:16Z'
-updated_date: '2026-12-23T19:03:52Z'
+updated_date: '2026-12-23T19:06:40Z'
 labels:
   - dsl
   - syntax
@@ -24,10 +24,10 @@ ordinal: 76000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 复现基线三臂与候选解析，比较无 |、显式或局部 |、换行和注释，量化迁移成本并防止静默改义。
-- [ ] #2 实测词法与分隔符碰撞，包括时长、属性访问、数字分隔符、一元负号、动作 /、优先级和表达式位置。
-- [ ] #3 Draft ADR 说明候选取舍与边界，区分实测及建议，覆盖 CLI、零 eval、Pure/Effect 的异常与证据策略。
-- [ ] #4 复核隔离实验与全仓状态，回写 DRAFT-11 保留后续裁定，禁止提前实现数值语法。
+- [x] #1 复现基线三臂与候选解析，比较无 |、显式或局部 |、换行和注释，量化迁移成本并防止静默改义。
+- [x] #2 实测词法与分隔符碰撞，包括时长、属性访问、数字分隔符、一元负号、动作 /、优先级和表达式位置。
+- [x] #3 Draft ADR 说明候选取舍与边界，区分实测及建议，覆盖 CLI、零 eval、Pure/Effect 的异常与证据策略。
+- [x] #4 复核隔离实验与全仓状态，回写 DRAFT-11 保留后续裁定，禁止提前实现数值语法。
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -50,4 +50,12 @@ ordinal: 76000
 DRAFT-11 的异常证据。用 CLI emit-pkg --effect 生成 Audit，tsc --strict 后实际导入双入口，与 Vite IIFE 在 node:vm 禁止字符串及 Wasm 动态代码的浏览器入口、CLI eval --json 对照。模型 context { n: number = 0 } ruleset twice strategy sum -> number { true => ctx.n true => ctx.n }。n=1e308 时两条命中均记录，浏览器和 AOT 为 Infinity，事实导出拒绝，CLI ok 为 true 且 value 为 null。JSON 1e309 解析成 Infinity，NaN 只经 JS 直传。310 位全 9 的整数字面量放在返回 unknown 的规则中，validate 通过，实时值 Infinity，CLI 值 null，v6 生成在 IR 步骤拒绝。字面量 -0 的符号只在浏览器保留。
 
 临时做法已验证。对本双倍求和，宿主先查 Number.isFinite 及 Math.abs(n) <= Number.MAX_VALUE / 2，将任意零归为 0，模型改写字面量为 0。1、-1、±0、1e307、±Number.MAX_VALUE/2 共 7 组输入的路由、双倍、取值和零在各端一致，事实导出成功。±Infinity、NaN、±1e308 均被宿主拒绝。范围限制依赖具体公式。DRAFT-11 已更新并回读，等待维护者裁定竖线、数值分隔符和异常策略。
+
+最终复核 b23f90b。独立干净工作树 pnpm install --offline --frozen-lockfile、隔离文法实验、pnpm run build:packages、pnpm run verify 和 node scripts/check-generated.mjs 全部通过，24/24 任务，87 个文件 902 项测试。无生成漂移，生产 Web 和 API 冒烟通过。还在主工作树复跑指南、Skill、漂移、覆盖及计数共 8 文件 77 项。pnpm pack 检查 tarball 内手册、提示词、TextMate 与 Skill 示例均逐字节一致，未打入实验。复跑独立审查 800 组合与原报告一致。
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+仅完成数值文法调查和 ADR 0014 草案。建议要求带值规则后续条件前显式加竖线，保留兜底可省。先统一非有限值、除零与负零契约，再支持小数和算术。数字分隔符等标识符与无分隔符迁移保护完备再放开。DRAFT-11 保持 Draft 等待维护者裁定，正式编译器未开放新数值语法。
+<!-- SECTION:FINAL_SUMMARY:END -->
