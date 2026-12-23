@@ -124,8 +124,9 @@ function mountDemo(key: DemoKey) {
   }
 
   if (key === "traffic") {
-    titleEl.textContent = "1. TrafficLight (简单)"
-    descEl.textContent = "定时 after 自动切灯 + 手动 NEXT / EMERGENCY / RESUME 转移。"
+    titleEl.textContent = "TrafficLight · 交通灯"
+    descEl.textContent =
+      "交通灯按 after 定时切换。发送 NEXT 可提前切换，EMERGENCY 进入闪烁状态，RESUME 恢复红灯。"
     dslEl.textContent = trafficSc
     showMermaid(trafficMmd)
 
@@ -150,7 +151,7 @@ function mountDemo(key: DemoKey) {
   }
 
   if (key === "parallel") {
-    titleEl.textContent = "2. CheckoutFlow (并行状态)"
+    titleEl.textContent = "CheckoutFlow (并行状态)"
     descEl.textContent = "parallel active 内包含 payment 与 shipping 两个独立正交 region。"
     dslEl.textContent = checkoutSc
     showMermaid(checkoutMmd)
@@ -182,7 +183,7 @@ function mountDemo(key: DemoKey) {
   }
 
   if (key === "order") {
-    titleEl.textContent = "3. OrderFlow (异步 Invoke + 取消 + 超时)"
+    titleEl.textContent = "OrderFlow (异步 Invoke + 取消 + 超时)"
     descEl.textContent =
       "高额订单 (>= 1000) 进入审批，15 秒后超时。扣款失败时，自转移与 v5 一样不会重新进入 charging。可取消或重置后再试。"
     dslEl.textContent = orderSc
@@ -281,7 +282,7 @@ function mountDemo(key: DemoKey) {
   }
 
   if (key === "package") {
-    titleEl.textContent = "6. Checkout (主备支付)"
+    titleEl.textContent = "Checkout (主备支付)"
     descEl.textContent =
       "金额 > 100 需审核，其余直接扣款。可在模拟扣款完成前切换到备用通道。开始新订单会停止当前流程。"
     dslEl.textContent = __CHECKOUT_SOURCE__
@@ -291,7 +292,7 @@ function mountDemo(key: DemoKey) {
   }
 
   if (key === "emotion") {
-    titleEl.textContent = "5. EmotionIntake (LLM 动态规则 + 零 eval 热替换)"
+    titleEl.textContent = "EmotionIntake (LLM 动态规则 + 零 eval 热替换)"
     descEl.textContent =
       "基于 @stateclause/compiler/browser，支持前端直接编辑或由 OpenAI/MiniMax 动态改写 .sc，Langium 校验失败自动回传修复，通过后热替换并展示规则 Trace。"
     dslEl.textContent = emotionSc
@@ -322,7 +323,7 @@ function mountDemo(key: DemoKey) {
   }
 
   // Complex: RiskOrderFlow (Nominal ADT + Newtype + Mixed Structural Union + Ruleset + Exhaustive Match)
-  titleEl.textContent = "4. RiskOrderFlow (名义 ADT + newtype + 混合 Union + 规则引擎)"
+  titleEl.textContent = "RiskOrderFlow (名义 ADT + newtype + 混合 Union + 规则引擎)"
   descEl.textContent =
     "切换不同 RiskInput（ADT / newtype / 结构对象 / 字面量），观察 ruleset 模式匹配与 match 穷尽路由。"
   dslEl.textContent = riskSc
@@ -501,7 +502,7 @@ function makeButtonRow(items: Array<[string, () => void]>): HTMLDivElement {
 
 function followLocation() {
   const tab = tabs.find((item) => item.hash === location.hash)
-  const key = (tab?.dataset.demo ?? "harbor") as DemoKey
+  const key = (tab?.dataset.demo ?? "traffic") as DemoKey
   if (key !== activeKey) {
     mountDemo(key)
     document.title =

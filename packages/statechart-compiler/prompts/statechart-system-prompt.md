@@ -26,6 +26,7 @@ data Decision {
 }
 ```
 
+- Place all top-level types and `services` blocks before the first machine.
 - Use only built-ins or visible `data`, `error`, `newtype`, and `type` declarations. Top-level declarations are shared across .sc files in the same directory. Include all declarations in standalone MCP input. Machine declarations stay in that machine. Forward references work. User types take no type arguments.
 - No arguments are needed for `string`, `number`, `boolean`, `null`, `undefined`, `void`, `unknown`, `never`, `any`, `object`, `bigint`, `symbol`, `Date`, `Error`, `RegExp`.
 - Supply one argument for `Option`, `Promise`, `PromiseLike`, `Array`, `ReadonlyArray`, `Set`, `ReadonlySet`, `Partial`, `Required`, `Readonly`, `NonNullable`, `Awaited`.
@@ -91,7 +92,7 @@ ruleset scoreDelta strategy sum -> number {
 
 - Strategies:
   - `first` (default when omitted): first matching arm wins.
-  - `collect`: returns array of all matching arm results (falls back to `_` only when no conditional arm matches).
+  - `collect`: both `-> string` and `-> string[]` take string arms and produce a string array. Returns an array of all matching arm results (falls back to `_` only when no conditional arm matches).
   - `sum`: sums all matching numeric arm results (**return type MUST be `number`**).
   - `max`: maximum of all matching numeric arm results (**return type MUST be `number`**).
 - Boolean operators: `or` < `and` < `!` / `not`, plus parentheses `(...)`.

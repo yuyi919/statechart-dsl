@@ -96,6 +96,16 @@ test("MCP manual complete program and contextual fragments validate", async () =
   await checkExample(routing!, "payment-routing.sc", "implementPaymentRouting")
   await checkExample(status!, "payment-status.sc", "implementPaymentStatus")
   await valid(full!)
+  for (const source of [full!, full!.replace("collect -> string[]", "collect -> string")]) {
+    const rules = await compileFixture<{ evalRule_moodTags(input: unknown): string[] }>(
+      source,
+      "v6",
+    )
+    const context = { trust: 50 }
+    const event = { type: "MSG", kind: "insult", intensity: 80 }
+    expect(rules.evalRule_moodTags({ context, event })).toEqual(["hurt"])
+    expect(rules.evalRule_moodTags({ context, event: { type: "RESET" } })).toEqual(["neutral"])
+  }
   await valid(`machine Counts { events { A(n: number) B } ${counts} }`)
   await valid(`data Tone { Harsh(level:number) }
  machine Check { events { MSG(kind:string,intensity:number) } context { tone:Tone trust:number }

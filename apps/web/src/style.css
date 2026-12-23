@@ -169,9 +169,6 @@ body {
     gap: 0.25rem;
     padding-inline: 0.45rem;
   }
-  #demo-tabs > a svg {
-    display: none;
-  }
 }
 
 .muted {

@@ -38,7 +38,10 @@ try {
   assert.equal(page.status, 200)
   const html = await page.text()
   assert.match(html, /id="greeting-form"/)
-  assert.match(html, /href="#harbor"/)
+  const menu = html.match(/<details id="more-demos">([\s\S]*?)<\/details>/)?.[1]
+  assert.match(menu ?? "", /href="#harbor"/)
+  assert.doesNotMatch(menu ?? "", /href="#traffic"/)
+  assert.match(html, /href="#traffic"/)
   assert.match(html, /href="#payment"/)
   assert.match(html, /id="harbor-game"/)
   const js = /<script\b[^>]+src="([^"]+)"/.exec(html)?.[1]

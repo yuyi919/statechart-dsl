@@ -72,7 +72,7 @@ machine Greeting {
 
 阅读顺序：**先定义类型（`data` / `newtype` / `type`）→ 声明输入与动作 → 用 `facts` 算中间特征 → 用 `ruleset` 产出打分或结论 → 用 `state` + `on ... -> match` 控制流转。**
 
-> **重要边界（先看懂再写）**：XState v6 机器可在转移上用 `assign` 更新上下文。浏览器规则解释器和 CLI `eval` 只计算规则，不执行状态转移。`.sc` 没有内置 `+ - * /` 算术、`if/else` 三元或字符串拼接。`scoreDelta`（`sum`）、`moodTags`（`collect`）、`peakIntensity`（`max`）这类结果，是在宿主 TypeScript 里通过 `evalRule_<name>(input)` / `evalRule_<name>WithTrace(input)`（AOT）或 `bundle.evaluateAll(input)`（浏览器运行时）消费并更新真实状态的。
+> **重要边界（先看懂再写）**：XState v6 机器可在转移上用 `assign` 更新上下文。浏览器规则解释器和 CLI `eval` 只计算规则，不执行状态转移。`.sc` 没有内置 `+ - * /` 算术、`if/else` 三元或字符串拼接。`scoreDelta`（`sum`）、`moodTags`（`collect`）、`peakIntensity`（`max`）这类结果，是在宿主 TypeScript 里通过 `rules<机器名>.evalRule_<name>(input)` / `rules<机器名>.evalRule_<name>WithTrace(input)`（AOT）或 `bundle.evaluateAll(input)`（浏览器运行时）消费并更新真实状态的。
 
 ## 2. 词法与基础规则速查
 
@@ -88,10 +88,13 @@ machine Greeting {
 
 ## 3. 类型声明
 
-类型可写在文件顶层（供多状态机共享）或 `machine` 内部：
+文件顶层的类型声明和 `services` 块须写在第一台 `machine` 之前。类型也可以在 `machine` 内部声明。
 
 | 语法                                                  | 用途与注意点                                                                                               |
 | ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `error Declined(reason: string)`                      | 命名错误，用 `Declined("limit")` 构造                                                                      |
+| `Option<string>`                                      | 用 `Option.Some("id")` 和 `Option.None` 表示有值和无值                                                     |
+| `Result<Option<string>, Declined>`                    | 区分成功查到、成功但未查到、业务拒绝三种结果                                                               |
 | `newtype UserId = string`                             | 给基础类型加个专属标签（编译为 `{ _tag: 'UserId', value: string }`），防止把普通字符串当 ID 混传           |
 | `data Decision { Approve Review(reason: string) }`    | 枚举式联合类型（每个选项叫变体，可无参或带具名字段，运行期带 `_adt` + `_tag`）                             |
 | `type Payload = { score: number, note?: string }`     | 对象结构类型（`?` 表示可选）。**禁止在 `{ ... }` 内使用 `_tag` 或 `_adt`**（与上面两种类型的内部标签冲突） |
@@ -251,6 +254,8 @@ ruleset <规则名> [strategy first | collect | sum | max] -> <返回类型> [fa
 | `collect`       | 收集**所有**命中分支的结果为数组 | 打标签（如 `tags -> string[]`）  | 无命中默认值为 `[]`，写 `_ => "neutral"` 则为 `["neutral"]`                                             |
 | `sum`           | 对所有命中分支求和               | 累加增量（如 `scoreDelta`）      | 返回类型必须是 `number`，无命中时默认返回 `0`                                                           |
 | `max`           | 取所有命中分支最大值             | 取情绪峰值（如 `peakIntensity`） | 返回类型必须是 `number`；0 条命中且无 `_` 时返回 `0`                                                    |
+
+`collect` 支持两种声明方式。写 `strategy collect -> string`（元素类型）或上例的 `strategy collect -> string[]`（数组类型），每个命中分支都返回一个字符串，最终得到 `string[]`。数组声明只剥去一层来检查分支类型。
 
 仅 `first`（含默认策略）支持 `-> T failure E`，等价于 `-> Result<T, E>`。每一臂都要返回完整的 Result，编译器不会自动补 `Ok`。`collect` 可显式写 `-> Result<T, E>`，按顺序收集各次命中的结果并保留重复值。规则返回 `Err` 仍算命中，不触发 `onError`。零命中的 `first` 和耗尽求值预算仍会报错。
 
@@ -702,13 +707,19 @@ machine OrderCheck {
 
 ## 8. 模式匹配写法速查
 
-| 模式               | 示例                          | 说明                                                            |
-| ------------------ | ----------------------------- | --------------------------------------------------------------- |
-| 通配符             | `_`                           | 匹配任意值且不绑定变量                                          |
-| 字面量 / `null`    | `"ok"`、`100`、`true`、`null` | 精确匹配                                                        |
-| ADT 构造器（位置） | `Mood.Upset(reason, _)`       | 按顺序绑定 `reason`，忽略第二个字段                             |
-| ADT 构造器（具名） | `Mood.Upset(reason: r)`       | 按字段名匹配并绑定到 `r`                                        |
-| 记录解构           | `{ score: s, note }`          | 匹配包含对应字段的对象（不匹配原型链继承属性）；`note` 同名绑定 |
+| 模式               | 示例                             | 说明                                                            |
+| ------------------ | -------------------------------- | --------------------------------------------------------------- |
+| 通配符             | `_`                              | 匹配任意值且不绑定变量                                          |
+| 字面量 / `null`    | `"ok"`、`100`、`true`、`null`    | 精确匹配                                                        |
+| ADT 构造器（位置） | `Mood.Upset(reason, _)`          | 按顺序绑定 `reason`，忽略第二个字段                             |
+| ADT 构造器（具名） | `Mood.Upset(reason: r)`          | 按字段名匹配并绑定到 `r`                                        |
+| 可选值             | `Option.Some(id)`、`Option.None` | 前者绑定值，后者匹配无值                                        |
+| 嵌套成功值         | `Result.Ok(Option.Some(id))`     | 仅匹配成功且查到值的情况                                        |
+| 命名错误           | `Result.Err(Declined(why))`      | 匹配拒绝并绑定原因                                              |
+| 无参错误           | `Result.Err(Timeout())`          | 保留括号，去掉括号会把任意错误绑定到 `Timeout`                  |
+| 记录解构           | `{ score: s, note }`             | 匹配包含对应字段的对象（不匹配原型链继承属性）；`note` 同名绑定 |
+
+事件转移用 `on EVENT -> match 规则名` 匹配规则结果。要按异步返回值分流，可像[支付查询](../packages/statechart-compiler/examples/payment-check.sc)一样在 `onDone` 用 `assign` 保存结果，再在 `choice` 中匹配上下文字段。[雾港回声](../apps/web/statecharts/fog-harbor.sc)演示了如何根据调查进度更新目标并区分线索缺失和解码失败。
 
 ## 9. 常见报错速查
 
