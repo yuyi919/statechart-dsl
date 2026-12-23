@@ -24,7 +24,7 @@ StateClause 是一门用 `.sc` 编写状态图与决策规则的语言。用 `fa
 | `@stateclause/effect-services` | [服务](examples/packages/effect-services)   | 提供支付通道和审计的 Effect 服务标识。                                                                                    |
 | `@stateclause/effect-example`  | [生成包](examples/packages/effect-example)  | 从[模型](examples/models/effect-checkout)生成根入口、规则与 Effect 入口。                                                 |
 | `@stateclause/effect-consumer` | [消费者](examples/packages/effect-consumer) | 为 Node 和 Playground 提供同一套支付绑定。                                                                                |
-| `@stateclause/web`             | [Playground](apps/web)                      | 交互运行八个示例，查看规则命中轨迹，编辑并回滚规则。                                                                      |
+| `@stateclause/web`             | [Playground](apps/web)                      | 交互运行九个示例，查看规则命中轨迹，编辑并回滚规则。                                                                      |
 | `@stateclause/server`          | [示例服务](apps/server)                     | 提供静态页面、健康检查和问候 API。                                                                                        |
 | `@stateclause/contract`        | [HTTP 契约](packages/contract)              | 共享 API 路径、类型与响应解码。                                                                                           |
 | `@stateclause/shared`          | [共享工具](packages/shared)                 | 提供跨环境的纯函数。                                                                                                      |

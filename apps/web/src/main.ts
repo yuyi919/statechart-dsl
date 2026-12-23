@@ -555,6 +555,13 @@ more.addEventListener("keydown", (event) => {
     more.querySelector("summary")?.focus()
   }
 })
+// A page in the back-forward cache can retain the pending checkout and its fibers.
+window.addEventListener("pagehide", () => {
+  if (activeKey === "effect") cleanupDemo?.()
+})
+window.addEventListener("pageshow", (event) => {
+  if (event.persisted && activeKey === "effect") mountDemo(activeKey)
+})
 window.addEventListener("hashchange", followLocation)
 resetBtn.addEventListener("click", () => mountDemo(activeKey))
 followLocation()

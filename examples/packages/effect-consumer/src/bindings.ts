@@ -1,3 +1,4 @@
+import type { RequirementsFrom } from "@xstate/effect"
 import { Effect } from "effect"
 import { PaymentDeclined } from "@stateclause/effect-example"
 import {
@@ -17,6 +18,13 @@ type Bound = {
   backup: ReturnType<typeof implementPaymentFlowEffect<never, Standby>>
   checkout: ReturnType<typeof implementCheckoutEffect<never, PaymentGateway, never, Standby, Audit>>
 }
+
+// Check inference before the public return annotation can widen a missing requirement.
+type ExactServices<Logic, Expected, Actual = RequirementsFrom<Logic>> = 0 extends 1 & Actual
+  ? never
+  : [Actual, Expected] extends [Expected, Actual]
+    ? Logic
+    : never
 
 export function bindCheckout(record: (error: unknown) => void, recover: boolean): Bound {
   const actions = { record }
@@ -42,5 +50,9 @@ export function bindCheckout(record: (error: unknown) => void, recover: boolean)
     actions: { log: () => Audit.use((write) => write()) },
     children: { primary, backup },
   })
-  return { checkout, primary, backup }
+  return { checkout, primary, backup } satisfies {
+    primary: ExactServices<typeof primary, PaymentGateway>
+    backup: ExactServices<typeof backup, Standby>
+    checkout: ExactServices<typeof checkout, PaymentGateway | Standby | Audit>
+  }
 }
