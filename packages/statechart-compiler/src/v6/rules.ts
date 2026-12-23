@@ -422,12 +422,55 @@ type $Arm<T> = { armIndex: number, ruleId: string, wildcard: boolean, bindings: 
   ].join("\n")
 }
 
+// Share the check, never its registry or nominal key.
+export function machineHelpers(hasChildren: boolean, shared = false) {
+  const check = hasChildren
+    ? `
+function $childCheck<Brand extends object>(bindings: globalThis.WeakSet<object>) {
+  return function <T extends Brand & { id: string }>(logic: T, name: string, slot: string): T {
+    if (!bindings.has(logic) || logic.id !== name) {
+      throw new globalThis.TypeError(slot + " bound by implement" + name)
+    }
+    return logic
+  }
+}
+`
+    : ""
+  // Keep the platform's timer identifier in machine entries, outside the rules closure.
+  const timer = shared ? "timer" : '"xstate.after"'
+  const prefix = shared ? 'timer + "."' : '"xstate.after."'
+  const normalize = `function $event(event: { type: string }) {
+  if (event.type === ${timer} && "delay" in event && "stateId" in event) {
+    return { type: ${prefix} + event.delay + "." + event.stateId }
+  }
+  return event
+}`
+  return `// The DSL exposes the v5 timer name to guards, transitions and state hooks.
+${
+  shared
+    ? `function $eventNormalizer(timer: string) {
+  return ${normalize}
+}`
+    : normalize
+}
+
+type $Enqueue = <Args extends unknown[]>(action: (...args: Args) => void, ...args: Args) => void
+${check}`
+}
+
+function invokesChild(state: StateIR): boolean {
+  return state.invokes.some((invoke) => "child" in invoke) || state.children.some(invokesChild)
+}
+
 // Both targets must use exactly the same nominal types and rule functions.
 // Only the public declarations cross the ./rules boundary. Machine-local types,
 // field helpers and the wider routing signatures stay in a private chunk.
 export function emitPackageRules(ir: ModuleIR) {
   const visible: string[] = [...(ir.builtins ?? [])]
   const internal = ["$field", "$required", ...visible.map((name) => constructorName(name))]
+  const hasChildren = ir.machines.some((machine) => machine.states.some(invokesChild))
+  internal.push("$eventNormalizer", "type $Enqueue")
+  if (hasChildren) internal.push("$childCheck")
   const add = (type: TypeDeclIR, machine?: MachineIR) => {
     const name = typeName(type.name, machine)
     const list = machine ? internal : visible
@@ -463,7 +506,12 @@ export function emitPackageRules(ir: ModuleIR) {
   if (!internal.includes("$patternReads") && hasNestedPatterns(ir))
     internal.push("$patternReads", "$matchTag")
   return {
-    core: emitRules(ir, true) + "\nexport { " + internal.join(", ") + " }\n",
+    core:
+      machineHelpers(hasChildren, true) +
+      emitRules(ir, true) +
+      "\nexport { " +
+      internal.join(", ") +
+      " }\n",
     rules:
       "export { " +
       [...visible, ...aliases.map((name) => "type " + name)].join(", ") +
@@ -472,6 +520,7 @@ export function emitPackageRules(ir: ModuleIR) {
       "import { " +
       [...internal, ...visible].join(", ") +
       ' } from "./core.js"\nexport * from "./rules.js"\n' +
-      aliases.map((name) => `export type ${name} = import("./core.js").${name}\n`).join(""),
+      aliases.map((name) => `export type ${name} = import("./core.js").${name}\n`).join("") +
+      '\nconst $event = $eventNormalizer("xstate.after")\n',
   }
 }

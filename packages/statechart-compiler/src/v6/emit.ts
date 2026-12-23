@@ -14,7 +14,7 @@ import {
   emitInvokes,
   eventPayload,
 } from "./invoke.js"
-import { emitRules, emitMatch, emitChoice } from "./rules.js"
+import { machineHelpers, emitRules, emitMatch, emitChoice } from "./rules.js"
 import type { CallIR, EdgeIR, MachineIR, ModuleIR, StateIR, TransitionIR } from "../ir/model.js"
 import {
   allowsUndefined,
@@ -461,16 +461,7 @@ export function emitSource(ir: ModuleIR, options?: SourceOptions) {
     : `import { setup as $setup, types as $types${asyncImport} } from "xstate"`
   return `${imports}
 
-// The DSL exposes the v5 timer name to guards, transitions and state hooks.
-function $event(event: { type: string }) {
-  if (event.type === "xstate.after" && "delay" in event && "stateId" in event) {
-    return { type: "xstate.after." + event.delay + "." + event.stateId }
-  }
-  return event
-}
-
-type $Enqueue = <Args extends unknown[]>(action: (...args: Args) => void, ...args: Args) => void
-${options?.core ?? emitRules(ir, hasChildren)}${
+${options?.core ?? machineHelpers(hasChildren) + emitRules(ir, hasChildren)}${
     hasChildren
       ? `
 // Keep the nominal type nameable in consumer declarations without exporting its key.
@@ -483,12 +474,7 @@ function $register<T extends object${effect ? ", R" : ""}>(logic: T): T & ${bran
   return logic as T & ${brand}
 }
 
-function $child<T extends $BoundChildLogic & { id: string }>(logic: T, name: string, slot: string): T {
-  if (!$bindings.has(logic) || logic.id !== name) {
-    throw new globalThis.TypeError(slot + " bound by implement" + name)
-  }
-  return logic
-}
+const $child = $childCheck<$BoundChildLogic>($bindings)
 `
       : ""
   }

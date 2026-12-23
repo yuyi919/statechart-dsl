@@ -54,6 +54,16 @@ const children = { primary, backup }
 const audit = { log: () => Audit.use((write) => write()) }
 const checkout = implementCheckoutEffect({ actions: audit, children })
 const silent = implementCheckoutEffect({ actions: { log() {} }, children })
+const pure = implementPaymentFlow({ actions, actors: { charge: async (id) => id } })
+assert.throws(() => {
+  // @ts-expect-error pure child under an Effect parent
+  implementCheckoutEffect({ actions: audit, children: { primary: pure, backup } })
+}, /Checkout requires children.primary bound by implementPaymentFlow/)
+assert.throws(() => {
+  // @ts-expect-error Effect child under a pure parent
+  implementCheckout({ actions: { log() {} }, children: { primary, backup: pure } })
+}, /Checkout requires children.primary bound by implementPaymentFlow/)
+
 const local = {
   guards: { allowed: () => true },
   delays: { retry: () => 500, deadline: () => 5000 },
@@ -116,11 +126,6 @@ export function invalidBindings() {
   implementLocalEffect({ ...local, guards: { allowed: () => Effect.succeed(true) } })
   // @ts-expect-error delays must be synchronous
   implementLocalEffect({ ...local, delays: { ...local.delays, retry: async () => 1 } })
-  const pure = implementPaymentFlow({ actions, actors: { charge: async (id) => id } })
-  // @ts-expect-error pure child under an Effect parent
-  implementCheckoutEffect({ actions: audit, children: { primary: pure, backup } })
-  // @ts-expect-error Effect child under a pure parent
-  implementCheckout({ actions: { log() {} }, children: { primary, backup: pure } })
 }
 
 for (const expire of [false, true]) {

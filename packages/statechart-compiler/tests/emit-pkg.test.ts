@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto"
 import { execFileSync } from "node:child_process"
 import {
   mkdtempSync,
@@ -6,6 +7,8 @@ import {
   readdirSync,
   rmSync,
   symlinkSync,
+  statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs"
 import { tmpdir } from "node:os"
@@ -13,6 +16,7 @@ import { join } from "node:path"
 import { Command } from "commander"
 import { expect, test, vi } from "vite-plus/test"
 import { generateFromModel } from "../src/cli/generator.js"
+import { packageLayout } from "../src/cli/package-layout.js"
 import { writePackage } from "../src/cli/write-package.js"
 import { loadDocuments } from "../src/cli/cli-util.js"
 import { compileModuleIR } from "../src/ir/lower.js"
@@ -67,7 +71,9 @@ test("emit-pkg command uses the serializable module IR without v5 generation", a
     expect(lower).toHaveBeenCalledOnce()
     expect(generateFromModel).not.toHaveBeenCalled()
     const emitted = readFileSync(join(dest, "src/index.ts"), "utf8")
-    expect(emitted).toBe(emitSource(JSON.parse(JSON.stringify(lower.mock.results[0]!.value))))
+    expect(emitted).toBe(
+      packageLayout(emitSource(JSON.parse(JSON.stringify(lower.mock.results[0]!.value)))),
+    )
     expect(emitted).not.toMatch(/^[ \t]+$/m)
     expect(emitted).toContain("export type Code = string")
     expect(emitted).toContain("implementGate")
@@ -435,4 +441,101 @@ test("the Effect depth cap counts the operation itself and leaves pure emission 
     if (parents === 9) expect(generate).not.toThrow()
     else expect(generate).toThrow(/at most 10 invoke edges/)
   }
+})
+
+test("package layout follows nested states and shares only target-independent helpers", async ({
+  onTestFinished,
+}) => {
+  const { root, dest } = fixture(onTestFinished)
+  const model = join(import.meta.dirname, "../../../examples/models/effect-checkout")
+  const [doc] = await loadDocuments([join(model, "checkout.sc")])
+  const ir = compileModuleIR(doc!.parseResult.value)
+  writePackage(ir, dest, "checkout")
+  writePackage(ir, join(root, "dual"), "checkout", model)
+  const read = (file: string) => readFileSync(join(root, file), "utf8")
+  const pure = read("generated/src/index.ts")
+  const index = read("dual/src/index.ts")
+  const effect = read("dual/src/effect.ts")
+  const core = read("dual/src/core.ts")
+  for (const output of [pure, index, effect]) {
+    expect(output).toContain("    states: {\n      charging: {\n        invoke:")
+    expect(output).toContain(
+      "    context: ({ input }: { input: { id: string } }): $PaymentFlowContext => ({\n      receipt: input?.id\n    }),",
+    )
+    expect(output).toContain("declare const $module: unique symbol")
+    expect(output).toContain("new globalThis.WeakSet<object>()")
+  }
+  for (const output of [pure, core]) {
+    expect(output).toContain("function $event(")
+    expect(output).toContain("type $Enqueue =")
+    expect(output).toContain("function $childCheck<")
+  }
+  for (const output of [index, effect])
+    expect(output).not.toMatch(/function \$(event|childCheck)|type \$Enqueue =/)
+  for (const output of [pure, index, effect, core]) {
+    expect(output).not.toMatch(/[ \t]$|\n{3}|\r/m)
+    expect(output.endsWith("\n")).toBe(true)
+    expect(output.split("\n").filter((line) => line.length > 150)).toEqual([])
+  }
+})
+
+test("layout preserves quoted delimiters, nested choice and unrelated machines", async ({
+  onTestFinished,
+}) => {
+  const { source, dest } = fixture(onTestFinished)
+  writeFileSync(
+    source,
+    `machine Router {
+    context { label: string = "initial" }
+    initial outer
+    state outer {
+      initial Route
+      choice Route { match ctx.label { | "a" => A | _ => B } }
+      final A
+      final B
+    }
+  }
+  machine Other { initial Idle state Idle {} }`,
+  )
+  const [doc] = await loadDocuments([source])
+  expect(doc!.diagnostics?.filter((d) => d.severity === 1)).toEqual([])
+  const ir = compileModuleIR(doc!.parseResult.value)
+  const emit = () => {
+    writePackage(ir, dest, "router")
+    return readFileSync(join(dest, "src/index.ts"), "utf8")
+  }
+  const before = emit()
+  expect(before).toContain('        states: {\n          Route: {\n            type: "choice"')
+  const value = '  "quoted" \\ // {[(<,;=> || && | >)]}\n'.repeat(5)
+  ir.machines.find((m) => m.name === "Router")!.context[0]!.defaultValue = {
+    kind: "literal",
+    value,
+  }
+  expect(emit()).toBe(before.replace('"initial"', JSON.stringify(value)))
+})
+
+test("upgrade requires matching ownership and leaves unchanged files untouched", async ({
+  onTestFinished,
+}) => {
+  const { source, dest } = fixture(onTestFinished)
+  const [doc] = await loadDocuments([source])
+  const ir = compileModuleIR(doc!.parseResult.value)
+  const emit = () => writePackage(ir, dest, "gate")
+  emit()
+  const entry = join(dest, "src/index.ts")
+  const stamp = join(dest, ".stateclause.json")
+  const read = () => readFileSync(entry, "utf8")
+  const current = read()
+  const hashes = JSON.parse(readFileSync(stamp, "utf8"))
+  const legacy = emitSource(ir)
+  expect(legacy).not.toBe(current)
+  writeFileSync(entry, legacy)
+  expect(emit).toThrow(/overwrite/)
+  hashes["src/index.ts"] = createHash("sha256").update(legacy).digest("hex")
+  writeFileSync(stamp, JSON.stringify(hashes, null, 2) + "\n")
+  emit()
+  expect(read()).toBe(current)
+  for (const file of [entry, stamp]) utimesSync(file, 1, 1)
+  emit()
+  for (const file of [entry, stamp]) expect(statSync(file).mtimeMs).toBe(1000)
 })

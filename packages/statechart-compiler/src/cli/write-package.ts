@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto"
 import { lstatSync, readdirSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join, resolve, dirname } from "node:path"
+import { packageLayout } from "./package-layout.js"
 import { emitSource } from "../v6/emit.js"
 import type { ModuleIR } from "../ir/model.js"
 import { readServiceBindings } from "./service-bindings.js"
@@ -124,6 +125,9 @@ export default {
 }
 `,
     ...sources,
+  }
+  for (const [file, source] of Object.entries(files)) {
+    if (file.endsWith(".ts")) files[file] = packageLayout(source)
   }
   const stamp = ".stateclause.json"
   const hashes = Object.fromEntries(Object.entries(files).map(([file, text]) => [file, hash(text)]))
