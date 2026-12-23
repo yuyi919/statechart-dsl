@@ -48,7 +48,7 @@ type $Arm<T> = {
 
 export type Result<T, E> = { readonly _adt: "Result"; readonly _tag: "Ok"; readonly value: T } |
   { readonly _adt: "Result"; readonly _tag: "Err"; readonly error: E }
-export const Result = globalThis.Object.freeze(
+export const Result = /*#__PURE__*/ globalThis.Object.freeze(
   {
     Ok: <const T,>(value: T) => ({ _adt: "Result", _tag: "Ok", value } as const),
     isOk: (v: unknown): v is { readonly _adt: "Result"; readonly _tag: "Ok"; readonly value: unknown } =>
@@ -63,13 +63,13 @@ export const Result = globalThis.Object.freeze(
 const $new$Result = Result
 export type Option<T> = { readonly _adt: "Option"; readonly _tag: "Some"; readonly value: T } |
   { readonly _adt: "Option"; readonly _tag: "None" }
-export const Option = globalThis.Object.freeze(
+export const Option = /*#__PURE__*/ globalThis.Object.freeze(
   {
     Some: <const T,>(value: T) => ({ _adt: "Option", _tag: "Some", value } as const),
     isSome: (v: unknown): v is { readonly _adt: "Option"; readonly _tag: "Some"; readonly value: unknown } =>
       typeof v === "object" && v !== null && "_adt" in v && v._adt === "Option" &&
       "_tag" in v && v._tag === "Some" && globalThis.Object.hasOwn(v, "value"),
-    None: globalThis.Object.freeze({ _adt: "Option", _tag: "None" } as const),
+    None: /*#__PURE__*/ globalThis.Object.freeze({ _adt: "Option", _tag: "None" } as const),
     isNone: (v: unknown): v is { readonly _adt: "Option"; readonly _tag: "None" } => typeof v === "object" &&
       v !== null && "_adt" in v && v._adt === "Option" && "_tag" in v &&
       v._tag === "None"
@@ -88,20 +88,20 @@ function $matchTag<T>(
     (owner === undefined ? !("_adt" in v) : "_adt" in v && read(v,"_adt") === owner)
 }
 function $patternReads() {
-  const cache = new globalThis.WeakMap<object, globalThis.Map<string, unknown>>()
+  const cache = /*#__PURE__*/ new globalThis.WeakMap<object, globalThis.Map<string, unknown>>()
   return function read<T extends object,K extends string>(obj:T,key:K): K extends keyof T ? T[K] : unknown {
     let fields = cache.get(obj)
-    if (!fields) cache.set(obj, (fields = new globalThis.Map<string, unknown>()))
+    if (!fields) cache.set(obj, (fields = /*#__PURE__*/ new globalThis.Map<string, unknown>()))
     if (!fields.has(key)) fields.set(key, globalThis.Reflect.get(obj,key))
     return fields.get(key) as K extends keyof T ? T[K] : unknown
   }
 }
 function $is$PaymentDeclined(
   v: unknown,
-  read = $patternReads(),
-  active = new globalThis.Map<string, globalThis.Set<unknown>>()
+  read = /*#__PURE__*/ $patternReads(),
+  active = /*#__PURE__*/ new globalThis.Map<string, globalThis.Set<unknown>>()
 ): boolean {
-  const path = active.get("PaymentDeclined") ?? new globalThis.Set<unknown>()
+  const path = active.get("PaymentDeclined") ?? /*#__PURE__*/ new globalThis.Set<unknown>()
   if (path.has(v)) return true
   active.set("PaymentDeclined", path)
   path.add(v)
@@ -117,10 +117,10 @@ function $is$PaymentDeclined(
 }
 function $is$Timeout(
   v: unknown,
-  read = $patternReads(),
-  active = new globalThis.Map<string, globalThis.Set<unknown>>()
+  read = /*#__PURE__*/ $patternReads(),
+  active = /*#__PURE__*/ new globalThis.Map<string, globalThis.Set<unknown>>()
 ): boolean {
-  const path = active.get("Timeout") ?? new globalThis.Set<unknown>()
+  const path = active.get("Timeout") ?? /*#__PURE__*/ new globalThis.Set<unknown>()
   if (path.has(v)) return true
   active.set("Timeout", path)
   path.add(v)
@@ -137,7 +137,7 @@ export type PaymentDeclined = {
   readonly _tag: "PaymentDeclined";
   readonly reason: string
 }
-export const PaymentDeclined = globalThis.Object.assign(
+export const PaymentDeclined = /*#__PURE__*/ globalThis.Object.assign(
   ($arg0: string): PaymentDeclined => ({ _tag: "PaymentDeclined", ["reason"]: $arg0 } as PaymentDeclined),
   {
     is: (v: unknown): v is PaymentDeclined => $is$PaymentDeclined(v)
@@ -149,7 +149,7 @@ function $match$PaymentDeclined(v: unknown, read: globalThis.ReturnType<typeof $
 }
 declare const $brand$Timeout: unique symbol
 export type Timeout = { readonly [$brand$Timeout]: true; readonly _tag: "Timeout" }
-export const Timeout = globalThis.Object.assign(
+export const Timeout = /*#__PURE__*/ globalThis.Object.assign(
   (): Timeout => ({ _tag: "Timeout",  } as Timeout),
   {
     is: (v: unknown): v is Timeout => $is$Timeout(v)
@@ -166,7 +166,7 @@ type $CheckoutRuleInput = {
   event: ({ type: "PAY" } & {}) | ({ type: "SWITCH" } & {}) |
     ({ type: "CANCEL" } & {})
 }
-export const rulesCheckout = (
+export const rulesCheckout = /*#__PURE__*/ (
   () => {
     function computeFacts({context,event}: $CheckoutRuleInput) {
       return {}
@@ -203,7 +203,7 @@ export const rulesCheckout = (
 )()
 type $LookupContext = { result: Result<Option<string>, Timeout> }
 type $LookupRuleInput = { context: $LookupContext, event: { type: string } }
-export const rulesLookup = (
+export const rulesLookup = /*#__PURE__*/ (
   () => {
     function computeFacts({context,event}: $LookupRuleInput) {
       return {}

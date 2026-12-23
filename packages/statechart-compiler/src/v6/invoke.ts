@@ -1,7 +1,7 @@
 import { operationContract } from "../ir/model.js"
 import type { stateScope } from "./state.js"
 import type { EdgeIR, InvokeIR, MachineIR, SlotIR, ModuleIR, StateIR } from "../ir/model.js"
-import { emitType, enqueueType, fields, unsupported, typedValue } from "./types.js"
+import { emitType, enqueueType, fields, schema, unsupported, typedValue } from "./types.js"
 
 type Actor = Extract<SlotIR, { kind: "actor" }>
 
@@ -45,15 +45,15 @@ export function actorSources(machine: MachineIR, effect: boolean): string[] {
   if (effect)
     return actors(machine).map(
       (actor) =>
-        `${actor.name}: $createEffectLogic({
-      schemas: { input: $types<${input(actor, machine)}>() },
+        `${actor.name}: /*#__PURE__*/ $createEffectLogic({
+      schemas: { input: ${schema(input(actor, machine))} },
       effect: ({ input }) => impl.actors.${actor.name}(...input)
     })`,
     )
 
   return actors(machine).map(
     (actor) =>
-      `${actor.name}: $createAsyncLogic<${output(actor, machine)}, ${input(actor, machine)}>({
+      `${actor.name}: /*#__PURE__*/ $createAsyncLogic<${output(actor, machine)}, ${input(actor, machine)}>({
       run: ({ input, signal }) => impl.actors.${actor.name}(...input, signal)
     })`,
   )

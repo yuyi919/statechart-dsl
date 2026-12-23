@@ -288,7 +288,7 @@ ${emitSource(compileMachineIR(machine, model))}`
         ${hasFacts ? renderComputeFactsFunction(machine, sortedFacts, registry) : ""}
         ${joinToNode(machine.rulesets, (r) => renderRulesetFunction(r, machine, hasFacts, registry), { appendNewLineIfNotEmpty: true, separator: "\n" })}
 
-        export const ${varName} = setup({
+        const $builder = /*#__PURE__*/ setup({
             types: {
                 context: {} as ${machine.name}Context,
                 events: {} as ${machine.name}Event,
@@ -302,7 +302,8 @@ ${emitSource(compileMachineIR(machine, model))}`
             actors: {
                 ${joinToNode(actors, (a) => renderActorStub(a), { appendNewLineIfNotEmpty: true })}
             },
-        }).createMachine({
+        });
+        export const ${varName} = /*#__PURE__*/ $builder.createMachine({
             id: '${machine.name}',
             context: {
                 ${joinToNode(contextFields, (f) => `${f.name}: ${renderDefaultValue(f, registry)},`, { appendNewLineIfNotEmpty: true })}
@@ -372,7 +373,7 @@ ${groups.join("\n")}
   const fileNode = expandToNode`
         ${hasActors ? "import { fromPromise } from 'xstate';\n" : ""}import { ${varName} } from './${kebab}.machine.js';
 
-        export const ${toCamelCase(machine.name)}ImplementedMachine = ${varName}.provide({
+        export const ${toCamelCase(machine.name)}ImplementedMachine = /*#__PURE__*/ ${varName}.provide({
             actions: {
                 ${joinToNode(actions, (a) => renderActionImplStub(a), { appendNewLineIfNotEmpty: true })}
             },
@@ -452,7 +453,7 @@ function renderNewtypeDecl(decl: NewtypeDecl): CompositeGeneratorNode {
             readonly _tag: '${decl.name}';
             readonly value: ${wrapped};
         };
-        export const ${decl.name} = Object.assign(
+        export const ${decl.name} = /*#__PURE__*/ Object.assign(
             (value: ${wrapped}): ${decl.name} => ({ _tag: '${decl.name}', value } as ${decl.name}),
             {
                 is: (v: unknown): v is ${decl.name} =>
@@ -1234,7 +1235,8 @@ function renderValueExpr(
     const rawPath = expr.path
     if (expr.isCall) {
       const argsCode = expr.args.map((a) => renderValueExpr(a, locals, registry, scope)).join(", ")
-      return `${rawPath}(${argsCode})`
+      const prefix = registry.constructors.has(rawPath) ? "/*#__PURE__*/ " : ""
+      return `${prefix}${rawPath}(${argsCode})`
     }
     const [root = "", ...fields] = rawPath.split(".")
     const target = root === "ctx" ? "context" : root
@@ -1278,7 +1280,7 @@ function renderActorStub(actor: ActorDecl): string {
     actor.params.length > 0
       ? `{ ${actor.params.map((p) => `${p.name}: ${renderTypeExpr(p.type)}`).join("; ")} }`
       : "void"
-  return `${actor.name}: fromPromise<${outType}, ${inputType}>(async () => { throw new Error('Actor "${actor.name}" is not implemented.'); }),`
+  return `${actor.name}: /*#__PURE__*/ fromPromise<${outType}, ${inputType}>(async () => { throw new Error('Actor "${actor.name}" is not implemented.'); }),`
 }
 
 function renderActionImplStub(action: ActionDecl): string {
@@ -1301,7 +1303,7 @@ function renderActorImplStub(actor: ActorDecl): string {
     actor.params.length > 0
       ? `{ ${actor.params.map((p) => `${p.name}: ${renderTypeExpr(p.type)}`).join("; ")} }`
       : "void"
-  return `${actor.name}: fromPromise<${outType}, ${inputType}>(async ({ input }) => {\n            // TODO: implement ${actor.name}\n            throw new Error('Not implemented');\n        }),`
+  return `${actor.name}: /*#__PURE__*/ fromPromise<${outType}, ${inputType}>(async ({ input }) => {\n            // TODO: implement ${actor.name}\n            throw new Error('Not implemented');\n        }),`
 }
 
 function unwrapPromiseType(typeExpr: TypeExpr): string {

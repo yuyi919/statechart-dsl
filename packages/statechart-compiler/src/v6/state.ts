@@ -1,5 +1,5 @@
 import type { MachineIR, StateIR, ValueIR } from "../ir/model.js"
-import { type Bindings, fields, unsupported, value } from "./types.js"
+import { type Bindings, fields, schema, unsupported, value } from "./types.js"
 
 // A setup with state contracts checks the complete target tree, including
 // absolute #Machine.path references to nodes with no schema of their own.
@@ -15,9 +15,9 @@ export function stateContracts(machine: MachineIR, effect = false) {
         if (state.kind === "choice" || state.kind === "history")
           entries.push(`type: "${state.kind}"`)
         const schemas = []
-        if (state.params) schemas.push(`input: $types<${fields(state.params, machine)}>()`)
+        if (state.params) schemas.push(`input: ${schema(fields(state.params, machine))}`)
         if (state.refinements)
-          schemas.push(`context: $types<${fields(state.refinements, machine)}>()`)
+          schemas.push(`context: ${schema(fields(state.refinements, machine))}`)
         if (schemas.length) {
           contracted.add(state)
           entries.push(`schemas: { ${schemas.join(", ")} }`)

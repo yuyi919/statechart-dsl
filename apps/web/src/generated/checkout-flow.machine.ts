@@ -74,10 +74,11 @@ function $configCheckoutFlow(impl: $CheckoutFlowImplementations) {
 }
 
 export function implementCheckoutFlow(impl: $CheckoutFlowImplementations) {
-  return $setup({
+  const $builder = /*#__PURE__*/ $setup({
     schemas: {
-      context: $types<$CheckoutFlowContext>(),
-      events: { PAY_OK: $types<{}>(), SHIP_OK: $types<{}>() },
+      context: /*#__PURE__*/ $types<$CheckoutFlowContext>(),
+      events: { PAY_OK: /*#__PURE__*/ $types<{}>(), SHIP_OK: /*#__PURE__*/ $types<{}>() },
     },
-  }).createMachine($configCheckoutFlow(impl))
+  })
+  return /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configCheckoutFlow(impl))
 }

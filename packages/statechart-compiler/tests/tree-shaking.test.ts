@@ -1,0 +1,120 @@
+import { execFileSync } from "node:child_process"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { join } from "node:path"
+import { Rolldown } from "vite-plus/pack"
+import { expect, test } from "vite-plus/test"
+import { loadDocuments } from "../src/cli/cli-util.js"
+import { compileMachineToXState, generateImplStub } from "../src/cli/generator.js"
+import { writePackage } from "../src/cli/write-package.js"
+import { compileModuleIR } from "../src/ir/lower.js"
+
+async function fixture(cleanup: (fn: () => void) => void, source: string) {
+  const root = mkdtempSync(join(import.meta.dirname, ".shake-"))
+  cleanup(() => rmSync(root, { recursive: true, force: true }))
+  const file = join(root, "gate.sc")
+  writeFileSync(file, source)
+  const [doc] = await loadDocuments([file])
+  expect(doc!.diagnostics?.filter((d) => d.severity === 1).map((d) => d.message)).toEqual([])
+  return { root, model: doc!.parseResult.value }
+}
+
+async function bundle(root: string, consumer: string) {
+  const input = join(root, "consumer.ts")
+  writeFileSync(input, consumer)
+  const build = await Rolldown.rolldown({ input, external: ["xstate", "@xstate/effect", "effect"] })
+  try {
+    const { output } = await build.generate({ format: "esm" })
+    return output[0].code
+  } finally {
+    await build.close()
+  }
+}
+
+test("v5 drops unused machines, actor stubs and nested default constructors", async ({
+  onTestFinished,
+}) => {
+  const { root, model } = await fixture(
+    onTestFinished,
+    `
+    newtype Keep = string
+    newtype UnusedId = number
+    machine Gate {
+      context { id: UnusedId = UnusedId(2) }
+      actors { load: number }
+      initial Idle
+      state Idle { invoke load {} }
+    }`,
+  )
+  const machine = model.machines[0]!
+  writeFileSync(join(root, "gate.machine.ts"), compileMachineToXState(machine, model, "v5"))
+  writeFileSync(join(root, "gate.impl.ts"), generateImplStub(machine, "v5"))
+  const code = await bundle(
+    root,
+    'import "./gate.impl.ts"; export { Keep } from "./gate.machine.ts"',
+  )
+  expect(code).toContain("Keep")
+  expect(code).not.toMatch(/UnusedId|setup\(|createMachine\(|provide\(|fromPromise/)
+})
+
+const moduleSource = `newtype Keep = string
+  newtype UnusedId = number
+  error UnusedError(reason: string)
+  machine Policy {
+    ruleset choose -> Option<UnusedId> { _ => Option.Some(UnusedId(1)) }
+  }
+  machine Gate {
+    events { GO }
+    actions { record(label: string) }
+    initial Idle
+    state Idle { on GO -> Done / record("UnusedId(2)") }
+    final Done
+  }
+  machine Parent {
+    initial Running
+    state Running { invoke job: Gate {} }
+  }`
+
+test("v6 keeps only the requested export across standalone and shared entry points", async ({
+  onTestFinished,
+}) => {
+  const { root, model } = await fixture(onTestFinished, moduleSource)
+  const ir = compileModuleIR(model)
+  writePackage(ir, join(root, "pure"), "pure")
+  writePackage(ir, join(root, "dual"), "dual", root)
+  for (const entry of ["pure/src/index", "dual/src/index", "dual/src/effect", "dual/src/rules"]) {
+    const code = await bundle(root, `export { Keep } from "./${entry}.ts"`)
+    expect(code, entry).toContain("Keep")
+    expect(code, entry).not.toMatch(/UnusedId|UnusedError|Option|WeakSet|xstate\.after|rulesPolicy/)
+  }
+})
+
+test("bundled machines still validate bindings, register children and enqueue actions", async ({
+  onTestFinished,
+}) => {
+  const { root, model } = await fixture(onTestFinished, moduleSource)
+  writePackage(compileModuleIR(model), join(root, "pkg"), "pkg")
+  const code = await bundle(
+    root,
+    `
+    import { createActor } from "xstate"
+    import { implementGate, implementParent, rulesPolicy } from "./pkg/src/index.ts"
+    import assert from "node:assert/strict"
+    assert.throws(() => implementGate({}), /requires actions.record/)
+    const seen = []
+    const gate = implementGate({ actions: { record(label) { seen.push(label) } } })
+    implementParent({ children: { job: gate } })
+    assert.throws(() => implementParent({ children: { job: { id: "Gate" } } }), /bound by implementGate/)
+    const actor = createActor(gate).start()
+    actor.send({ type: "GO" })
+    actor.stop()
+    const some = rulesPolicy.evalRule_choose({ context: {}, event: { type: "GO" } })
+    console.log(JSON.stringify([seen, some.value.value]))
+  `,
+  )
+  const output = join(root, "consumer.mjs")
+  writeFileSync(output, code)
+  expect(JSON.parse(execFileSync(process.execPath, [output], { encoding: "utf8" }))).toEqual([
+    ["UnusedId(2)"],
+    1,
+  ])
+})

@@ -7,6 +7,12 @@ export function unsupported(node: { source: SourceSpan }, feature: string): neve
   )
 }
 
+// Mark calls where the generator knows that dropping the result is safe.
+// A blanket rewrite would also suppress enqueues, validation and host callbacks.
+export function schema(type: string) {
+  return `/*#__PURE__*/ $types<${type}>()`
+}
+
 export function emitType(type: TypeIR, owner: { source: SourceSpan }, machine?: MachineIR): string {
   switch (type.kind) {
     case "named":
@@ -66,13 +72,13 @@ export function declaration(t: TypeDeclIR, machine?: MachineIR) {
     shape = `{ ${base}; readonly _tag: "${t.name}"${t.params.map((p) => `; readonly ${p.name}: ${type(p.type)}`).join("")} }`
     const args = t.params.map((p, i) => `$arg${i}: ${type(p.type)}`)
     const values = t.params.map((p, i) => `[${JSON.stringify(p.name)}]: $arg${i}`)
-    factory = `globalThis.Object.assign((${args.join(", ")}): ${name} => ({ _tag: "${t.name}", ${values.join(", ")} } as ${name}), {
+    factory = `/*#__PURE__*/ globalThis.Object.assign((${args.join(", ")}): ${name} => ({ _tag: "${t.name}", ${values.join(", ")} } as ${name}), {
    is: (v: unknown): v is ${name} => $is$${name}(v)
  })`
   } else if (t.kind !== "data") {
     const wrapped = type(t.type)
     shape = `{ ${base}; readonly _tag: "${t.name}"; readonly value: ${wrapped} }`
-    factory = `globalThis.Object.assign((value: ${wrapped}): ${name} => ({ _tag: "${t.name}", value } as ${name}), {
+    factory = `/*#__PURE__*/ globalThis.Object.assign((value: ${wrapped}): ${name} => ({ _tag: "${t.name}", value } as ${name}), {
    is: (v: unknown): v is ${name} => typeof v === "object" && v !== null && !("_adt" in v) && "_tag" in v && v._tag === "${t.name}"
  })`
   } else {
@@ -116,7 +122,7 @@ export function builtinDeclaration(name: string) {
     shapes.push(`{ ${base}${payload ? `; readonly ${payload.field}: ${param}` : ""} }`)
     const fn = payload
       ? `<const ${param},>(${payload.field}: ${param}) => `
-      : "globalThis.Object.freeze"
+      : "/*#__PURE__*/ globalThis.Object.freeze"
     members.push(
       `${tag}: ${fn}({ _adt: "${name}", _tag: "${tag}"${payload ? ", " + payload.field : ""} } as const)`,
     )
@@ -126,7 +132,7 @@ export function builtinDeclaration(name: string) {
     )
   }
   return `export type ${name}<${typeParams.join(", ")}> = ${shapes.join(" | ")}
-export const ${name} = globalThis.Object.freeze({ ${members.join(",\n")} } as const)
+export const ${name} = /*#__PURE__*/ globalThis.Object.freeze({ ${members.join(",\n")} } as const)
 const ${constructorName(name)} = ${name}`
 }
 
@@ -182,7 +188,7 @@ export function value(
     const args = expr.args.map(
       renderArgument ?? ((a) => value(a, owner, machine, bindings, resolvePath)),
     )
-    return `${constructorName(root, machine)}${suffix}(${args.join(", ")})`
+    return `/*#__PURE__*/ ${constructorName(root, machine)}${suffix}(${args.join(", ")})`
   }
   const resolved = resolvePath?.(expr.path)
   if (resolved) return resolved

@@ -1,5 +1,6 @@
 import type { MachineIR, SlotIR } from "../ir/model.js"
 import { operationContract } from "../ir/model.js"
+import { schema } from "./types.js"
 
 export interface SourceOptions {
   core: string
@@ -80,7 +81,7 @@ export function effectActions(machine: MachineIR, actions: Action[]) {
   for (const { name } of actions) {
     const args = `globalThis.Parameters<$${machine.name}Implementations["actions"]["${name}"]>`
     const params = `{ value: ${args} }`
-    schemas.push(`${name}: { params: $types<${params}>() }`)
+    schemas.push(`${name}: { params: ${schema(params)} }`)
     sources.push(`${name}: ({ value }: ${params}) => $background(impl.actions.${name}(...value))`)
     callbacks.push(`${name}: (args: ${params} & { self: $Self }) => void`)
   }

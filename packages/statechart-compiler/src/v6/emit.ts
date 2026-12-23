@@ -23,6 +23,7 @@ import {
   enqueueType,
   eventUnion,
   fields,
+  schema,
   typedValue,
   unsupported,
   value,
@@ -367,13 +368,13 @@ function emitMachine(
     const group = slot.kind + "s"
     return `if (typeof impl?.${group}?.${slot.name} !== "function") throw new globalThis.TypeError("${name} requires ${group}.${slot.name}")`
   })
-  const schemas = [`context: $types<$${name}Context>()`]
+  const schemas = [`context: ${schema("$" + name + "Context")}`]
   const methods = []
   for (const key of ["events", "internalEvents", "emitted"] as const) {
     const protocol = machine[key]
     if (!protocol) continue
     const entries = protocol.map(
-      (event) => `${event.name}: $types<${fields(event.params, machine)}>()`,
+      (event) => `${event.name}: ${schema(fields(event.params, machine))}`,
     )
     schemas.push(`${key}: { ${entries.join(", ")} }`)
     if (key !== "events")
@@ -384,15 +385,15 @@ function emitMachine(
   const queue = methods.length
     ? `type ${enqueueType(machine)} = $Enqueue & { ${methods.join("; ")} }\n`
     : ""
-  if (machine.input) schemas.push(`input: $types<${fields(machine.input, machine)}>()`)
-  if (machine.output)
-    schemas.push(`output: $types<${emitType(machine.output, machine, machine)}>()`)
+  if (machine.input) schemas.push(`input: ${schema(fields(machine.input, machine))}`)
+  if (machine.output) schemas.push(`output: ${schema(emitType(machine.output, machine, machine))}`)
   const named = effect && actions.length ? effectActions(machine, actions) : undefined
   if (named) schemas.push(named.schema)
-  const logic = `$setup({${named ? "\n    " + named.sources : ""}
+  const setup = `const $builder = /*#__PURE__*/ $setup({${named ? "\n    " + named.sources : ""}
     ${delays.length ? "delays: impl.delays,\n    " : ""}${sources.length ? `actors: { ${sources.join(", ")} },` : ""}
     ${contracts.setup ? contracts.setup + "\n    " : ""}schemas: { ${schemas.join(", ")} },
-  }).createMachine($config${name}(impl))`
+  })`
+  const logic = `/*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $config${name}(impl))`
   const result =
     isChild && effect
       ? `const logic = ${logic}
@@ -416,6 +417,7 @@ function $config${name}${declaration}(impl: $${name}Implementations${generic}) {
 
 export function implement${name}${effect ? "Effect" : ""}${declaration}(impl: $${name}Implementations${generic}) {
   ${checks.join("\n  ")}
+  ${setup}
   ${result}
 }
 `
@@ -467,14 +469,14 @@ ${options?.core ?? machineHelpers(hasChildren) + emitRules(ir, hasChildren)}${
 // Keep the nominal type nameable in consumer declarations without exporting its key.
 declare const $module: unique symbol
 export interface $BoundChildLogic${effect ? "<R = unknown>" : ""} { readonly [$module]: ${effect ? "R" : "true"} }
-const $bindings = new globalThis.WeakSet<object>()
+const $bindings = /*#__PURE__*/ new globalThis.WeakSet<object>()
 
 function $register<T extends object${effect ? ", R" : ""}>(logic: T): T & ${brand} {
   $bindings.add(logic)
   return logic as T & ${brand}
 }
 
-const $child = $childCheck<$BoundChildLogic>($bindings)
+const $child = /*#__PURE__*/ $childCheck<$BoundChildLogic>($bindings)
 `
       : ""
   }

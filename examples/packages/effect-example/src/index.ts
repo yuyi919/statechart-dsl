@@ -26,19 +26,19 @@ import {
 } from "./core.js"
 export * from "./rules.js"
 
-const $event = $eventNormalizer("xstate.after")
+const $event = /*#__PURE__*/ $eventNormalizer("xstate.after")
 
 // Keep the nominal type nameable in consumer declarations without exporting its key.
 declare const $module: unique symbol
 export interface $BoundChildLogic { readonly [$module]: true }
-const $bindings = new globalThis.WeakSet<object>()
+const $bindings = /*#__PURE__*/ new globalThis.WeakSet<object>()
 
 function $register<T extends object>(logic: T): T & $BoundChildLogic {
   $bindings.add(logic)
   return logic as T & $BoundChildLogic
 }
 
-const $child = $childCheck<$BoundChildLogic>($bindings)
+const $child = /*#__PURE__*/ $childCheck<$BoundChildLogic>($bindings)
 
 type $PaymentFlowImplementations<$R0> = {
   actions: {
@@ -105,21 +105,20 @@ export function implementPaymentFlow<$R0>(impl: $PaymentFlowImplementations<$R0>
   if (typeof impl?.actors?.charge !== "function") throw new globalThis.TypeError(
     "PaymentFlow requires actors.charge"
   )
-  return $register(
-    $setup({
-      actors: {
-        charge: $createAsyncLogic<string, [string]>({
-          run: ({ input, signal }) => impl.actors.charge(...input, signal)
-        })
-      },
-      schemas: {
-        context: $types<$PaymentFlowContext>(),
-        events: {},
-        input: $types<{ id: string }>(),
-        output: $types<string>()
-      },
-    }).createMachine($configPaymentFlow(impl))
-  )
+  const $builder = /*#__PURE__*/ $setup({
+    actors: {
+      charge: /*#__PURE__*/ $createAsyncLogic<string, [string]>({
+        run: ({ input, signal }) => impl.actors.charge(...input, signal)
+      })
+    },
+    schemas: {
+      context: /*#__PURE__*/ $types<$PaymentFlowContext>(),
+      events: {},
+      input: /*#__PURE__*/ $types<{ id: string }>(),
+      output: /*#__PURE__*/ $types<string>()
+    },
+  })
+  return $register(/*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configPaymentFlow(impl)))
 }
 
 type $CheckoutImplementations<$R0> = {
@@ -230,17 +229,22 @@ export function implementCheckout<$R0>(impl: $CheckoutImplementations<$R0>) {
   if (typeof impl?.actions?.log !== "function") throw new globalThis.TypeError(
     "Checkout requires actions.log"
   )
-  return $setup({
+  const $builder = /*#__PURE__*/ $setup({
     actors: {
       $child$primary: $child(impl?.children?.primary, "PaymentFlow", "Checkout requires children.primary"),
       $child$backup: $child(impl?.children?.backup, "PaymentFlow", "Checkout requires children.backup")
     },
     schemas: {
-      context: $types<$CheckoutContext>(),
-      events: { PAY: $types<{}>(), SWITCH: $types<{}>(), CANCEL: $types<{}>() },
-      output: $types<string>()
+      context: /*#__PURE__*/ $types<$CheckoutContext>(),
+      events: {
+        PAY: /*#__PURE__*/ $types<{}>(),
+        SWITCH: /*#__PURE__*/ $types<{}>(),
+        CANCEL: /*#__PURE__*/ $types<{}>()
+      },
+      output: /*#__PURE__*/ $types<string>()
     },
-  }).createMachine($configCheckout(impl))
+  })
+  return /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configCheckout(impl))
 }
 
 type $LookupImplementations = {
@@ -255,7 +259,7 @@ function $configLookup(impl: $LookupImplementations) {
   return {
     id: "Lookup",
     context: (): $LookupContext => ({
-      result: $new$Result.Ok($new$Option.None)
+      result: /*#__PURE__*/ $new$Result.Ok($new$Option.None)
     }),
     initial: "waiting",
     states: {
@@ -294,7 +298,7 @@ function $configLookup(impl: $LookupImplementations) {
       failed: {
         type: "final",
         output: ({ context }: { context: $LookupContext }): Result<Option<string>, Timeout> =>
-          $new$Result.Err($new$Timeout())
+          /*#__PURE__*/ $new$Result.Err(/*#__PURE__*/ $new$Timeout())
       }
     }
   } as const
@@ -304,16 +308,17 @@ export function implementLookup(impl: $LookupImplementations) {
   if (typeof impl?.actors?.query !== "function") throw new globalThis.TypeError(
     "Lookup requires actors.query"
   )
-  return $setup({
+  const $builder = /*#__PURE__*/ $setup({
     actors: {
-      query: $createAsyncLogic<globalThis.Awaited<Result<Option<string>, Timeout>>, []>({
+      query: /*#__PURE__*/ $createAsyncLogic<globalThis.Awaited<Result<Option<string>, Timeout>>, []>({
         run: ({ input, signal }) => impl.actors.query(...input, signal)
       })
     },
     schemas: {
-      context: $types<$LookupContext>(),
+      context: /*#__PURE__*/ $types<$LookupContext>(),
       events: {},
-      output: $types<Result<Option<string>, Timeout>>()
+      output: /*#__PURE__*/ $types<Result<Option<string>, Timeout>>()
     },
-  }).createMachine($configLookup(impl))
+  })
+  return /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configLookup(impl))
 }

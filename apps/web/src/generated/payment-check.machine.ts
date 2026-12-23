@@ -30,7 +30,7 @@ function $required<T>(value: T | undefined, label: string): T {
 export type Result<T, E> =
   | { readonly _adt: "Result"; readonly _tag: "Ok"; readonly value: T }
   | { readonly _adt: "Result"; readonly _tag: "Err"; readonly error: E }
-export const Result = globalThis.Object.freeze({
+export const Result = /*#__PURE__*/ globalThis.Object.freeze({
   Ok: <const T>(value: T) => ({ _adt: "Result", _tag: "Ok", value }) as const,
   isOk: (
     v: unknown,
@@ -58,7 +58,7 @@ const $new$Result = Result
 export type Option<T> =
   | { readonly _adt: "Option"; readonly _tag: "Some"; readonly value: T }
   | { readonly _adt: "Option"; readonly _tag: "None" }
-export const Option = globalThis.Object.freeze({
+export const Option = /*#__PURE__*/ globalThis.Object.freeze({
   Some: <const T>(value: T) => ({ _adt: "Option", _tag: "Some", value }) as const,
   isSome: (
     v: unknown,
@@ -70,7 +70,7 @@ export const Option = globalThis.Object.freeze({
     "_tag" in v &&
     v._tag === "Some" &&
     globalThis.Object.hasOwn(v, "value"),
-  None: globalThis.Object.freeze({ _adt: "Option", _tag: "None" } as const),
+  None: /*#__PURE__*/ globalThis.Object.freeze({ _adt: "Option", _tag: "None" } as const),
   isNone: (v: unknown): v is { readonly _adt: "Option"; readonly _tag: "None" } =>
     typeof v === "object" &&
     v !== null &&
@@ -96,23 +96,23 @@ function $matchTag<T>(
   )
 }
 function $patternReads() {
-  const cache = new globalThis.WeakMap<object, globalThis.Map<string, unknown>>()
+  const cache = /*#__PURE__*/ new globalThis.WeakMap<object, globalThis.Map<string, unknown>>()
   return function read<T extends object, K extends string>(
     obj: T,
     key: K,
   ): K extends keyof T ? T[K] : unknown {
     let fields = cache.get(obj)
-    if (!fields) cache.set(obj, (fields = new globalThis.Map<string, unknown>()))
+    if (!fields) cache.set(obj, (fields = /*#__PURE__*/ new globalThis.Map<string, unknown>()))
     if (!fields.has(key)) fields.set(key, globalThis.Reflect.get(obj, key))
     return fields.get(key) as K extends keyof T ? T[K] : unknown
   }
 }
 function $is$LookupError(
   v: unknown,
-  read = $patternReads(),
-  active = new globalThis.Map<string, globalThis.Set<unknown>>(),
+  read = /*#__PURE__*/ $patternReads(),
+  active = /*#__PURE__*/ new globalThis.Map<string, globalThis.Set<unknown>>(),
 ): boolean {
-  const path = active.get("LookupError") ?? new globalThis.Set<unknown>()
+  const path = active.get("LookupError") ?? /*#__PURE__*/ new globalThis.Set<unknown>()
   if (path.has(v)) return true
   active.set("LookupError", path)
   path.add(v)
@@ -127,10 +127,10 @@ function $is$LookupError(
 }
 function $is$Declined(
   v: unknown,
-  read = $patternReads(),
-  active = new globalThis.Map<string, globalThis.Set<unknown>>(),
+  read = /*#__PURE__*/ $patternReads(),
+  active = /*#__PURE__*/ new globalThis.Map<string, globalThis.Set<unknown>>(),
 ): boolean {
-  const path = active.get("Declined") ?? new globalThis.Set<unknown>()
+  const path = active.get("Declined") ?? /*#__PURE__*/ new globalThis.Set<unknown>()
   if (path.has(v)) return true
   active.set("Declined", path)
   path.add(v)
@@ -147,7 +147,7 @@ function $is$Declined(
 }
 declare const $brand$LookupError: unique symbol
 export type LookupError = { readonly [$brand$LookupError]: true; readonly _tag: "LookupError" }
-export const LookupError = globalThis.Object.assign(
+export const LookupError = /*#__PURE__*/ globalThis.Object.assign(
   (): LookupError => ({ _tag: "LookupError" }) as LookupError,
   {
     is: (v: unknown): v is LookupError => $is$LookupError(v),
@@ -166,7 +166,7 @@ export type Declined = {
   readonly _tag: "Declined"
   readonly reason: string
 }
-export const Declined = globalThis.Object.assign(
+export const Declined = /*#__PURE__*/ globalThis.Object.assign(
   ($arg0: string): Declined => ({ _tag: "Declined", ["reason"]: $arg0 }) as Declined,
   {
     is: (v: unknown): v is Declined => $is$Declined(v),
@@ -324,7 +324,7 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
                 return { target: "#PaymentCheck.Failed" }
               }
               {
-                const $read = $patternReads()
+                const $read = /*#__PURE__*/ $patternReads()
                 if (
                   $matchTag($decision, $new$Result.isOk, $read, "Ok", "Result") &&
                   globalThis.Object.hasOwn($decision, "value") &&
@@ -350,7 +350,7 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
                 }
               }
               {
-                const $read = $patternReads()
+                const $read = /*#__PURE__*/ $patternReads()
                 if (
                   $matchTag($decision, $new$Result.isOk, $read, "Ok", "Result") &&
                   globalThis.Object.hasOwn($decision, "value") &&
@@ -363,7 +363,7 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
                 }
               }
               {
-                const $read = $patternReads()
+                const $read = /*#__PURE__*/ $patternReads()
                 if (
                   $matchTag($decision, $new$Result.isErr, $read, "Err", "Result") &&
                   globalThis.Object.hasOwn($decision, "error") &&
@@ -477,16 +477,20 @@ export function implementPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R
     throw new globalThis.TypeError("PaymentCheck requires delays.retry")
   if (typeof impl?.delays?.deadline !== "function")
     throw new globalThis.TypeError("PaymentCheck requires delays.deadline")
-  return $setup({
+  const $builder = /*#__PURE__*/ $setup({
     delays: impl.delays,
     actors: {
-      lookup: $createAsyncLogic<globalThis.Awaited<Reply>, [string]>({
+      lookup: /*#__PURE__*/ $createAsyncLogic<globalThis.Awaited<Reply>, [string]>({
         run: ({ input, signal }) => impl.actors.lookup(...input, signal),
       }),
     },
     schemas: {
-      context: $types<$PaymentCheckContext>(),
-      events: { LOOKUP: $types<{ orderId: string }>(), CANCEL: $types<{}>() },
+      context: /*#__PURE__*/ $types<$PaymentCheckContext>(),
+      events: {
+        LOOKUP: /*#__PURE__*/ $types<{ orderId: string }>(),
+        CANCEL: /*#__PURE__*/ $types<{}>(),
+      },
     },
-  }).createMachine($configPaymentCheck(impl))
+  })
+  return /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configPaymentCheck(impl))
 }

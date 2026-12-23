@@ -56,7 +56,7 @@ type $CheckoutRouterInput = {
   context: $CheckoutContext,
   event: $CheckoutRuleInput["event"] | { type: string }
 }
-const $rulesCheckout = (
+const $rulesCheckout = /*#__PURE__*/ (
   () => {
     function computeFacts({context,event}: $CheckoutRouterInput) {
       return {}
@@ -117,14 +117,14 @@ type $PaymentFlowContext = { orderId: string, receipt: string }
 // Keep the nominal type nameable in consumer declarations without exporting its key.
 declare const $module: unique symbol
 export interface $BoundChildLogic { readonly [$module]: true }
-const $bindings = new globalThis.WeakSet<object>()
+const $bindings = /*#__PURE__*/ new globalThis.WeakSet<object>()
 
 function $register<T extends object>(logic: T): T & $BoundChildLogic {
   $bindings.add(logic)
   return logic as T & $BoundChildLogic
 }
 
-const $child = $childCheck<$BoundChildLogic>($bindings)
+const $child = /*#__PURE__*/ $childCheck<$BoundChildLogic>($bindings)
 
 type $CheckoutImplementations = {
   children: {
@@ -268,27 +268,33 @@ function $configCheckout(impl: $CheckoutImplementations) {
 }
 
 export function implementCheckout(impl: $CheckoutImplementations) {
-  return $setup({
+  const $builder = /*#__PURE__*/ $setup({
     actors: {
       $child$primary: $child(impl?.children?.primary, "PaymentFlow", "Checkout requires children.primary"),
       $child$backup: $child(impl?.children?.backup, "PaymentFlow", "Checkout requires children.backup")
     },
     states: {
       Route: { id: "Checkout.Route", type: "choice" },
-      Review: { id: "Checkout.Review", schemas: { input: $types<{ amount: number }>() } },
+      Review: { id: "Checkout.Review", schemas: { input: /*#__PURE__*/ $types<{ amount: number }>() } },
       Primary: { id: "Checkout.Primary" },
       Backup: { id: "Checkout.Backup" },
-      Settled: { id: "Checkout.Settled", schemas: { context: $types<{ receipt: string }>() } },
+      Settled: { id: "Checkout.Settled", schemas: { context: /*#__PURE__*/ $types<{ receipt: string }>() } },
       Complete: { id: "Checkout.Complete" },
       Declined: { id: "Checkout.Declined" }
     },
     schemas: {
-      context: $types<$CheckoutContext>(),
-      events: { APPROVE: $types<{}>(), DECLINE: $types<{}>(), SWITCH: $types<{}>(), CLOSE: $types<{}>() },
-      input: $types<{ orderId: string, amount: number }>(),
-      output: $types<string | null>()
+      context: /*#__PURE__*/ $types<$CheckoutContext>(),
+      events: {
+        APPROVE: /*#__PURE__*/ $types<{}>(),
+        DECLINE: /*#__PURE__*/ $types<{}>(),
+        SWITCH: /*#__PURE__*/ $types<{}>(),
+        CLOSE: /*#__PURE__*/ $types<{}>()
+      },
+      input: /*#__PURE__*/ $types<{ orderId: string, amount: number }>(),
+      output: /*#__PURE__*/ $types<string | null>()
     },
-  }).createMachine($configCheckout(impl))
+  })
+  return /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configCheckout(impl))
 }
 
 type $PaymentFlowImplementations = {
@@ -334,19 +340,18 @@ export function implementPaymentFlow(impl: $PaymentFlowImplementations) {
   if (typeof impl?.actors?.charge !== "function") throw new globalThis.TypeError(
     "PaymentFlow requires actors.charge"
   )
-  return $register(
-    $setup({
-      actors: {
-        charge: $createAsyncLogic<string, [string]>({
-          run: ({ input, signal }) => impl.actors.charge(...input, signal)
-        })
-      },
-      schemas: {
-        context: $types<$PaymentFlowContext>(),
-        events: {},
-        input: $types<{ orderId: string }>(),
-        output: $types<string>()
-      },
-    }).createMachine($configPaymentFlow(impl))
-  )
+  const $builder = /*#__PURE__*/ $setup({
+    actors: {
+      charge: /*#__PURE__*/ $createAsyncLogic<string, [string]>({
+        run: ({ input, signal }) => impl.actors.charge(...input, signal)
+      })
+    },
+    schemas: {
+      context: /*#__PURE__*/ $types<$PaymentFlowContext>(),
+      events: {},
+      input: /*#__PURE__*/ $types<{ orderId: string }>(),
+      output: /*#__PURE__*/ $types<string>()
+    },
+  })
+  return $register(/*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configPaymentFlow(impl)))
 }

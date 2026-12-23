@@ -43,19 +43,19 @@ import {
 } from "./core.js"
 export * from "./rules.js"
 
-const $event = $eventNormalizer("xstate.after")
+const $event = /*#__PURE__*/ $eventNormalizer("xstate.after")
 
 // Keep the nominal type nameable in consumer declarations without exporting its key.
 declare const $module: unique symbol
 export interface $BoundChildLogic<R = unknown> { readonly [$module]: R }
-const $bindings = new globalThis.WeakSet<object>()
+const $bindings = /*#__PURE__*/ new globalThis.WeakSet<object>()
 
 function $register<T extends object, R>(logic: T): T & $BoundChildLogic<R> {
   $bindings.add(logic)
   return logic as T & $BoundChildLogic<R>
 }
 
-const $child = $childCheck<$BoundChildLogic>($bindings)
+const $child = /*#__PURE__*/ $childCheck<$BoundChildLogic>($bindings)
 
 type $PaymentFlowActions = {
   record: (
@@ -149,29 +149,32 @@ export function implementPaymentFlowEffect<
   if (typeof impl?.actors?.charge !== "function") throw new globalThis.TypeError(
     "PaymentFlow requires actors.charge"
   )
-  const logic = $setup({
+  const $builder = /*#__PURE__*/ $setup({
     actions: {
       record: ({ value }: { value: globalThis.Parameters<$PaymentFlowImplementations["actions"]["record"]> }) =>
         $background(impl.actions.record(...value))
     },
     actors: {
-      charge: $createEffectLogic({
-        schemas: { input: $types<[string]>() },
+      charge: /*#__PURE__*/ $createEffectLogic({
+        schemas: { input: /*#__PURE__*/ $types<[string]>() },
         effect: ({ input }) => impl.actors.charge(...input)
       })
     },
     schemas: {
-      context: $types<$PaymentFlowContext>(),
+      context: /*#__PURE__*/ $types<$PaymentFlowContext>(),
       events: {},
-      input: $types<{ id: string }>(),
-      output: $types<string>(),
+      input: /*#__PURE__*/ $types<{ id: string }>(),
+      output: /*#__PURE__*/ $types<string>(),
       actions: {
         record: {
-          params: $types<{ value: globalThis.Parameters<$PaymentFlowImplementations["actions"]["record"]> }>()
+          params: /*#__PURE__*/ $types<{
+            value: globalThis.Parameters<$PaymentFlowImplementations["actions"]["record"]>
+          }>()
         }
       }
     },
-  }).createMachine($configPaymentFlow(impl))
+  })
+  const logic = /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configPaymentFlow(impl))
   return $register<typeof logic, [$action$record, $actor$charge]>(logic)
 }
 
@@ -361,7 +364,7 @@ export function implementCheckoutEffect<
   if (typeof impl?.actions?.log !== "function") throw new globalThis.TypeError(
     "Checkout requires actions.log"
   )
-  return $setup({
+  const $builder = /*#__PURE__*/ $setup({
     actions: {
       log: ({ value }: { value: globalThis.Parameters<$CheckoutImplementations["actions"]["log"]> }) =>
         $background(impl.actions.log(...value))
@@ -371,16 +374,23 @@ export function implementCheckoutEffect<
       $child$backup: $child(impl?.children?.backup, "PaymentFlow", "Checkout requires children.backup")
     },
     schemas: {
-      context: $types<$CheckoutContext>(),
-      events: { PAY: $types<{}>(), SWITCH: $types<{}>(), CANCEL: $types<{}>() },
-      output: $types<string>(),
+      context: /*#__PURE__*/ $types<$CheckoutContext>(),
+      events: {
+        PAY: /*#__PURE__*/ $types<{}>(),
+        SWITCH: /*#__PURE__*/ $types<{}>(),
+        CANCEL: /*#__PURE__*/ $types<{}>()
+      },
+      output: /*#__PURE__*/ $types<string>(),
       actions: {
         log: {
-          params: $types<{ value: globalThis.Parameters<$CheckoutImplementations["actions"]["log"]> }>()
+          params: /*#__PURE__*/ $types<{
+            value: globalThis.Parameters<$CheckoutImplementations["actions"]["log"]>
+          }>()
         }
       }
     },
-  }).createMachine($configCheckout(impl))
+  })
+  return /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configCheckout(impl))
 }
 
 type $LookupImplementations<$actor$query extends $Scope.Scope | $ActorScope = never> = {
@@ -395,7 +405,7 @@ function $configLookup<$actor$query extends $Scope.Scope | $ActorScope = never>(
   return {
     id: "Lookup",
     context: (): $LookupContext => ({
-      result: $new$Result.Ok($new$Option.None)
+      result: /*#__PURE__*/ $new$Result.Ok($new$Option.None)
     }),
     initial: "waiting",
     states: {
@@ -434,7 +444,7 @@ function $configLookup<$actor$query extends $Scope.Scope | $ActorScope = never>(
       failed: {
         type: "final",
         output: ({ context }: { context: $LookupContext }): Result<Option<string>, Timeout> =>
-          $new$Result.Err($new$Timeout())
+          /*#__PURE__*/ $new$Result.Err(/*#__PURE__*/ $new$Timeout())
       }
     }
   } as const
@@ -446,17 +456,18 @@ export function implementLookupEffect<$actor$query extends $Scope.Scope | $Actor
   if (typeof impl?.actors?.query !== "function") throw new globalThis.TypeError(
     "Lookup requires actors.query"
   )
-  return $setup({
+  const $builder = /*#__PURE__*/ $setup({
     actors: {
-      query: $createEffectLogic({
-        schemas: { input: $types<[]>() },
+      query: /*#__PURE__*/ $createEffectLogic({
+        schemas: { input: /*#__PURE__*/ $types<[]>() },
         effect: ({ input }) => impl.actors.query(...input)
       })
     },
     schemas: {
-      context: $types<$LookupContext>(),
+      context: /*#__PURE__*/ $types<$LookupContext>(),
       events: {},
-      output: $types<Result<Option<string>, Timeout>>()
+      output: /*#__PURE__*/ $types<Result<Option<string>, Timeout>>()
     },
-  }).createMachine($configLookup(impl))
+  })
+  return /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configLookup(impl))
 }

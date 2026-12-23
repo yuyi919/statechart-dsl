@@ -45,7 +45,7 @@ type $Arm<T> = {
 export type Option<T> =
   | { readonly _adt: "Option"; readonly _tag: "Some"; readonly value: T }
   | { readonly _adt: "Option"; readonly _tag: "None" }
-export const Option = globalThis.Object.freeze({
+export const Option = /*#__PURE__*/ globalThis.Object.freeze({
   Some: <const T>(value: T) => ({ _adt: "Option", _tag: "Some", value }) as const,
   isSome: (
     v: unknown,
@@ -57,7 +57,7 @@ export const Option = globalThis.Object.freeze({
     "_tag" in v &&
     v._tag === "Some" &&
     globalThis.Object.hasOwn(v, "value"),
-  None: globalThis.Object.freeze({ _adt: "Option", _tag: "None" } as const),
+  None: /*#__PURE__*/ globalThis.Object.freeze({ _adt: "Option", _tag: "None" } as const),
   isNone: (v: unknown): v is { readonly _adt: "Option"; readonly _tag: "None" } =>
     typeof v === "object" &&
     v !== null &&
@@ -70,7 +70,7 @@ const $new$Option = Option
 export type Result<T, E> =
   | { readonly _adt: "Result"; readonly _tag: "Ok"; readonly value: T }
   | { readonly _adt: "Result"; readonly _tag: "Err"; readonly error: E }
-export const Result = globalThis.Object.freeze({
+export const Result = /*#__PURE__*/ globalThis.Object.freeze({
   Ok: <const T>(value: T) => ({ _adt: "Result", _tag: "Ok", value }) as const,
   isOk: (
     v: unknown,
@@ -111,23 +111,23 @@ function $matchTag<T>(
   )
 }
 function $patternReads() {
-  const cache = new globalThis.WeakMap<object, globalThis.Map<string, unknown>>()
+  const cache = /*#__PURE__*/ new globalThis.WeakMap<object, globalThis.Map<string, unknown>>()
   return function read<T extends object, K extends string>(
     obj: T,
     key: K,
   ): K extends keyof T ? T[K] : unknown {
     let fields = cache.get(obj)
-    if (!fields) cache.set(obj, (fields = new globalThis.Map<string, unknown>()))
+    if (!fields) cache.set(obj, (fields = /*#__PURE__*/ new globalThis.Map<string, unknown>()))
     if (!fields.has(key)) fields.set(key, globalThis.Reflect.get(obj, key))
     return fields.get(key) as K extends keyof T ? T[K] : unknown
   }
 }
 function $is$MissingClue(
   v: unknown,
-  read = $patternReads(),
-  active = new globalThis.Map<string, globalThis.Set<unknown>>(),
+  read = /*#__PURE__*/ $patternReads(),
+  active = /*#__PURE__*/ new globalThis.Map<string, globalThis.Set<unknown>>(),
 ): boolean {
-  const path = active.get("MissingClue") ?? new globalThis.Set<unknown>()
+  const path = active.get("MissingClue") ?? /*#__PURE__*/ new globalThis.Set<unknown>()
   if (path.has(v)) return true
   active.set("MissingClue", path)
   path.add(v)
@@ -144,10 +144,10 @@ function $is$MissingClue(
 }
 function $is$StaticNoise(
   v: unknown,
-  read = $patternReads(),
-  active = new globalThis.Map<string, globalThis.Set<unknown>>(),
+  read = /*#__PURE__*/ $patternReads(),
+  active = /*#__PURE__*/ new globalThis.Map<string, globalThis.Set<unknown>>(),
 ): boolean {
-  const path = active.get("StaticNoise") ?? new globalThis.Set<unknown>()
+  const path = active.get("StaticNoise") ?? /*#__PURE__*/ new globalThis.Set<unknown>()
   if (path.has(v)) return true
   active.set("StaticNoise", path)
   path.add(v)
@@ -166,7 +166,7 @@ export type MissingClue = {
   readonly _tag: "MissingClue"
   readonly instruction: string
 }
-export const MissingClue = globalThis.Object.assign(
+export const MissingClue = /*#__PURE__*/ globalThis.Object.assign(
   ($arg0: string): MissingClue => ({ _tag: "MissingClue", ["instruction"]: $arg0 }) as MissingClue,
   {
     is: (v: unknown): v is MissingClue => $is$MissingClue(v),
@@ -181,7 +181,7 @@ function $match$MissingClue(
 }
 declare const $brand$StaticNoise: unique symbol
 export type StaticNoise = { readonly [$brand$StaticNoise]: true; readonly _tag: "StaticNoise" }
-export const StaticNoise = globalThis.Object.assign(
+export const StaticNoise = /*#__PURE__*/ globalThis.Object.assign(
   (): StaticNoise => ({ _tag: "StaticNoise" }) as StaticNoise,
   {
     is: (v: unknown): v is StaticNoise => $is$StaticNoise(v),
@@ -319,7 +319,7 @@ type $FogHarborRouterInput = {
   context: $FogHarborContext
   event: $FogHarborRuleInput["event"] | { type: string }
 }
-const $rulesFogHarbor = (() => {
+const $rulesFogHarbor = /*#__PURE__*/ (() => {
   function computeFacts({ context, event }: $FogHarborRouterInput) {
     return {}
   }
@@ -435,7 +435,7 @@ const $rulesFogHarbor = (() => {
         return false
       })()
     ) {
-      const $result: JournalEntry = $new$JournalEntry.Objective(
+      const $result: JournalEntry = /*#__PURE__*/ $new$JournalEntry.Objective(
         "搜集识别码",
         "调查码头和船坞，先去哪一处都行。",
       )
@@ -450,7 +450,7 @@ const $rulesFogHarbor = (() => {
     {
       const $subject = $field(context, "dockClue")
       if ($new$Option.isNone($subject)) {
-        const $result: JournalEntry = $new$JournalEntry.Objective(
+        const $result: JournalEntry = /*#__PURE__*/ $new$JournalEntry.Objective(
           "核对浮标号",
           "码头的浮标上刻着一组数字。",
         )
@@ -466,7 +466,7 @@ const $rulesFogHarbor = (() => {
     {
       const $subject = $field(context, "boatClue")
       if ($new$Option.isNone($subject)) {
-        const $result: JournalEntry = $new$JournalEntry.Objective(
+        const $result: JournalEntry = /*#__PURE__*/ $new$JournalEntry.Objective(
           "查找呼号",
           "去船坞查一查白鹭号的呼号。",
         )
@@ -482,7 +482,7 @@ const $rulesFogHarbor = (() => {
     {
       const $subject = $field(context, "message")
       if ($new$Option.isNone($subject)) {
-        const $result: JournalEntry = $new$JournalEntry.Objective(
+        const $result: JournalEntry = /*#__PURE__*/ $new$JournalEntry.Objective(
           "接收电报",
           "去电报站，把浮标号和呼号依次连成四位频率。",
         )
@@ -498,7 +498,7 @@ const $rulesFogHarbor = (() => {
     {
       const $subject = $field(context, "chart")
       if ($new$Option.isNone($subject)) {
-        const $result: JournalEntry = $new$JournalEntry.Objective(
+        const $result: JournalEntry = /*#__PURE__*/ $new$JournalEntry.Objective(
           "查阅海图",
           "登上灯塔，查阅航道水深。",
         )
@@ -514,7 +514,7 @@ const $rulesFogHarbor = (() => {
     {
       const $subject = $field(context, "distress")
       if ($new$Option.isNone($subject)) {
-        const $result: JournalEntry = $new$JournalEntry.Objective(
+        const $result: JournalEntry = /*#__PURE__*/ $new$JournalEntry.Objective(
           "确认航向",
           "对照吃水与水深再发信号。那阵敲击声，船坞里还能听见吗？",
         )
@@ -528,7 +528,7 @@ const $rulesFogHarbor = (() => {
       }
     }
     {
-      const $result: JournalEntry = $new$JournalEntry.Objective(
+      const $result: JournalEntry = /*#__PURE__*/ $new$JournalEntry.Objective(
         "指引航向",
         "回灯塔发信号。航道水深必须大于白鹭号的吃水。",
       )
@@ -626,7 +626,9 @@ const $rulesFogHarbor = (() => {
     {
       const $subject = $field(context, "message")
       if ($new$Option.isSome($subject) && globalThis.Object.hasOwn($subject, "value")) {
-        const $result: Result<Option<string>, RadioError> = $new$Result.Ok($new$Option.None)
+        const $result: Result<Option<string>, RadioError> = /*#__PURE__*/ $new$Result.Ok(
+          $new$Option.None,
+        )
         return {
           ...$base,
           value: $result,
@@ -639,8 +641,8 @@ const $rulesFogHarbor = (() => {
     {
       const $subject = $field(context, "dockClue")
       if ($new$Option.isNone($subject)) {
-        const $result: Result<Option<string>, RadioError> = $new$Result.Err(
-          $new$MissingClue("先去码头核对浮标号。"),
+        const $result: Result<Option<string>, RadioError> = /*#__PURE__*/ $new$Result.Err(
+          /*#__PURE__*/ $new$MissingClue("先去码头核对浮标号。"),
         )
         return {
           ...$base,
@@ -654,8 +656,8 @@ const $rulesFogHarbor = (() => {
     {
       const $subject = $field(context, "boatClue")
       if ($new$Option.isNone($subject)) {
-        const $result: Result<Option<string>, RadioError> = $new$Result.Err(
-          $new$MissingClue("先去船坞核对白鹭号的呼号。"),
+        const $result: Result<Option<string>, RadioError> = /*#__PURE__*/ $new$Result.Err(
+          /*#__PURE__*/ $new$MissingClue("先去船坞核对白鹭号的呼号。"),
         )
         return {
           ...$base,
@@ -667,8 +669,10 @@ const $rulesFogHarbor = (() => {
       }
     }
     if ($field(event, "frequency") === "1742") {
-      const $result: Result<Option<string>, RadioError> = $new$Result.Ok(
-        $new$Option.Some("白鹭号来电：吃水 5 米。已遥控开启塔门，另闻三短三长三短的敲击声。"),
+      const $result: Result<Option<string>, RadioError> = /*#__PURE__*/ $new$Result.Ok(
+        /*#__PURE__*/ $new$Option.Some(
+          "白鹭号来电：吃水 5 米。已遥控开启塔门，另闻三短三长三短的敲击声。",
+        ),
       )
       return {
         ...$base,
@@ -679,7 +683,9 @@ const $rulesFogHarbor = (() => {
       }
     }
     {
-      const $result: Result<Option<string>, RadioError> = $new$Result.Err($new$StaticNoise())
+      const $result: Result<Option<string>, RadioError> = /*#__PURE__*/ $new$Result.Err(
+        /*#__PURE__*/ $new$StaticNoise(),
+      )
       return {
         ...$base,
         value: $result,
@@ -706,7 +712,7 @@ const $rulesFogHarbor = (() => {
     {
       const $subject = $field(context, "boatClue")
       if ($new$Option.isNone($subject)) {
-        const $result: Discovery = $new$Discovery.Register(
+        const $result: Discovery = /*#__PURE__*/ $new$Discovery.Register(
           "修船簿：白鹭号，呼号 42。守塔人借走了领港艇，去取备用灯芯。",
         )
         return {
@@ -738,7 +744,7 @@ const $rulesFogHarbor = (() => {
         return false
       })()
     ) {
-      const $result: Discovery = $new$Discovery.Echo(
+      const $result: Discovery = /*#__PURE__*/ $new$Discovery.Echo(
         "回声来自西堤！领港艇失去动力，守塔人正敲击船壳求救。",
       )
       return {
@@ -874,7 +880,7 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
             return {
               target: "#FogHarbor.Dock",
               context: {
-                dockClue: $new$Option.Some(
+                dockClue: /*#__PURE__*/ $new$Option.Some(
                   "浮标号 17。背面的铜牌写着「浮标号在前，船只呼号在后」。",
                 ),
                 feedback: "擦去浮标上的盐霜，你抄下了编号和调频顺序。",
@@ -971,7 +977,7 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
             return {
               target: "#FogHarbor.Boathouse",
               context: {
-                boatClue: $new$Option.Some($binding$note),
+                boatClue: /*#__PURE__*/ $new$Option.Some($binding$note),
                 feedback: $binding$note,
               } satisfies globalThis.Partial<$FogHarborContext>,
             }
@@ -981,7 +987,7 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
             return {
               target: "#FogHarbor.Boathouse",
               context: {
-                distress: $new$Option.Some($binding$note),
+                distress: /*#__PURE__*/ $new$Option.Some($binding$note),
                 feedback: $binding$note,
               } satisfies globalThis.Partial<$FogHarborContext>,
             }
@@ -1097,7 +1103,7 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
                 event,
               })
               {
-                const $read = $patternReads()
+                const $read = /*#__PURE__*/ $patternReads()
                 if (
                   $matchTag($decision, $new$Result.isErr, $read, "Err", "Result") &&
                   globalThis.Object.hasOwn($decision, "error") &&
@@ -1122,7 +1128,7 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
                 }
               }
               {
-                const $read = $patternReads()
+                const $read = /*#__PURE__*/ $patternReads()
                 if (
                   $matchTag($decision, $new$Result.isErr, $read, "Err", "Result") &&
                   globalThis.Object.hasOwn($decision, "error") &&
@@ -1140,7 +1146,7 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
                 }
               }
               {
-                const $read = $patternReads()
+                const $read = /*#__PURE__*/ $patternReads()
                 if (
                   $matchTag($decision, $new$Result.isOk, $read, "Ok", "Result") &&
                   globalThis.Object.hasOwn($decision, "value") &&
@@ -1158,7 +1164,7 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
                       return {
                         target: "#FogHarbor.Radio",
                         context: {
-                          message: $new$Option.Some($binding$text),
+                          message: /*#__PURE__*/ $new$Option.Some($binding$text),
                           feedback: $binding$text,
                         } satisfies globalThis.Partial<$FogHarborContext>,
                       }
@@ -1167,7 +1173,7 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
                 }
               }
               {
-                const $read = $patternReads()
+                const $read = /*#__PURE__*/ $patternReads()
                 if (
                   $matchTag($decision, $new$Result.isOk, $read, "Ok", "Result") &&
                   globalThis.Object.hasOwn($decision, "value") &&
@@ -1290,7 +1296,9 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
             return {
               target: "#FogHarbor.Tower",
               context: {
-                chart: $new$Option.Some("低潮海图：东航道礁顶水深 3 米，西航道最浅处 7 米。"),
+                chart: /*#__PURE__*/ $new$Option.Some(
+                  "低潮海图：东航道礁顶水深 3 米，西航道最浅处 7 米。",
+                ),
                 feedback: "正值低潮。你把海图上的两处水深记在案卷里。",
               } satisfies globalThis.Partial<$FogHarborContext>,
             }
@@ -1330,7 +1338,7 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
       Grounded: {
         type: "final",
         output: ({ context }: { context: $FogHarborContext }): JournalEntry =>
-          $new$JournalEntry.Ending(
+          /*#__PURE__*/ $new$JournalEntry.Ending(
             "暗礁搁浅",
             "东侧的灯光穿过浓雾。白鹭号吃水 5 米，船底撞上水下 3 米的暗礁，只能原地等待救援。",
           ),
@@ -1338,7 +1346,7 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
       Safe: {
         type: "final",
         output: ({ context }: { context: $FogHarborContext }): JournalEntry =>
-          $new$JournalEntry.Ending(
+          /*#__PURE__*/ $new$JournalEntry.Ending(
             "平安靠港",
             "白鹭号沿水深 7 米的西航道平安靠岸。汽笛停了，雾里却还响着微弱的敲击声。",
           ),
@@ -1346,7 +1354,7 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
       Reunion: {
         type: "final",
         output: ({ context }: { context: $FogHarborContext }): JournalEntry =>
-          $new$JournalEntry.Ending(
+          /*#__PURE__*/ $new$JournalEntry.Ending(
             "雾散人归",
             "白鹭号驶入西航道，照着你的信号在西堤救起守塔人。天亮前，灯塔和归船一起亮了起来。",
           ),
@@ -1356,20 +1364,21 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
 }
 
 export function implementFogHarbor(impl: $FogHarborImplementations) {
-  return $setup({
+  const $builder = /*#__PURE__*/ $setup({
     schemas: {
-      context: $types<$FogHarborContext>(),
+      context: /*#__PURE__*/ $types<$FogHarborContext>(),
       events: {
-        DOCK: $types<{}>(),
-        RADIO: $types<{}>(),
-        BOATHOUSE: $types<{}>(),
-        TOWER: $types<{}>(),
-        INSPECT: $types<{}>(),
-        TUNE: $types<{ frequency: string }>(),
-        EAST: $types<{}>(),
-        WEST: $types<{}>(),
+        DOCK: /*#__PURE__*/ $types<{}>(),
+        RADIO: /*#__PURE__*/ $types<{}>(),
+        BOATHOUSE: /*#__PURE__*/ $types<{}>(),
+        TOWER: /*#__PURE__*/ $types<{}>(),
+        INSPECT: /*#__PURE__*/ $types<{}>(),
+        TUNE: /*#__PURE__*/ $types<{ frequency: string }>(),
+        EAST: /*#__PURE__*/ $types<{}>(),
+        WEST: /*#__PURE__*/ $types<{}>(),
       },
-      output: $types<JournalEntry>(),
+      output: /*#__PURE__*/ $types<JournalEntry>(),
     },
-  }).createMachine($configFogHarbor(impl))
+  })
+  return /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configFogHarbor(impl))
 }

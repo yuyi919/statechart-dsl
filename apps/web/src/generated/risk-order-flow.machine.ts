@@ -48,7 +48,7 @@ export type OrderId = {
   readonly _tag: "OrderId"
   readonly value: string
 }
-export const OrderId = globalThis.Object.assign(
+export const OrderId = /*#__PURE__*/ globalThis.Object.assign(
   (value: string): OrderId => ({ _tag: "OrderId", value }) as OrderId,
   {
     is: (v: unknown): v is OrderId =>
@@ -175,7 +175,7 @@ type $RiskOrderFlowRuleInput = {
     | ({ type: "APPROVE" } & {})
     | ({ type: "CANCEL" } & {})
 }
-export const rulesRiskOrderFlow = (() => {
+export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
   function computeFacts({ context, event }: $RiskOrderFlowRuleInput) {
     return {}
   }
@@ -191,7 +191,7 @@ export const rulesRiskOrderFlow = (() => {
     const $base = { ruleset: "evaluateOrder", strategy: "first", facts } as const
 
     if ($field(context, "blacklisted") === true) {
-      const $result: Decision = $new$Decision.Reject("blacklisted")
+      const $result: Decision = /*#__PURE__*/ $new$Decision.Reject("blacklisted")
       return {
         ...$base,
         value: $result,
@@ -235,7 +235,7 @@ export const rulesRiskOrderFlow = (() => {
         globalThis.Object.hasOwn($subject, "manualFlag") &&
         $subject.manualFlag === true
       ) {
-        const $result: Decision = $new$Decision.Review("manual_flag")
+        const $result: Decision = /*#__PURE__*/ $new$Decision.Review("manual_flag")
         return {
           ...$base,
           value: $result,
@@ -261,7 +261,7 @@ export const rulesRiskOrderFlow = (() => {
               ? a > b
               : globalThis.Number(a) > globalThis.Number(b))($binding$score, 80)
         ) {
-          const $result: Decision = $new$Decision.Reject("high_risk")
+          const $result: Decision = /*#__PURE__*/ $new$Decision.Reject("high_risk")
           return {
             ...$base,
             value: $result,
@@ -282,7 +282,7 @@ export const rulesRiskOrderFlow = (() => {
       const $subject = $field(context, "risk")
       if ($new$RiskLevel.isMedium($subject) && globalThis.Object.hasOwn($subject, "reason")) {
         const $binding$reason = $subject.reason
-        const $result: Decision = $new$Decision.Review(
+        const $result: Decision = /*#__PURE__*/ $new$Decision.Review(
           $required($binding$reason, "evaluateOrder#4 reason"),
         )
         return {
@@ -310,7 +310,7 @@ export const rulesRiskOrderFlow = (() => {
       ) &&
       !globalThis.Boolean($field(context, "isVip"))
     ) {
-      const $result: Decision = $new$Decision.Review("high_amount")
+      const $result: Decision = /*#__PURE__*/ $new$Decision.Review("high_amount")
       return {
         ...$base,
         value: $result,
@@ -365,7 +365,7 @@ function $configRiskOrderFlow<$R0, $R1>(impl: $RiskOrderFlowImplementations<$R0,
   return {
     id: "RiskOrderFlow",
     context: (): $RiskOrderFlowContext => ({
-      orderId: $new$OrderId("ord_1001"),
+      orderId: /*#__PURE__*/ $new$OrderId("ord_1001"),
       blacklisted: false,
       isVip: false,
       risk: $new$RiskLevel.Low,
@@ -445,10 +445,15 @@ export function implementRiskOrderFlow<$R0, $R1>(impl: $RiskOrderFlowImplementat
     throw new globalThis.TypeError("RiskOrderFlow requires actions.notifyReviewer")
   if (typeof impl?.actions?.recordReject !== "function")
     throw new globalThis.TypeError("RiskOrderFlow requires actions.recordReject")
-  return $setup({
+  const $builder = /*#__PURE__*/ $setup({
     schemas: {
-      context: $types<$RiskOrderFlowContext>(),
-      events: { SUBMIT: $types<{ money: Money }>(), APPROVE: $types<{}>(), CANCEL: $types<{}>() },
+      context: /*#__PURE__*/ $types<$RiskOrderFlowContext>(),
+      events: {
+        SUBMIT: /*#__PURE__*/ $types<{ money: Money }>(),
+        APPROVE: /*#__PURE__*/ $types<{}>(),
+        CANCEL: /*#__PURE__*/ $types<{}>(),
+      },
     },
-  }).createMachine($configRiskOrderFlow(impl))
+  })
+  return /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configRiskOrderFlow(impl))
 }

@@ -82,10 +82,10 @@ export function emitErrorGuards(ir: ModuleIR, nestedPatterns: boolean) {
     (owner === undefined ? !("_adt" in v) : "_adt" in v && read(v,"_adt") === owner)
 }
 function $patternReads() {
-  const cache = new globalThis.WeakMap<object, globalThis.Map<string, unknown>>()
+  const cache = /*#__PURE__*/ new globalThis.WeakMap<object, globalThis.Map<string, unknown>>()
   return function read<T extends object,K extends string>(obj:T,key:K): K extends keyof T ? T[K] : unknown {
     let fields = cache.get(obj)
-    if (!fields) cache.set(obj, (fields = new globalThis.Map<string, unknown>()))
+    if (!fields) cache.set(obj, (fields = /*#__PURE__*/ new globalThis.Map<string, unknown>()))
     if (!fields.has(key)) fields.set(key, globalThis.Reflect.get(obj,key))
     return fields.get(key) as K extends keyof T ? T[K] : unknown
   }
@@ -95,8 +95,8 @@ function $patternReads() {
     ...Array.from(
       guards,
       ([name, guard]) =>
-        `function $is$${name}(v: unknown, read = $patternReads(), active = new globalThis.Map<string, globalThis.Set<unknown>>()): boolean {
-  const path = active.get("${name}") ?? new globalThis.Set<unknown>()
+        `function $is$${name}(v: unknown, read = /*#__PURE__*/ $patternReads(), active = /*#__PURE__*/ new globalThis.Map<string, globalThis.Set<unknown>>()): boolean {
+  const path = active.get("${name}") ?? /*#__PURE__*/ new globalThis.Set<unknown>()
   if (path.has(v)) return true
   active.set("${name}", path)
   path.add(v)

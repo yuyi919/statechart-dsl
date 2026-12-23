@@ -250,10 +250,9 @@ export async function checkCommands(stage, dest, runtime) {
   assert.equal(outlineReport.ok, true)
   assert.equal(outlineReport.files[0].machines[0].structure.definition, null)
   run([bin("cli"), "generate", "sample.sc", "--target", "v5", "-d", "legacy"])
-  assert.match(
-    read(join(stage, "legacy/sample.machine.ts")),
-    /export const sampleMachine = setup\(/,
-  )
+  const legacy = read(join(stage, "legacy/sample.machine.ts"))
+  assert.ok(legacy.includes("const $builder = /*#__PURE__*/ setup("))
+  assert.ok(legacy.includes("export const sampleMachine = /*#__PURE__*/ $builder.createMachine("))
   const scenario = checkOrder(run, bin("cli"), stage)
   const prompt = join(dest, "prompts/statechart-system-prompt.md")
   const guides = {

@@ -147,10 +147,15 @@ function $configTrafficLight<$R0>(impl: $TrafficLightImplementations<$R0>) {
 export function implementTrafficLight<$R0>(impl: $TrafficLightImplementations<$R0>) {
   if (typeof impl?.actions?.logTransition !== "function")
     throw new globalThis.TypeError("TrafficLight requires actions.logTransition")
-  return $setup({
+  const $builder = /*#__PURE__*/ $setup({
     schemas: {
-      context: $types<$TrafficLightContext>(),
-      events: { NEXT: $types<{}>(), EMERGENCY: $types<{}>(), RESUME: $types<{}>() },
+      context: /*#__PURE__*/ $types<$TrafficLightContext>(),
+      events: {
+        NEXT: /*#__PURE__*/ $types<{}>(),
+        EMERGENCY: /*#__PURE__*/ $types<{}>(),
+        RESUME: /*#__PURE__*/ $types<{}>(),
+      },
     },
-  }).createMachine($configTrafficLight(impl))
+  })
+  return /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configTrafficLight(impl))
 }

@@ -208,15 +208,20 @@ export function implementOrderFlow<$R0, $R1, $R2, $R3>(
     throw new globalThis.TypeError("OrderFlow requires guards.isHighValue")
   if (typeof impl?.actors?.chargeCard !== "function")
     throw new globalThis.TypeError("OrderFlow requires actors.chargeCard")
-  return $setup({
+  const $builder = /*#__PURE__*/ $setup({
     actors: {
-      chargeCard: $createAsyncLogic<string, [string]>({
+      chargeCard: /*#__PURE__*/ $createAsyncLogic<string, [string]>({
         run: ({ input, signal }) => impl.actors.chargeCard(...input, signal),
       }),
     },
     schemas: {
-      context: $types<$OrderFlowContext>(),
-      events: { SUBMIT: $types<{ amount: number }>(), APPROVE: $types<{}>(), CANCEL: $types<{}>() },
+      context: /*#__PURE__*/ $types<$OrderFlowContext>(),
+      events: {
+        SUBMIT: /*#__PURE__*/ $types<{ amount: number }>(),
+        APPROVE: /*#__PURE__*/ $types<{}>(),
+        CANCEL: /*#__PURE__*/ $types<{}>(),
+      },
     },
-  }).createMachine($configOrderFlow(impl))
+  })
+  return /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configOrderFlow(impl))
 }

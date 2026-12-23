@@ -12,6 +12,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { join, resolve, sep } from "node:path"
+import { Rolldown } from "vite-plus/pack"
 import { checkClosure } from "./effect-pkg/check-closure.ts"
 
 const root = resolve(import.meta.dirname, "..")
@@ -171,10 +172,26 @@ function consume(target) {
   run(cwd, process.execPath, script)
 }
 
+// Exercise the published JS after pack, including re-exports through ./rules.
+async function checkTreeShaking() {
+  const cwd = join(stage, "pure")
+  const input = join(cwd, "option.mjs")
+  writeFileSync(input, `export { Option } from "${name}/rules"`)
+  const build = await Rolldown.rolldown({ cwd, input })
+  try {
+    const { output } = await build.generate({ format: "esm" })
+    assert.match(output[0].code, /Option/)
+    assert.doesNotMatch(output[0].code, /Result|Timeout|PaymentDeclined|rulesCheckout|rulesLookup/)
+  } finally {
+    await build.close()
+  }
+}
+
 try {
   buildHost()
   buildCheckout()
   consume("pure")
+  await checkTreeShaking()
   consume("effect")
   console.log("Installed pure, rules and Effect consumers passed")
 } finally {

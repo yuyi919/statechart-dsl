@@ -78,7 +78,10 @@ describe("@stateclause/compiler", () => {
     expect(tsCode).toBe(compileMachineToXState(machine, doc.parseResult.value, "v6"))
     const rollback = compileMachineToXState(machine, doc.parseResult.value, "v5")
     expect(rollback).toContain("export function evalRule_evaluate")
-    expect(rollback).toContain("export const riskFlowMachine = setup")
+    expect(rollback).toContain("const $builder = /*#__PURE__*/ setup(")
+    expect(rollback).toContain(
+      "export const riskFlowMachine = /*#__PURE__*/ $builder.createMachine(",
+    )
 
     const mmd = compileMachineToMermaid(machine)
     expect(mmd).toContain("stateDiagram-v2")

@@ -48,7 +48,7 @@ export type SpeakerId = {
   readonly _tag: "SpeakerId"
   readonly value: string
 }
-export const SpeakerId = globalThis.Object.assign(
+export const SpeakerId = /*#__PURE__*/ globalThis.Object.assign(
   (value: string): SpeakerId => ({ _tag: "SpeakerId", value }) as SpeakerId,
   {
     is: (v: unknown): v is SpeakerId =>
@@ -205,7 +205,7 @@ type $EmotionIntakeEngineRuleInput = {
   context: $EmotionIntakeEngineContext
   event: ({ type: "STIMULUS" } & { kind: string; intensity: number }) | ({ type: "COOL_DOWN" } & {})
 }
-export const rulesEmotionIntakeEngine = (() => {
+export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
   function computeFacts({ context, event }: $EmotionIntakeEngineRuleInput) {
     const $fact$isHostile = $field(event, "kind") === "insult" || $field(event, "kind") === "threat"
     const $fact$isIntense = ((a: unknown, b: unknown) =>
@@ -509,7 +509,8 @@ export const rulesEmotionIntakeEngine = (() => {
               ? a >= b
               : globalThis.Number(a) >= globalThis.Number(b))($binding$sev, 85)
         ) {
-          const $result: EmotionTrigger = $new$EmotionTrigger.Hostility("harsh_tone_override")
+          const $result: EmotionTrigger =
+            /*#__PURE__*/ $new$EmotionTrigger.Hostility("harsh_tone_override")
           return {
             ...$base,
             value: $result,
@@ -527,7 +528,8 @@ export const rulesEmotionIntakeEngine = (() => {
       }
     }
     if (globalThis.Boolean($field(facts, "escalated"))) {
-      const $result: EmotionTrigger = $new$EmotionTrigger.Hostility("intense_hostility")
+      const $result: EmotionTrigger =
+        /*#__PURE__*/ $new$EmotionTrigger.Hostility("intense_hostility")
       return {
         ...$base,
         value: $result,
@@ -543,7 +545,7 @@ export const rulesEmotionIntakeEngine = (() => {
       }
     }
     if (globalThis.Boolean($field(facts, "isIntense"))) {
-      const $result: EmotionTrigger = $new$EmotionTrigger.Frustration(
+      const $result: EmotionTrigger = /*#__PURE__*/ $new$EmotionTrigger.Frustration(
         "high_intensity",
         $required($field(event, "intensity"), "evaluateTrigger#2 event.intensity"),
       )
@@ -562,7 +564,7 @@ export const rulesEmotionIntakeEngine = (() => {
       }
     }
     if (globalThis.Boolean($field(facts, "isPositive"))) {
-      const $result: EmotionTrigger = $new$EmotionTrigger.Warmth("positive_stimulus")
+      const $result: EmotionTrigger = /*#__PURE__*/ $new$EmotionTrigger.Warmth("positive_stimulus")
       return {
         ...$base,
         value: $result,
@@ -637,7 +639,7 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
   return {
     id: "EmotionIntakeEngine",
     context: (): $EmotionIntakeEngineContext => ({
-      speaker: $new$SpeakerId("user_01"),
+      speaker: /*#__PURE__*/ $new$SpeakerId("user_01"),
       trust: 35,
       fatigue: 40,
       tone: $new$StimulusTone.Neutral,
@@ -926,10 +928,14 @@ export function implementEmotionIntakeEngine<$R0, $R1>(
     throw new globalThis.TypeError("EmotionIntakeEngine requires actions.recordTrigger")
   if (typeof impl?.actions?.recordPeak !== "function")
     throw new globalThis.TypeError("EmotionIntakeEngine requires actions.recordPeak")
-  return $setup({
+  const $builder = /*#__PURE__*/ $setup({
     schemas: {
-      context: $types<$EmotionIntakeEngineContext>(),
-      events: { STIMULUS: $types<{ kind: string; intensity: number }>(), COOL_DOWN: $types<{}>() },
+      context: /*#__PURE__*/ $types<$EmotionIntakeEngineContext>(),
+      events: {
+        STIMULUS: /*#__PURE__*/ $types<{ kind: string; intensity: number }>(),
+        COOL_DOWN: /*#__PURE__*/ $types<{}>(),
+      },
     },
-  }).createMachine($configEmotionIntakeEngine(impl))
+  })
+  return /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configEmotionIntakeEngine(impl))
 }

@@ -167,7 +167,7 @@ ${body(bindings)}
 }`
   if (!needsReads) return hit
   return `{
-const $read = $patternReads()
+const $read = /*#__PURE__*/ $patternReads()
 ${steps.join("\n")}
 ${hit}
 ${"}".repeat(steps.length)}
@@ -373,7 +373,7 @@ function ${fn}(input: ${input}): ${resultType} { return ${fn}WithTrace(input).va
     "evalRule_" + r.name + "WithTrace",
   ])
   return `${declarations.join("\n")}
-${routed ? "const $rules" : "export const rules"}${name} = (() => {
+${routed ? "const $rules" : "export const rules"}${name} = /*#__PURE__*/ (() => {
 ${compute}
 ${machine.rulesets.map(ruleset).join("\n")}
 return { computeFacts, ${members.join(", ")} }
@@ -521,6 +521,6 @@ export function emitPackageRules(ir: ModuleIR) {
       [...internal, ...visible].join(", ") +
       ' } from "./core.js"\nexport * from "./rules.js"\n' +
       aliases.map((name) => `export type ${name} = import("./core.js").${name}\n`).join("") +
-      '\nconst $event = $eventNormalizer("xstate.after")\n',
+      '\nconst $event = /*#__PURE__*/ $eventNormalizer("xstate.after")\n',
   }
 }
