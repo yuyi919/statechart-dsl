@@ -8,7 +8,17 @@ function $event(event: { type: string }) {
   return event
 }
 
-type $Enqueue = <Args extends unknown[]>(action: (...args: Args) => void, ...args: Args) => void
+type $Enqueue = <Args extends unknown[]>(action: (...args: Args) => void, ...args: Args) =>
+  void
+
+function $childCheck<Brand extends object>(bindings: globalThis.WeakSet<object>) {
+  return function <T extends Brand & { id: string }>(logic: T, name: string, slot: string): T {
+    if (!bindings.has(logic) || logic.id !== name) {
+      throw new globalThis.TypeError(slot + " bound by implement" + name)
+    }
+    return logic
+  }
+}
 
 function $field<T,K extends string>(obj:T,key:K): T extends unknown ? K extends keyof T ? T[K] : undefined : never
 function $field(obj:unknown,key:string):unknown {
@@ -21,32 +31,87 @@ function $required<T>(value:T|undefined,label:string):T {
   return value
 }
 
-
-type $Trace<T,A,F> = { ruleset: string, strategy: "first"|"sum"|"max"|"collect", facts: F, value: T, matchedArms: readonly $Arm<A>[] }
-type $Arm<T> = { armIndex: number, ruleId: string, wildcard: boolean, bindings: globalThis.Record<string, unknown>, result: T }
+type $Trace<T,A,F> = {
+  ruleset: string,
+  strategy: "first"|"sum"|"max"|"collect",
+  facts: F,
+  value: T,
+  matchedArms: readonly $Arm<A>[]
+}
+type $Arm<T> = {
+  armIndex: number,
+  ruleId: string,
+  wildcard: boolean,
+  bindings: globalThis.Record<string, unknown>,
+  result: T
+}
 
 type $CheckoutContext = { orderId: string, amount: number, receipt: string | null, channel: string }
-type $CheckoutRuleInput = { context: $CheckoutContext, event: ({ type: "APPROVE" } & {}) | ({ type: "DECLINE" } & {}) | ({ type: "SWITCH" } & {}) | ({ type: "CLOSE" } & {}) }
-type $CheckoutRouterInput = { context: $CheckoutContext, event: $CheckoutRuleInput["event"] | { type: string } }
-const $rulesCheckout = (() => {
-function computeFacts({context,event}: $CheckoutRouterInput) {
-
-return {  }
+type $CheckoutRuleInput = {
+  context: $CheckoutContext,
+  event: ({ type: "APPROVE" } & {}) | ({ type: "DECLINE" } & {}) |
+    ({ type: "SWITCH" } & {}) | ({ type: "CLOSE" } & {})
 }
-function evalRule_needsReviewWithTrace({context,event}: $CheckoutRouterInput): $Trace<boolean, boolean, globalThis.ReturnType<typeof computeFacts>> {
-const facts = computeFacts({context,event})
-const $base = { ruleset: "needsReview", strategy: "first", facts } as const
-
-if (((a: unknown, b: unknown) => typeof a === "string" && typeof b === "string" ? a > b : globalThis.Number(a) > globalThis.Number(b))($field(context, "amount"), 100)) { const $result: boolean = true
-return { ...$base, value: $result, matchedArms: [{ armIndex: 0, ruleId: "needsReview#0", wildcard: false, bindings: {  }, result: $result }] } }
-{ const $result: boolean = false
-return { ...$base, value: $result, matchedArms: [{ armIndex: 1, ruleId: "needsReview#1", wildcard: true, bindings: {  }, result: $result }] } }
+type $CheckoutRouterInput = {
+  context: $CheckoutContext,
+  event: $CheckoutRuleInput["event"] | { type: string }
 }
-function evalRule_needsReview(input: $CheckoutRouterInput): boolean { return evalRule_needsReviewWithTrace(input).value }
-return { computeFacts, evalRule_needsReview, evalRule_needsReviewWithTrace }
-})()
+const $rulesCheckout = (
+  () => {
+    function computeFacts({context,event}: $CheckoutRouterInput) {
+      return {}
+    }
+    function evalRule_needsReviewWithTrace({context,event}: $CheckoutRouterInput): $Trace<
+      boolean,
+      boolean,
+      globalThis.ReturnType<typeof computeFacts>
+    > {
+      const facts = computeFacts({context,event})
+      const $base = { ruleset: "needsReview", strategy: "first", facts } as const
+      if (
+        (
+          (a: unknown, b: unknown) => typeof a === "string" &&
+            typeof b === "string" ? a > b : globalThis.Number(a) > globalThis.Number(b)
+        )($field(context, "amount"), 100)
+      ) {
+        const $result: boolean = true
+        return {
+          ...$base,
+          value: $result,
+          matchedArms: [{
+            armIndex: 0,
+            ruleId: "needsReview#0",
+            wildcard: false,
+            bindings: {},
+            result: $result
+          }]
+        }
+      }
+      {
+        const $result: boolean = false
+        return {
+          ...$base,
+          value: $result,
+          matchedArms: [{
+            armIndex: 1,
+            ruleId: "needsReview#1",
+            wildcard: true,
+            bindings: {},
+            result: $result
+          }]
+        }
+      }
+    }
+    function evalRule_needsReview(input: $CheckoutRouterInput): boolean {
+      return evalRule_needsReviewWithTrace(input).value
+    }
+    return { computeFacts, evalRule_needsReview, evalRule_needsReviewWithTrace }
+  }
+)()
 export const rulesCheckout: {
-  [K in keyof typeof $rulesCheckout]: (input: $CheckoutRuleInput) => globalThis.ReturnType<typeof $rulesCheckout[K]>
+  [K in keyof typeof $rulesCheckout]: (input: $CheckoutRuleInput) => globalThis.ReturnType<
+    typeof $rulesCheckout[K]
+  >
 } = $rulesCheckout
 type $PaymentFlowContext = { orderId: string, receipt: string }
 // Keep the nominal type nameable in consumer declarations without exporting its key.
@@ -59,109 +124,170 @@ function $register<T extends object>(logic: T): T & $BoundChildLogic {
   return logic as T & $BoundChildLogic
 }
 
-function $child<T extends $BoundChildLogic & { id: string }>(logic: T, name: string, slot: string): T {
-  if (!$bindings.has(logic) || logic.id !== name) {
-    throw new globalThis.TypeError(slot + " bound by implement" + name)
-  }
-  return logic
-}
-
+const $child = $childCheck<$BoundChildLogic>($bindings)
 
 type $CheckoutImplementations = {
-  children: { primary: globalThis.ReturnType<typeof implementPaymentFlow>; backup: globalThis.ReturnType<typeof implementPaymentFlow> }
+  children: {
+    primary: globalThis.ReturnType<typeof implementPaymentFlow>;
+    backup: globalThis.ReturnType<typeof implementPaymentFlow>
+  }
 }
 
 function $configCheckout(impl: $CheckoutImplementations) {
   return {
     id: "Checkout",
-    context: ({ input }: { input: { orderId: string, amount: number } }): $CheckoutContext => ({
-  orderId: input?.orderId,
-  amount: input?.amount,
-  receipt: null,
-  channel: ""
-}),
+    context: ({ input }: { input: { orderId: string, amount: number } }): $CheckoutContext =>
+      ({
+        orderId: input?.orderId,
+        amount: input?.amount,
+        receipt: null,
+        channel: ""
+      }),
     initial: "Route",
     states: {
       Route: {
-  type: "choice",
-  choice: ({ context, event: $raw }: { context: $CheckoutContext, event: { type: string } }) => {
-  const event: { type: string } = $event($raw)
-  const { value: $decision, facts } = $rulesCheckout.evalRule_needsReviewWithTrace({ context, event })
-  if ($decision === true) {
-
-  return { target: "#Checkout.Review" as const, input: { amount: context.amount } satisfies { amount: number } }
-  }
-  if ($decision === false) {
-
-  return { target: "#Checkout.Primary" as const }
-  }
-  throw new globalThis.Error("Non-exhaustive choice: Route")
-  }
-},
+        type: "choice",
+        choice: ({ context, event: $raw }: { context: $CheckoutContext, event: { type: string } }) =>
+          {
+            const event: { type: string } = $event($raw)
+            const { value: $decision, facts } = $rulesCheckout.evalRule_needsReviewWithTrace({
+              context,
+              event
+            })
+            if ($decision === true) {
+              return {
+                target: "#Checkout.Review" as const,
+                input: { amount: context.amount } satisfies { amount: number }
+              }
+            }
+            if ($decision === false) {
+              return { target: "#Checkout.Primary" as const }
+            }
+            throw new globalThis.Error("Non-exhaustive choice: Route")
+          }
+      },
       Review: {
-  on: {
-    APPROVE: ({ context, event, input }: { context: $CheckoutContext, event: { type: "APPROVE" } & {}, input: { amount: number } }, enqueue: $Enqueue) => {
-    return { target: "#Checkout.Primary" as const }
-    },
-    DECLINE: ({ context, event, input }: { context: $CheckoutContext, event: { type: "DECLINE" } & {}, input: { amount: number } }, enqueue: $Enqueue) => {
-    return { target: "#Checkout.Declined" as const }
-    }
-  }
-},
+        on: {
+          APPROVE: (
+            { context, event, input }: {
+              context: $CheckoutContext,
+              event: { type: "APPROVE" } & {},
+              input: { amount: number }
+            },
+            enqueue: $Enqueue
+          ) => {
+            return { target: "#Checkout.Primary" as const }
+          },
+          DECLINE: (
+            { context, event, input }: {
+              context: $CheckoutContext,
+              event: { type: "DECLINE" } & {},
+              input: { amount: number }
+            },
+            enqueue: $Enqueue
+          ) => {
+            return { target: "#Checkout.Declined" as const }
+          }
+        }
+      },
       Primary: {
-  invoke: [{
-  src: "$child$primary",
-  input: ({ context, event }: { context: $CheckoutContext, event: { type: string } }): { orderId: string } => ({ ["orderId"]: $required($field(context, "orderId"), "Checkout.primary.orderId ctx.orderId") }),
-  onDone: ({ context, event }: { context: $CheckoutContext, event: { type: string, output: string } }, enqueue: $Enqueue) => {
-  return { target: "#Checkout.Settled" as const, context: {
-    receipt: event.output,
-    channel: "primary"
-  } as const satisfies globalThis.Partial<$CheckoutContext> }
-  }
-  }],
-  on: {
-    SWITCH: ({ context, event }: { context: $CheckoutContext, event: { type: "SWITCH" } & {} }, enqueue: $Enqueue) => {
-    return { target: "#Checkout.Backup" as const }
-    }
-  }
-},
+        invoke: [{
+          src: "$child$primary",
+          input: ({ context, event }: { context: $CheckoutContext, event: { type: string } }): {
+            orderId: string
+          } => ({
+            ["orderId"]: $required($field(context, "orderId"), "Checkout.primary.orderId ctx.orderId")
+          }),
+          onDone: (
+            { context, event }: { context: $CheckoutContext, event: { type: string, output: string } },
+            enqueue: $Enqueue
+          ) => {
+            return {
+              target: "#Checkout.Settled" as const,
+              context: {
+                receipt: event.output,
+                channel: "primary"
+              } as const satisfies globalThis.Partial<$CheckoutContext>
+            }
+          }
+        }],
+        on: {
+          SWITCH: (
+            { context, event }: { context: $CheckoutContext, event: { type: "SWITCH" } & {} },
+            enqueue: $Enqueue
+          ) => {
+            return { target: "#Checkout.Backup" as const }
+          }
+        }
+      },
       Backup: {
-  invoke: [{
-  src: "$child$backup",
-  input: ({ context, event }: { context: $CheckoutContext, event: { type: string } }): { orderId: string } => ({ ["orderId"]: $required($field(context, "orderId"), "Checkout.backup.orderId ctx.orderId") }),
-  onDone: ({ context, event }: { context: $CheckoutContext, event: { type: string, output: string } }, enqueue: $Enqueue) => {
-  return { target: "#Checkout.Settled" as const, context: {
-    receipt: event.output,
-    channel: "backup"
-  } as const satisfies globalThis.Partial<$CheckoutContext> }
-  }
-  }]
-},
+        invoke: [{
+          src: "$child$backup",
+          input: ({ context, event }: { context: $CheckoutContext, event: { type: string } }): {
+            orderId: string
+          } => ({ ["orderId"]: $required($field(context, "orderId"), "Checkout.backup.orderId ctx.orderId") }),
+          onDone: (
+            { context, event }: { context: $CheckoutContext, event: { type: string, output: string } },
+            enqueue: $Enqueue
+          ) => {
+            return {
+              target: "#Checkout.Settled" as const,
+              context: {
+                receipt: event.output,
+                channel: "backup"
+              } as const satisfies globalThis.Partial<$CheckoutContext>
+            }
+          }
+        }]
+      },
       Settled: {
-  on: {
-    CLOSE: ({ context, event }: { context: $CheckoutContext & { receipt: string }, event: { type: "CLOSE" } & {} }, enqueue: $Enqueue) => {
-    return { target: "#Checkout.Complete" as const }
-    }
-  }
-},
+        on: {
+          CLOSE: (
+            { context, event }: {
+              context: $CheckoutContext & { receipt: string },
+              event: { type: "CLOSE" } & {}
+            },
+            enqueue: $Enqueue
+          ) => {
+            return { target: "#Checkout.Complete" as const }
+          }
+        }
+      },
       Complete: {
-  type: "final",
-  output: ({ context }: { context: $CheckoutContext }): string | null => context.receipt
-},
+        type: "final",
+        output: ({ context }: { context: $CheckoutContext }): string |
+          null => context.receipt
+      },
       Declined: {
-  type: "final",
-  output: ({ context }: { context: $CheckoutContext }): string | null => null
-}
+        type: "final",
+        output: ({ context }: { context: $CheckoutContext }): string |
+          null => null
+      }
     }
   } as const
 }
 
 export function implementCheckout(impl: $CheckoutImplementations) {
-
   return $setup({
-    actors: { $child$primary: $child(impl?.children?.primary, "PaymentFlow", "Checkout requires children.primary"), $child$backup: $child(impl?.children?.backup, "PaymentFlow", "Checkout requires children.backup") },
-    states: { Route: { id: "Checkout.Route", type: "choice" }, Review: { id: "Checkout.Review", schemas: { input: $types<{ amount: number }>() } }, Primary: { id: "Checkout.Primary" }, Backup: { id: "Checkout.Backup" }, Settled: { id: "Checkout.Settled", schemas: { context: $types<{ receipt: string }>() } }, Complete: { id: "Checkout.Complete" }, Declined: { id: "Checkout.Declined" } },
-    schemas: { context: $types<$CheckoutContext>(), events: { APPROVE: $types<{}>(), DECLINE: $types<{}>(), SWITCH: $types<{}>(), CLOSE: $types<{}>() }, input: $types<{ orderId: string, amount: number }>(), output: $types<string | null>() },
+    actors: {
+      $child$primary: $child(impl?.children?.primary, "PaymentFlow", "Checkout requires children.primary"),
+      $child$backup: $child(impl?.children?.backup, "PaymentFlow", "Checkout requires children.backup")
+    },
+    states: {
+      Route: { id: "Checkout.Route", type: "choice" },
+      Review: { id: "Checkout.Review", schemas: { input: $types<{ amount: number }>() } },
+      Primary: { id: "Checkout.Primary" },
+      Backup: { id: "Checkout.Backup" },
+      Settled: { id: "Checkout.Settled", schemas: { context: $types<{ receipt: string }>() } },
+      Complete: { id: "Checkout.Complete" },
+      Declined: { id: "Checkout.Declined" }
+    },
+    schemas: {
+      context: $types<$CheckoutContext>(),
+      events: { APPROVE: $types<{}>(), DECLINE: $types<{}>(), SWITCH: $types<{}>(), CLOSE: $types<{}>() },
+      input: $types<{ orderId: string, amount: number }>(),
+      output: $types<string | null>()
+    },
   }).createMachine($configCheckout(impl))
 }
 
@@ -173,36 +299,54 @@ function $configPaymentFlow(impl: $PaymentFlowImplementations) {
   return {
     id: "PaymentFlow",
     context: ({ input }: { input: { orderId: string } }): $PaymentFlowContext => ({
-  orderId: input?.orderId,
-  receipt: ""
-}),
+      orderId: input?.orderId,
+      receipt: ""
+    }),
     initial: "Charging",
     states: {
       Charging: {
-  invoke: [{
-  src: "charge",
-  input: ({ context, event }: { context: $PaymentFlowContext, event: { type: string } }): [string] => [$required($field(context, "orderId"), "PaymentFlow.charge ctx.orderId")],
-  onDone: ({ context, event }: { context: $PaymentFlowContext, event: { type: string, output: string } }, enqueue: $Enqueue) => {
-  return { target: "#PaymentFlow.Paid", context: {
-    receipt: event.output
-  } satisfies globalThis.Partial<$PaymentFlowContext> }
-  }
-  }]
-},
+        invoke: [{
+          src: "charge",
+          input: ({ context, event }: { context: $PaymentFlowContext, event: { type: string } }): [string] =>
+            [$required($field(context, "orderId"), "PaymentFlow.charge ctx.orderId")],
+          onDone: (
+            { context, event }: { context: $PaymentFlowContext, event: { type: string, output: string } },
+            enqueue: $Enqueue
+          ) => {
+            return {
+              target: "#PaymentFlow.Paid",
+              context: {
+                receipt: event.output
+              } satisfies globalThis.Partial<$PaymentFlowContext>
+            }
+          }
+        }]
+      },
       Paid: {
-  type: "final",
-  output: ({ context }: { context: $PaymentFlowContext }): string => context.receipt
-}
+        type: "final",
+        output: ({ context }: { context: $PaymentFlowContext }): string => context.receipt
+      }
     }
   } as const
 }
 
 export function implementPaymentFlow(impl: $PaymentFlowImplementations) {
-  if (typeof impl?.actors?.charge !== "function") throw new globalThis.TypeError("PaymentFlow requires actors.charge")
-  return $register($setup({
-    actors: { charge: $createAsyncLogic<string, [string]>({
-      run: ({ input, signal }) => impl.actors.charge(...input, signal)
-    }) },
-    schemas: { context: $types<$PaymentFlowContext>(), events: {  }, input: $types<{ orderId: string }>(), output: $types<string>() },
-  }).createMachine($configPaymentFlow(impl)))
+  if (typeof impl?.actors?.charge !== "function") throw new globalThis.TypeError(
+    "PaymentFlow requires actors.charge"
+  )
+  return $register(
+    $setup({
+      actors: {
+        charge: $createAsyncLogic<string, [string]>({
+          run: ({ input, signal }) => impl.actors.charge(...input, signal)
+        })
+      },
+      schemas: {
+        context: $types<$PaymentFlowContext>(),
+        events: {},
+        input: $types<{ orderId: string }>(),
+        output: $types<string>()
+      },
+    }).createMachine($configPaymentFlow(impl))
+  )
 }

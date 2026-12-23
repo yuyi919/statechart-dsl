@@ -1,7 +1,12 @@
 import { lstatSync, readFileSync } from "node:fs"
 
 const pkg = JSON.parse(readFileSync("package.json", "utf8"))
-if (pkg.exports && JSON.stringify(pkg.exports) !== JSON.stringify({".":"./dist/index.mjs","./package.json":"./package.json"})) {
+if (
+  pkg.exports && JSON.stringify(pkg.exports) !== JSON.stringify({
+    ".":"./dist/index.mjs",
+    "./package.json":"./package.json"
+  })
+) {
   throw new Error("Unexpected package exports")
 }
 const dist = lstatSync("dist", { throwIfNoEntry: false })

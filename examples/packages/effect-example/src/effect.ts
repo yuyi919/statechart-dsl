@@ -1,5 +1,10 @@
 import { types as $types, type AnyActorRef as $Self } from "xstate"
-import { setupEffect as $setup, createEffectLogic as $createEffectLogic, type EffectFailure as $Failure, type ActorScope as $ActorScope } from "@xstate/effect"
+import {
+  setupEffect as $setup,
+  createEffectLogic as $createEffectLogic,
+  type EffectFailure as $Failure,
+  type ActorScope as $ActorScope
+} from "@xstate/effect"
 import { Effect as $Effect, type Scope as $Scope } from "effect"
 import { Gateway as $service$PaymentGateway } from "@stateclause/effect-services"
 export { $service$PaymentGateway as PaymentGateway }
@@ -12,17 +17,33 @@ function $background<R>(effect: void | $Effect.Effect<void, never, R>) {
   return effect ?? $Effect.void
 }
 
-// The DSL exposes the v5 timer name to guards, transitions and state hooks.
-function $event(event: { type: string }) {
-  if (event.type === "xstate.after" && "delay" in event && "stateId" in event) {
-    return { type: "xstate.after." + event.delay + "." + event.stateId }
-  }
-  return event
-}
-
-type $Enqueue = <Args extends unknown[]>(action: (...args: Args) => void, ...args: Args) => void
-import { $field, $required, $new$Result, $new$Option, type $PaymentFlowContext, type $CheckoutContext, type $LookupContext, $patternReads, $matchTag, $match$PaymentDeclined, $new$PaymentDeclined, $match$Timeout, $new$Timeout, Result, Option, rulesCheckout, rulesLookup, PaymentDeclined, Timeout } from "./core.js"
+import {
+  $field,
+  $required,
+  $new$Result,
+  $new$Option,
+  $eventNormalizer,
+  type $Enqueue,
+  $childCheck,
+  type $PaymentFlowContext,
+  type $CheckoutContext,
+  type $LookupContext,
+  $patternReads,
+  $matchTag,
+  $match$PaymentDeclined,
+  $new$PaymentDeclined,
+  $match$Timeout,
+  $new$Timeout,
+  Result,
+  Option,
+  rulesCheckout,
+  rulesLookup,
+  PaymentDeclined,
+  Timeout
+} from "./core.js"
 export * from "./rules.js"
+
+const $event = $eventNormalizer("xstate.after")
 
 // Keep the nominal type nameable in consumer declarations without exporting its key.
 declare const $module: unique symbol
@@ -34,192 +55,408 @@ function $register<T extends object, R>(logic: T): T & $BoundChildLogic<R> {
   return logic as T & $BoundChildLogic<R>
 }
 
-function $child<T extends $BoundChildLogic & { id: string }>(logic: T, name: string, slot: string): T {
-  if (!$bindings.has(logic) || logic.id !== name) {
-    throw new globalThis.TypeError(slot + " bound by implement" + name)
-  }
-  return logic
+const $child = $childCheck<$BoundChildLogic>($bindings)
+
+type $PaymentFlowActions = {
+  record: (
+    args: { value: globalThis.Parameters<$PaymentFlowImplementations["actions"]["record"]> } & { self: $Self }
+  ) => void
 }
-
-
-type $PaymentFlowActions = { record: (args: { value: globalThis.Parameters<$PaymentFlowImplementations["actions"]["record"]> } & { self: $Self }) => void }
-type $PaymentFlowImplementations<$action$record extends $Scope.Scope | $ActorScope = never, $actor$charge extends $Scope.Scope | $ActorScope | typeof $service$PaymentGateway["Identifier"] | typeof $service$Standby["Identifier"] = never> = {
-  actions: { record: (arg0: unknown, scope: { context: { readonly [K in keyof $PaymentFlowContext]: $PaymentFlowContext[K] }, event: { type: string } }) => void | $Effect.Effect<void, never, $action$record> }
+type $PaymentFlowImplementations<
+  $action$record extends $Scope.Scope | $ActorScope = never,
+  $actor$charge extends $Scope.Scope | $ActorScope | typeof $service$PaymentGateway["Identifier"] |
+    typeof $service$Standby["Identifier"] = never
+> = {
+  actions: {
+    record: (
+      arg0: unknown,
+      scope: {
+        context: { readonly [K in keyof $PaymentFlowContext]: $PaymentFlowContext[K] },
+        event: { type: string }
+      }
+    ) => void | $Effect.Effect<void, never, $action$record>
+  }
   actors: { charge: (arg0: string) => $Effect.Effect<string, PaymentDeclined, $actor$charge> }
 }
 
-function $configPaymentFlow<$action$record extends $Scope.Scope | $ActorScope = never, $actor$charge extends $Scope.Scope | $ActorScope | typeof $service$PaymentGateway["Identifier"] | typeof $service$Standby["Identifier"] = never>(impl: $PaymentFlowImplementations<$action$record, $actor$charge>) {
+function $configPaymentFlow<
+  $action$record extends $Scope.Scope | $ActorScope = never,
+  $actor$charge extends $Scope.Scope | $ActorScope | typeof $service$PaymentGateway["Identifier"] |
+    typeof $service$Standby["Identifier"] = never
+>(impl: $PaymentFlowImplementations<$action$record, $actor$charge>) {
   return {
     id: "PaymentFlow",
     context: ({ input }: { input: { id: string } }): $PaymentFlowContext => ({
-  receipt: input?.id
-}),
+      receipt: input?.id
+    }),
     initial: "charging",
     states: {
       charging: {
-  invoke: [{
-  src: "charge",
-  input: ({ context, event }: { context: $PaymentFlowContext, event: { type: string } }): [string] => [$required($field(context, "receipt"), "PaymentFlow.charge ctx.receipt")],
-  onDone: ({ context, event, actions: $actions, self: $self }: { context: $PaymentFlowContext, event: { type: string, output: string }, actions: $PaymentFlowActions, self: $Self }, enqueue: $Enqueue) => {
-  return { target: "#PaymentFlow.paid", context: {
-    receipt: event.output
-  } satisfies globalThis.Partial<$PaymentFlowContext> }
-  },
-  onError: ({ context, event, actions: $actions, self: $self }: { context: $PaymentFlowContext, event: { type: string, error: $Failure<PaymentDeclined> }, actions: $PaymentFlowActions, self: $Self }, enqueue: $Enqueue) => {
-  enqueue($actions.record, { self: $self, value: [event.error, { context, event }] })
-  return { target: "#PaymentFlow.failed" }
-  }
-  }]
-},
+        invoke: [{
+          src: "charge",
+          input: ({ context, event }: { context: $PaymentFlowContext, event: { type: string } }): [string] =>
+            [$required($field(context, "receipt"), "PaymentFlow.charge ctx.receipt")],
+          onDone: (
+            { context, event, actions: $actions, self: $self }: {
+              context: $PaymentFlowContext,
+              event: { type: string, output: string },
+              actions: $PaymentFlowActions,
+              self: $Self
+            },
+            enqueue: $Enqueue
+          ) => {
+            return {
+              target: "#PaymentFlow.paid",
+              context: {
+                receipt: event.output
+              } satisfies globalThis.Partial<$PaymentFlowContext>
+            }
+          },
+          onError: (
+            { context, event, actions: $actions, self: $self }: {
+              context: $PaymentFlowContext,
+              event: { type: string, error: $Failure<PaymentDeclined> },
+              actions: $PaymentFlowActions,
+              self: $Self
+            },
+            enqueue: $Enqueue
+          ) => {
+            enqueue($actions.record, { self: $self, value: [event.error, { context, event }] })
+            return { target: "#PaymentFlow.failed" }
+          }
+        }]
+      },
       paid: {
-  type: "final",
-  output: ({ context }: { context: $PaymentFlowContext }): string => context.receipt
-},
+        type: "final",
+        output: ({ context }: { context: $PaymentFlowContext }): string => context.receipt
+      },
       failed: {
-  type: "final",
-  output: ({ context }: { context: $PaymentFlowContext }): string => "failed"
-}
+        type: "final",
+        output: ({ context }: { context: $PaymentFlowContext }): string => "failed"
+      }
     }
   } as const
 }
 
-export function implementPaymentFlowEffect<$action$record extends $Scope.Scope | $ActorScope = never, $actor$charge extends $Scope.Scope | $ActorScope | typeof $service$PaymentGateway["Identifier"] | typeof $service$Standby["Identifier"] = never>(impl: $PaymentFlowImplementations<$action$record, $actor$charge>) {
-  if (typeof impl?.actions?.record !== "function") throw new globalThis.TypeError("PaymentFlow requires actions.record")
-  if (typeof impl?.actors?.charge !== "function") throw new globalThis.TypeError("PaymentFlow requires actors.charge")
+export function implementPaymentFlowEffect<
+  $action$record extends $Scope.Scope | $ActorScope = never,
+  $actor$charge extends $Scope.Scope | $ActorScope | typeof $service$PaymentGateway["Identifier"] |
+    typeof $service$Standby["Identifier"] = never
+>(impl: $PaymentFlowImplementations<$action$record, $actor$charge>) {
+  if (typeof impl?.actions?.record !== "function") throw new globalThis.TypeError(
+    "PaymentFlow requires actions.record"
+  )
+  if (typeof impl?.actors?.charge !== "function") throw new globalThis.TypeError(
+    "PaymentFlow requires actors.charge"
+  )
   const logic = $setup({
-    actions: { record: ({ value }: { value: globalThis.Parameters<$PaymentFlowImplementations["actions"]["record"]> }) => $background(impl.actions.record(...value)) },
-    actors: { charge: $createEffectLogic({
-      schemas: { input: $types<[string]>() },
-      effect: ({ input }) => impl.actors.charge(...input)
-    }) },
-    schemas: { context: $types<$PaymentFlowContext>(), events: {  }, input: $types<{ id: string }>(), output: $types<string>(), actions: { record: { params: $types<{ value: globalThis.Parameters<$PaymentFlowImplementations["actions"]["record"]> }>() } } },
+    actions: {
+      record: ({ value }: { value: globalThis.Parameters<$PaymentFlowImplementations["actions"]["record"]> }) =>
+        $background(impl.actions.record(...value))
+    },
+    actors: {
+      charge: $createEffectLogic({
+        schemas: { input: $types<[string]>() },
+        effect: ({ input }) => impl.actors.charge(...input)
+      })
+    },
+    schemas: {
+      context: $types<$PaymentFlowContext>(),
+      events: {},
+      input: $types<{ id: string }>(),
+      output: $types<string>(),
+      actions: {
+        record: {
+          params: $types<{ value: globalThis.Parameters<$PaymentFlowImplementations["actions"]["record"]> }>()
+        }
+      }
+    },
   }).createMachine($configPaymentFlow(impl))
   return $register<typeof logic, [$action$record, $actor$charge]>(logic)
 }
 
-type $CheckoutActions = { log: (args: { value: globalThis.Parameters<$CheckoutImplementations["actions"]["log"]> } & { self: $Self }) => void }
-type $CheckoutImplementations<$Child$primary$action$record extends $Scope.Scope | $ActorScope = never, $Child$primary$actor$charge extends $Scope.Scope | $ActorScope | typeof $service$PaymentGateway["Identifier"] | typeof $service$Standby["Identifier"] = never, $Child$backup$action$record extends $Scope.Scope | $ActorScope = never, $Child$backup$actor$charge extends $Scope.Scope | $ActorScope | typeof $service$PaymentGateway["Identifier"] | typeof $service$Standby["Identifier"] = never, $action$log extends $Scope.Scope | $ActorScope | typeof $service$Audit["Identifier"] = never> = {
-  actions: { log: (scope: { context: { readonly [K in keyof $CheckoutContext]: $CheckoutContext[K] }, event: { type: string } }) => void | $Effect.Effect<void, never, $action$log> }
-  children: { primary: globalThis.ReturnType<typeof implementPaymentFlowEffect<$Child$primary$action$record, $Child$primary$actor$charge>>; backup: globalThis.ReturnType<typeof implementPaymentFlowEffect<$Child$backup$action$record, $Child$backup$actor$charge>> }
+type $CheckoutActions = {
+  log: (args: { value: globalThis.Parameters<$CheckoutImplementations["actions"]["log"]> } & { self: $Self }) =>
+    void
+}
+type $CheckoutImplementations<
+  $Child$primary$action$record extends $Scope.Scope | $ActorScope = never,
+  $Child$primary$actor$charge extends $Scope.Scope | $ActorScope |
+    typeof $service$PaymentGateway["Identifier"] | typeof $service$Standby["Identifier"] = never,
+  $Child$backup$action$record extends $Scope.Scope | $ActorScope = never,
+  $Child$backup$actor$charge extends $Scope.Scope | $ActorScope |
+    typeof $service$PaymentGateway["Identifier"] | typeof $service$Standby["Identifier"] = never,
+  $action$log extends $Scope.Scope | $ActorScope | typeof $service$Audit["Identifier"] = never
+> = {
+  actions: {
+    log: (
+      scope: {
+        context: { readonly [K in keyof $CheckoutContext]: $CheckoutContext[K] },
+        event: { type: string }
+      }
+    ) => void | $Effect.Effect<void, never, $action$log>
+  }
+  children: {
+    primary: globalThis.ReturnType<
+      typeof implementPaymentFlowEffect<$Child$primary$action$record, $Child$primary$actor$charge>
+    >;
+    backup: globalThis.ReturnType<
+      typeof implementPaymentFlowEffect<$Child$backup$action$record, $Child$backup$actor$charge>
+    >
+  }
 }
 
-function $configCheckout<$Child$primary$action$record extends $Scope.Scope | $ActorScope = never, $Child$primary$actor$charge extends $Scope.Scope | $ActorScope | typeof $service$PaymentGateway["Identifier"] | typeof $service$Standby["Identifier"] = never, $Child$backup$action$record extends $Scope.Scope | $ActorScope = never, $Child$backup$actor$charge extends $Scope.Scope | $ActorScope | typeof $service$PaymentGateway["Identifier"] | typeof $service$Standby["Identifier"] = never, $action$log extends $Scope.Scope | $ActorScope | typeof $service$Audit["Identifier"] = never>(impl: $CheckoutImplementations<$Child$primary$action$record, $Child$primary$actor$charge, $Child$backup$action$record, $Child$backup$actor$charge, $action$log>) {
+function $configCheckout<
+  $Child$primary$action$record extends $Scope.Scope | $ActorScope = never,
+  $Child$primary$actor$charge extends $Scope.Scope | $ActorScope |
+    typeof $service$PaymentGateway["Identifier"] | typeof $service$Standby["Identifier"] = never,
+  $Child$backup$action$record extends $Scope.Scope | $ActorScope = never,
+  $Child$backup$actor$charge extends $Scope.Scope | $ActorScope |
+    typeof $service$PaymentGateway["Identifier"] | typeof $service$Standby["Identifier"] = never,
+  $action$log extends $Scope.Scope | $ActorScope | typeof $service$Audit["Identifier"] = never
+>(
+  impl: $CheckoutImplementations<
+    $Child$primary$action$record,
+    $Child$primary$actor$charge,
+    $Child$backup$action$record,
+    $Child$backup$actor$charge,
+    $action$log
+  >
+) {
   return {
     id: "Checkout",
     context: (): $CheckoutContext => ({
-  result: "pending"
-}),
+      result: "pending"
+    }),
     initial: "ready",
     states: {
       ready: {
-  on: {
-    PAY: ({ context, event, actions: $actions, self: $self }: { context: $CheckoutContext, event: { type: "PAY" } & {}, actions: $CheckoutActions, self: $Self }, enqueue: $Enqueue) => {
-    enqueue($actions.log, { self: $self, value: [{ context, event }] })
-    return { target: "#Checkout.charging" }
-    }
-  }
-},
+        on: {
+          PAY: (
+            { context, event, actions: $actions, self: $self }: {
+              context: $CheckoutContext,
+              event: { type: "PAY" } & {},
+              actions: $CheckoutActions,
+              self: $Self
+            },
+            enqueue: $Enqueue
+          ) => {
+            enqueue($actions.log, { self: $self, value: [{ context, event }] })
+            return { target: "#Checkout.charging" }
+          }
+        }
+      },
       charging: {
-  invoke: [{
-  src: "$child$primary",
-  input: ({ context, event }: { context: $CheckoutContext, event: { type: string } }): { id: string } => ({ ["id"]: "one" }),
-  onDone: ({ context, event, actions: $actions, self: $self }: { context: $CheckoutContext, event: { type: string, output: string }, actions: $CheckoutActions, self: $Self }, enqueue: $Enqueue) => {
-  return { target: "#Checkout.complete", context: {
-    result: event.output
-  } satisfies globalThis.Partial<$CheckoutContext> }
-  }
-  }],
-  on: {
-    SWITCH: ({ context, event, actions: $actions, self: $self }: { context: $CheckoutContext, event: { type: "SWITCH" } & {}, actions: $CheckoutActions, self: $Self }, enqueue: $Enqueue) => {
-    return { target: "#Checkout.retry" }
-    },
-    CANCEL: ({ context, event, actions: $actions, self: $self }: { context: $CheckoutContext, event: { type: "CANCEL" } & {}, actions: $CheckoutActions, self: $Self }, enqueue: $Enqueue) => {
-    return { target: "#Checkout.cancelled" }
-    }
-  }
-},
+        invoke: [{
+          src: "$child$primary",
+          input: ({ context, event }: { context: $CheckoutContext, event: { type: string } }): { id: string } =>
+            ({ ["id"]: "one" }),
+          onDone: (
+            { context, event, actions: $actions, self: $self }: {
+              context: $CheckoutContext,
+              event: { type: string, output: string },
+              actions: $CheckoutActions,
+              self: $Self
+            },
+            enqueue: $Enqueue
+          ) => {
+            return {
+              target: "#Checkout.complete",
+              context: {
+                result: event.output
+              } satisfies globalThis.Partial<$CheckoutContext>
+            }
+          }
+        }],
+        on: {
+          SWITCH: (
+            { context, event, actions: $actions, self: $self }: {
+              context: $CheckoutContext,
+              event: { type: "SWITCH" } & {},
+              actions: $CheckoutActions,
+              self: $Self
+            },
+            enqueue: $Enqueue
+          ) => {
+            return { target: "#Checkout.retry" }
+          },
+          CANCEL: (
+            { context, event, actions: $actions, self: $self }: {
+              context: $CheckoutContext,
+              event: { type: "CANCEL" } & {},
+              actions: $CheckoutActions,
+              self: $Self
+            },
+            enqueue: $Enqueue
+          ) => {
+            return { target: "#Checkout.cancelled" }
+          }
+        }
+      },
       retry: {
-  invoke: [{
-  src: "$child$backup",
-  input: ({ context, event }: { context: $CheckoutContext, event: { type: string } }): { id: string } => ({ ["id"]: "two" }),
-  onDone: ({ context, event, actions: $actions, self: $self }: { context: $CheckoutContext, event: { type: string, output: string }, actions: $CheckoutActions, self: $Self }, enqueue: $Enqueue) => {
-  return { target: "#Checkout.complete", context: {
-    result: event.output
-  } satisfies globalThis.Partial<$CheckoutContext> }
-  }
-  }],
-  on: {
-    CANCEL: ({ context, event, actions: $actions, self: $self }: { context: $CheckoutContext, event: { type: "CANCEL" } & {}, actions: $CheckoutActions, self: $Self }, enqueue: $Enqueue) => {
-    return { target: "#Checkout.cancelled" }
-    }
-  }
-},
+        invoke: [{
+          src: "$child$backup",
+          input: ({ context, event }: { context: $CheckoutContext, event: { type: string } }): { id: string } =>
+            ({ ["id"]: "two" }),
+          onDone: (
+            { context, event, actions: $actions, self: $self }: {
+              context: $CheckoutContext,
+              event: { type: string, output: string },
+              actions: $CheckoutActions,
+              self: $Self
+            },
+            enqueue: $Enqueue
+          ) => {
+            return {
+              target: "#Checkout.complete",
+              context: {
+                result: event.output
+              } satisfies globalThis.Partial<$CheckoutContext>
+            }
+          }
+        }],
+        on: {
+          CANCEL: (
+            { context, event, actions: $actions, self: $self }: {
+              context: $CheckoutContext,
+              event: { type: "CANCEL" } & {},
+              actions: $CheckoutActions,
+              self: $Self
+            },
+            enqueue: $Enqueue
+          ) => {
+            return { target: "#Checkout.cancelled" }
+          }
+        }
+      },
       complete: {
-  type: "final",
-  output: ({ context }: { context: $CheckoutContext }): string => context.result
-},
+        type: "final",
+        output: ({ context }: { context: $CheckoutContext }): string => context.result
+      },
       cancelled: {
-  type: "final",
-  output: ({ context }: { context: $CheckoutContext }): string => "cancelled"
-}
+        type: "final",
+        output: ({ context }: { context: $CheckoutContext }): string => "cancelled"
+      }
     }
   } as const
 }
 
-export function implementCheckoutEffect<$Child$primary$action$record extends $Scope.Scope | $ActorScope = never, $Child$primary$actor$charge extends $Scope.Scope | $ActorScope | typeof $service$PaymentGateway["Identifier"] | typeof $service$Standby["Identifier"] = never, $Child$backup$action$record extends $Scope.Scope | $ActorScope = never, $Child$backup$actor$charge extends $Scope.Scope | $ActorScope | typeof $service$PaymentGateway["Identifier"] | typeof $service$Standby["Identifier"] = never, $action$log extends $Scope.Scope | $ActorScope | typeof $service$Audit["Identifier"] = never>(impl: $CheckoutImplementations<$Child$primary$action$record, $Child$primary$actor$charge, $Child$backup$action$record, $Child$backup$actor$charge, $action$log>) {
-  if (typeof impl?.actions?.log !== "function") throw new globalThis.TypeError("Checkout requires actions.log")
+export function implementCheckoutEffect<
+  $Child$primary$action$record extends $Scope.Scope | $ActorScope = never,
+  $Child$primary$actor$charge extends $Scope.Scope | $ActorScope |
+    typeof $service$PaymentGateway["Identifier"] | typeof $service$Standby["Identifier"] = never,
+  $Child$backup$action$record extends $Scope.Scope | $ActorScope = never,
+  $Child$backup$actor$charge extends $Scope.Scope | $ActorScope |
+    typeof $service$PaymentGateway["Identifier"] | typeof $service$Standby["Identifier"] = never,
+  $action$log extends $Scope.Scope | $ActorScope | typeof $service$Audit["Identifier"] = never
+>(
+  impl: $CheckoutImplementations<
+    $Child$primary$action$record,
+    $Child$primary$actor$charge,
+    $Child$backup$action$record,
+    $Child$backup$actor$charge,
+    $action$log
+  >
+) {
+  if (typeof impl?.actions?.log !== "function") throw new globalThis.TypeError(
+    "Checkout requires actions.log"
+  )
   return $setup({
-    actions: { log: ({ value }: { value: globalThis.Parameters<$CheckoutImplementations["actions"]["log"]> }) => $background(impl.actions.log(...value)) },
-    actors: { $child$primary: $child(impl?.children?.primary, "PaymentFlow", "Checkout requires children.primary"), $child$backup: $child(impl?.children?.backup, "PaymentFlow", "Checkout requires children.backup") },
-    schemas: { context: $types<$CheckoutContext>(), events: { PAY: $types<{}>(), SWITCH: $types<{}>(), CANCEL: $types<{}>() }, output: $types<string>(), actions: { log: { params: $types<{ value: globalThis.Parameters<$CheckoutImplementations["actions"]["log"]> }>() } } },
+    actions: {
+      log: ({ value }: { value: globalThis.Parameters<$CheckoutImplementations["actions"]["log"]> }) =>
+        $background(impl.actions.log(...value))
+    },
+    actors: {
+      $child$primary: $child(impl?.children?.primary, "PaymentFlow", "Checkout requires children.primary"),
+      $child$backup: $child(impl?.children?.backup, "PaymentFlow", "Checkout requires children.backup")
+    },
+    schemas: {
+      context: $types<$CheckoutContext>(),
+      events: { PAY: $types<{}>(), SWITCH: $types<{}>(), CANCEL: $types<{}>() },
+      output: $types<string>(),
+      actions: {
+        log: {
+          params: $types<{ value: globalThis.Parameters<$CheckoutImplementations["actions"]["log"]> }>()
+        }
+      }
+    },
   }).createMachine($configCheckout(impl))
 }
 
 type $LookupImplementations<$actor$query extends $Scope.Scope | $ActorScope = never> = {
-  actors: { query: () => $Effect.Effect<globalThis.Awaited<Result<Option<string>, Timeout>>, never, $actor$query> }
+  actors: {
+    query: () => $Effect.Effect<globalThis.Awaited<Result<Option<string>, Timeout>>, never, $actor$query>
+  }
 }
 
-function $configLookup<$actor$query extends $Scope.Scope | $ActorScope = never>(impl: $LookupImplementations<$actor$query>) {
+function $configLookup<$actor$query extends $Scope.Scope | $ActorScope = never>(
+  impl: $LookupImplementations<$actor$query>
+) {
   return {
     id: "Lookup",
     context: (): $LookupContext => ({
-  result: $new$Result.Ok($new$Option.None)
-}),
+      result: $new$Result.Ok($new$Option.None)
+    }),
     initial: "waiting",
     states: {
       waiting: {
-  invoke: [{
-  src: "query",
-  input: ({ context, event }: { context: $LookupContext, event: { type: string } }): [] => [],
-  onDone: ({ context, event }: { context: $LookupContext, event: { type: string, output: globalThis.Awaited<Result<Option<string>, Timeout>> } }, enqueue: $Enqueue) => {
-  return { target: "#Lookup.done", context: {
-    result: event.output
-  } satisfies globalThis.Partial<$LookupContext> }
-  },
-  onError: ({ context, event }: { context: $LookupContext, event: { type: string, error: $Failure<never> } }, enqueue: $Enqueue) => {
-  return { target: "#Lookup.failed" }
-  }
-  }]
-},
+        invoke: [{
+          src: "query",
+          input: ({ context, event }: { context: $LookupContext, event: { type: string } }): [] =>
+            [],
+          onDone: (
+            { context, event }: {
+              context: $LookupContext,
+              event: { type: string, output: globalThis.Awaited<Result<Option<string>, Timeout>> }
+            },
+            enqueue: $Enqueue
+          ) => {
+            return {
+              target: "#Lookup.done",
+              context: {
+                result: event.output
+              } satisfies globalThis.Partial<$LookupContext>
+            }
+          },
+          onError: (
+            { context, event }: { context: $LookupContext, event: { type: string, error: $Failure<never> } },
+            enqueue: $Enqueue
+          ) => {
+            return { target: "#Lookup.failed" }
+          }
+        }]
+      },
       done: {
-  type: "final",
-  output: ({ context }: { context: $LookupContext }): Result<Option<string>, Timeout> => context.result
-},
+        type: "final",
+        output: ({ context }: { context: $LookupContext }): Result<Option<string>, Timeout> =>
+          context.result
+      },
       failed: {
-  type: "final",
-  output: ({ context }: { context: $LookupContext }): Result<Option<string>, Timeout> => $new$Result.Err($new$Timeout())
-}
+        type: "final",
+        output: ({ context }: { context: $LookupContext }): Result<Option<string>, Timeout> =>
+          $new$Result.Err($new$Timeout())
+      }
     }
   } as const
 }
 
-export function implementLookupEffect<$actor$query extends $Scope.Scope | $ActorScope = never>(impl: $LookupImplementations<$actor$query>) {
-  if (typeof impl?.actors?.query !== "function") throw new globalThis.TypeError("Lookup requires actors.query")
+export function implementLookupEffect<$actor$query extends $Scope.Scope | $ActorScope = never>(
+  impl: $LookupImplementations<$actor$query>
+) {
+  if (typeof impl?.actors?.query !== "function") throw new globalThis.TypeError(
+    "Lookup requires actors.query"
+  )
   return $setup({
-    actors: { query: $createEffectLogic({
-      schemas: { input: $types<[]>() },
-      effect: ({ input }) => impl.actors.query(...input)
-    }) },
-    schemas: { context: $types<$LookupContext>(), events: {  }, output: $types<Result<Option<string>, Timeout>>() },
+    actors: {
+      query: $createEffectLogic({
+        schemas: { input: $types<[]>() },
+        effect: ({ input }) => impl.actors.query(...input)
+      })
+    },
+    schemas: {
+      context: $types<$LookupContext>(),
+      events: {},
+      output: $types<Result<Option<string>, Timeout>>()
+    },
   }).createMachine($configLookup(impl))
 }
