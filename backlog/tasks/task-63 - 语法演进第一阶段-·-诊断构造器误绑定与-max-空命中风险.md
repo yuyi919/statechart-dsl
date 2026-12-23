@@ -1,11 +1,11 @@
 ---
 id: TASK-63
 title: 语法演进第一阶段 · 诊断构造器误绑定与 max 空命中风险
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-23T10:06:11Z'
-updated_date: '2026-12-23T10:45:47Z'
+updated_date: '2026-12-23T10:45:55Z'
 labels:
   - dsl
   - syntax
@@ -40,11 +40,11 @@ documentation:
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 同名可见零参 error 的模式裸绑定在未读时为 Error、读取时为 Warning。诊断精确定位，LSP 提供按意图选择的修复并保留原绑定语义。
-- [ ] #2 所有 max 无兜底均在声明处给 Warning。保留默认值、负数结果与空 matchedArms，复核 ADR 0004 和 triage 示例。
-- [ ] #3 跨 and/or 引用局部模式绑定时说明作用域并指向 where，嵌套与合法同名表达式无误报。
-- [ ] #4 多事件规则可证明缺失的必填返回路径、facts 与构造实参获诊断，条件读取、按事件保护和可选值保持有效。
-- [ ] #5 CLI、LSP、浏览器和编译目标通过正反例与差分测试，手册、提示词与独立 Skill 同步，完成独立审查和全量验收。
+- [x] #1 同名可见零参 error 的模式裸绑定在未读时为 Error、读取时为 Warning。诊断精确定位，LSP 提供按意图选择的修复并保留原绑定语义。
+- [x] #2 所有 max 无兜底均在声明处给 Warning。保留默认值、负数结果与空 matchedArms，复核 ADR 0004 和 triage 示例。
+- [x] #3 跨 and/or 引用局部模式绑定时说明作用域并指向 where，嵌套与合法同名表达式无误报。
+- [x] #4 多事件规则可证明缺失的必填返回路径、facts 与构造实参获诊断，条件读取、按事件保护和可选值保持有效。
+- [x] #5 CLI、LSP、浏览器和编译目标通过正反例与差分测试，手册、提示词与独立 Skill 同步，完成独立审查和全量验收。
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -62,4 +62,12 @@ documentation:
 以 640ff2c 实测未读绑定和必填值读取没有对应告警，max 与跨 and/or 三个回归先失败。采用未读 Error、已读 Warning 和 LSP 意图修复。保留 triage 的空轨迹并单独断言这一条警告。CLI validate、MCP 与浏览器返回可选 code。独立审查复现收窄后类型冲突或缺失分支、聚合兜底提前命中等反例，已改用隔离模块预检和推迟聚合兜底，评审者复测通过。VS Code 打包的 server.mjs 通过真实 stdio 诊断、准备编辑和重验，无图形界面测试。
 
 最终 pnpm run build:packages 通过，12 个专项文件 129 项通过，pnpm run verify 共 75 文件 743 项通过。lint、格式、类型及隔离包 CLI / LSP / MCP、浏览器和生产冒烟均通过。新增跨否定表达式的作用域提示及 event.type.length 反例。
+
+提交 a08a59e 后在干净工作区运行 node scripts/check-generated.mjs，退出 0。
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+实现 ADR 0010 的四类诊断及可选 LSP 修复，保留已有绑定、max 默认值与规则轨迹。独立评审问题均回归，示例、手册、提示词和导出 Skill 已同步。实测见实施记录。
+<!-- SECTION:FINAL_SUMMARY:END -->
