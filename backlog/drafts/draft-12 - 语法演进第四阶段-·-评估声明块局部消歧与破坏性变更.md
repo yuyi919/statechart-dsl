@@ -4,7 +4,7 @@ title: 语法演进第四阶段 · 评估声明块局部消歧与破坏性变更
 status: Draft
 assignee: []
 created_date: '2026-12-23T10:07:17Z'
-updated_date: '2026-12-24T17:35:10Z'
+updated_date: '2026-12-24T18:30:29Z'
 labels:
   - dsl
   - syntax
@@ -61,4 +61,7 @@ machine M {
 - **已验证绕法**。上例只改为 `show(event.text)`，保留两端接口，CLI 零诊断、双入口严格编译通过。若业务必须展示数字，可先由宿主格式化并传入 text，不能默认隐式转换。对于只有 `n` 的模型，实测对齐事件与动作类型也可通过。生成后继续跑严格 TS，勿把无关声明当开关。
 - **初始化**。用已修正的动作，单改为 `label: string = 1`，CLI 零诊断，双入口 TS2322。换回 `""` 两端通过。此前使用新语法的机器已能发现这类错误。
 - **待裁定**。先用 TASK-78 的对照矩阵核对现有夹具和外部迁移成本。按槽位比较保留现状、过渡期 Warning、直接 Error，尤其核对 `validation-boundaries.test.ts` 的 `save(event)`、旧生命周期事件和默认值。建议先统一可证明的不匹配，暂缓不确定的动态投影。正式改变接受边界需短 ADR 与维护者确认，独立于 TASK-78，不涉及混合守卫。
+
+TASK-78 盘点见 docs/discussions/2026-12-24-validation-boundaries.md。9aec833 的 1,559 组输入在重构后诊断相同。模拟三项全开不影响 32 个已跟踪模型，但 5 组原通过夹具新增 10 个 Error，9 组已报错输入的诊断改变。仅 Dispatch 原生成物严格 TS 失败，实测改用 save(event.user.name) 和 save("failed") 双端通过。其余四组涉及可达生命周期、计时器与允许缺值的投影、刻意触发的运行时必填异常。建议分开裁定静态错配立即报错还是先警告、动态投影精度和必填保护。
+另在 Numeric / Unavailable 复现 TS 结构类型允许传入额外字段。EMPTY 多带 row.n = "oops" 时严格 TS 通过，Pure 与 Effect 的 observe 均收到字符串，BAR 和 FOO 的多余字段亦可复现。已验证宿主按事件标签及嵌套分支校验输入、仅用允许的字段重建对象，可保留 0 和正常值、拒绝无效数值并避免透传额外键。是否加强生成侧防护待裁定。TASK-78 未改任何接受边界或运行时行为。
 <!-- SECTION:NOTES:END -->

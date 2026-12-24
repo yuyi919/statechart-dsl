@@ -1,13 +1,13 @@
 import { applyOperator, groupValue, unwrapRule } from "./numeric.js"
 import { AstUtils, type ValidationAcceptor } from "langium"
 import type { FactTypes } from "./fact-types.js"
+import type { MachineAnalysis } from "./machine-analysis.js"
 import {
   isGroup,
   isArithmetic,
   isNegated,
   isConstructorPattern,
   isDirectTransitionBody,
-  isRulesetGuard,
   isFactDecl,
   isLiteralPattern,
   isLiteralValue,
@@ -146,6 +146,7 @@ export function checkMissingEventFields(
   machine: Machine,
   inputs: FactTypes,
   accept: ValidationAcceptor,
+  analysis: MachineAnalysis,
 ) {
   const {
     events,
@@ -155,19 +156,14 @@ export function checkMissingEventFields(
     sorted: { ordered, cycles },
   } = inputs
   if (cycles.length || (!machine.rulesets.length && !ordered.length)) return
-  if (
-    !registry.expectedPaths.size &&
-    !AstUtils.streamAllContents(machine).some((n) => isArithmetic(n) || isNegated(n) || isGroup(n))
-  )
-    return
+  if (!registry.expectedPaths.size && !analysis.numeric.size) return
   const fields = new Set(events.flatMap((event) => event.params.map((p) => p.name)))
   if (!fields.size) return
   // Evaluate each trigger shape once, preserving the existing declaration
   // warning for ordinary rules independently of any guard references.
   const triggers = new Map<EventDecl | "lifecycle", RulesetGuard[]>()
   if (events.length > 1) for (const event of events) triggers.set(event, [])
-  for (const node of AstUtils.streamAllContents(machine)) {
-    if (!isRulesetGuard(node)) continue
+  for (const node of analysis.guards) {
     const edge = node.$container
     const trigger = isDirectTransitionBody(edge) ? edge.$container.event.ref : "lifecycle"
     if (!trigger) continue

@@ -4,14 +4,9 @@ import { checkErrorBinding } from "./error-binding.js"
 import { checkRulesetGuard } from "./ruleset-guard.js"
 import { childInvoke } from "./child-invokes.js"
 import { builtinTypeArity } from "./value-types.js"
-import {
-  checkMachineValues,
-  checkSignatureSection,
-  checksInitializers,
-  isStateArgument,
-  isRoutingValue,
-  usesGuardExpressions,
-} from "./machine-values.js"
+import { checkMachineValues, checkSignatureSection } from "./machine-values.js"
+import { machineAnalysis, registerMachineAnalysis } from "./machine-analysis.js"
+import { isStateArgument, isRoutingValue } from "./value-scope.js"
 import {
   collectPatternBindings,
   resolvePatternBinding,
@@ -85,6 +80,7 @@ import type { StatechartServices } from "./statechart-module.js"
 
 export function registerValidationChecks(services: StatechartServices): void {
   const registry = services.validation.ValidationRegistry
+  registerMachineAnalysis(registry)
   const validator = services.validation.StatechartValidator
   const checks: ValidationChecks<StatechartAstType> = {
     Model: [validator.checkModuleNames, validator.checkImportedTypes],
@@ -282,8 +278,11 @@ export class StatechartValidator {
   }
 
   checkEventFields = (machine: Machine, accept: ValidationAcceptor): void => {
-    const checkInit = checksInitializers(machine)
-    const strictTransitions = usesGuardExpressions(machine)
+    const {
+      initializers: checkInit,
+      strictTransitions,
+      eventPaths,
+    } = machineAnalysis(machine, accept)
     const fields = new Set(["type"])
     const names = new Set<string>()
     for (const section of machine.sections) {
@@ -312,8 +311,7 @@ export class StatechartValidator {
         }
       }
     }
-    for (const node of AstUtils.streamAllContents(machine)) {
-      if (!isCallOrPathValue(node) || !node.path?.startsWith("event.")) continue
+    for (const node of eventPaths) {
       if (!node.isCall && resolvePatternBinding(node, "event")) continue
       if (
         AstUtils.getContainerOfType(node, isActionCall)?.kind ||

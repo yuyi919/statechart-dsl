@@ -6,5 +6,6 @@
 
 语言与架构提案按 [ADR 模板](../adr/0000-template.md) 留在 `docs/adr/`，记录采纳和否决的理由。采纳后将面向用户的用法和迁移说明同步到 `docs/*.md`。讨论、ADR 和任务互相引用，不在 `backlog/docs/` 或 `backlog/decisions/` 另存一份。
 
+- [2026-12-24 · 旧式校验豁免的影响范围](2026-12-24-validation-boundaries.md) · TASK-78 / DRAFT-12
 - [2026-12-24 · 语法调优前后的生成盲测](2026-12-24-syntax-blind-trial.md) · TASK-71
 - [2026-12-22 · 从 XState v5 能力补齐到 v6 模块编译与 Effect 绑定](2026-12-22-xstate-v6-effect.md) · [ADR 0005](../adr/0005-module-binding.md)

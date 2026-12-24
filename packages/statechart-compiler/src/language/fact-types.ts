@@ -1,5 +1,5 @@
 import { builtinVariant } from "./builtin-adt.js"
-import { choiceTriggers } from "./choice.js"
+import type { choiceTriggers } from "./choice.js"
 import { collectMachineFacts, sortFactsTopologically } from "./facts-utils.js"
 import {
   isCallOrPathValue,
@@ -67,7 +67,6 @@ export class FactTypes {
   readonly event: ValueType
   readonly origin
   readonly inferred
-  readonly triggers
   private readonly fields: Fact[] = []
   private readonly projections = new Map<Trigger, ValueType>()
   private readonly paths = new Map<string, Map<EventDecl, ValueType>>()
@@ -77,6 +76,7 @@ export class FactTypes {
     machine: Machine,
     private readonly types: ValueTypes,
     readonly registry: TypeRegistry,
+    readonly triggers: ReturnType<typeof choiceTriggers>,
   ) {
     this.sorted = sortFactsTopologically(collectMachineFacts(machine))
     this.events = machine.sections.flatMap((s) =>
@@ -90,7 +90,6 @@ export class FactTypes {
       : [{ fields: [type] }]
     this.origin = eventOrigins(this.sorted.ordered, registry.constructors)
     this.inferred = eventOrigins(this.sorted.ordered)
-    this.triggers = choiceTriggers(machine)
   }
 
   // Missing on a whole event and optional within one of its records are

@@ -1,0 +1,151 @@
+import { unwrapRule } from "./numeric.js"
+import { rulesetReturnType } from "./ruleset-result.js"
+import { renderTypeExpr } from "./render-type.js"
+import {
+  isCallOrPathValue,
+  isConstructorPattern,
+  isLiteralValue,
+  isRuleBinaryExpr,
+  isRuleCompareOrMatch,
+  isRuleUnaryNot,
+  type RuleExpr,
+} from "./generated/ast.js"
+import { checkMissingEventFields } from "./missing-event-field.js"
+import { resolvePatternBinding } from "./module-symbols.js"
+import { literalType } from "./value-types.js"
+import type { MachineAnalysis } from "./machine-analysis.js"
+import { bind, matchingType } from "./value-patterns.js"
+import type { Scope, ValueChecks } from "./value-scope.js"
+
+export function createRuleChecks(values: ValueChecks) {
+  const { machine, facts, accept, check, numbers, types, runtime } = values
+  const ruleEvent = facts.event
+
+  // Facts have already been captured. A positive check protects a later
+  // constructor in the same short-circuit condition, never a sibling arm.
+  function checkedFacts(expr: RuleExpr, scope: Scope): Scope {
+    expr = unwrapRule(expr)
+    if (isRuleBinaryExpr(expr) && expr.op === "and")
+      return checkedFacts(expr.right, checkedFacts(expr.left, scope))
+    if (!isRuleCompareOrMatch(expr) || scope.get("facts") !== facts.shared) return scope
+    const { subject, right, pattern } = expr
+    if (expr.compOp === "==" && right && scope.get("event") === ruleEvent) {
+      const [path, literal] = isLiteralValue(subject) ? [right, subject] : [subject, right]
+      if (isCallOrPathValue(path) && path.path === "event.type" && isLiteralValue(literal))
+        return new Map(scope).set(path.path, [literalType(literal.value)])
+    }
+    if (
+      !isCallOrPathValue(subject) ||
+      subject.isCall ||
+      !isConstructorPattern(pattern) ||
+      !["number", "boolean", "string"].includes(pattern.name)
+    )
+      return scope
+    const [root, ...path] = subject.path.split(".")
+    if (
+      !path.length ||
+      (root !== "facts" && (root !== "event" || scope.get("event") !== ruleEvent))
+    )
+      return scope
+    // Only the value of a fact itself is captured. Repeated projections
+    // can invoke a getter again, so keep their concrete payload types.
+    const actual = types.project(scope.get(root)!, path, "match")
+    if (!actual) return scope
+    const present = actual.filter((t) => t !== "undefined")
+    if (types.accepts([pattern.name], present)) return new Map(scope).set(subject.path, present)
+    return root === "facts" && path.length === 1
+      ? new Map(scope).set(subject.path, [pattern.name])
+      : scope
+  }
+
+  function checkWhere(clause: RuleExpr, local: Scope) {
+    // Method callers own a fresh scope for this arm. Keep temporary path
+    // checks in the condition only. Export only proof about the very same
+    // lexical binding, never names introduced by a nested pattern.
+    let flow = local
+    function visit(expr: RuleExpr) {
+      expr = unwrapRule(expr)
+      if (isRuleBinaryExpr(expr) && expr.op === "and") {
+        visit(expr.left)
+        visit(expr.right)
+        return
+      }
+      condition(expr, flow)
+      flow = checkedFacts(expr, flow)
+      if (!isRuleCompareOrMatch(expr) || !expr.pattern) return
+      const { subject, pattern } = expr
+      if (!isCallOrPathValue(subject) || subject.isCall || subject.path.includes(".")) return
+      const name = subject.path
+      const current = local.get(name)
+      if (!current || !resolvePatternBinding(subject, name)) return
+      const proven = matchingType(current, pattern, types)
+      if (!proven.length) return
+      local.set(name, proven)
+      flow.set(name, proven)
+    }
+    visit(clause)
+  }
+
+  function condition(expr: RuleExpr, scope: Scope): Scope {
+    expr = unwrapRule(expr)
+    if (isRuleBinaryExpr(expr)) {
+      condition(expr.left, scope)
+      condition(expr.right, expr.op === "and" ? checkedFacts(expr.left, scope) : scope)
+    } else if (isRuleUnaryNot(expr)) condition(expr.operand, scope)
+    else {
+      const subject = check(expr.subject, undefined, scope)
+      if (expr.right) check(expr.right, undefined, scope)
+      if (expr.pattern) {
+        const local = new Map(scope)
+        bind(expr.pattern, subject ?? ["any"], local, types, accept)
+        if (expr.whereClause) checkWhere(expr.whereClause, local)
+        return local
+      }
+    }
+    return scope
+  }
+
+  function checkRules(analysis: MachineAnalysis) {
+    const rules: Scope = new Map(runtime)
+    rules.set("event", ruleEvent)
+    rules.set("facts", facts.shared)
+    for (const fact of facts.sorted.ordered) {
+      const { name } = fact
+      const expr = unwrapRule(fact.expr)
+      if (isRuleCompareOrMatch(expr) && !expr.compOp && !expr.isMatch) {
+        const type = check(expr.subject, undefined, rules) ?? ["any"]
+        numbers.rememberFact(name, expr.subject, type)
+        facts.add(name, type, expr.subject)
+      } else {
+        condition(expr, rules)
+        facts.add(name, ["boolean"])
+      }
+    }
+    checkMissingEventFields(machine, facts, accept, analysis)
+    for (const rule of machine.rulesets) {
+      const returnType = rulesetReturnType(rule)
+      const result = types.resolve(returnType)
+      const [array] = result
+      const expected =
+        rule.strategy === "collect" &&
+        result.length === 1 &&
+        array &&
+        typeof array !== "string" &&
+        "element" in array
+          ? array.element
+          : result
+      for (const arm of rule.arms) {
+        const scope = arm.condition ? condition(arm.condition, rules) : rules
+        if (!arm.result) continue
+        const actual = check(arm.result, undefined, scope)
+        if (actual && !types.accepts(expected, actual))
+          accept(
+            "error",
+            `Value '${arm.result.$cstNode?.text}' is not assignable to ruleset '${rule.name}' result type '${renderTypeExpr(returnType)}'.`,
+            { node: arm.result },
+          )
+      }
+    }
+  }
+  return { checkRules, checkWhere }
+}

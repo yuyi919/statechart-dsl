@@ -1,0 +1,280 @@
+import { AstUtils, type AstNode, type ValidationAcceptor } from "langium"
+import { isNumericExpression, NumericChecks } from "./numeric-validation.js"
+import { protectedRuleKeys } from "./rule-values.js"
+import { unwrapRule } from "./numeric.js"
+import { builtinVariant } from "./builtin-adt.js"
+import { resolveConstructor } from "./constructors.js"
+import {
+  isAfterTransition,
+  isChoiceArm,
+  isContextSection,
+  isDirectTransitionBody,
+  isFactDecl,
+  isGroup,
+  isInputSection,
+  isInvokeBranch,
+  isLiteralValue,
+  isMatchArm,
+  isNullValue,
+  isRuleArm,
+  isRuleBinaryExpr,
+  isRuleCompareOrMatch,
+  isRuleUnaryNot,
+  isValueExpr,
+  type CallOrPathValue,
+  type Machine,
+  type RuleExpr,
+  type TypeExpr,
+  type ValueExpr,
+} from "./generated/ast.js"
+import type { FactTypes } from "./fact-types.js"
+import { collectPatternBindings, resolvePatternBinding } from "./module-symbols.js"
+import { literalType, type ValueTypes, type ValueType } from "./value-types.js"
+
+export type Scope = Map<string, ValueType>
+
+// Only inspect rejected reads. Valid outer bindings may share a name with a
+// pattern inside a boolean expression, and remain visible outside that pattern.
+function crossesBooleanBinding(node: CallOrPathValue, name: string): boolean {
+  if (node.isCall) return false
+  const names = new Set<string>()
+  function collect(expr: RuleExpr) {
+    expr = unwrapRule(expr)
+    if (isRuleBinaryExpr(expr)) {
+      collect(expr.left)
+      collect(expr.right)
+    } else if (isRuleUnaryNot(expr)) collect(expr.operand)
+    else if (isRuleCompareOrMatch(expr)) collectPatternBindings(expr.pattern, names)
+  }
+  for (let child: AstNode = node; child.$container; child = child.$container) {
+    const parent = child.$container
+    if (isRuleBinaryExpr(parent)) collect(parent.left === child ? parent.right : parent.left)
+    if (isRuleArm(parent) && parent.result === child) {
+      let condition = parent.condition && unwrapRule(parent.condition)
+      while (isRuleUnaryNot(condition)) condition = unwrapRule(condition.operand)
+      if (isRuleBinaryExpr(condition)) collect(condition)
+    }
+    if (names.has(name)) return true
+  }
+  return false
+}
+
+export function outerValue(node: ValueExpr) {
+  for (;;) {
+    const parent = node.$container
+    if (isValueExpr(parent)) node = parent
+    else if (isRuleCompareOrMatch(parent) && isGroup(parent.$container)) node = parent.$container
+    else return node
+  }
+}
+
+export function isStateArgument(node: ValueExpr) {
+  const property = outerValue(node).$containerProperty
+  return property === "initialArgs" || property === "targetArgs"
+}
+
+// The routing scope already checks state input, the exact event and any
+// pattern bindings that shadow those roots. Skip legacy global checks there.
+export function isRoutingValue(node: CallOrPathValue, strictTransitions: boolean) {
+  return AstUtils.hasContainerOfType(
+    node,
+    (n) =>
+      isMatchArm(n) ||
+      isChoiceArm(n) ||
+      (isInvokeBranch(n) && (!!n.selector || strictTransitions)) ||
+      (strictTransitions && (isDirectTransitionBody(n) || isAfterTransition(n))),
+  )
+}
+
+export type ValueChecks = ReturnType<typeof createValueChecks>
+
+// Preserve the identity of static, initializer and runtime scopes. Each
+// pattern arm forks its own map; no local proof escapes the current check.
+export function createValueChecks(
+  machine: Machine,
+  types: ValueTypes,
+  facts: FactTypes,
+  accept: ValidationAcceptor,
+) {
+  const input = machine.sections.find(isInputSection)
+  const context = machine.sections.filter(isContextSection).flatMap((section) => section.fields)
+  const staticScope: Scope = new Map()
+  const ctx: ValueType = [{ fields: context }]
+  const runtime: Scope = new Map([
+    ["ctx", ctx],
+    ["context", ctx],
+  ])
+  const init: Scope = new Map()
+  if (input) init.set("input", [{ fields: input.fields }])
+  const ruleEvent = facts.event
+
+  function infer(node: CallOrPathValue, scope: Scope, operand = false): ValueType | undefined {
+    if (!node.path) return
+    const [root, ...path] = node.path.split(".")
+    const source = scope.get(root!)
+    if (source && !node.isCall) {
+      if (
+        source === facts.shared &&
+        !path.length &&
+        AstUtils.hasContainerOfType(node, isFactDecl)
+      ) {
+        accept(
+          "error",
+          "Cyclic dependency on the complete facts record. Read an individual fact instead.",
+          { node, property: "path" },
+        )
+        return
+      }
+      if (
+        path.some((key) => protectedRuleKeys.has(key)) &&
+        AstUtils.hasContainerOfType(node, (n) => isRuleArm(n) || isFactDecl(n))
+      ) {
+        accept(
+          "error",
+          `Protected key in rule path '${node.path}'. Use a pattern to bind an own field or rename it.`,
+          { node, property: "path", code: "protected-rule-path" },
+        )
+        return
+      }
+      const rulePath = (source === ruleEvent || source === facts.shared) && path.length > 0
+      const parent = node.$container
+      const required = facts.registry.requiredPaths.has(node)
+      const match =
+        path.length > 1 && (required || (isRuleCompareOrMatch(parent) && parent.isMatch))
+      const projected =
+        (root === "facts" || root === "event") &&
+        !rulePath &&
+        path.length &&
+        !resolvePatternBinding(node, root)
+      const result = types.project(
+        source,
+        path,
+        rulePath ? (match ? "match" : "rule") : projected ? "match" : "strict",
+      )
+      if (result && rulePath) {
+        const checked = scope.get(node.path)
+        if (checked || !result.includes("undefined")) return checked ?? result
+        const outer = outerValue(node)
+        // The selected-result contract checks each required path lazily.
+        if (
+          (required || operand) &&
+          isRuleArm(outer.$container) &&
+          outer.$container.result === outer
+        )
+          return result.filter((t) => t !== "undefined")
+        // Missing event alternatives get reachability-aware diagnostics.
+        // A declared optional path still has undefined on its own event.
+        if (required || operand) {
+          const origin = facts.inferred(node)
+          if (typeof origin === "string") {
+            const declared = facts.declarations(origin)
+            const selected = scope.get("event.type")?.[0]
+            if (selected && scope.get("event") === ruleEvent) {
+              const event = facts.events.find((e) => JSON.stringify(e.name) === selected)
+              if (event && !declared.get(event)?.includes("undefined") && declared.has(event))
+                return [...declared.values()].flat().filter((t) => t !== "undefined")
+            }
+            if (declared.size) return [...declared.values()].flat()
+          }
+        }
+        return result
+      }
+      // A legal path through the union can be wholly absent on this trigger.
+      if (!result && projected && root === "facts" && types.project(facts.shared, path, "match"))
+        return ["undefined"]
+      if (!result) accept("error", `Unknown field '${node.path}'.`, { node, property: "path" })
+      return result
+    }
+    const variant = !types.declarations.has(root!) && builtinVariant(node.path)
+    if (variant) {
+      const count = variant.payload ? 1 : 0
+      if (node.args.length !== count || !!node.isCall !== !!count)
+        accept("error", `Constructor '${node.path}' expects ${count} argument(s).`, { node })
+      const payload = node.args.flatMap((arg) => check(arg, undefined, scope) ?? ["never"])
+      return [{ variant, payload }]
+    }
+    const ctor = resolveConstructor(types.declarations, node.path)
+    const params = ctor?.params
+    if ((!params || ctor.error) && crossesBooleanBinding(node, root!)) {
+      accept(
+        "error",
+        `Pattern binding '${root}' is unavailable across 'and' or 'or'. Read '${root}' in the pattern's 'where' condition or the result of a top-level 'is' arm. Split alternatives into separate arms.`,
+        { node, property: "path", code: "pattern-binding-out-of-scope" },
+      )
+      return
+    }
+    if (!params) {
+      const message =
+        scope === staticScope
+          ? "Initial state arguments must be static values."
+          : root === "input"
+            ? scope === init && !input
+              ? "Declare machine input before reading it."
+              : "Machine input is only available in context initializers. Declare parameters on this state to read local input."
+            : `Unknown or unavailable value '${node.path}'.`
+      accept("error", message, { node, property: "path" })
+      return
+    }
+    if (ctor.error && !node.isCall && !params.length)
+      accept("error", `Constructor '${node.path}' requires parentheses. Use ${node.path}().`, {
+        node,
+      })
+    else if (
+      node.args.length !== params.length ||
+      !!node.isCall !== (!!params.length || !!ctor.error)
+    ) {
+      accept("error", `Constructor '${node.path}' expects ${params.length} argument(s).`, { node })
+    }
+    node.args.forEach((arg, i) => check(arg, params[i]?.type, scope))
+    return [ctor.owner]
+  }
+
+  const numbers = new NumericChecks(accept)
+  function check(
+    node: ValueExpr,
+    expected: TypeExpr | undefined,
+    scope: Scope,
+    operand = false,
+  ): ValueType | undefined {
+    if (!node) return
+    const actual = isLiteralValue(node)
+      ? [literalType(node.value)]
+      : isNullValue(node)
+        ? ["null"]
+        : isNumericExpression(node)
+          ? numbers.check(node, scope === init || scope === staticScope, (value) =>
+              check(value, undefined, scope, true),
+            )
+          : infer(node, scope, operand)
+    if (actual && expected) checkAssignment(node, actual, expected)
+    return actual
+  }
+
+  function checkAssignment(node: ValueExpr, actual: ValueType, expected: TypeExpr) {
+    const target = types.resolve(expected)
+    if (!types.accepts(target, actual)) {
+      const missing = actual.includes("undefined") && !types.accepts(target, ["undefined"])
+      accept(
+        "error",
+        `Value '${node.$cstNode?.text}' is not assignable to type '${expected.$cstNode?.text}'.` +
+          (missing ? " It may be undefined. Check the value first or accept undefined here." : ""),
+        missing ? { node, code: "possibly-undefined" } : { node },
+      )
+    }
+  }
+
+  return {
+    machine,
+    context,
+    types,
+    facts,
+    accept,
+    check,
+    infer,
+    checkAssignment,
+    numbers,
+    runtime,
+    init,
+    staticScope,
+  }
+}

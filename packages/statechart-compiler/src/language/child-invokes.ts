@@ -42,11 +42,15 @@ export function childDiagnostics(
   }
 }
 
-export function resolveChildren(machine: Machine, accept: ValidationAcceptor) {
+export function resolveChildren(
+  machine: Machine,
+  accept: ValidationAcceptor,
+  calls: readonly Invoke[],
+) {
   const { byName } = getModuleSymbols(machine.$container)
   function* edges(parent: Machine) {
     const aliases = new Map<string, Invoke>()
-    for (const node of AstUtils.streamAllContents(parent)) {
+    for (const node of parent === machine ? calls : AstUtils.streamAllContents(parent)) {
       if (!isInvoke(node) || !node.child || !node.alias) continue
       const entries = byName.get(node.child) ?? []
       const child = entries[0]

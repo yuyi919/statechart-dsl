@@ -1,5 +1,5 @@
 import { checkCoverage, selectorResult } from "./pattern-coverage.js"
-import { AstUtils, type ValidationAcceptor } from "langium"
+import { AstUtils, type AstNode, type ValidationAcceptor } from "langium"
 import {
   isAfterTransition,
   isChoiceState,
@@ -162,10 +162,10 @@ function* edgeChoices(edge: Edge, restore: boolean) {
 
 // A chain of choices keeps its entering event. Propagate each pair once,
 // including through default children, without walking beyond a stable state.
-export function choiceTriggers(machine: Machine) {
+export function choiceTriggers(machine: Machine, nodes?: readonly AstNode[]) {
   type Trigger = EventDecl | "lifecycle"
   const triggers = new Map<ChoiceState, Set<Trigger>>()
-  if (!AstUtils.streamAllContents(machine).some(isChoiceState)) return triggers
+  if (!(nodes ?? AstUtils.streamAllContents(machine)).some(isChoiceState)) return triggers
   const startup = new Set<ChoiceState>()
   const pending: [ChoiceState, Trigger | "startup"][] = []
   function record(choice: ChoiceState, trigger: Trigger) {
@@ -186,7 +186,7 @@ export function choiceTriggers(machine: Machine) {
     }
   }
   enter(entryChoices(initial(machine)), "startup")
-  for (const edge of AstUtils.streamAllContents(machine)) {
+  for (const edge of nodes ?? AstUtils.streamAllContents(machine)) {
     if (isDirectTransitionBody(edge)) enter(edgeChoices(edge, true), edge.$container.event.ref)
     else if (isAfterTransition(edge) || isCompletionTransition(edge) || isInvokeBranch(edge))
       enter(edgeChoices(edge, true), "lifecycle")

@@ -1,8 +1,8 @@
-import { AstUtils, type ValidationAcceptor } from "langium"
+import type { ValidationAcceptor } from "langium"
+import { machineAnalysis } from "./machine-analysis.js"
 import {
   isActionDecl,
   isActorDecl,
-  isAfterTransition,
   isDelayDecl,
   isServiceDecl,
   type ActionDecl,
@@ -90,8 +90,8 @@ export function checkOperations(machine: Machine, accept: ValidationAcceptor) {
         break
     }
   }
-  for (const node of AstUtils.streamAllContents(machine))
-    if (isAfterTransition(node) && isNamedDelay(node.delay) && !names.delay.has(node.delay))
+  for (const node of machineAnalysis(machine, accept).delays)
+    if (isNamedDelay(node.delay) && !names.delay.has(node.delay))
       accept("error", `Unknown delay '${node.delay}' in machine '${machine.name}'.`, {
         node,
         property: "delay",
