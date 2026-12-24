@@ -4,7 +4,7 @@ title: 语法演进第四阶段 · 评估声明块局部消歧与破坏性变更
 status: Draft
 assignee: []
 created_date: '2026-12-23T10:07:17Z'
-updated_date: '2026-12-24T16:09:32Z'
+updated_date: '2026-12-24T17:35:10Z'
 labels:
   - dsl
   - syntax
@@ -40,4 +40,25 @@ dependencies: []
 
 <!-- SECTION:NOTES:BEGIN -->
 TASK-71（640ff2c → 588040f）。Q12 有可见类型时 20/20 份终稿均采用三块 actions，实际调用顺序正确。固定对照复现可见类型改变 fails 的解析，以及 log requires Audit, record 被读成单动作请求两个服务。拆块后两版的 IR 都是两个动作。Q04 旧提示词首稿 5/5 在 query 声明和 invoke 两处加了空括号，两版均拒绝，仅去掉这两对括号即通过。新版提示词已有贴近的例子，宜先补局部诊断。Q02 两版均有意保留 max 空命中，增加 _ => 0 会新增一条命中记录。暂无证据支持扩大保留字或强制兜底。详见 docs/discussions/2026-12-24-syntax-blind-trial.md。
+
+## 旧模型的校验兼容性（TASK-78 结构整理之外，待单独裁定）
+
+`60e6bb1` 与 `60f2ec3` 都能复现。`src/language/machine-values.ts` 中的 `checkOperations`、`checkInit`、`strictTransitions` 控制部分旧式实参和默认值的校验，`statechart-validator.ts:284` 还按语法选择字段检查的归属。ADR 0012 明确保留旧式守卫的校验边界，移除 v5 未废止它。TASK-72 已补齐可能缺值的必填实参，本条讨论另一个仍会影响旧模型的类型不匹配。
+
+```sc
+machine M {
+  events { GO(n: number, text: string) }
+  context { label: string = "" }
+  actions { show(s: string) }
+  guards { ok }
+  initial Start
+  state Start { on GO [ok] -> Done / show(event.n) }
+  final Done
+}
+```
+
+- `60f2ec3` 上 `validate --json` 零诊断，`emit-pkg --effect` 后 `tsc --strict` 在 Pure 报 TS2345，在 Effect 报 TS2322。只换成 `[(ok)]` 就在 DSL 报 Error。去掉守卫也能复现，增加一个无关的 `error Timeout` 同样触发校验。
+- **已验证绕法**。上例只改为 `show(event.text)`，保留两端接口，CLI 零诊断、双入口严格编译通过。若业务必须展示数字，可先由宿主格式化并传入 text，不能默认隐式转换。对于只有 `n` 的模型，实测对齐事件与动作类型也可通过。生成后继续跑严格 TS，勿把无关声明当开关。
+- **初始化**。用已修正的动作，单改为 `label: string = 1`，CLI 零诊断，双入口 TS2322。换回 `""` 两端通过。此前使用新语法的机器已能发现这类错误。
+- **待裁定**。先用 TASK-78 的对照矩阵核对现有夹具和外部迁移成本。按槽位比较保留现状、过渡期 Warning、直接 Error，尤其核对 `validation-boundaries.test.ts` 的 `save(event)`、旧生命周期事件和默认值。建议先统一可证明的不匹配，暂缓不确定的动态投影。正式改变接受边界需短 ADR 与维护者确认，独立于 TASK-78，不涉及混合守卫。
 <!-- SECTION:NOTES:END -->
