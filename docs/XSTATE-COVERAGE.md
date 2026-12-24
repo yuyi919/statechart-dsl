@@ -65,5 +65,5 @@
 - [数值表达式](DSL-SYNTAX.md#数值表达式)可用于运行时规则、赋值、目标和调用实参及终态输出。Pure 与 Effect 对实际执行的算术及聚合逐步检查[有限性](SEMANTICS.md#有限数与求值错误)。[完整语法示例](../examples/models/features/full-syntax-tour.sc)中的 `scoreDelta` 演示小数、取负与四则运算。
 - [订单校验](../examples/models/features/order-check.sc)用 `choice` 解构嵌套的查询结果与业务错误。模块与机器都禁止覆盖内建类型。
 - [静态诊断](../packages/statechart-compiler/tests/machine-values.test.ts)检查机器输入、赋值与终态结果，重复写键报错，转移动作读取同一补丁写入的字段时警告。另见[状态输入与约束](DSL-SYNTAX.md#状态输入与-typestate-约束)、[纯路由与容器完成](DSL-SYNTAX.md#纯路由与容器完成)、[声明式控制流](DSL-SYNTAX.md#超时无目标转移重入与历史)、[内部事件与对外通知](DSL-SYNTAX.md#公开事件内部事件与对外通知)及[命名延迟](DSL-SYNTAX.md#操作契约与命名延迟)。
-- [规则差分测试](../packages/statechart-compiler/tests/rule-differential.test.ts)对照 AOT 与[浏览器解释器](../packages/statechart-compiler/src/runtime/live-rules.ts)。函数式机器导出含 `@code` 的 JSON 后，XState CLI 返回 `EVALUATOR_REQUIRED`。复现纯数据对照、类型正负例与 Actor 轨迹见[四层验证](../CONTRIBUTING.md#xstate-v6-四层验证)。
+- [规则差分测试](../packages/statechart-compiler/tests/rule-differential.test.ts)对照 AOT 与[浏览器解释器](../packages/statechart-compiler/src/runtime/rule-evaluator.ts)。函数式机器导出含 `@code` 的 JSON 后，XState CLI 返回 `EVALUATOR_REQUIRED`。复现纯数据对照、类型正负例与 Actor 轨迹见[四层验证](../CONTRIBUTING.md#xstate-v6-四层验证)。
 - 升级 XState 或修改[语法](../packages/statechart-compiler/src/language/statechart.langium)、[校验器](../packages/statechart-compiler/src/language/statechart-validator.ts)或生成器时同步复核基线。新增支持附可编译样例或产物，涉及时序、退出和取消时附运行断言。

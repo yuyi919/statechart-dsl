@@ -1,8 +1,8 @@
+import { EmptyFileSystem, URI } from "langium"
 import { rulesetReturnType } from "../language/ruleset-result.js"
 import { renderTypeExpr } from "../language/render-type.js"
 import { inspectStructure, type StructureReport } from "./structure.js"
 import { normalizeDiagnostics } from "./diagnostics.js"
-import { EmptyFileSystem, URI } from "langium"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
 import {
   isActionsSection,

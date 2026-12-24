@@ -1,6 +1,6 @@
 import type { AstNode } from "langium"
 import type { Machine, StateNode } from "../language/generated/ast.js"
-import type { LiveDiagnostic } from "./live-rules.js"
+import type { LiveDiagnostic } from "./live-types.js"
 
 interface StructureDiagnostic {
   readonly code: "INVALID_SOURCE" | "IMPLEMENTATION_REQUIRED" | "UNSUPPORTED_STRUCTURE"

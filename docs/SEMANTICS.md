@@ -44,7 +44,7 @@ CLI `eval` 和浏览器解释器可单独核对规则值、事实及 `matchedArm
 
 ## 事实种子的表示范围
 
-[`toReasonerFacts`](../packages/statechart-compiler/src/runtime/live-rules.ts) 接受字符串、布尔值、有限数值和只携带这些标量的扁平标签值。参数以主体开头，标签值追加 `_tag` 和各载荷，跳过 `_adt`。例如 `PaymentDeclined("limit")` 默认导出 `["user", "PaymentDeclined", "limit"]`。
+[`toReasonerFacts`](../packages/statechart-compiler/src/runtime/reasoner-facts.ts) 接受字符串、布尔值、有限数值和只携带这些标量的扁平标签值。参数以主体开头，标签值追加 `_tag` 和各载荷，跳过 `_adt`。例如 `PaymentDeclined("limit")` 默认导出 `["user", "PaymentDeclined", "limit"]`。
 
 派生项本身为 `undefined` 时省略该条 `fact_<name>`。结果或载荷中的 `undefined`、`null`、非有限数和嵌套对象均无法表示。即使主结果为数字，只要派生项包含 `Result.Err(PaymentDeclined("limit"))`，整个导出也会抛出 `TypeError`。同一限制适用于每个 collect 项。调用者仍可读取完整轨迹，见[导出回归测试](../packages/statechart-compiler/tests/seed-export.test.ts)。
 

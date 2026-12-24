@@ -1,5 +1,5 @@
 import type { LangiumDocument } from "langium"
-import type { LiveDiagnostic } from "./live-rules.js"
+import type { LiveDiagnostic } from "./live-types.js"
 
 // Validation already includes lexer and parser errors. Preserve independent
 // diagnostics at the same location and use one-based, end-exclusive ranges.

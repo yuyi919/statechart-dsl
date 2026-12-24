@@ -1,5 +1,5 @@
-import { normalizeDiagnostics } from "./diagnostics.js"
 import { AstUtils, EmptyFileSystem, GrammarUtils, URI, type LangiumDocument } from "langium"
+import { normalizeDiagnostics } from "./diagnostics.js"
 import {
   isActionCall,
   isArithmetic,

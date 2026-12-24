@@ -39,6 +39,40 @@ test("TASK-6.2 rejects a second ruleset with the same name", async () => {
   )
 })
 
+test("queued updates skip invalid versions and synchronous rollback keeps the version counter", async () => {
+  const store = createLiveRuleStore({ maxHistory: 1 })
+  const [first, failed, second, third] = await Promise.all([
+    store.apply(source),
+    store.apply(source.replace("event.intensity", "event.typo")).then((result) => ({
+      result,
+      snapshot: store.snapshot(),
+    })),
+    store.apply(source.replace("25", "30")),
+    store.apply(source.replace("25", "35")),
+  ])
+  assert(first.ok && !failed.result.ok && second.ok && third.ok)
+  expect([first.bundle.version, second.bundle.version, third.bundle.version]).toEqual([1, 2, 3])
+  expect(Object.isFrozen(failed.snapshot)).toBe(true)
+  expect(failed.snapshot).toStrictEqual({
+    current: first.bundle,
+    version: 1,
+    historyDepth: 0,
+    lastDiagnostics: failed.result.diagnostics,
+  })
+  expect(store.snapshot()).toStrictEqual({
+    current: third.bundle,
+    version: 3,
+    historyDepth: 1,
+    lastDiagnostics: [],
+  })
+  const pending = store.apply(source)
+  expect(store.rollback()).toBe(second.bundle)
+  expect(store.rollback()).toBe(second.bundle)
+  expect(store.snapshot()).toMatchObject({ current: { version: 2 }, version: 3, historyDepth: 0 })
+  expect(await pending).toMatchObject({ ok: true, bundle: { version: 4 } })
+  expect(store.rollback()).toBe(second.bundle)
+})
+
 test("TASK-6.3 exports the sum separately from its supporting arms", async () => {
   const result = await loadLiveRules(source)
   assert(result.ok)
@@ -57,6 +91,39 @@ test("TASK-6.3 exports the sum separately from its supporting arms", async () =>
           seed.args.includes(Number(arm.result)),
       ),
     ).toBe(true)
+  }
+})
+
+test("count exports facts, the total and optional contribution in order, even at timestamp zero", async () => {
+  const count = "ruleset hits strategy count -> number { | facts.intense }"
+  const loaded = await loadLiveRules(source.replace("initial idle", count + "\n  initial idle"))
+  assert(loaded.ok)
+  for (const intense of [false, true]) {
+    const trace = loaded.bundle.evaluateRuleset("hits", {
+      context: {},
+      event: { ...input.event, intensity: intense ? 80 : 0 },
+    })
+    const contribution = {
+      predicateName: "rule_contribution",
+      args: ["alice", "hits", "hits#0", 1],
+      source: { kind: "base", origin: "statechart:Intake.hits#0" },
+      meta: { timestamp: 0, tags: ["count", "hits#0"] },
+    }
+    expect(toReasonerFacts(trace, { subject: "alice", timestamp: 0 })).toStrictEqual([
+      {
+        predicateName: "fact_intense",
+        args: ["alice", intense],
+        source: { kind: "base", origin: "statechart:Intake.facts.intense" },
+        meta: { timestamp: 0 },
+      },
+      {
+        predicateName: "hits",
+        args: ["alice", intense ? 1 : 0],
+        source: { kind: "base", origin: "statechart:Intake.hits" },
+        meta: { timestamp: 0, tags: intense ? ["count", "hits#0"] : ["count"] },
+      },
+      ...(intense ? [contribution] : []),
+    ])
   }
 })
 

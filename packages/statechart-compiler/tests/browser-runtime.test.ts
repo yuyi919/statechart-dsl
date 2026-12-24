@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { describe, expect, test } from "vite-plus/test"
 import {
@@ -172,9 +172,12 @@ describe("@stateclause/compiler/browser", () => {
   })
 
   test("browser runtime source contains zero node: imports and zero eval/Function calls", () => {
+    const runtime = resolve(import.meta.dirname, "../src/runtime")
     const files = [
       resolve(import.meta.dirname, "../src/browser.ts"),
-      resolve(import.meta.dirname, "../src/runtime/live-rules.ts"),
+      ...readdirSync(runtime, { recursive: true, encoding: "utf8" })
+        .filter((name) => name.endsWith(".ts"))
+        .map((name) => resolve(runtime, name)),
       resolve(import.meta.dirname, "../src/language/mermaid.ts"),
       resolve(import.meta.dirname, "../src/language/facts-utils.ts"),
     ]
