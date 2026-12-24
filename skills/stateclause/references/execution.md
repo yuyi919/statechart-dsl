@@ -48,6 +48,8 @@ Write `where { owner: string }` after optional state parameters to narrow an exi
 
 Evaluate the selector once per decision. After a pattern matches, check its optional `where` condition. A false condition continues to the next arm. The first passing arm wins. Its pattern binds names in the condition and right side. An inner `is` binds names only in its own `where`. Read `facts` only with a ruleset selector.
 
+Pass the captured value you checked. In [OfferDesk](../examples/offer-desk.sc), `memo is string` makes `Reviewing(cents, memo)` safe. Reading `event.offer.memo` again loses the proof. The same [narrowing rules](language.md#expressions-paths-and-patterns) apply to rule results, successful invocations and choices.
+
 Use `choice` for immediate routing on entry. Eventless `always` transitions are a non-goal. `after 0ms` still schedules a timer.
 
 Cover the whole result, including partial payloads, with unconditional arms. A guarded wildcard such as `_ where ctx.ready` cannot prove coverage. Use a last `_` for open domains. A choice using a `first` ruleset additionally requires a fallback on the rule itself. Ensure choice chains have an exit and can reach it. Initial choices and completion routes may have no business event payload.

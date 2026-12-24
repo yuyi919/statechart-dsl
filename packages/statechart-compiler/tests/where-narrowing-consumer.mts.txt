@@ -1,0 +1,49 @@
+import assert from "node:assert/strict"
+import { createActor, toPromise } from "xstate"
+import { Effect } from "effect"
+import { createEffectActor, join, send } from "@xstate/effect"
+import { implementNarrow, type Row } from "./src/index.js"
+import { implementNarrowEffect } from "./src/effect.js"
+
+// Missing keys fail the pattern. An own undefined reaches the first conjunct
+// and fails the type check. A string, including "", can reach the final gate.
+const cases: [Row, string[], string?][] = [
+  [{}, []],
+  [{ memo: undefined }, ["read", "matched"]],
+  [{ memo: "skip" }, ["read", "matched"]],
+  [{ memo: "" }, ["read", "matched", "accepted"], ""],
+  [{ memo: "hello" }, ["read", "matched", "accepted"], "hello"],
+]
+for (const target of ["pure", "effect"]) {
+  for (const type of ["VIEW", "FETCH"] as const) {
+    for (const [sample, expectedReads, expected] of cases) {
+      const reads: string[] = []
+      const shown: string[] = []
+      const row: Row = Object.hasOwn(sample, "memo")
+        ? { get memo() { reads.push("read"); return sample.memo } }
+        : {}
+      const probe = {
+        get matched() { reads.push("matched"); return sample.memo !== "skip" },
+        get accepted() { reads.push("accepted"); return true },
+      }
+      const actions = { show(text: string) { shown.push(text) } }
+      const input = { row, probe }
+      if (target === "pure") {
+        const logic = implementNarrow({ actions, actors: { load: async () => row } })
+        const actor = createActor(logic, { input }).start()
+        actor.send({ type })
+        assert.equal(await toPromise(actor), expected ?? "-")
+      } else {
+        const logic = implementNarrowEffect({ actions, actors: { load: () => Effect.succeed(row) } })
+        await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+          const actor = yield* createEffectActor(logic, { input })
+          yield* send(actor, { type })
+          assert.equal(yield* join(actor), expected ?? "-")
+        })))
+      }
+      assert.deepEqual(reads, expectedReads)
+      // Both paths use the state parameter on entry. onDone also runs an action.
+      assert.deepEqual(shown, expected === undefined ? [] : type === "VIEW" ? [expected] : [expected, expected])
+    }
+  }
+}

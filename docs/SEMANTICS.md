@@ -38,6 +38,10 @@ CLI `eval` 和浏览器解释器可单独核对规则值、事实及 `matchedArm
 
 例如 `Option.Some(event.n)` 缺少 `n` 时，`Option<number>` 会报错，`Option<number | undefined>` 则保留自有字段 `value: undefined`。两种情况都不会变成 `Option.None`。
 
+## 分支绑定
+
+记录模式先要求自有键，再捕获字段值。捕获的值可能是 `undefined`。`where` 的正向模式检查沿顶层 `and` 从左到右收窄同一个绑定，不重复读取原字段。内层模式的局部名只在自己的条件里可见，规则的 `matchedArms.bindings` 记录外层模式实际捕获的值。未通过条件的分支不产生证据。见[可选字段的三种输入](DSL-SYNTAX.md#用-where-收窄本臂绑定)。
+
 ## 事实种子的表示范围
 
 [`toReasonerFacts`](../packages/statechart-compiler/src/runtime/live-rules.ts) 接受字符串、布尔值、有限数值和只携带这些标量的扁平标签值。参数以主体开头，标签值追加 `_tag` 和各载荷，跳过 `_adt`。例如 `PaymentDeclined("limit")` 默认导出 `["user", "PaymentDeclined", "limit"]`。

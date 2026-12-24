@@ -1,0 +1,69 @@
+import assert from "node:assert/strict"
+import { createActor, toPromise } from "xstate"
+import { Effect } from "effect"
+import { createEffectActor, join, sendAndAwait } from "@xstate/effect"
+import { implementOfferDesk, type Offer } from "./src/index.js"
+import { implementOfferDeskEffect } from "./src/effect.js"
+
+type Equal<A, B> = (<T>() => T extends A ? 1 : 2) extends (<T>() => T extends B ? 1 : 2) ? true : false
+type Check<T extends true> = T
+type Pure = Parameters<typeof implementOfferDesk>[0]
+type Fx = Parameters<typeof implementOfferDeskEffect>[0]
+type Contracts = [
+  Check<Equal<Offer, { cents: number, memo?: string }>>,
+  Check<Equal<Parameters<Pure["actions"]["show"]>, [string]>>,
+  Check<Equal<Parameters<Fx["actions"]["show"]>, [string]>>,
+]
+
+class InheritedMemo {
+  cents = 200
+  get memo(): string { throw new Error("The pattern must require an own memo") }
+}
+
+const cases: [Offer, string?][] = [
+  [new InheritedMemo()],
+  [{ cents: 200 }],
+  [{ cents: 200, memo: undefined }],
+  [{ cents: 200, memo: "" }, ""],
+  [{ cents: 325, memo: "ok" }, "ok"],
+  [{ cents: 0, memo: "free" }],
+  [{ cents: -1, memo: "debit" }],
+]
+for (const target of ["pure", "effect"]) {
+  for (const [input, expected] of cases) {
+    let reads = 0, selections = 0
+    const hasMemo = Object.hasOwn(input, "memo")
+    const offer: Offer = hasMemo
+      ? { cents: input.cents, get memo() { reads++; return input.memo } }
+      : input
+    const file = { type: "FILE", get offer() { selections++; return offer } } as const
+    const events = expected === undefined ? [file] : [file, { type: "REFRESH" }, { type: "CONFIRM" }] as const
+    const shown: string[] = []
+    const booked: number[] = []
+    const actions = { show(text: string) { shown.push(text) } }
+    function check(step: typeof events[number], state: unknown) {
+      const confirmed = step.type === "CONFIRM"
+      assert.equal(state, expected === undefined ? "Invalid" : confirmed ? "Recorded" : "Reviewing")
+      assert.deepEqual(shown, expected === undefined ? [] : [expected])
+      assert.deepEqual(booked, confirmed ? [input.cents] : [])
+      assert.equal(selections, 1)
+      assert.equal(reads, hasMemo ? 1 : 0)
+    }
+    if (target === "pure") {
+      const actor = createActor(implementOfferDesk({ actions })).start()
+      actor.on("Booked", e => booked.push(e.cents))
+      for (const event of events) {
+        actor.send(event)
+        check(event, actor.getSnapshot().value)
+      }
+      await toPromise(actor)
+    } else {
+      await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+        const actor = yield* createEffectActor(implementOfferDeskEffect({ actions }))
+        actor.on("Booked", e => booked.push(e.cents))
+        for (const event of events) check(event, (yield* sendAndAwait(actor, event)).value)
+        yield* join(actor)
+      })))
+    }
+  }
+}

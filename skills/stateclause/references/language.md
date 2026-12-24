@@ -80,12 +80,16 @@ All facts run before any arm. For `newtype Count = number`, constructing `Count(
 
 A **condition** can use a value, a single comparison (`== != >= <= > <`) or a pattern test. Combine atoms with `!` or `not`, then `and`, then `or` in descending precedence. Use parentheses to group conditions. Keep a binding-producing `is` at the top level and put extra conditions inside `where`, as in `(ctx.route is Route.Escalate(n) where n >= 70 and facts.high) => n`. Grouping preserves the binding and its type. A binding cannot cross an outer `and` or `or` into another operand or the result. Use separate arms for independent alternatives.
 
+Within `where`, a positive `is` test on a captured name narrows it for later terms of a top-level `and` and the same arm's result or arguments. For example, `code is Option.Some(_) and code.value > 0` tests the variant before accessing its payload. Parentheses preserve the chain. Proofs inside `or` or `not` stay there. A fresh property read, another arm or a shadowing binding cannot reuse the proof.
+
 Patterns work recursively in `is` and `match`.
 
 - `_` ignores a value. Literals such as `"blocked"`, `true` and `null` test equality.
 - `Route.Escalate(n)` binds by position and `Route.Escalate(score: n)` by field. Use `_` for unwanted positions. Supply arguments in declaration order for positional patterns.
 - A top-level name such as `fee` is a constructor reference. To route a number, test a literal, `number` or `_`. To use a calculated payload in an assignment, return a variant such as `Route.Escalate(3.5)` and match `Route.Escalate(n)`.
 - `{ score, note }` requires both fields and binds their names. After a record field's colon put a nested pattern, such as `{ score: 0 }`. A bare name here cannot rename a field. Requiring an optional field leaves missing-field cases open.
+- In [OfferDesk](../examples/offer-desk.sc), `{ cents, memo } where cents > 0 and memo is string => Reviewing(cents, memo)` skips the condition if the key is missing. An own `memo: undefined` fails the type test. The empty string passes for positive amounts. Keep `memo?: string` on the input and `show(text: string)` on the action.
+- A key can be an extra property of a union member that never declared it. A matching `data` tag on `unknown` also leaves the payload untyped. Capture the value and check it directly, e.g. `{ item: Answer.Present(memo) } where memo is string`.
 - `Result.Err(Denied("blocked"))` covers only one reason. Use `Result.Err(Denied(why))` for every reason, then handle the other errors and success cases. Avoid duplicate or shadowed branches.
 
 ### Numeric expressions

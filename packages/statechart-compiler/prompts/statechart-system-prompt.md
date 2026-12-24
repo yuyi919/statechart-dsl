@@ -90,7 +90,7 @@ facts {
 - Declaration order does not matter (topologically sorted), **but cycles are errors**.
 - Facts can reference `ctx.*`, `event.*` and other `facts.*`. All facts run before the arms. Keep event-specific arithmetic behind a check as in `isStrong` so `RESET` skips the division.
 - Copying `memo?: string` through facts preserves possible `undefined`. Check the value before passing it to a required parameter. For a string-only action, return `Option.Some(facts.label)` when `facts.label is string`, otherwise `Option.None`, then use the `Some` binding. This preserves `""`.
-- A constructor inside a fact runs even if the selected rule never reads that fact. Keep payload-dependent constructors in a guarded arm. Timer, completion and invocation rule guards supply only `event.type`.
+- A constructor inside a fact runs even if the selected rule never reads that fact. Keep payload-dependent constructors in a guarded arm. Timer, completion and invocation rule guards supply only `event.type`, as do `choice` rules reached from these triggers or startup.
 - In facts and rules, bind own fields named `__proto__`, `constructor` or `prototype` with a record pattern. Direct path access is an error.
 
 ## 6. `ruleset` & Strategies
@@ -123,6 +123,7 @@ ruleset needsReview -> boolean {
   - Patterns: `_`, literals / `null`, `{ field: pattern, shorthand }`, `Type.Variant(pos1, _)` or `Type.Variant(field: pattern)`.
   - A bare top-level `fee` cannot capture a number. Bind a payload with `Option.Some(fee)` or use record shorthand `{ fee }`. Put a nested test after a colon in a record pattern, e.g. `{ fee: 0 }`.
   - Keep a binding-producing `is` at the top of its rule arm. Parentheses preserve bindings, as in `(event.t is Tone.Loud(n) where n > 1) => n`. An outer `and` or `or` loses that binding. Use separate arms for independent alternatives.
+  - In a rule, either `match` or `choice`, narrow a captured name inside `where`. For `memo?: string` use `{ cents, memo } where cents > 0 and memo is string => Reviewing(cents, memo)`. Missing keys fail the pattern, explicit `undefined` fails the type check, and `""` passes. A positive `is` test narrows that binding for later top-level `and` terms and the same arm's right side. Never carry proof out of `or` or `not`, across shadowing, into another arm or onto a fresh read such as `event.offer.memo`.
 - Prefer ending `first` with `_ => ...`. Omitting it warns on the ruleset, and evaluation throws on a miss. An explicit fallback is mandatory for a `first` rule used as a transition guard or `choice` selector.
 - `sum` and `collect` default to `0` and `[]`. A `max` without `_` warns and defaults to `0` on a miss, even for negative candidates. Choose a meaningful fallback or retain the warning for an empty `matchedArms` trace. Fallbacks never compete with actual hits. An explicit fallback adds a wildcard trace and no contribution.
 - For CLI `eval` supply `context` and `event` explicitly. Machine initializers do not run. Include both tags in ADT inputs, e.g. `{"_adt":"Option","_tag":"Some","value":3}`. Arm indexes start at 0. The first hit in `signalCount` above has ID `signalCount#0` if `facts.isHostile` is true.

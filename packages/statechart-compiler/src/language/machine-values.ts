@@ -154,6 +154,46 @@ export function isRoutingValue(node: CallOrPathValue, strictTransitions: boolean
   )
 }
 
+function openType(atom: ValueType[number]) {
+  return atom === "any" || atom === "unknown" || atom === "object"
+}
+
+// Host records are open. An extra own key can occur on an alternative
+// which does not declare it. Checking that key cannot prove its value type.
+function recordShape(atom: ValueType[number]) {
+  return (
+    openType(atom) ||
+    (typeof atom !== "string" && !("variant" in atom) && !("fields" in atom && atom.dataVariant))
+  )
+}
+
+// A successful pattern refines the captured value, never a later read of
+// one of its properties. In particular, an own key can hold undefined.
+function matchingType(subject: ValueType, pattern: Pattern, types: ValueTypes): ValueType {
+  if (isRecordPattern(pattern)) return subject.filter(recordShape)
+  if (isLiteralPattern(pattern)) return [pattern.value ? literalType(pattern.value) : "null"]
+  if (!isConstructorPattern(pattern) || bindingName(pattern)) return subject
+  const name = pattern.name
+  if (["string", "boolean", "number"].includes(name)) {
+    if (subject.includes("unknown") || subject.includes("any")) return [name]
+    return subject.filter((atom) => types.accepts([name], [atom]))
+  }
+  const ctor = resolveConstructor(types.declarations, name)
+  // Data/newtype tags identify a case. They do not validate unknown payloads.
+  if (ctor && !ctor.error && subject.some(recordShape)) return subject
+  // Keep the nominal owner for whole-value arguments while exposing only
+  // the selected data variant's payload to subsequent projections.
+  if (ctor && name.includes("."))
+    return [{ fields: [...ctor.params], dataVariant: { owner: ctor.owner, name } }]
+  if (ctor) return [ctor.owner]
+  const variant = builtinVariant(name)
+  if (!variant) return subject
+  if (subject.some(recordShape)) return [{ variant, payload: variant.payload ? ["unknown"] : [] }]
+  return subject.filter(
+    (atom) => typeof atom !== "string" && "variant" in atom && atom.variant === variant,
+  )
+}
+
 function bind(
   pattern: Pattern,
   subject: ValueType,
@@ -168,24 +208,34 @@ function bind(
     scope.set(name, value)
   }
   function checkPattern(node: Pattern, subject: ValueType, key: string) {
-    if (!types.accepts(subject, [key]) && !subject.some((atom) => types.accepts([key], [atom])))
+    const differentVariant =
+      isConstructorPattern(node) &&
+      subject.length > 0 &&
+      subject.every(
+        (t) =>
+          typeof t !== "string" &&
+          "fields" in t &&
+          t.dataVariant &&
+          t.dataVariant.name !== node.name,
+      )
+    if (
+      differentVariant ||
+      (!types.accepts(subject, [key]) && !subject.some((atom) => types.accepts([key], [atom])))
+    )
       accept("error", `Pattern '${node.$cstNode?.text}' cannot match the selected type.`, { node })
   }
   function visit(pattern: Pattern, subject: ValueType) {
     if (isLiteralPattern(pattern))
       checkPattern(pattern, subject, pattern.value ? literalType(pattern.value) : "null")
     if (isRecordPattern(pattern)) {
-      // A record pattern can narrow a mixed union before binding its fields.
-      const variants = subject.filter(
-        (atom) =>
-          atom === "any" ||
-          atom === "unknown" ||
-          atom === "object" ||
-          (typeof atom !== "string" &&
-            !("variant" in atom) &&
-            pattern.fields.every((field) => types.project([atom], [field.name]))),
+      const records = subject.filter(recordShape)
+      // Check pattern feasibility separately from the type of a capture.
+      if (
+        !records.some(
+          (atom) =>
+            openType(atom) || pattern.fields.every((field) => types.project([atom], [field.name])),
+        )
       )
-      if (!variants.length)
         accept("error", "Record pattern cannot match the selected type.", { node: pattern })
       const seen = new Set<string>()
       for (const field of pattern.fields) {
@@ -195,7 +245,7 @@ function bind(
             property: "name",
           })
         seen.add(field.name)
-        const value = types.project(variants, [field.name]) ?? ["any"]
+        const value = types.project(records, [field.name]) ?? ["unknown"]
         if (field.pattern) visit(field.pattern, value)
         else add(field.name, value, field)
       }
@@ -249,6 +299,9 @@ function bind(
         accept("error", `Pattern '${pattern.name}' expects ${params.length} argument(s).`, {
           node: pattern,
         })
+      // Only nominal errors validate the full payload of an unknown input.
+      // A tag and an own key alone do not establish the parameter's type.
+      const typedPayload = ctor?.error || !subject.some(openType)
       pattern.args.forEach((arg, i) => {
         const param = isNamedPatternArg(arg)
           ? params.find((p) => p.name === arg.fieldName)
@@ -263,7 +316,7 @@ function bind(
         } else if (seen.has(param.name))
           accept("error", `Duplicate pattern field '${param.name}'.`, { node: arg })
         if (param) seen.add(param.name)
-        visit(arg.pattern, param ? types.resolve(param.type) : ["any"])
+        visit(arg.pattern, typedPayload && param ? types.resolve(param.type) : ["unknown"])
       })
     }
   }
@@ -575,6 +628,34 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       : scope
   }
 
+  function checkWhere(clause: RuleExpr, local: Scope) {
+    // Method callers own a fresh scope for this arm. Keep temporary path
+    // checks in the condition only. Export only proof about the very same
+    // lexical binding, never names introduced by a nested pattern.
+    let flow = local
+    function visit(expr: RuleExpr) {
+      expr = unwrapRule(expr)
+      if (isRuleBinaryExpr(expr) && expr.op === "and") {
+        visit(expr.left)
+        visit(expr.right)
+        return
+      }
+      condition(expr, flow)
+      flow = checkedFacts(expr, flow)
+      if (!isRuleCompareOrMatch(expr) || !expr.pattern) return
+      const { subject, pattern } = expr
+      if (!isCallOrPathValue(subject) || subject.isCall || subject.path.includes(".")) return
+      const name = subject.path
+      const current = local.get(name)
+      if (!current || !resolvePatternBinding(subject, name)) return
+      const proven = matchingType(current, pattern, types)
+      if (!proven.length) return
+      local.set(name, proven)
+      flow.set(name, proven)
+    }
+    visit(clause)
+  }
+
   function condition(expr: RuleExpr, scope: Scope): Scope {
     expr = unwrapRule(expr)
     if (isRuleBinaryExpr(expr)) {
@@ -587,7 +668,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       if (expr.pattern) {
         const local = new Map(scope)
         bind(expr.pattern, subject ?? ["any"], local, types, accept)
-        if (expr.whereClause) condition(expr.whereClause, local)
+        if (expr.whereClause) checkWhere(expr.whereClause, local)
         return local
       }
     }
@@ -751,7 +832,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
         const local = new Map(scope)
         bind(arm.pattern, subject, local, types, accept)
         // Bindings from a nested 'is' stay inside that pattern's own where.
-        if (arm.whereClause) condition(arm.whereClause, local)
+        if (arm.whereClause) checkWhere(arm.whereClause, local)
         checkEffect(arm, local, owner, true)
       }
     }

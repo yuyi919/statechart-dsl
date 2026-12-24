@@ -65,6 +65,8 @@ light.stop()
 
 公开规则函数的输入及轨迹覆盖同一台机器的事件联合。在 `on A -> match …` 和规则 `choice` 分支中，生成器按可能触发该分支的事件推导 `facts`。例如只有 A 携带 `n: number` 时，`on A` 可将转取的 `n` 传给必填参数，公开规则的调用方仍须处理其他事件缺少 `n` 的情况。记录自身的 `memo?: string` 在两个入口都保留缺值类型。详见[可选值传播](adr/0016-optional-value-narrowing.md)。
 
+在 [OfferDesk](../skills/stateclause/examples/offer-desk.sc) 中，两端都接受省略 `memo` 的 `Offer`，动作 `show` 仍只接收 `string`。生成的 TypeScript 在 `where` 分支内检查本次捕获的值，直接把已收窄的绑定传给 `Reviewing`。宿主无需填入占位字符串。
+
 在仓库根运行以下回归检查，可核对嵌套状态缩进、带转义的长字符串、局部修改和旧目录升级。
 
 ```sh

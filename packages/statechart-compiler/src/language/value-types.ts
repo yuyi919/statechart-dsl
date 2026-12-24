@@ -68,7 +68,7 @@ type Atom =
   | Instance
   | { generic: string; args: ValueType[] }
   | string
-  | { fields: Field[] }
+  | { fields: Field[]; dataVariant?: { owner: string; name: string } }
   | { element: ValueType; readonly?: boolean }
 export type ValueType = Atom[]
 
@@ -295,7 +295,10 @@ export class ValueTypes {
             this.declarations.has(from) ||
             ["Date", "Error", "RegExp"].includes(from)
           )
-        if (typeof to === "string") return typeof from === "string" && primitive(from) === to
+        if (typeof to === "string")
+          return typeof from === "string"
+            ? primitive(from) === to
+            : "fields" in from && from.dataVariant?.owner === to
         if (seen.get(to)?.has(from)) return true
         const pairs = new Map(seen).set(to, new Set(seen.get(to)).add(from))
         if ("variant" in to)

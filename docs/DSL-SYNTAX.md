@@ -318,7 +318,7 @@ ruleset maybeCount -> number | undefined { _ => event.n }
 - 逻辑：`or`、`and`、`!` / `not`、圆括号 `(...)`（优先级：`!` > `and` > `or`）
 - 比较：`==`、`!=`、`>=`、`<=`、`>`、`<`
 - 模式匹配：`is <Pattern> [where <RuleExpr>]`
-  - 模式变量只对当前 `where` 条件和顶层 `is` 规则臂的返回值可见。仅加括号仍保留绑定与类型收窄，例如 `(ctx.tone is Tone.Harsh(sev)) => sev`。分支内的同名绑定优先。跨 `and` 或 `or` 读取会报 `pattern-binding-out-of-scope`。把同一个模式的附加条件移进 `where`，独立的备选路径拆成多条规则臂。
+  - 模式变量只对当前 `where` 条件和顶层 `is` 规则臂的返回值可见。仅加括号仍保留绑定，例如 `(ctx.tone is Tone.Harsh(sev)) => sev`。把新绑定带到这个 `is` 外的 `and` 或 `or` 另一侧会报 `pattern-binding-out-of-scope`。把同一个模式的附加条件移进 `where`，可在其中[收窄已有绑定](#用-where-收窄本臂绑定)。独立的备选路径拆成多条规则臂。
     ```sc
     // ✅ 正确：is 作为顶层条件，额外条件放 where 里
     | (ctx.tone is Tone.Harsh(sev) where sev >= 85 and facts.isLowTrust) => sev
@@ -490,6 +490,7 @@ machine StockReservation {
 
 - **选择值**。`on ACCEPT -> match offer` 选择规则集，`choice` 可选规则集或 `ctx.*`。`invoke` 的 `onDone` 只允许直接匹配 `event.output`，类型取 Actor 成功值或子机声明的输出。可在箭头前加[转移守卫](#转移守卫)，如 `onDone [ready and !locked] -> match event.output`。先判守卫，再读一次选择值。`onError`、无输出的子机和容器完成不提供这种匹配。
 - **分支条件**。三处都可以写 `模式 where 条件 => 目标`。先匹配，再用本臂绑定计算条件。条件为假便继续尝试下一臂。外层模式绑定可在本臂条件和右侧读取。条件内部 `is` 新引入的绑定只供它自己的 `where` 使用。分支条件不会改写上下文，也不替代状态进入约束。
+- **可选字段**。用 `{ memo } where memo is string` 将本次捕获的 `memo` 作为必填字符串传给目标或动作。详见[本臂收窄](#用-where-收窄本臂绑定)。
 - **覆盖与执行**。带条件的分支不计入穷尽性证明，连 `_ where ...` 也要有后备分支。删掉第二个 `Result.Ok(n)` 或 `Availability` 中的无条件 `_` 都会报错。传参、赋值和动作实参读取本次决策前的快照，进入目标后才读到更新。两种转移 `match` 允许动作，`choice` 禁止动作和重入。
 - **验证**。CLI `eval` 和浏览器规则求值可核对 `offer` 与 `facts.positive`。例如库存为 2 时，接受 3 件仍得 `Option.Some(3)`，实际 Actor 因 `n <= ctx.available` 不成立而留在 `Partial`。转移由 v6 Actor 执行。
 
@@ -884,12 +885,27 @@ machine OrderCheck {
 
 事件转移用 `on EVENT -> match 规则名` 匹配规则结果。只需分流时用 [`onDone -> match event.output`](#调用结果与分支条件)。需要保留回复时，可像[支付查询](../examples/models/features/payment-check.sc)一样在 `onDone` 用 `assign` 保存结果，再在 `choice` 中匹配上下文字段。[雾港回声](../examples/models/fog-harbor/fog-harbor.sc)演示了如何根据调查进度更新目标并区分线索缺失和解码失败。
 
+### 用 `where` 收窄本臂绑定
+
+[OfferDesk](../skills/stateclause/examples/offer-desk.sc) 接受 `Offer = { cents: number, memo?: string }`，显示动作要求 `show(text: string)`。在 `on FILE -> match incoming` 中写 `{ cents, memo } where cents > 0 and memo is string => Reviewing(cents, memo)`，再用 `_ => Invalid` 收尾。`Reviewing` 可以直接在 `entry` 调用 `show(input.memo)`。
+
+| 正金额的输入                    | 匹配与结果                                                    |
+| ------------------------------- | ------------------------------------------------------------- |
+| `{ cents: 1 }`                  | 没有自有 `memo` 键，记录模式失败，不计算条件。                |
+| `{ cents: 1, memo: undefined }` | 记录模式成功，`memo is string` 失败。这个输入需在宿主中构造。 |
+| `{ cents: 1, memo: "" }`        | 空串通过类型检查，调用一次 `show("")`。                       |
+
+`ruleset` 的 `is … where`、两种 `match` 和 `choice` 遵循同一规则。沿 `where` 最外层的 `and` 从左到右，成功的 `is` 检查只收窄被检查的局部绑定，供后续条件和同一臂的返回值、传参或赋值使用。例如 `code is Option.Some(_) and code.value > 0` 可以安全读取载荷。括号可分组，`or` 或 `not` 内的判断不会向外证明类型。换臂、同名遮蔽或重新读取 `event.offer.memo` 都不能沿用 `memo` 的证明。
+
+若记录联合中某些成员没有声明 `memo`，宿主仍可传入带这个额外键的对象。对 `unknown` 或 `object` 做 `data` 或 `newtype` 匹配时，标签也不能保证载荷类型。先捕获值，再显式检查。例如写 `{ item: { memo } } where memo is string` 或 `{ item: Answer.Present(memo) } where memo is string`，右侧传 `memo`。
+
 ## 9. 常见报错速查
 
 | 报错关键词                                        | 原因                                                    | 怎么改                                                                          |
 | ------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | `Unbound identifier 'xxx' in action`              | `match` 分支动作里用了当前分支没绑定的变量名            | 确认变量名与左侧模式括号里的名字一致，或改用 `ctx.*`/`event.*`/`facts.*`/字面量 |
 | `Non-exhaustive match` 或 `Non-exhaustive choice` | 缺少变体或只列出带 `where` 的分支                       | 补齐无条件分支或加 `\| _ => ...`                                                |
+| `possibly-undefined`                              | 可能缺值的表达式传给了必填槽位                          | 用 `where memo is string` 检查并传递同一个绑定，或让接收方处理 `undefined`      |
 | `Cyclic dependency in facts: ...`                 | `facts` 里出现循环引用（如 `a` 依赖 `b`，`b` 依赖 `a`） | 拆开或改为单向依赖                                                              |
 | `Duplicate fact 'xxx'`                            | 同一台机器里写了两个同名 `fact`                         | 改名或合并                                                                      |
 | `missing-rule-arm-separator`                      | 带值规则的后续条件缺少分隔符                            | 按原分支边界在下一条件前补 `\|`                                                 |

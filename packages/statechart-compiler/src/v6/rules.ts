@@ -80,12 +80,14 @@ function pattern(
   types: TypeDeclIR[],
   subject: string,
   pat: PatternIR,
-  literalOperand: (ref: string) => string,
+  literalCheck: (ref: string, literal: string) => string,
   body: (bindings: Bindings) => string,
+  prefix: string,
 ) {
   const checks: string[] = []
   const bindings = new Map<string, string>()
   const locals: string[] = []
+  const read = prefix + "read"
   const needsReads =
     nestedPattern(pat) ||
     (pat.kind === "constructor" &&
@@ -95,9 +97,9 @@ function pattern(
   function child(p: PatternIR, ref: string, key: string): void {
     if (p.kind === "wildcard") return
     if (!needsReads) return visit(p, ref + "." + key)
-    const id = "$child" + steps.length
+    const id = prefix + "child" + steps.length
     steps.push(`if (${checks.splice(0).join(" && ")}) {
-const ${id} = $read(${ref}, "${key}")`)
+const ${id} = ${read}(${ref}, "${key}")`)
     visit(p, id)
   }
   function visit(p: PatternIR, ref: string) {
@@ -105,13 +107,13 @@ const ${id} = $read(${ref}, "${key}")`)
       case "wildcard":
         return
       case "binding": {
-        const id = "$binding$" + p.name
+        const id = prefix + "binding$" + p.name
         bindings.set(p.name, id)
         locals.push(`const ${id} = ${ref}`)
         return
       }
       case "literal":
-        checks.push(`${literalOperand(ref)} === ${JSON.stringify(p.value)}`)
+        checks.push(literalCheck(ref, JSON.stringify(p.value)))
         return
       case "record":
         checks.push(`typeof ${ref} === "object" && ${ref} !== null && !("_tag" in ${ref})`)
@@ -137,14 +139,14 @@ const ${id} = $read(${ref}, "${key}")`)
         if (!builtin && !variant && decl?.kind !== "newtype" && decl?.kind !== "error")
           unsupported(machine, "pattern " + p.name)
         if (decl?.kind === "error") {
-          checks.push(`$match$${typeName(name, machine)}(${ref}, $read)`)
+          checks.push(`$match$${typeName(name, machine)}(${ref}, ${read})`)
         } else {
           const guard = `${constructorName(name, machine)}.is${tag ?? ""}`
           // Preserve the generated predicate's narrowing while reusing any
           // discriminator already validated by the enclosing error guard.
           if (needsReads) {
             checks.push(
-              `$matchTag(${ref}, ${guard}, $read, "${tag ?? name}"${tag ? `, "${name}"` : ""})`,
+              `$matchTag(${ref}, ${guard}, ${read}, "${tag ?? name}"${tag ? `, "${name}"` : ""})`,
             )
             if (builtin && builtin.payload)
               checks.push(`globalThis.Object.hasOwn(${ref}, "${builtin.payload.field}")`)
@@ -176,7 +178,7 @@ ${body(bindings)}
 }`
   if (!needsReads) return hit
   return `{
-const $read = /*#__PURE__*/ $patternReads()
+const ${read} = /*#__PURE__*/ $patternReads()
 ${steps.join("\n")}
 ${hit}
 ${"}".repeat(steps.length)}
@@ -226,17 +228,60 @@ function ruleExpressions(machine: MachineIR, types: TypeDeclIR[], scope?: RuleSc
     )
   }
 
+  // An inline predicate narrows the captured value even when the generated
+  // event type is a narrower literal than the rule's language-level type.
+  function literalProof(ref: string, literal: string) {
+    return `((v: unknown): v is ${literal} => v === ${literal})(${ref})`
+  }
+
+  let proofId = 0
+  const captures = new Set<string>()
   function guardedPattern(
     subject: string,
     arm: Pick<MatchArmIR, "pattern" | "where">,
     bindings: Bindings,
     hit: (b: Bindings) => string,
-    literalOperand = (ref: string) => ref,
-  ) {
-    return pattern(machine, types, subject, arm.pattern, literalOperand, (b) => {
-      const locals = new Map([...bindings, ...b])
-      return arm.where ? `if (${condition(arm.where, locals)}) { ${hit(locals)} }` : hit(locals)
-    })
+    literalCheck = (ref: string, literal: string) => `${ref} === ${literal}`,
+    prefix = "$",
+  ): string {
+    return pattern(
+      machine,
+      types,
+      subject,
+      arm.pattern,
+      literalCheck,
+      (b) => {
+        const locals = new Map([...bindings, ...b])
+        for (const id of b.values()) captures.add(id)
+        // Keep every subsequent conjunct and the hit inside the successful
+        // check. Only a visible capture is stable, never a fresh path read.
+        // The nested pattern's own locals must not shadow names in the tail.
+        function where(test: RuleExprIR, tail: string): string {
+          if (test.kind === "and") return where(test.left, where(test.right, tail))
+          if (test.kind === "is" && test.subject.kind === "path" && !test.subject.numericGroup) {
+            const local = locals.get(test.subject.path)
+            if (local && captures.has(local))
+              return guardedPattern(
+                local,
+                test,
+                locals,
+                () => tail,
+                literalProof,
+                `$where${proofId++}$`,
+              )
+          }
+          return `if (${condition(test, locals)}) { ${tail} }`
+        }
+        const body = hit(locals)
+        if (!arm.where) return body
+        if (prefix === "$") return where(arm.where, body)
+        // A nested where may check an inherited capture. Keep that extra
+        // proof local, exporting only the enclosing pattern's own test.
+        const guard = where(arm.where, "return true")
+        return `if ((() => { ${guard} return false })()) { ${body} }`
+      },
+      prefix,
+    )
   }
 
   // Strict equality is defined even for disjoint literal types (e.g. a
@@ -252,7 +297,13 @@ function ruleExpressions(machine: MachineIR, types: TypeDeclIR[], scope?: RuleSc
     hit: (b: Bindings) => string,
   ) {
     const subject = read(expr.subject, bindings)
-    const check = guardedPattern("$subject", expr, bindings, hit, comparisonOperand)
+    const check = guardedPattern(
+      "$subject",
+      expr,
+      bindings,
+      hit,
+      (ref, literal) => `${comparisonOperand(ref)} === ${literal}`,
+    )
     return `{ const $subject = ${subject}
 ${check}
 }`
