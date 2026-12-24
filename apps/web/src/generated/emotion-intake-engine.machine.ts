@@ -22,7 +22,8 @@ function $field(obj: unknown, key: string): unknown {
     ? globalThis.Reflect.get(obj, key)
     : undefined
 }
-function $required<T>(value: T | undefined, label: string): T {
+function $required<T>(value: T, label: string): globalThis.Exclude<T, undefined>
+function $required(value: unknown, label: string): unknown {
   if (value === undefined) throw new globalThis.TypeError("Missing required value: " + label)
   return value
 }
@@ -218,8 +219,14 @@ type $EmotionIntakeEngineRuleInput = {
   context: $EmotionIntakeEngineContext
   event: ({ type: "STIMULUS" } & { kind: string; intensity: number }) | ({ type: "COOL_DOWN" } & {})
 }
-export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
-  function computeFacts({ context, event }: $EmotionIntakeEngineRuleInput) {
+const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
+  function computeFacts<$E extends $EmotionIntakeEngineRuleInput["event"]>({
+    context,
+    event,
+  }: {
+    context: $EmotionIntakeEngineContext
+    event: $E
+  }) {
     const $fact$isHostile =
       ($field(event, "kind") as unknown) === "insult" ||
       ($field(event, "kind") as unknown) === "threat"
@@ -249,19 +256,18 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       escalated: $fact$escalated,
     }
   }
-  function evalRule_arousalDeltaWithTrace({
+  function evalRule_arousalDeltaWithTrace<$E extends $EmotionIntakeEngineRuleInput["event"]>({
     context,
     event,
-  }: $EmotionIntakeEngineRuleInput): $Trace<
-    number,
-    number,
-    globalThis.ReturnType<typeof computeFacts>
-  > {
+  }: {
+    context: $EmotionIntakeEngineContext
+    event: $E
+  }): $Trace<number, number, globalThis.ReturnType<typeof computeFacts<$E>>> {
     const facts = computeFacts({ context, event })
     const $base = { ruleset: "arousalDelta", strategy: "sum", facts } as const
     const $matched: $Arm<number>[] = []
     let $aggregate = 0
-    if (globalThis.Boolean($field(facts, "isHostile"))) {
+    if (globalThis.Boolean(facts.isHostile)) {
       const $result: number = $finite(25, "line 48, offset 1064 (arousalDelta#0)")
       $aggregate = $finite($aggregate + $result, "line 48, offset 1064 (arousalDelta#0)")
       $matched.push({
@@ -272,7 +278,7 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         result: $result,
       })
     }
-    if (globalThis.Boolean($field(facts, "isIntense"))) {
+    if (globalThis.Boolean(facts.isIntense)) {
       const $result: number = $finite(15, "line 49, offset 1129 (arousalDelta#1)")
       $aggregate = $finite($aggregate + $result, "line 49, offset 1129 (arousalDelta#1)")
       $matched.push({
@@ -283,7 +289,7 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         result: $result,
       })
     }
-    if (globalThis.Boolean($field(facts, "isLowTrust"))) {
+    if (globalThis.Boolean(facts.isLowTrust)) {
       const $result: number = $finite(10, "line 50, offset 1194 (arousalDelta#2)")
       $aggregate = $finite($aggregate + $result, "line 50, offset 1194 (arousalDelta#2)")
       $matched.push({
@@ -294,7 +300,7 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         result: $result,
       })
     }
-    if (globalThis.Boolean($field(facts, "isFatigued"))) {
+    if (globalThis.Boolean(facts.isFatigued)) {
       const $result: number = $finite(8, "line 51, offset 1259 (arousalDelta#3)")
       $aggregate = $finite($aggregate + $result, "line 51, offset 1259 (arousalDelta#3)")
       $matched.push({
@@ -329,7 +335,7 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         }
       }
     }
-    if (globalThis.Boolean($field(facts, "isPositive"))) {
+    if (globalThis.Boolean(facts.isPositive)) {
       const $result: number = $finite(-18, "line 53, offset 1388 (arousalDelta#5)")
       $aggregate = $finite($aggregate + $result, "line 53, offset 1388 (arousalDelta#5)")
       $matched.push({
@@ -356,19 +362,18 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
   function evalRule_arousalDelta(input: $EmotionIntakeEngineRuleInput): number {
     return evalRule_arousalDeltaWithTrace(input).value
   }
-  function evalRule_peakIntensityWithTrace({
+  function evalRule_peakIntensityWithTrace<$E extends $EmotionIntakeEngineRuleInput["event"]>({
     context,
     event,
-  }: $EmotionIntakeEngineRuleInput): $Trace<
-    number,
-    number,
-    globalThis.ReturnType<typeof computeFacts>
-  > {
+  }: {
+    context: $EmotionIntakeEngineContext
+    event: $E
+  }): $Trace<number, number, globalThis.ReturnType<typeof computeFacts<$E>>> {
     const facts = computeFacts({ context, event })
     const $base = { ruleset: "peakIntensity", strategy: "max", facts } as const
     const $matched: $Arm<number>[] = []
     let $aggregate = 0
-    if (globalThis.Boolean($field(facts, "isHostile"))) {
+    if (globalThis.Boolean(facts.isHostile)) {
       const $result: number = $finite(85, "line 58, offset 1519 (peakIntensity#0)")
       if (!$matched.length || $result > $aggregate) $aggregate = $result
       $matched.push({
@@ -379,7 +384,7 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         result: $result,
       })
     }
-    if (globalThis.Boolean($field(facts, "isIntense"))) {
+    if (globalThis.Boolean(facts.isIntense)) {
       const $result: number = $finite(
         $required($field(event, "intensity"), "peakIntensity#1 event.intensity"),
         "line 59, offset 1547 (peakIntensity#1)",
@@ -393,7 +398,7 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         result: $result,
       })
     }
-    if (globalThis.Boolean($field(facts, "isPositive"))) {
+    if (globalThis.Boolean(facts.isPositive)) {
       const $result: number = $finite(20, "line 60, offset 1588 (peakIntensity#2)")
       if (!$matched.length || $result > $aggregate) $aggregate = $result
       $matched.push({
@@ -420,18 +425,17 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
   function evalRule_peakIntensity(input: $EmotionIntakeEngineRuleInput): number {
     return evalRule_peakIntensityWithTrace(input).value
   }
-  function evalRule_tagsWithTrace({
+  function evalRule_tagsWithTrace<$E extends $EmotionIntakeEngineRuleInput["event"]>({
     context,
     event,
-  }: $EmotionIntakeEngineRuleInput): $Trace<
-    globalThis.Array<string>,
-    string,
-    globalThis.ReturnType<typeof computeFacts>
-  > {
+  }: {
+    context: $EmotionIntakeEngineContext
+    event: $E
+  }): $Trace<globalThis.Array<string>, string, globalThis.ReturnType<typeof computeFacts<$E>>> {
     const facts = computeFacts({ context, event })
     const $base = { ruleset: "tags", strategy: "collect", facts } as const
     const $matched: $Arm<string>[] = []
-    if (globalThis.Boolean($field(facts, "isHostile"))) {
+    if (globalThis.Boolean(facts.isHostile)) {
       const $result: string = "hostile"
       $matched.push({
         armIndex: 0,
@@ -441,7 +445,7 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         result: $result,
       })
     }
-    if (globalThis.Boolean($field(facts, "isIntense"))) {
+    if (globalThis.Boolean(facts.isIntense)) {
       const $result: string = "intense"
       $matched.push({
         armIndex: 1,
@@ -451,7 +455,7 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         result: $result,
       })
     }
-    if (globalThis.Boolean($field(facts, "escalated"))) {
+    if (globalThis.Boolean(facts.escalated)) {
       const $result: string = "escalated"
       $matched.push({
         armIndex: 2,
@@ -461,7 +465,7 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         result: $result,
       })
     }
-    if (globalThis.Boolean($field(facts, "isLowTrust"))) {
+    if (globalThis.Boolean(facts.isLowTrust)) {
       const $result: string = "low_trust"
       $matched.push({
         armIndex: 3,
@@ -471,7 +475,7 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         result: $result,
       })
     }
-    if (globalThis.Boolean($field(facts, "isFatigued"))) {
+    if (globalThis.Boolean(facts.isFatigued)) {
       const $result: string = "fatigued"
       $matched.push({
         armIndex: 4,
@@ -481,7 +485,7 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         result: $result,
       })
     }
-    if (globalThis.Boolean($field(facts, "isPositive"))) {
+    if (globalThis.Boolean(facts.isPositive)) {
       const $result: string = "soothing"
       $matched.push({
         armIndex: 5,
@@ -506,14 +510,13 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
   function evalRule_tags(input: $EmotionIntakeEngineRuleInput): globalThis.Array<string> {
     return evalRule_tagsWithTrace(input).value
   }
-  function evalRule_evaluateTriggerWithTrace({
+  function evalRule_evaluateTriggerWithTrace<$E extends $EmotionIntakeEngineRuleInput["event"]>({
     context,
     event,
-  }: $EmotionIntakeEngineRuleInput): $Trace<
-    EmotionTrigger,
-    EmotionTrigger,
-    globalThis.ReturnType<typeof computeFacts>
-  > {
+  }: {
+    context: $EmotionIntakeEngineContext
+    event: $E
+  }): $Trace<EmotionTrigger, EmotionTrigger, globalThis.ReturnType<typeof computeFacts<$E>>> {
     const facts = computeFacts({ context, event })
     const $base = { ruleset: "evaluateTrigger", strategy: "first", facts } as const
 
@@ -547,7 +550,7 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         }
       }
     }
-    if (globalThis.Boolean($field(facts, "escalated"))) {
+    if (globalThis.Boolean(facts.escalated)) {
       const $result: EmotionTrigger =
         /*#__PURE__*/ $new$EmotionTrigger.Hostility("intense_hostility")
       return {
@@ -564,7 +567,7 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         ],
       }
     }
-    if (globalThis.Boolean($field(facts, "isIntense"))) {
+    if (globalThis.Boolean(facts.isIntense)) {
       const $result: EmotionTrigger = /*#__PURE__*/ $new$EmotionTrigger.Frustration(
         "high_intensity",
         $numericResult(
@@ -586,7 +589,7 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         ],
       }
     }
-    if (globalThis.Boolean($field(facts, "isPositive"))) {
+    if (globalThis.Boolean(facts.isPositive)) {
       const $result: EmotionTrigger = /*#__PURE__*/ $new$EmotionTrigger.Warmth("positive_stimulus")
       return {
         ...$base,
@@ -637,6 +640,11 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
     evalRule_evaluateTriggerWithTrace,
   }
 })()
+export const rulesEmotionIntakeEngine: {
+  [K in keyof typeof $rulesEmotionIntakeEngine]: (
+    input: $EmotionIntakeEngineRuleInput,
+  ) => globalThis.ReturnType<(typeof $rulesEmotionIntakeEngine)[K]>
+} = $rulesEmotionIntakeEngine
 
 type $EmotionIntakeEngineImplementations<$R0, $R1> = {
   actions: {
@@ -686,7 +694,7 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
           ) => {
             {
               const { value: $decision, facts } =
-                rulesEmotionIntakeEngine.evalRule_evaluateTriggerWithTrace({ context, event })
+                $rulesEmotionIntakeEngine.evalRule_evaluateTriggerWithTrace({ context, event })
               if ($new$EmotionTrigger.isCalm($decision)) {
                 return { target: "#EmotionIntakeEngine.calm" }
               }
@@ -733,7 +741,7 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
           ) => {
             {
               const { value: $decision, facts } =
-                rulesEmotionIntakeEngine.evalRule_evaluateTriggerWithTrace({ context, event })
+                $rulesEmotionIntakeEngine.evalRule_evaluateTriggerWithTrace({ context, event })
               if ($new$EmotionTrigger.isCalm($decision)) {
                 return { target: "#EmotionIntakeEngine.calm" }
               }
@@ -789,7 +797,7 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
           ) => {
             {
               const { value: $decision, facts } =
-                rulesEmotionIntakeEngine.evalRule_evaluateTriggerWithTrace({ context, event })
+                $rulesEmotionIntakeEngine.evalRule_evaluateTriggerWithTrace({ context, event })
               if ($new$EmotionTrigger.isCalm($decision)) {
                 return { target: "#EmotionIntakeEngine.calm" }
               }
@@ -854,7 +862,7 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
           ) => {
             {
               const { value: $decision, facts } =
-                rulesEmotionIntakeEngine.evalRule_evaluateTriggerWithTrace({ context, event })
+                $rulesEmotionIntakeEngine.evalRule_evaluateTriggerWithTrace({ context, event })
               if ($new$EmotionTrigger.isCalm($decision)) {
                 return { target: "#EmotionIntakeEngine.calm" }
               }
@@ -910,7 +918,7 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
           ) => {
             {
               const { value: $decision, facts } =
-                rulesEmotionIntakeEngine.evalRule_evaluateTriggerWithTrace({ context, event })
+                $rulesEmotionIntakeEngine.evalRule_evaluateTriggerWithTrace({ context, event })
               if ($new$EmotionTrigger.isCalm($decision)) {
                 return { target: "#EmotionIntakeEngine.calm" }
               }

@@ -1,4 +1,6 @@
+import { AstUtils } from "langium"
 import { rulesetReturnType } from "./ruleset-result.js"
+import { collectMachineFacts } from "./facts-utils.js"
 import { constructors } from "./constructors.js"
 import { groupValue } from "./numeric.js"
 import { variants, builtinVariant } from "./builtin-adt.js"
@@ -8,6 +10,7 @@ import {
   isCallOrPathValue,
   isGroup,
   type Machine,
+  type RuleExpr,
   type TopLevelDecl,
   type ValueExpr,
 } from "./generated/ast.js"
@@ -15,9 +18,10 @@ import {
 export interface TypeRegistry {
   readonly constructors: ReadonlyMap<string, { owner: string; params: readonly { name: string }[] }>
   readonly requiredPaths: ReadonlyMap<ValueExpr, string>
+  readonly expectedPaths: ReadonlyMap<ValueExpr, ValueType>
 }
 
-// Index the arm result nodes once. The same spelling in a fact, condition or
+// Index the required reads once. The same spelling in a fact, condition or
 // another arm can have different requirements, so key by expression identity.
 export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): TypeRegistry {
   const types = new ValueTypes(new Map(decls.map((d) => [d.name, d])))
@@ -29,7 +33,8 @@ export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): Type
   }
 
   const requiredPaths = new Map<ValueExpr, string>()
-  function visit(expr: ValueExpr, ruleId: string, expected: ValueType) {
+  const expectedPaths = new Map<ValueExpr, ValueType>()
+  function visit(expr: ValueExpr, ruleId: string, expected?: ValueType) {
     if (isGroup(expr)) {
       const value = groupValue(expr)
       if (value) visit(value, ruleId, expected)
@@ -37,7 +42,9 @@ export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): Type
     }
     if (!isCallOrPathValue(expr)) return
     if (!expr.isCall) {
-      if (!types.accepts(expected, ["undefined"]) && !referencedTypeName(expr))
+      if (!expected || referencedTypeName(expr)) return
+      expectedPaths.set(expr, expected)
+      if (!types.accepts(expected, ["undefined"]))
         requiredPaths.set(expr, `Missing required value: ${ruleId} ${expr.path}`)
       return
     }
@@ -45,16 +52,25 @@ export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): Type
     // has its own declaration, including those in nested calls.
     const ctor = index.get(expr.path)
     const variant = !ctor && builtinVariant(expr.path)
+    // A branch that accepts the whole object imposes no payload contract.
+    const payload =
+      variant && expected && !expected.some((t) => t === "unknown" || t === "any" || t === "object")
+        ? types.payload(expected, variant)
+        : undefined
     expr.args.forEach((arg, i) => {
       const type = ctor?.params[i]?.type
-      visit(
-        arg,
-        ruleId,
-        type ? types.resolve(type) : variant ? types.payload(expected, variant) : [],
-      )
+      visit(arg, ruleId, type ? types.resolve(type) : payload)
     })
   }
 
+  // Facts and conditions have no expected result type. Only an actual
+  // constructor signature can require a value, including in a nested call.
+  function visitCalls(expr: RuleExpr, label: string) {
+    for (const node of AstUtils.streamAllContents(expr))
+      if (isCallOrPathValue(node) && node.isCall && !isCallOrPathValue(node.$container))
+        visit(node, label)
+  }
+  for (const fact of collectMachineFacts(machine)) visitCalls(fact.expr, machine.name)
   for (const rule of machine.rulesets) {
     let expected = types.resolve(rulesetReturnType(rule))
     const [item] = expected
@@ -68,8 +84,10 @@ export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): Type
       expected = item.element
     }
     rule.arms.forEach((arm, index) => {
-      if (arm.result) visit(arm.result, `${rule.name}#${index}`, expected)
+      const ruleId = `${rule.name}#${index}`
+      if (arm.condition) visitCalls(arm.condition, ruleId)
+      if (arm.result) visit(arm.result, ruleId, expected)
     })
   }
-  return { constructors: runtime, requiredPaths }
+  return { constructors: runtime, requiredPaths, expectedPaths }
 }

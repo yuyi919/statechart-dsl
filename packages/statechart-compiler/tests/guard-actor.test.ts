@@ -11,8 +11,8 @@ newtype Flag = boolean
 machine Stable {
   events { GO(ok: boolean) }
   facts {
-    raw = event.ok
-    boxed = Flag(event.ok)
+    raw = event.type == "GO" and event.ok
+    boxed = Flag(facts.raw)
     kind = event.type
     someKind = Option.Some(event.type)
     atExpiry = event.type == "xstate.after.50.Stable.Waiting"

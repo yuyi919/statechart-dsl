@@ -1,16 +1,14 @@
 import { applyOperator, groupValue, unwrapRule } from "./numeric.js"
 import { AstUtils, type ValidationAcceptor } from "langium"
-import { collectMachineFacts, sortFactsTopologically } from "./facts-utils.js"
+import type { FactTypes } from "./fact-types.js"
 import {
-  isCallOrPathValue,
   isGroup,
   isArithmetic,
   isNegated,
   isConstructorPattern,
   isDirectTransitionBody,
   isRulesetGuard,
-  isEventsSection,
-  isInternalEventsSection,
+  isFactDecl,
   isLiteralPattern,
   isLiteralValue,
   isNullValue,
@@ -23,13 +21,13 @@ import {
   type CallOrPathValue,
   type Machine,
   type EventDecl,
+  type FactDecl,
   type RulesetGuard,
   type RuleArm,
   type RuleExpr,
   type ValueExpr,
 } from "./generated/ast.js"
-import { collectPatternBindings, machineTypes } from "./module-symbols.js"
-import { buildTypeRegistry } from "./rule-types.js"
+import { collectPatternBindings } from "./module-symbols.js"
 import { compareRuleValues, evaluateLiteral } from "./rule-values.js"
 
 // A missing path actually evaluates to undefined. Keep it distinct from values
@@ -81,8 +79,21 @@ function bindings(expr: RuleExpr | undefined, outer?: Set<string>) {
   return names
 }
 
-// Unknown branches still help infer the result (e.g. unknown or true), but
-// only a branch that must execute can prove a required operand is missing.
+// The same constructor in a selected arm result keeps its lazy contract.
+function eagerOwner(node: CallOrPathValue) {
+  const owner = AstUtils.getContainerOfType(
+    node,
+    (n): n is FactDecl | RuleArm => isFactDecl(n) || isRuleArm(n),
+  )
+  if (
+    isFactDecl(owner) ||
+    (owner && AstUtils.hasContainerOfType(node, (n) => n === owner.condition))
+  )
+    return owner
+}
+
+// Unknown branches may run a constructor. Only definite reads can also
+// prove that an arithmetic operand or selected result will be missing.
 function condition(expr: RuleExpr, value: Read, locals?: Set<string>, definite = true): Truth {
   expr = unwrapRule(expr)
   if (isRuleBinaryExpr(expr)) {
@@ -131,12 +142,24 @@ function condition(expr: RuleExpr, value: Read, locals?: Set<string>, definite =
   return expr.compOp ? compare(expr.compOp, left, value(expr.right, locals, definite)) : unknown
 }
 
-export function checkMissingEventFields(machine: Machine, accept: ValidationAcceptor) {
-  if (!machine.rulesets.length || AstUtils.getDocument(machine).parseResult.parserErrors.length)
-    return
-  const events = machine.sections.flatMap((s) =>
-    isEventsSection(s) || isInternalEventsSection(s) ? s.events : [],
+export function checkMissingEventFields(
+  machine: Machine,
+  inputs: FactTypes,
+  accept: ValidationAcceptor,
+) {
+  const {
+    events,
+    registry,
+    origin,
+    inferred,
+    sorted: { ordered, cycles },
+  } = inputs
+  if (cycles.length || (!machine.rulesets.length && !ordered.length)) return
+  if (
+    !registry.expectedPaths.size &&
+    !AstUtils.streamAllContents(machine).some((n) => isArithmetic(n) || isNegated(n) || isGroup(n))
   )
+    return
   const fields = new Set(events.flatMap((event) => event.params.map((p) => p.name)))
   if (!fields.size) return
   // Evaluate each trigger shape once, preserving the existing declaration
@@ -152,51 +175,20 @@ export function checkMissingEventFields(machine: Machine, accept: ValidationAcce
     guards.push(node)
     triggers.set(trigger, guards)
   }
+  const choices = [...inputs.triggers]
+    .filter(
+      ([node, inputs]) =>
+        inputs.has("lifecycle") && machine.rulesets.some((r) => r.name === node.selector),
+    )
+    .map(([node]) => node)
+  if (choices.length && !triggers.has("lifecycle")) triggers.set("lifecycle", [])
   if (!triggers.size) return
-  const { ordered, cycles } = sortFactsTopologically(collectMachineFacts(machine))
-  if (cycles.length) return
 
-  // A fact may copy a whole event, one field, or a constructor wrapping
-  // copied fields. Share projection maps between aliases in dependency order.
-  const registry = buildTypeRegistry(machine, machineTypes(machine))
-  type Origin = string | Map<string, Origin>
-  const copies = new Map<string, Origin>()
-  function origin(node: ValueExpr, locals?: Set<string>): Origin | undefined {
-    if (isGroup(node)) {
-      const inner = groupValue(node)
-      return inner && origin(inner, locals)
-    }
-    if (!isCallOrPathValue(node)) return
-    if (node.isCall) {
-      const projected = new Map<string, Origin>()
-      const ctor = registry.constructors.get(node.path)
-      node.args.forEach((arg, i) => {
-        const field = ctor?.params[i]?.name
-        const src = origin(arg, locals)
-        if (field && src) projected.set(field, src)
-      })
-      return projected
-    }
-    const [root, ...tail] = node.path.split(".")
-    if (locals?.has(root!)) return
-    if (root === "event") return node.path
-    if (root !== "facts") return
-    let src: Origin | undefined = copies
-    for (const key of tail) src = typeof src === "string" ? src + "." + key : src?.get(key)
-    return src
-  }
-  for (const { name, expr: raw } of ordered) {
-    const expr = unwrapRule(raw)
-    if (!isRuleCompareOrMatch(expr) || expr.compOp || expr.isMatch) continue
-    const path = origin(expr.subject)
-    if (path) copies.set(name, path)
+  function missingNested(event: EventDecl, path: string) {
+    const present = inputs.declarations(path)
+    return present.size > 0 && !present.has(event)
   }
 
-  if (
-    !registry.requiredPaths.size &&
-    !AstUtils.streamAllContents(machine).some((n) => isArithmetic(n) || isNegated(n) || isGroup(n))
-  )
-    return
   const warned = new Set<CallOrPathValue>()
   for (const [trigger, guards] of triggers) {
     // Non-event rule guards receive only the trigger type, never the platform
@@ -204,6 +196,46 @@ export function checkMissingEventFields(machine: Machine, accept: ValidationAcce
     const event = trigger === "lifecycle" ? undefined : trigger
     const declared = new Set(event?.params.map((p) => p.name))
     const facts = new Map<string, Value>()
+    function reportArgument(node: CallOrPathValue, path: string, owner: FactDecl | RuleArm) {
+      if (warned.has(node)) return
+      const rule = isRuleArm(owner) ? owner.$container : undefined
+      const site = isFactDecl(owner)
+        ? `fact 'facts.${owner.name}'`
+        : `a condition of ruleset '${owner.$container.name}'`
+      if (event) {
+        warned.add(node)
+        accept(
+          "error",
+          `Event '${event.name}' lacks '${path}', required by a constructor in ${site}. Check event.type before constructing the value.`,
+          {
+            node,
+            property: "path",
+            code: rule ? "missing-condition-event-field" : "missing-fact-event-field",
+          },
+        )
+        return
+      }
+      // Every evaluation computes all facts. Only the selected rule's
+      // conditions can run, even when it shares facts with other rules.
+      const reason = `can evaluate ${site}, whose constructor requires '${path}'. This lifecycle event provides only event.type.`
+      for (const guard of guards) {
+        const ref = guard.ruleset.ref
+        if (!ref || (rule && ref !== rule)) continue
+        accept("error", `Guard ruleset '${ref.name}' ${reason}`, {
+          node: guard,
+          property: "ruleset",
+          code: "missing-guard-event-field",
+        })
+      }
+      for (const choice of choices) {
+        if (rule && choice.selector !== rule.name) continue
+        accept("error", `Choice ruleset '${choice.selector}' ${reason}`, {
+          node: choice,
+          property: "selector",
+          code: "missing-choice-event-field",
+        })
+      }
+    }
     function report(node: CallOrPathValue, path: string) {
       const arm = AstUtils.getContainerOfType(node, isRuleArm)
       for (const guard of guards) {
@@ -245,19 +277,34 @@ export function checkMissingEventFields(machine: Machine, accept: ValidationAcce
         return Number.isFinite(n) ? n : unknown
       }
       if (node.isCall) {
-        if (definite) for (const arg of node.args) value(arg, locals)
+        for (const arg of node.args) value(arg, locals, definite)
         return unknown
       }
       const path = origin(node, locals)
+      if (!event && (path === "event" || path instanceof Map)) {
+        const target = registry.expectedPaths.get(node)
+        const owner = target && eagerOwner(node)
+        if (owner && inputs.losesLifecyclePayload(node, target))
+          reportArgument(node, node.path, owner)
+      }
       if (path === "event") return declared
       if (path === "event.type") return event?.name ?? lifecycleType
       if (path === "event.type.length") return event?.name.length ?? lifecycleLength
       if (typeof path === "string") {
-        const field = path.split(".")[1]
-        if (field && fields.has(field) && !declared.has(field)) {
+        const keys = path.split(".").slice(1)
+        const field = keys[0]
+        if (
+          field &&
+          fields.has(field) &&
+          (!declared.has(field) || (event && keys.length > 1 && missingNested(event, path)))
+        ) {
           // Numeric operands are mandatory even in an optional result. Keep
           // requiredPaths for direct reads so runtime errors point at the operation.
-          if (definite && (numeric || registry.requiredPaths.has(node))) report(node, path)
+          const required = registry.requiredPaths.has(node)
+          const owner = required && eagerOwner(node)
+          if (owner) {
+            if (typeof inferred(node, locals) === "string") reportArgument(node, path, owner)
+          } else if (definite && !declared.has(field) && (numeric || required)) report(node, path)
           return undefined
         }
       }
@@ -280,13 +327,14 @@ export function checkMissingEventFields(machine: Machine, accept: ValidationAcce
           fallback ??= arm
           continue
         }
-        const hit = arm.condition ? condition(arm.condition, value) : true
+        const definite = !first || !possible
+        const hit = arm.condition ? condition(arm.condition, value, undefined, definite) : true
         if (hit === false) continue
         // Any possible hit blocks a definite fallback. Aggregations can still
         // have other matching non-wildcard arms.
         possible = true
-        if (hit === true && arm.result) value(arm.result, bindings(arm.condition))
-        if (first) break
+        if (hit === true && definite && arm.result) value(arm.result, bindings(arm.condition))
+        if (first && hit === true) break
       }
       if (!possible && fallback?.result) value(fallback.result)
     }

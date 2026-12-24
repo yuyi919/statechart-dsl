@@ -93,7 +93,7 @@ export function operationContract(actor: Extract<SlotIR, { kind: "actor" }>): Op
 
 export type ValueIR =
   | LiteralIR
-  | { kind: "path"; path: string; numericGroup?: SourceSpan }
+  | { kind: "path"; path: string; numericGroup?: SourceSpan; absentOnTrigger?: true }
   | { kind: "call"; path: string; args: ValueIR[] }
   | (Located & { kind: "negated"; operand: ValueIR })
   | (Located & { kind: "arithmetic"; left: ValueIR; op: "+" | "-" | "*" | "/"; right: ValueIR })
@@ -173,7 +173,12 @@ export interface StateIR extends Named {
   kind: "state" | "parallel" | "region" | "final" | "choice" | "history"
   history?: { mode: "shallow" | "deep"; target: string }
   tags?: string[]
-  choice?: { selector: string; arms: MatchArmIR[] }
+  choice?: {
+    selector: string
+    arms: MatchArmIR[]
+    // Only needed when a rule-selected arm consumes the computed facts.
+    triggers?: { events: string[]; lifecycle: boolean }
+  }
   onDone?: EdgeIR[]
   initial?: string
   initialArgs?: ValueIR[]

@@ -26,7 +26,8 @@ function $field(obj:unknown,key:string):unknown {
   return typeof obj==="object" && obj!==null && globalThis.Object.hasOwn(obj,key)
     ? globalThis.Reflect.get(obj,key) : undefined
 }
-function $required<T>(value:T|undefined,label:string):T {
+function $required<T>(value:T,label:string):globalThis.Exclude<T, undefined>
+function $required(value:unknown,label:string):unknown {
   if(value===undefined) throw new globalThis.TypeError("Missing required value: "+label)
   return value
 }
@@ -162,7 +163,9 @@ function $configCheckout(impl: $CheckoutImplementations) {
         type: "choice",
         choice: ({ context, event: $raw }: { context: $CheckoutContext, event: { type: string } }) =>
           {
-            const event: { type: string } = $event($raw)
+            const $type = $raw.type
+            const event = $type === "APPROVE" || $type === "DECLINE" ||
+              $type === "SWITCH" || $type === "CLOSE" ? $raw : { type: $event($raw).type }
             const { value: $decision, facts } = $rulesCheckout.evalRule_needsReviewWithTrace({
               context,
               event

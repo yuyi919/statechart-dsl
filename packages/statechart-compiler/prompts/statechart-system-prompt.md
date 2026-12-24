@@ -89,6 +89,8 @@ facts {
 
 - Declaration order does not matter (topologically sorted), **but cycles are errors**.
 - Facts can reference `ctx.*`, `event.*` and other `facts.*`. All facts run before the arms. Keep event-specific arithmetic behind a check as in `isStrong` so `RESET` skips the division.
+- Copying `memo?: string` through facts preserves possible `undefined`. Check the value before passing it to a required parameter. For a string-only action, return `Option.Some(facts.label)` when `facts.label is string`, otherwise `Option.None`, then use the `Some` binding. This preserves `""`.
+- A constructor inside a fact runs even if the selected rule never reads that fact. Keep payload-dependent constructors in a guarded arm. Timer, completion and invocation rule guards supply only `event.type`.
 - In facts and rules, bind own fields named `__proto__`, `constructor` or `prototype` with a record pattern. Direct path access is an error.
 
 ## 6. `ruleset` & Strategies

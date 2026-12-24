@@ -22,7 +22,8 @@ function $field(obj: unknown, key: string): unknown {
     ? globalThis.Reflect.get(obj, key)
     : undefined
 }
-function $required<T>(value: T | undefined, label: string): T {
+function $required<T>(value: T, label: string): globalThis.Exclude<T, undefined>
+function $required(value: unknown, label: string): unknown {
   if (value === undefined) throw new globalThis.TypeError("Missing required value: " + label)
   return value
 }
@@ -983,7 +984,18 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
           context: $FogHarborContext
           event: { type: string }
         }) => {
-          const event: { type: string; frequency?: string } = $event($raw)
+          const $type = $raw.type
+          const event =
+            $type === "DOCK" ||
+            $type === "RADIO" ||
+            $type === "BOATHOUSE" ||
+            $type === "TOWER" ||
+            $type === "INSPECT" ||
+            $type === "TUNE" ||
+            $type === "EAST" ||
+            $type === "WEST"
+              ? $raw
+              : { type: $event($raw).type }
           const { value: $decision, facts } = $rulesFogHarbor.evalRule_searchBoatWithTrace({
             context,
             event,

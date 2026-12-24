@@ -268,6 +268,17 @@ ${check}
       case "value":
         return `globalThis.Boolean(${read(expr.subject, b)})`
       case "is":
+        // A fact is captured once. Keep typeof visible to the TS checker
+        // when the next term uses the very same value in a constructor.
+        if (
+          !expr.where &&
+          expr.subject.kind === "path" &&
+          /^facts\.[^.]+$/.test(expr.subject.path) &&
+          !b.has("facts") &&
+          expr.pattern.kind === "constructor" &&
+          ["string", "number", "boolean"].includes(expr.pattern.name)
+        )
+          return `typeof ${read(expr.subject, b)} === "${expr.pattern.name}"`
         return `(() => { ${match(expr, b, () => "return true")} ${alwaysMatches(expr) ? "" : "return false"} })()`
       case "compare": {
         const left = read(expr.subject, b),
@@ -312,7 +323,8 @@ export function emitMatch(
     select = `const $selected = ${edge.selector}\nconst $decision = $selected`
     bindings.set(edge.selector, "$selected")
   } else {
-    select = `const { value: $decision, facts } = ${machine.internalEvents ? "$" : ""}rules${machine.name}.evalRule_${edge.ruleset}WithTrace({ context, event })`
+    const privateRules = machine.internalEvents || projectMatchFacts(machine)
+    select = `const { value: $decision, facts } = ${privateRules ? "$" : ""}rules${machine.name}.evalRule_${edge.ruleset}WithTrace({ context, event })`
   }
   const arms = routeArms(machine, types, edge.arms, bindings, renderEdge)
   return `{
@@ -326,13 +338,15 @@ export function emitChoice(
   state: StateIR,
   types: TypeDeclIR[],
   renderEdge: RenderEdge,
+  normalizeEvent: string,
 ) {
   if (!state.choice) unsupported(state, "missing choice")
-  const { selector, arms } = state.choice
+  const { selector, arms, triggers } = state.choice
   for (const arm of arms)
     if (arm.guard || arm.actions.length) unsupported(arm, "choice guards or actions")
   // A branch must use the value that selected it, even without a where.
   const scope = new Map<string, string>()
+  let event = normalizeEvent
   let select: string
   if (selector.startsWith("ctx.")) {
     const path = { kind: "path", path: selector } as const
@@ -342,19 +356,63 @@ export function emitChoice(
       : value(path, state, machine)
     select = `const $selected = ${selected}\nconst $decision = $selected`
   } else {
-    select = `const { value: $decision, facts } = $rules${machine.name}.evalRule_${selector}WithTrace({ context, event })`
+    const declared = [...machine.events, ...(machine.internalEvents ?? [])]
+    const incoming = triggers ? declared.filter((e) => triggers.events.includes(e.name)) : declared
+    const business = incoming.map((e) => `$type === "${e.name}"`).join(" || ")
+    let generic = ""
+    if (!triggers || triggers.lifecycle) {
+      // A completion's output/error belongs to its immediate handler, even
+      // if a declared event uses the same key. Only its normalized tag can
+      // reach a choice rule. Preserve declared payloads without copying them.
+      const lifecycle = "{ type: $event($raw).type }"
+      event = business
+        ? `const $type = $raw.type\nconst event = ${business} ? $raw : ${lifecycle}`
+        : `const event = ${lifecycle}`
+      if (triggers) {
+        const union = eventUnion(incoming, machine)
+        generic = `<${union ? union + " | " : ""}{ type: string }>`
+      }
+    } else {
+      // A business-only choice cannot see a timer. Read the discriminant
+      // once in place of normalization, leaving payload getters to the rule.
+      if (!incoming.length) unsupported(state, "missing choice trigger")
+      event = `function $trigger(e: { type: string }): e is ${eventUnion(incoming, machine)} {
+  const $type = e.type
+  return ${business}
+}
+if (!$trigger($raw)) throw new globalThis.TypeError("Unexpected event for choice: ${state.name}")
+const event = $raw`
+    }
+    select = `const { value: $decision, facts } = $rules${machine.name}.evalRule_${selector}WithTrace${generic}({ context, event })`
   }
   const branches = routeArms(machine, types, arms, scope, renderEdge)
   const last = arms.at(-1)
   if (last?.where || !isCatchAll(last?.pattern))
     branches.push(`throw new globalThis.Error("Non-exhaustive choice: ${state.name}")`)
-  return [select, ...branches].join("\n")
+  return [event, select, ...branches].join("\n")
 }
 
 function routesByRule(state: StateIR): boolean {
   return state.choice
     ? !state.choice.selector.startsWith("ctx.")
     : state.children.some(routesByRule)
+}
+
+// Only the generated router can specialize a trace to a known trigger.
+// Public rule calls keep their existing event and fact unions.
+function projectMatchFacts(machine: MachineIR): boolean {
+  function hasMatch(state: StateIR): boolean {
+    return (
+      !!state.choice?.triggers ||
+      state.transitions.some((t) => t.kind === "match") ||
+      state.children.some(hasMatch)
+    )
+  }
+  return (
+    machine.facts.length > 0 &&
+    (machine.events.length > 1 || !!machine.internalEvents || machine.states.some(routesByRule)) &&
+    machine.states.some(hasMatch)
+  )
 }
 
 function collectItemType(type: TypeIR, types: TypeDeclIR[]): TypeIR {
@@ -382,6 +440,8 @@ function emitMachineRules(machine: MachineIR, types: TypeDeclIR[]) {
   // Keep raised events and choice lifecycle events private to the generated rules.
   const choice = machine.states.some(routesByRule)
   const routed = choice || !!machine.internalEvents
+  const project = projectMatchFacts(machine)
+  const privateRules = routed || project
   const input = routed ? `$${name}RouterInput` : publicInput
   const declarations = machine.types.map((t) => declaration(t, machine))
   declarations.push(`type ${context} = ${fields(machine.context, machine)}`)
@@ -416,7 +476,9 @@ function emitMachineRules(machine: MachineIR, types: TypeDeclIR[]) {
     return `const $fact$${f.name} = ${result}${literal ? " as const" : ""}`
   })
   const factObject = machine.facts.map((f) => `${f.name}: $fact$${f.name}`).join(", ")
-  const compute = `function computeFacts({context,event}: ${input}) {
+  const generic = project ? `<$E extends ${input}["event"]>` : ""
+  const parameter = project ? `{ context: ${context}, event: $E }` : input
+  const compute = `function computeFacts${generic}({context,event}: ${parameter}) {
 ${facts.join("\n")}
 return { ${factObject} }
 }`
@@ -476,10 +538,10 @@ return { ${factObject} }
     if (first && stop < 0)
       checks.push(`throw new globalThis.Error("Non-exhaustive ruleset: ${rule.name}")`)
     // A new count rule must not widen the strategy union on other public rules.
-    const trace = `$Trace<${resultType}, ${item}, globalThis.ReturnType<typeof computeFacts>>`
+    const trace = `$Trace<${resultType}, ${item}, globalThis.ReturnType<typeof computeFacts${project ? "<$E>" : ""}>>`
     const traceType =
       strategy === "count" ? `globalThis.Omit<${trace}, "strategy"> & { strategy: "count" }` : trace
-    return `function ${fn}WithTrace({context,event}: ${input}): ${traceType} {
+    return `function ${fn}WithTrace${generic}({context,event}: ${parameter}): ${traceType} {
 const facts = computeFacts({context,event})
 const $base = { ruleset: "${rule.name}", strategy: "${strategy}", facts } as const
 ${first ? "" : `const $matched: $Arm<${item}>[] = []`}${aggregate ? "\nlet $aggregate = 0" : ""}
@@ -496,12 +558,12 @@ function ${fn}(input: ${input}): ${resultType} { return ${fn}WithTrace(input).va
     "evalRule_" + r.name + "WithTrace",
   ])
   return `${declarations.join("\n")}
-${routed ? "const $rules" : "export const rules"}${name} = /*#__PURE__*/ (() => {
+${privateRules ? "const $rules" : "export const rules"}${name} = /*#__PURE__*/ (() => {
 ${compute}
 ${machine.rulesets.map(ruleset).join("\n")}
 return { computeFacts, ${members.join(", ")} }
 })()${
-    routed
+    privateRules
       ? `
 export const rules${name}: {
   [K in keyof typeof $rules${name}]: (input: ${publicInput}) => globalThis.ReturnType<typeof $rules${name}[K]>
@@ -519,6 +581,7 @@ export function emitRules(ir: ModuleIR, hasChildren: boolean, numeric = numericH
         m.rulesets.length ||
         m.facts.length ||
         m.slots.length ||
+        m.events.some((event) => event.params.length) ||
         m.internalEvents ||
         m.emitted ||
         m.states.some((state) => someRouteArm(state, (arm) => !!arm.where)),
@@ -530,7 +593,8 @@ function $field(obj:unknown,key:string):unknown {
   return typeof obj==="object" && obj!==null && globalThis.Object.hasOwn(obj,key)
     ? globalThis.Reflect.get(obj,key) : undefined
 }
-function $required<T>(value:T|undefined,label:string):T {
+function $required<T>(value:T,label:string):globalThis.Exclude<T, undefined>
+function $required(value:unknown,label:string):unknown {
   if(value===undefined) throw new globalThis.TypeError("Missing required value: "+label)
   return value
 }
@@ -623,7 +687,7 @@ export function emitPackageRules(ir: ModuleIR) {
     for (const type of machine.types) add(type, machine)
     if (machine.rulesets.length || machine.facts.length) {
       visible.push("rules" + machine.name)
-      if (machine.internalEvents || machine.states.some(routesByRule))
+      if (machine.internalEvents || machine.states.some(routesByRule) || projectMatchFacts(machine))
         internal.push("$rules" + machine.name)
     }
   }

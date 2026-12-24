@@ -161,6 +161,8 @@ function payloadType(type: TypeIR, variant: Variant): TypeIR {
     return { kind: "union", members: type.members.map((t) => payloadType(t, variant)) }
   if (type.kind === "named" && type.name === variant.owner && variant.payload)
     return type.args[variant.payload.index]!
+  if (type.kind === "named" && ["any", "unknown", "object"].includes(type.name))
+    return { kind: "named", name: "unknown", args: [] }
   return { kind: "named", name: "never", args: [] }
 }
 
@@ -198,7 +200,10 @@ function fieldAccess(
   if (base === "input" && strictInput) return
   if (!base && (root === "context" || root === "ctx")) base = "context"
   if (!base && root === "event") base = "event"
-  if (!base && root === "facts") base = buildingFacts ? "$fact$" + keys.shift() : "facts"
+  if (!base && root === "facts") {
+    if (!buildingFacts && keys.length === 1) return "facts." + keys[0]
+    base = buildingFacts ? "$fact$" + keys.shift() : "facts"
+  }
   if (base) return keys.reduce((ref, key) => `$field(${ref}, "${key}")`, base)
 }
 
@@ -259,6 +264,13 @@ export function value(
   // can itself be absent, while the event, context and facts roots always exist.
   const local = bindings?.get(root)
   if (local) return [local, ...path].join("?.")
+  // A concrete event can exclude an entire fact. TypeScript treats
+  // undefined?.field as a property access on never, but the DSL returns
+  // undefined for each missing step, including a known-absent intermediate.
+  if (expr.absentOnTrigger || ((root === "facts" || root === "event") && path.length > 1)) {
+    const access = fieldAccess(expr.path, bindings)
+    if (access) return access
+  }
   const suffix = path.length ? "." + path.join("?.") : ""
   if (root === "ctx" || root === "context") return "context" + suffix
   if (root === "event" || root === "facts") return root + suffix
@@ -266,8 +278,8 @@ export function value(
   return unsupported(owner, "expression " + expr.path)
 }
 
-// Each constructor argument has its own expected type. A condition has no
-// required output, so a missing field in a condition stays undefined.
+// Constructor payloads have their own contracts, even in facts and conditions.
+// A bare read and an inferred Option.Some/Result.Ok payload can stay undefined.
 export function typedValue(
   expr: ValueIR,
   machine: MachineIR,
@@ -291,7 +303,7 @@ export function typedValue(
         : access
     },
   }
-  if (expr.kind !== "call" || !expected) return value(expr, machine, machine, bindings, options)
+  if (expr.kind !== "call") return value(expr, machine, machine, bindings, options)
   const [type, variant] = expr.path.split(".")
   const decl = visibleTypes.find((t) => t.name === type)
   const builtin = !decl && builtinVariant(expr.path)
@@ -306,7 +318,7 @@ export function typedValue(
       arg,
       machine,
       visibleTypes,
-      builtin
+      builtin && expected
         ? payloadType(resolveOuterType(expected, expectedTypes), builtin)
         : decl?.kind === "newtype"
           ? decl.type

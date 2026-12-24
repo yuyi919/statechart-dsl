@@ -32,7 +32,7 @@ export function initial(container: Container) {
   }
 }
 
-function lineage(node: StateNode) {
+export function lineage(node: StateNode) {
   const path: (StateNode | Region)[] = []
   for (
     let current: StateNode | Region | Machine = node;

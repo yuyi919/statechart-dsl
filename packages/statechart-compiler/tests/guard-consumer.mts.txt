@@ -24,24 +24,33 @@ const raw: boolean = rulesStable.computeFacts(payload).raw
 const boxed: boolean = rulesStable.evalRule_readyWithTrace(payload).facts.boxed.value
 assert.equal(raw, false)
 assert.equal(boxed, false)
+let reads = 0
+const active = rulesStable.computeFacts({
+  context: {},
+  event: { type: "GO", get ok() { reads++; return true } },
+})
+assert.equal(active.raw, true)
+assert.equal(active.boxed.value, true)
+assert.equal(reads, 1)
 
 function crash(): never {
   throw new Error("unreachable guard")
 }
 for (const target of ["pure", "effect"]) {
   // A lifecycle guard must not widen a public fact or require its payload at expiry.
-  for (const expected of ["Report", "Elapsed"]) {
+  for (const expected of ["Ready", "Report", "Elapsed"]) {
+    const input = { type: "GO" as const, ok: expected === "Ready" }
     const flags: boolean[] = []
     const actions = { log(flag: boolean) { flags.push(flag) } }
     if (target === "pure") {
       const actor = createActor(implementStable({ actions })).start()
-      if (expected === "Report") actor.send(go)
+      if (expected !== "Elapsed") actor.send(input)
       await toPromise(actor)
       assert.equal(actor.getSnapshot().value, expected)
     } else {
       await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
         const actor = yield* createEffectActor(implementStableEffect({ actions }))
-        if (expected === "Report") yield* send(actor, go)
+        if (expected !== "Elapsed") yield* send(actor, input)
         yield* join(actor)
         assert.equal(actor.getSnapshot().value, expected)
       })))

@@ -289,7 +289,9 @@ ruleset <规则名> [strategy first | collect | sum | max] -> <返回类型> [fa
 
 规则集名称不能重复或占用 `rule_contribution`、`fact_` 前缀。
 
-可引用整个 `event`、`event.type` 或本机任一事件声明的参数。嵌套路径只检查首层。`invoke` 的 `onDone` 额外允许 `event.output`，`onError` 额外允许 `event.error`。
+可引用整个 `event`、`event.type` 或本机任一事件声明的参数。`invoke` 的 `onDone` 额外允许 `event.output`，`onError` 额外允许 `event.error`。
+
+**转取不会补值。** 若 `GO(row: Row)` 的 `Row` 声明了 `memo?: string`，`facts { label = event.row.memo }` 的 `facts.label` 仍可能是 `undefined`。别名、可选的中间对象和多次转取都保留这一点。把它传给必填的 `show(text: string)`、状态参数、守卫或构造器会报 Error。可以让接收方显式处理 `string | undefined`。若接口必须接收字符串，用 `facts.label is string => Option.Some(facts.label)`、`_ => Option.None` 分流，只在 `Option.Some(text)` 臂调用 `show(text)`。空字符串也会通过类型检查。
 
 **不同事件携带不同字段时**，可以先判断事件类型，或显式声明结果允许 `undefined`。例如，事件声明为 `A(n: number)`、`B` 时，以下两种写法分别为 B 返回 0 和 `undefined`。
 
@@ -301,7 +303,11 @@ ruleset count -> number {
 ruleset maybeCount -> number | undefined { _ => event.n }
 ```
 
-若改写成 `ruleset count -> number { _ => event.n }`，校验器会在必填读取处警告 `missing-event-field`。当某个已声明事件一定会命中该分支、又缺少对应的首层字段时，诊断会列出一个这样的事件。无法确定分支是否可达或只涉及更深层结构差异时仍需运行时检查。收到 B 时会抛出 `TypeError: Missing required value: count#0 event.n`。`#0` 指第一条分支。直接读取、经 facts 转取和嵌套路径都适用。条件中读取缺失字段仍得到 `undefined`。
+`facts { raw = event.n }` 可供两种事件共用。`on A -> match …` 确定有 `n`，可以给必填参数传 `facts.raw`。`on B` 则只能交给允许缺值的槽位。如果 `A` 自己声明的是 `n: number | undefined`，单凭事件名也不能证明有值。
+
+**注意构造时机。** 设 `newtype Count = number`。写 `facts { boxed = Count(event.n) }` 会在 **每次** 规则求值时构造，即使规则臂已经检查 `event.type`，遇到 B 仍会报静态错误。把构造放到有保护的命中臂，例如 `event.type == "A" => Count(event.n)`。条件内也要先检查再调用。计时、完成和调用分支的规则守卫只得到 `event.type`。它们同样先计算全部事实，未使用的事实也可能导致规则引用处报错。迁移示例见 [ADR 0016](adr/0016-optional-value-narrowing.md)。
+
+若改写成 `ruleset count -> number { _ => event.n }`，校验器会在必填读取处警告 `missing-event-field`。当某个已声明事件一定会命中该分支、又缺少对应的首层字段时，诊断会列出一个这样的事件。无法确定分支是否可达或只涉及更深层结构差异时仍需运行时检查。收到 B 时会抛出 `TypeError: Missing required value: count#0 event.n`。`#0` 指第一条分支。直接读取、经 facts 转取和嵌套路径都适用。条件中直接读取缺失字段仍得到 `undefined`。
 
 检查依据是命中分支的结果类型、`collect` 的元素类型，或 `data`、`newtype`、`error`、`Option`、`Result` 构造参数各自的类型。类型别名会展开。允许 `undefined` 的类型包括包含它的联合类型，以及 `unknown`、`any`、`void`。外层结果可选不会放宽构造参数的要求。升级现有脚本时，请检查直接返回某个事件特有字段的分支。
 
@@ -548,7 +554,7 @@ machine PaymentRouting {
 }
 ```
 
-- **选择值**。每次进入只求值一次，所有模式复用结果。写规则集名（`match needsReview`）或以 `ctx.` 开头的字段路径（`match ctx.amount`）。初始进入和容器完成时也可能执行规则，不能假设事件带有业务字段。
+- **选择值**。每次进入只求值一次，所有模式复用结果。写规则集名（`match needsReview`）或以 `ctx.` 开头的字段路径（`match ctx.amount`）。连续路由沿用触发事件。业务与内部事件保留载荷，初始进入、计时、容器完成和调用结束时，规则只收到 `event.type`。若要使用调用结果，先在 `onDone` 中匹配 `event.output` 或写入上下文。
 - **规则集兜底**。普通 `first` 规则集缺少 `_` 兜底时，校验器会在声明处发出警告（Warning）。如果 `choice` 用它作选择值，还会在引用处报错（Error）。即使路由分支覆盖了所有结果，规则集本身也必须有 `_` 兜底。
 - **确定目标**。路由分支须覆盖所有可能结果。布尔值可列出 `true` 和 `false`，开放的数值或可选字段需在最后加 `_`。限定载荷的模式如 `Outcome.Fail("timeout")` 只覆盖该变体的一部分。校验器拒绝没有出口的路由环。
 - **传参与赋值**。可写 `| Outcome.Fail(reason) => Failed(reason) assign { lastError = reason }`。目标实参和补丁右值共享本次路由开始时的快照，原子应用浅补丁后须满足目标及其他激活状态的 `where`。纯路由禁止 `/ 动作`。需要动作时可用事件 `on MSG -> match pickMood` 或容器完成转移。

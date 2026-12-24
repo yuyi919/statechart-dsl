@@ -2,12 +2,14 @@ import { rulesetReturnType } from "../language/ruleset-result.js"
 import { groupValue, normalizeNumber, unwrapRule } from "../language/numeric.js"
 import { bindingName } from "../language/constructors.js"
 import { AstUtils, type AstNode } from "langium"
-import type * as AST from "../language/generated/ast.js"
+import * as AST from "../language/generated/ast.js"
+import { choiceTriggers } from "../language/choice.js"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
 import {
   getModuleSymbols,
   hasModuleValidation,
   machineTypes,
+  resolvePatternBinding,
   usedBuiltins,
 } from "../language/module-symbols.js"
 import { collectQualifiedStates } from "../language/statechart-scope.js"
@@ -185,10 +187,22 @@ function value(node: AST.ValueExpr): ValueIR {
       return literal(node.value)
     case "NullValue":
       return literal()
-    case "CallOrPathValue":
-      return node.isCall
-        ? { kind: "call", path: node.path, args: node.args.map(value) }
-        : { kind: "path", path: node.path }
+    case "CallOrPathValue": {
+      if (node.isCall) return { kind: "call", path: node.path, args: node.args.map(value) }
+      const path = node.path
+      // A legacy host slot can accept undefined when its source field
+      // is declared on a sibling event only. Keep normal typed reads direct.
+      if (
+        path.startsWith("event.") &&
+        path !== "event.type" &&
+        !resolvePatternBinding(node, "event")
+      ) {
+        const event = AstUtils.getContainerOfType(node, AST.isEventTransition)?.event.ref
+        if (event && !event.params.some((p) => p.name === path.split(".")[1]))
+          return { kind: "path", path, absentOnTrigger: true }
+      }
+      return { kind: "path", path }
+    }
   }
 }
 
@@ -360,6 +374,23 @@ function guard(node: AST.Guard): GuardIR {
 
 function states(machine: AST.Machine): StateIR[] {
   const paths = new Map(collectQualifiedStates(machine).map(([path, state]) => [state, path]))
+  let triggers: ReturnType<typeof choiceTriggers> | undefined
+
+  function projectedTriggers(node: AST.ChoiceState) {
+    if (node.selector.startsWith("ctx.") || !machine.factsSections.length) return {}
+    const readsFacts = AstUtils.streamAllContents(node).some(
+      (n) =>
+        AST.isCallOrPathValue(n) &&
+        !n.isCall &&
+        (n.path === "facts" || n.path.startsWith("facts.")) &&
+        !resolvePatternBinding(n, "facts"),
+    )
+    if (!readsFacts) return {}
+    const incoming = (triggers ??= choiceTriggers(machine)).get(node)
+    if (!incoming?.size) return {}
+    const events = [...incoming].flatMap((t) => (t === "lifecycle" ? [] : [t.name]))
+    return { triggers: { events, lifecycle: incoming.has("lifecycle") } }
+  }
 
   function resolveTarget(ref: AST.HistoryState["target"]): string {
     const target = ref.ref && paths.get(ref.ref)
@@ -472,6 +503,7 @@ function states(machine: AST.Machine): StateIR[] {
           choice: {
             selector: node.selector,
             arms: node.arms.map(arm),
+            ...projectedTriggers(node),
           },
         }
       case "FinalState":

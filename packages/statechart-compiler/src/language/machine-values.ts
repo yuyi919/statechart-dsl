@@ -75,13 +75,16 @@ import {
 } from "./child-invokes.js"
 import { checkChoice, checkChoiceCycles } from "./choice.js"
 import { StateEntry } from "./state-entry.js"
-import { collectMachineFacts, sortFactsTopologically } from "./facts-utils.js"
+import { buildTypeRegistry } from "./rule-types.js"
+import { checkMissingEventFields } from "./missing-event-field.js"
+import { FactTypes } from "./fact-types.js"
 import {
   collectPatternBindings,
   getModuleSymbols,
   typeDeclaration,
   machineTypes,
   referencedTypeName,
+  resolvePatternBinding,
   usedBuiltins,
 } from "./module-symbols.js"
 import { literalType, ValueTypes, type ValueType } from "./value-types.js"
@@ -373,18 +376,30 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     accept("error", "Machine output requires a top-level final state.", { node: output })
   }
 
-  // Rule expressions can read the union of event fields. Required result
-  // paths are checked separately, including each constructor parameter.
-  const ruleEvent = hookEvent()
+  // A missing event parameter is checked against each trigger separately.
+  // Keep any undefined from the declaration itself, including nested fields.
+  const facts = new FactTypes(machine, types, buildTypeRegistry(machine, declarations))
+  const ruleEvent = facts.event
   const rules: Scope = new Map(runtime)
   rules.set("event", ruleEvent)
-  const facts: { name: string; type: ValueType }[] = []
-  rules.set("facts", [{ fields: facts }])
-  function infer(node: CallOrPathValue, scope: Scope): ValueType | undefined {
+  rules.set("facts", facts.shared)
+  function infer(node: CallOrPathValue, scope: Scope, operand = false): ValueType | undefined {
     if (!node.path) return
     const [root, ...path] = node.path.split(".")
     const source = scope.get(root!)
     if (source && !node.isCall) {
+      if (
+        source === facts.shared &&
+        !path.length &&
+        AstUtils.hasContainerOfType(node, isFactDecl)
+      ) {
+        accept(
+          "error",
+          "Cyclic dependency on the complete facts record. Read an individual fact instead.",
+          { node, property: "path" },
+        )
+        return
+      }
       if (
         path.some((key) => protectedRuleKeys.has(key)) &&
         AstUtils.hasContainerOfType(node, (n) => isRuleArm(n) || isFactDecl(n))
@@ -396,11 +411,52 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
         )
         return
       }
-      const rulePath = (source === ruleEvent || source === rules.get("facts")) && path.length > 0
+      const rulePath = (source === ruleEvent || source === facts.shared) && path.length > 0
       const parent = node.$container
-      const match = path.length > 1 && isRuleCompareOrMatch(parent) && parent.isMatch
-      const result = types.project(source, path, rulePath ? (match ? "match" : "rule") : "strict")
-      if (result && rulePath) return result.filter((t) => t !== "undefined")
+      const required = facts.registry.requiredPaths.has(node)
+      const match =
+        path.length > 1 && (required || (isRuleCompareOrMatch(parent) && parent.isMatch))
+      const projected =
+        (root === "facts" || root === "event") &&
+        !rulePath &&
+        path.length &&
+        !resolvePatternBinding(node, root)
+      const result = types.project(
+        source,
+        path,
+        rulePath ? (match ? "match" : "rule") : projected ? "match" : "strict",
+      )
+      if (result && rulePath) {
+        const checked = scope.get(node.path)
+        if (checked || !result.includes("undefined")) return checked ?? result
+        const outer = outerValue(node)
+        // The selected-result contract checks each required path lazily.
+        if (
+          (required || operand) &&
+          isRuleArm(outer.$container) &&
+          outer.$container.result === outer
+        )
+          return result.filter((t) => t !== "undefined")
+        // Missing event alternatives get reachability-aware diagnostics.
+        // A declared optional path still has undefined on its own event.
+        if (required || operand) {
+          const origin = facts.inferred(node)
+          if (typeof origin === "string") {
+            const declared = facts.declarations(origin)
+            const selected = scope.get("event.type")?.[0]
+            if (selected && scope.get("event") === ruleEvent) {
+              const event = facts.events.find((e) => JSON.stringify(e.name) === selected)
+              if (event && !declared.get(event)?.includes("undefined") && declared.has(event))
+                return [...declared.values()].flat().filter((t) => t !== "undefined")
+            }
+            if (declared.size) return [...declared.values()].flat()
+          }
+        }
+        return result
+      }
+      // A legal path through the union can be wholly absent on this trigger.
+      if (!result && projected && root === "facts" && types.project(facts.shared, path, "match"))
+        return ["undefined"]
       if (!result) accept("error", `Unknown field '${node.path}'.`, { node, property: "path" })
       return result
     }
@@ -453,6 +509,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     node: ValueExpr,
     expected: TypeExpr | undefined,
     scope: Scope,
+    operand = false,
   ): ValueType | undefined {
     if (!node) return
     const actual = isLiteralValue(node)
@@ -461,24 +518,68 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
         ? ["null"]
         : isNumericExpression(node)
           ? numbers.check(node, scope === init || scope === staticScope, (value) =>
-              check(value, undefined, scope),
+              check(value, undefined, scope, true),
             )
-          : infer(node, scope)
-    if (actual && expected && !types.accepts(types.resolve(expected), actual)) {
+          : infer(node, scope, operand)
+    if (actual && expected) checkAssignment(node, actual, expected)
+    return actual
+  }
+
+  function checkAssignment(node: ValueExpr, actual: ValueType, expected: TypeExpr) {
+    const target = types.resolve(expected)
+    if (!types.accepts(target, actual)) {
+      const missing = actual.includes("undefined") && !types.accepts(target, ["undefined"])
       accept(
         "error",
-        `Value '${node.$cstNode?.text}' is not assignable to type '${expected.$cstNode?.text}'.`,
-        { node },
+        `Value '${node.$cstNode?.text}' is not assignable to type '${expected.$cstNode?.text}'.` +
+          (missing ? " It may be undefined. Check the value first or accept undefined here." : ""),
+        missing ? { node, code: "possibly-undefined" } : { node },
       )
     }
-    return actual
+  }
+
+  // Facts have already been captured. A positive check protects a later
+  // constructor in the same short-circuit condition, never a sibling arm.
+  function checkedFacts(expr: RuleExpr, scope: Scope): Scope {
+    expr = unwrapRule(expr)
+    if (isRuleBinaryExpr(expr) && expr.op === "and")
+      return checkedFacts(expr.right, checkedFacts(expr.left, scope))
+    if (!isRuleCompareOrMatch(expr) || scope.get("facts") !== facts.shared) return scope
+    const { subject, right, pattern } = expr
+    if (expr.compOp === "==" && right && scope.get("event") === ruleEvent) {
+      const [path, literal] = isLiteralValue(subject) ? [right, subject] : [subject, right]
+      if (isCallOrPathValue(path) && path.path === "event.type" && isLiteralValue(literal))
+        return new Map(scope).set(path.path, [literalType(literal.value)])
+    }
+    if (
+      !isCallOrPathValue(subject) ||
+      subject.isCall ||
+      !isConstructorPattern(pattern) ||
+      !["number", "boolean", "string"].includes(pattern.name)
+    )
+      return scope
+    const [root, ...path] = subject.path.split(".")
+    if (
+      !path.length ||
+      (root !== "facts" && (root !== "event" || scope.get("event") !== ruleEvent))
+    )
+      return scope
+    // Only the value of a fact itself is captured. Repeated projections
+    // can invoke a getter again, so keep their concrete payload types.
+    const actual = types.project(scope.get(root)!, path, "match")
+    if (!actual) return scope
+    const present = actual.filter((t) => t !== "undefined")
+    if (types.accepts([pattern.name], present)) return new Map(scope).set(subject.path, present)
+    return root === "facts" && path.length === 1
+      ? new Map(scope).set(subject.path, [pattern.name])
+      : scope
   }
 
   function condition(expr: RuleExpr, scope: Scope): Scope {
     expr = unwrapRule(expr)
     if (isRuleBinaryExpr(expr)) {
       condition(expr.left, scope)
-      condition(expr.right, scope)
+      condition(expr.right, expr.op === "and" ? checkedFacts(expr.left, scope) : scope)
     } else if (isRuleUnaryNot(expr)) condition(expr.operand, scope)
     else {
       const subject = check(expr.subject, undefined, scope)
@@ -492,18 +593,19 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     }
     return scope
   }
-  for (const fact of sortFactsTopologically(collectMachineFacts(machine)).ordered) {
+  for (const fact of facts.sorted.ordered) {
     const { name } = fact
     const expr = unwrapRule(fact.expr)
     if (isRuleCompareOrMatch(expr) && !expr.compOp && !expr.isMatch) {
       const type = check(expr.subject, undefined, rules) ?? ["any"]
       numbers.rememberFact(name, expr.subject, type)
-      facts.push({ name, type })
+      facts.add(name, type, expr.subject)
     } else {
       condition(expr, rules)
-      facts.push({ name, type: ["boolean"] })
+      facts.add(name, ["boolean"])
     }
   }
+  checkMissingEventFields(machine, facts, accept)
   for (const rule of machine.rulesets) {
     const returnType = rulesetReturnType(rule)
     const result = types.resolve(returnType)
@@ -551,14 +653,9 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     const scope = stateScope(call.$container)
     checkChildInputs(call, child, accept, (expr, expected) => check(expr, expected, scope))
   }
-  function checkAction(action: ActionCall, scope: Scope) {
-    const params = action.action.ref?.params
-    action.args.forEach((arg, i) => check(arg, params?.[i]?.type, scope))
-  }
-
   // Hooks can run during startup or timers, so even a field shared by every
   // public and internal event may be absent.
-  function hookEvent(): ValueType {
+  function mergedEvent(): ValueType {
     const payload = new Map<string, ValueType>()
     for (const section of machine.sections) {
       if (!isEventsSection(section) && !isInternalEventsSection(section)) continue
@@ -580,6 +677,47 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     ]
   }
   let hookPayload: ValueType | undefined
+
+  // Legacy host calls defer other type errors to TS. Check for missing
+  // values even when no newer feature has enabled full argument validation.
+  function checkSlot(
+    arg: ValueExpr,
+    expected: TypeExpr | undefined,
+    scope: Scope,
+    strict: boolean,
+  ) {
+    if (strict) return check(arg, expected, scope)
+    if (!isCallOrPathValue(arg) || !arg.path) return
+    if (arg.isCall) {
+      const ctor = resolveConstructor(types.declarations, arg.path)
+      arg.args.forEach((value, i) => checkSlot(value, ctor?.params[i]?.type, scope, false))
+      return
+    }
+    if (!expected) return
+    const [root, ...path] = arg.path.split(".")
+    const source = scope.get(root!)
+    // A direct state input argument has its own check below. Entry/exit and
+    // invoke still guard the availability of the triggering event at runtime.
+    if (!source || (root === "input" && outerValue(arg) === arg)) return
+    const actual =
+      source === hookPayload
+        ? [...facts.declarations(arg.path).values()].flat()
+        : types.project(source, path, "match")
+    if (
+      actual &&
+      (actual.includes("undefined") ||
+        types.resolve(expected).some((t) => typeof t !== "string" && "fields" in t))
+    )
+      checkAssignment(arg, actual, expected)
+    else if (!actual && root === "event" && types.project(ruleEvent, path, "match"))
+      checkAssignment(arg, ["undefined"], expected)
+  }
+
+  function checkAction(action: ActionCall, scope: Scope, strict: boolean) {
+    const params = action.action.ref?.params
+    const full = strict || !!action.kind || usesNumericValues(action)
+    action.args.forEach((arg, i) => checkSlot(arg, params?.[i]?.type, scope, full))
+  }
 
   type Edge = Assignment["$container"]
   function checkEdge(
@@ -620,14 +758,20 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
 
     if (isChoiceState(edge)) {
       choices.push(edge)
-      if (!edge.selector.includes(".")) scope.set("facts", [{ fields: facts }])
+      if (!edge.selector.includes(".")) {
+        const incoming = facts.triggers.get(edge)
+        scope.set(
+          "facts",
+          incoming ? [...incoming].flatMap((t) => facts.forTrigger(t)) : facts.shared,
+        )
+      }
       return checkArms(edge.arms, checkChoice(edge, machine, scope.get("ctx")!, types, accept))
     }
     if (isMatchTransitionBody(edge)) {
       const rule = edge.ruleset.ref
       const subject = rule ? selectorResult(rule, types) : ["any"]
       if (rule) checkCoverage(edge, subject, types, accept)
-      scope.set("facts", [{ fields: facts }])
+      scope.set("facts", event ? facts.forTrigger(event) : facts.shared)
       return checkArms(edge.arms, subject)
     }
     const checkCalls =
@@ -635,10 +779,11 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       strictTransitions ||
       isCompletionTransition(edge) ||
       (isInvokeBranch(edge) && !!edge.$container.child)
-    if (edge.guard && (checkCalls || usesNumericValues(edge.guard))) {
+    if (edge.guard) {
+      const full = checkCalls || usesNumericValues(edge.guard)
       for (const call of AstUtils.streamAst(edge.guard).filter(isGuardCall)) {
         const params = call.guard.ref?.params
-        call.args.forEach((arg, i) => check(arg, params?.[i]?.type, scope))
+        call.args.forEach((arg, i) => checkSlot(arg, params?.[i]?.type, scope, full))
       }
     }
     if (isInvokeBranch(edge) && edge.selector) {
@@ -662,8 +807,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     // 'context' is reserved. A pattern can bind the 'ctx' shorthand.
     const localCtx = scope.get("context")!
     if (!isChoiceArm(edge)) {
-      for (const action of edge.actions)
-        if (checkCalls || action.kind || usesNumericValues(action)) checkAction(action, scope)
+      for (const action of edge.actions) checkAction(action, scope, checkCalls)
     }
     const written = new Map<string, ValueType>()
     for (const node of edge.assignments) {
@@ -696,20 +840,17 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
   entry.initialArgs(machine, checkInitial)
   for (const node of AstUtils.streamAllContents(machine)) {
     if (isCompoundState(node)) entry.declaration(node)
-    if (
-      isActionCall(node) &&
-      isLifecycleHook(node.$container) &&
-      (checkOperations || node.kind || usesNumericValues(node))
-    ) {
+    if (isActionCall(node) && isLifecycleHook(node.$container)) {
       const scope = stateScope(node.$container.$container)
-      scope.set("event", (hookPayload ??= hookEvent()))
-      checkAction(node, scope)
+      scope.set("event", (hookPayload ??= mergedEvent()))
+      checkAction(node, scope, checkOperations)
     }
-    if (isInvoke(node) && node.actor?.ref && (checkOperations || usesNumericValues(node))) {
+    if (isInvoke(node) && node.actor?.ref) {
       const scope = stateScope(node.$container)
-      scope.set("event", (hookPayload ??= hookEvent()))
+      scope.set("event", (hookPayload ??= mergedEvent()))
       const params = node.actor.ref.params
-      node.args.forEach((arg, i) => check(arg, params[i]?.type, scope))
+      const full = checkOperations || usesNumericValues(node)
+      node.args.forEach((arg, i) => checkSlot(arg, params[i]?.type, scope, full))
     }
     if (isCompoundState(node) || isRegion(node)) entry.initialArgs(node, checkInitial)
     if (

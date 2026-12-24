@@ -26,7 +26,8 @@ function $field(obj:unknown,key:string):unknown {
   return typeof obj==="object" && obj!==null && globalThis.Object.hasOwn(obj,key)
     ? globalThis.Reflect.get(obj,key) : undefined
 }
-function $required<T>(value:T|undefined,label:string):T {
+function $required<T>(value:T,label:string):globalThis.Exclude<T, undefined>
+function $required(value:unknown,label:string):unknown {
   if(value===undefined) throw new globalThis.TypeError("Missing required value: "+label)
   return value
 }

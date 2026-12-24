@@ -307,8 +307,7 @@ function stateConfig(
     sections.push(
       'type: "choice"',
       `choice: (${scope.params("{ type: string }", true)}) => {
-${normalizeEvent}
-${emitChoice(machine, state, types, render)}
+${emitChoice(machine, state, types, render, normalizeEvent)}
 }`,
     )
   }

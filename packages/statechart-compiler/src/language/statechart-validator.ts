@@ -1,7 +1,6 @@
 import { checkDuration, checkNumberLiteral } from "./numeric-validation.js"
 import { builtinVariant } from "./builtin-adt.js"
 import { checkErrorBinding } from "./error-binding.js"
-import { checkMissingEventFields } from "./missing-event-field.js"
 import { checkRulesetGuard } from "./ruleset-guard.js"
 import { childInvoke } from "./child-invokes.js"
 import { builtinTypeArity } from "./value-types.js"
@@ -107,7 +106,6 @@ export function registerValidationChecks(services: StatechartServices): void {
       checkOperations,
       validator.checkMachineHasInitial,
       validator.checkEventFields,
-      checkMissingEventFields,
       validator.checkRulesetNames,
       validator.checkUniqueStateNames,
       validator.checkUnreachableTopStates,

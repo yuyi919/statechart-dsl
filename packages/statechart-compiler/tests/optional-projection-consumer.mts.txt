@@ -1,0 +1,142 @@
+import assert from "node:assert/strict"
+import { createActor, toPromise } from "xstate"
+import { Effect } from "effect"
+import { createEffectActor, join, send } from "@xstate/effect"
+import {
+  implementProjection, implementViaChoice, implementMixed, implementCompletion,
+  implementCrossRegion, implementResume,
+} from "./src/index.js"
+import {
+  implementProjectionEffect, implementViaChoiceEffect, implementMixedEffect, implementCompletionEffect,
+  implementCrossRegionEffect, implementResumeEffect,
+} from "./src/effect.js"
+import { rulesProjection, Option, Wrap } from "./src/rules.js"
+
+const input = { context: {}, event: { type: "A" as const, row: { n: 7 } } }
+if (false) {
+  // @ts-expect-error the public fact still covers events without row
+  const n: number = rulesProjection.computeFacts(input).n
+  // @ts-expect-error traces retain the same public union
+  const copy: number = rulesProjection.evalRule_takeWithTrace(input).facts.copy
+  // @ts-expect-error public callers still need the entire payload
+  rulesProjection.evalRule_take({ context: {}, event: { type: "A" } })
+}
+const trace = rulesProjection.evalRule_takeWithTrace(input)
+const publicN: number | undefined = trace.facts.copy
+const publicOption: Option<number | undefined> = trace.facts.some
+assert.equal(publicN, 7)
+assert.deepEqual(publicOption, Option.Some(7))
+assert.deepEqual(trace.facts, { row: input.event.row, n: 7, copy: 7, memo: undefined, guarded: true, some: Option.Some(7), wrapped: Wrap(Option.Some(7)) })
+assert.deepEqual(trace.matchedArms.map(a => a.ruleId), ["take#0"])
+const missing = rulesProjection.evalRule_readWithTrace({ context: {}, event: { type: "B" } })
+assert.deepEqual(missing.facts.some, Option.Some(undefined))
+assert.deepEqual(missing.facts.wrapped.value, Option.Some(undefined))
+assert.equal(missing.facts.guarded, false)
+assert.equal(missing.value, false)
+assert.equal(rulesProjection.evalRule_read(input), true)
+
+for (const target of ["pure", "effect"]) {
+  // A completion's output belongs to the immediate onDone match only.
+  // Both declared event kinds retain their payload through the same choice.
+  for (const [event, expected] of [
+    [{ type: "LOAD" }, undefined],
+    [{ type: "MATCH" }, undefined],
+    [{ type: "FAIL" }, undefined],
+    [{ type: "PROBE" }, false],
+    [{ type: "GO", output: true, error: true }, true],
+    [{ type: "RAISE" }, true],
+  ] as const) {
+    if (target === "pure") {
+      const actors = { load: async () => "abc", reject: async () => { throw new Error("failed") } }
+      const actor = createActor(implementCompletion({ actors })).start()
+      actor.send(event)
+      await toPromise(actor)
+      assert.equal(actor.getSnapshot().value, "Done")
+      assert.deepEqual(actor.getSnapshot().context, { seen: expected, problem: expected }, event.type)
+    } else {
+      await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+        const actors = { load: () => Effect.succeed("abc"), reject: () => Effect.fail(new Error("failed")) }
+        const actor = yield* createEffectActor(implementCompletionEffect({ actors }))
+        yield* send(actor, event)
+        yield* join(actor)
+        assert.equal(actor.getSnapshot().value, "Done")
+        assert.deepEqual(actor.getSnapshot().context, { seen: expected, problem: expected }, event.type)
+      })))
+    }
+  }
+
+  const back = { type: "BACK", n: 19 } as const
+  const stop = { type: "STOP" } as const
+  const restore = [{ type: "GO", n: 7 }, { type: "LEAVE" }, back, stop] as const
+  const go = { type: "GO" as const, ok: true }
+  if (target === "pure") {
+    const cross = createActor(implementCrossRegion({})).start()
+    cross.send(back)
+    cross.send(stop)
+    await toPromise(cross)
+    assert.equal(cross.getSnapshot().context.n, 19)
+    const resume = createActor(implementResume({})).start()
+    for (const step of restore) resume.send(step)
+    await toPromise(resume)
+    assert.equal(resume.getSnapshot().context.n, 19)
+    const actor = createActor(implementViaChoice({})).start()
+    actor.send(go)
+    actor.send(go)
+    await toPromise(actor)
+    assert.equal(actor.getSnapshot().context.seen, true)
+    assert.equal(actor.getSnapshot().value, "Done")
+    const mixed = createActor(implementMixed({})).start()
+    await toPromise(mixed)
+    assert.equal(mixed.getSnapshot().context.seen, undefined)
+  } else {
+    await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+      const cross = yield* createEffectActor(implementCrossRegionEffect({}))
+      yield* send(cross, back)
+      yield* send(cross, stop)
+      yield* join(cross)
+      assert.equal(cross.getSnapshot().context.n, 19)
+      const resume = yield* createEffectActor(implementResumeEffect({}))
+      for (const step of restore) yield* send(resume, step)
+      yield* join(resume)
+      assert.equal(resume.getSnapshot().context.n, 19)
+      const actor = yield* createEffectActor(implementViaChoiceEffect({}))
+      yield* send(actor, go)
+      yield* send(actor, go)
+      yield* join(actor)
+      assert.equal(actor.getSnapshot().context.seen, true)
+      assert.equal(actor.getSnapshot().value, "Done")
+      const mixed = yield* createEffectActor(implementMixedEffect({}))
+      yield* join(mixed)
+      assert.equal(mixed.getSnapshot().context.seen, undefined)
+    })))
+  }
+  for (const route of ["present", "empty", "absent"]) {
+    let reads = 0
+    const seen: [number, string | undefined][] = []
+    const actions = {
+      show(n: number, memo: string | undefined) { seen.push([n, memo]) },
+      check(n: Option<number>) { assert.deepEqual(n, Option.Some(7)) },
+    }
+    const row = route === "empty" ? { n: 7, memo: "" } : { n: 7 }
+    const a = { type: "A" as const, get row() { reads++; return row } }
+    const b = { type: "B" as const }
+    const expected = route === "absent" ? "Skipped" : "Done"
+    if (target === "pure") {
+      const actor = createActor(implementProjection({ actions })).start()
+      if (route !== "absent") actor.send(a)
+      actor.send(b)
+      await toPromise(actor)
+      assert.equal(actor.getSnapshot().value, expected)
+    } else {
+      await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+        const actor = yield* createEffectActor(implementProjectionEffect({ actions }))
+        if (route !== "absent") yield* send(actor, a)
+        yield* send(actor, b)
+        yield* join(actor)
+        assert.equal(actor.getSnapshot().value, expected)
+      })))
+    }
+    assert.equal(reads, route === "absent" ? 0 : 1)
+    assert.deepEqual(seen, route === "absent" ? [[0, undefined]] : [[7, row.memo], [7, "B"]])
+  }
+}

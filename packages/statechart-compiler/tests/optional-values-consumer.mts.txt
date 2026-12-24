@@ -1,0 +1,59 @@
+import assert from "node:assert/strict"
+import { createActor, toPromise } from "xstate"
+import { Effect } from "effect"
+import { createEffectActor, join, send } from "@xstate/effect"
+import { implementChecked, rulesChecked as pure } from "./src/index.js"
+import { implementCheckedEffect, rulesChecked as effect } from "./src/effect.js"
+import { Option, rulesNumeric, rulesMixedValue } from "./src/rules.js"
+
+for (const n of [undefined, "wrong", 0, 3]) {
+  const t = rulesMixedValue.evalRule_readWithTrace({ context: {}, event:{type:"A", row:{n}} })
+  assert.equal(t.facts.valid, typeof n === "number")
+  assert.equal(t.value, typeof n === "number")
+}
+assert.equal(rulesNumeric.evalRule_read({context:{},event:{type:"A",row:{n:7}}}),8)
+assert.equal(rulesNumeric.evalRule_read({context:{},event:{type:"B",row:{}}}),0)
+
+for (const row of [undefined, {}, { memo: undefined }, { memo: "" }, { memo: "ok" }]) {
+  const event = { type: "GO", payload: row ? { row } : {} } as const
+  const text = row?.memo
+  const present = text !== undefined
+  for (const rules of [pure, effect]) {
+    const trace = rules.evalRule_checkedWithTrace({ context: {}, event })
+    const optional: string | undefined = trace.facts.label
+    // @ts-expect-error An absent intermediate record or memo still produces undefined.
+    const required: string = trace.facts.label
+    assert.equal(optional, text)
+    assert.equal(trace.facts.saved.value, text)
+    assert.deepEqual(trace.value, present ? Option.Some(text) : Option.None)
+    assert.deepEqual(trace.matchedArms.map(arm => arm.ruleId), [present ? "checked#0" : "checked#1"])
+  }
+
+  for (const target of ["pure", "effect"]) {
+    const guarded: (string | undefined)[] = []
+    const shown: string[] = []
+    const observed: (string | undefined)[] = []
+    const guards = { blocked(value: string | undefined) { guarded.push(value); return false } }
+    const actions = {
+      show(value: string) { shown.push(value) },
+      observe(value: string | undefined) { observed.push(value) },
+    }
+    const state = present ? "Shown" : "Skipped"
+    if (target === "pure") {
+      const actor = createActor(implementChecked({ actions, guards })).start()
+      actor.send(event)
+      await toPromise(actor)
+      assert.equal(actor.getSnapshot().value, state)
+    } else {
+      await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+        const actor = yield* createEffectActor(implementCheckedEffect({ actions, guards }))
+        yield* send(actor, event)
+        yield* join(actor)
+        assert.equal(actor.getSnapshot().value, state)
+      })))
+    }
+    assert.deepEqual(guarded, [text])
+    assert.deepEqual(shown, present ? [text] : [])
+    assert.deepEqual(observed, [text])
+  }
+}
