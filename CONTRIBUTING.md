@@ -31,7 +31,9 @@ pnpm run verify
 | `examples/packages/effect-example/*`                                                                   | 修改 [Effect 模型和服务映射](examples/models/effect-checkout/)，运行 `pnpm exec vp run '@stateclause/effect-consumer#build:unit'`                                                                               |
 | `backlog/**/*.md`                                                                                      | 仅通过 [Backlog CLI](AGENTS.md#记录放在哪里) 的 `draft create`、`draft edit`、`task create`、`task edit` 等命令写入，用 `view` 回读。构建不会刷新这些记录                                                       |
 
-两个示例包的源码、清单、构建配置和 `.stateclause.json` 均由 `emit-pkg` 与 `vp pack` 管理。摘要冲突时按[旧目录升级说明](docs/EMIT-PKG.md#默认排版与旧目录升级)处理。VS Code 扩展打包时复制编译器的 TextMate 语法。
+生成任务先由 Langium 校验文法。产物使用 `production` 模式，避免解析器的调试日志混入 CLI JSON 或语言服务协议。随后[扩展脚本](packages/statechart-compiler/scripts/extend-textmate.mjs)为 TextMate 补上数字与四则运算符，注释优先于除号。VS Code 扩展打包时复制这份语法。
+
+两个示例包的源码、清单、构建配置和 `.stateclause.json` 均由 `emit-pkg` 与 `vp pack` 管理。摘要冲突时按[旧目录升级说明](docs/EMIT-PKG.md#默认排版与旧目录升级)处理。
 
 ### 手工维护
 

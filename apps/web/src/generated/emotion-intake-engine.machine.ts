@@ -27,6 +27,19 @@ function $required<T>(value: T | undefined, label: string): T {
   return value
 }
 
+function $finite<T extends number>(value: T, at: string): T
+function $finite(value: unknown, at: string): number
+function $finite(value: unknown, at: string): number {
+  if (typeof value !== "number" || !globalThis.Number.isFinite(value))
+    throw new globalThis.RangeError("Expected a finite number at " + at)
+  return value === 0 ? 0 : value
+}
+
+function $numericResult<T>(value: T, at: string): T
+function $numericResult(value: unknown, at: string): unknown {
+  return typeof value === "number" ? $finite(value, at) : value
+}
+
 type $Trace<T, A, F> = {
   ruleset: string
   strategy: "first" | "sum" | "max" | "collect"
@@ -207,7 +220,9 @@ type $EmotionIntakeEngineRuleInput = {
 }
 export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
   function computeFacts({ context, event }: $EmotionIntakeEngineRuleInput) {
-    const $fact$isHostile = $field(event, "kind") === "insult" || $field(event, "kind") === "threat"
+    const $fact$isHostile =
+      ($field(event, "kind") as unknown) === "insult" ||
+      ($field(event, "kind") as unknown) === "threat"
     const $fact$isIntense = ((a: unknown, b: unknown) =>
       typeof a === "string" && typeof b === "string"
         ? a >= b
@@ -221,7 +236,8 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         ? a >= b
         : globalThis.Number(a) >= globalThis.Number(b))($field(context, "fatigue"), 65)
     const $fact$isPositive =
-      $field(event, "kind") === "praise" || $field(event, "kind") === "apology"
+      ($field(event, "kind") as unknown) === "praise" ||
+      ($field(event, "kind") as unknown) === "apology"
     const $fact$escalated =
       globalThis.Boolean($fact$isHostile) && globalThis.Boolean($fact$isIntense)
     return {
@@ -244,8 +260,10 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
     const facts = computeFacts({ context, event })
     const $base = { ruleset: "arousalDelta", strategy: "sum", facts } as const
     const $matched: $Arm<number>[] = []
+    let $aggregate = 0
     if (globalThis.Boolean($field(facts, "isHostile"))) {
-      const $result: number = 25
+      const $result: number = $finite(25, "line 48, offset 1064 (arousalDelta#0)")
+      $aggregate = $finite($aggregate + $result, "line 48, offset 1064 (arousalDelta#0)")
       $matched.push({
         armIndex: 0,
         ruleId: "arousalDelta#0",
@@ -255,7 +273,8 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (globalThis.Boolean($field(facts, "isIntense"))) {
-      const $result: number = 15
+      const $result: number = $finite(15, "line 49, offset 1129 (arousalDelta#1)")
+      $aggregate = $finite($aggregate + $result, "line 49, offset 1129 (arousalDelta#1)")
       $matched.push({
         armIndex: 1,
         ruleId: "arousalDelta#1",
@@ -265,7 +284,8 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (globalThis.Boolean($field(facts, "isLowTrust"))) {
-      const $result: number = 10
+      const $result: number = $finite(10, "line 50, offset 1194 (arousalDelta#2)")
+      $aggregate = $finite($aggregate + $result, "line 50, offset 1194 (arousalDelta#2)")
       $matched.push({
         armIndex: 2,
         ruleId: "arousalDelta#2",
@@ -275,7 +295,8 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (globalThis.Boolean($field(facts, "isFatigued"))) {
-      const $result: number = 8
+      const $result: number = $finite(8, "line 51, offset 1259 (arousalDelta#3)")
+      $aggregate = $finite($aggregate + $result, "line 51, offset 1259 (arousalDelta#3)")
       $matched.push({
         armIndex: 3,
         ruleId: "arousalDelta#3",
@@ -294,19 +315,23 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
               ? a >= b
               : globalThis.Number(a) >= globalThis.Number(b))($binding$sev, 70)
         ) {
-          const $result: number = 12
+          const $result: number = $finite(12, "line 52, offset 1323 (arousalDelta#4)")
+          $aggregate = $finite($aggregate + $result, "line 52, offset 1323 (arousalDelta#4)")
           $matched.push({
             armIndex: 4,
             ruleId: "arousalDelta#4",
             wildcard: false,
-            bindings: { sev: $binding$sev },
+            bindings: {
+              sev: $numericResult($binding$sev, "line 52, offset 1323 (arousalDelta#4)"),
+            },
             result: $result,
           })
         }
       }
     }
     if (globalThis.Boolean($field(facts, "isPositive"))) {
-      const $result: number = -18
+      const $result: number = $finite(-18, "line 53, offset 1388 (arousalDelta#5)")
+      $aggregate = $finite($aggregate + $result, "line 53, offset 1388 (arousalDelta#5)")
       $matched.push({
         armIndex: 5,
         ruleId: "arousalDelta#5",
@@ -316,7 +341,8 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (!$matched.length) {
-      const $result: number = 0
+      const $result: number = $finite(0, "line 54, offset 1454 (arousalDelta#6)")
+      $aggregate = $finite($aggregate + $result, "line 54, offset 1454 (arousalDelta#6)")
       $matched.push({
         armIndex: 6,
         ruleId: "arousalDelta#6",
@@ -325,11 +351,7 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         result: $result,
       })
     }
-    return {
-      ...$base,
-      value: $matched.reduce((a, m) => a + globalThis.Number(m.result), 0),
-      matchedArms: $matched,
-    }
+    return { ...$base, value: $aggregate, matchedArms: $matched }
   }
   function evalRule_arousalDelta(input: $EmotionIntakeEngineRuleInput): number {
     return evalRule_arousalDeltaWithTrace(input).value
@@ -345,8 +367,10 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
     const facts = computeFacts({ context, event })
     const $base = { ruleset: "peakIntensity", strategy: "max", facts } as const
     const $matched: $Arm<number>[] = []
+    let $aggregate = 0
     if (globalThis.Boolean($field(facts, "isHostile"))) {
-      const $result: number = 85
+      const $result: number = $finite(85, "line 58, offset 1519 (peakIntensity#0)")
+      if (!$matched.length || $result > $aggregate) $aggregate = $result
       $matched.push({
         armIndex: 0,
         ruleId: "peakIntensity#0",
@@ -356,10 +380,11 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (globalThis.Boolean($field(facts, "isIntense"))) {
-      const $result: number = $required(
-        $field(event, "intensity"),
-        "peakIntensity#1 event.intensity",
+      const $result: number = $finite(
+        $required($field(event, "intensity"), "peakIntensity#1 event.intensity"),
+        "line 59, offset 1547 (peakIntensity#1)",
       )
+      if (!$matched.length || $result > $aggregate) $aggregate = $result
       $matched.push({
         armIndex: 1,
         ruleId: "peakIntensity#1",
@@ -369,7 +394,8 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (globalThis.Boolean($field(facts, "isPositive"))) {
-      const $result: number = 20
+      const $result: number = $finite(20, "line 60, offset 1588 (peakIntensity#2)")
+      if (!$matched.length || $result > $aggregate) $aggregate = $result
       $matched.push({
         armIndex: 2,
         ruleId: "peakIntensity#2",
@@ -379,7 +405,8 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (!$matched.length) {
-      const $result: number = 10
+      const $result: number = $finite(10, "line 61, offset 1617 (peakIntensity#3)")
+      if (!$matched.length || $result > $aggregate) $aggregate = $result
       $matched.push({
         armIndex: 3,
         ruleId: "peakIntensity#3",
@@ -388,16 +415,7 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         result: $result,
       })
     }
-    return {
-      ...$base,
-      value: $matched.length
-        ? $matched.reduce(
-            (a, m) => (globalThis.Number(m.result) > a ? globalThis.Number(m.result) : a),
-            globalThis.Number($matched[0]!.result),
-          )
-        : 0,
-      matchedArms: $matched,
-    }
+    return { ...$base, value: $aggregate, matchedArms: $matched }
   }
   function evalRule_peakIntensity(input: $EmotionIntakeEngineRuleInput): number {
     return evalRule_peakIntensityWithTrace(input).value
@@ -519,7 +537,9 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
                 armIndex: 0,
                 ruleId: "evaluateTrigger#0",
                 wildcard: false,
-                bindings: { sev: $binding$sev },
+                bindings: {
+                  sev: $numericResult($binding$sev, "line 75, offset 1970 (evaluateTrigger#0)"),
+                },
                 result: $result,
               },
             ],
@@ -547,7 +567,10 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
     if (globalThis.Boolean($field(facts, "isIntense"))) {
       const $result: EmotionTrigger = /*#__PURE__*/ $new$EmotionTrigger.Frustration(
         "high_intensity",
-        $required($field(event, "intensity"), "evaluateTrigger#2 event.intensity"),
+        $numericResult(
+          $required($field(event, "intensity"), "evaluateTrigger#2 event.intensity"),
+          "line 77, offset 2186 (evaluateTrigger#2)",
+        ),
       )
       return {
         ...$base,
@@ -580,7 +603,10 @@ export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       }
     }
     {
-      const $result: EmotionTrigger = $new$EmotionTrigger.Calm
+      const $result: EmotionTrigger = $numericResult(
+        $new$EmotionTrigger.Calm,
+        "line 79, offset 2413 (evaluateTrigger#4)",
+      )
       return {
         ...$base,
         value: $result,

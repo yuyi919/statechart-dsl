@@ -66,7 +66,8 @@ const moduleSource = `newtype Keep = string
   newtype UnusedId = number
   error UnusedError(reason: string)
   machine Policy {
-    ruleset choose -> Option<UnusedId> { _ => Option.Some(UnusedId(1)) }
+    context { divisor: number = 1 }
+    ruleset choose -> Option<UnusedId> { _ => Option.Some(UnusedId(1 / ctx.divisor)) }
   }
   machine Gate {
     events { GO }
@@ -90,6 +91,7 @@ test("v6 keeps only the requested export across standalone and shared entry poin
   for (const entry of ["pure/src/index", "dual/src/index", "dual/src/effect", "dual/src/rules"]) {
     const code = await bundle(root, `export { Keep } from "./${entry}.ts"`)
     expect(code, entry).toContain("Keep")
+    expect(code, entry).not.toMatch(/Expected a finite number|Division by zero/)
     expect(code, entry).not.toMatch(/UnusedId|UnusedError|Option|WeakSet|xstate\.after|rulesPolicy/)
   }
 })
@@ -113,7 +115,11 @@ test("bundled machines still validate bindings, register children and enqueue ac
     const actor = createActor(gate).start()
     actor.send({ type: "GO" })
     actor.stop()
-    const some = rulesPolicy.evalRule_choose({ context: {}, event: { type: "GO" } })
+    // A discarded result may still throw while computing constructor arguments.
+    assert.throws(() => {
+      rulesPolicy.evalRule_choose({ context: { divisor: 0 }, event: { type: "GO" } })
+    }, /Division by zero/)
+    const some = rulesPolicy.evalRule_choose({ context: { divisor: 1 }, event: { type: "GO" } })
     console.log(JSON.stringify([seen, some.value.value]))
   `,
   )

@@ -1,3 +1,4 @@
+import { StatechartDocumentValidator } from "./statechart-document-validator.js"
 import { ErrorBindingCodeActions } from "./error-binding.js"
 import { StatechartCompletionProvider } from "./statechart-completion.js"
 import { ModuleDocumentBuilder } from "./module-symbols.js"
@@ -45,6 +46,7 @@ export const StatechartModule: Module<
     ScopeProvider: (services) => new StatechartScopeProvider(services),
   },
   validation: {
+    DocumentValidator: (services) => new StatechartDocumentValidator(services),
     StatechartValidator: () => new StatechartValidator(),
   },
 }

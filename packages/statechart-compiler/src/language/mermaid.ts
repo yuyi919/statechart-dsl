@@ -1,5 +1,6 @@
+import { unwrapRule } from "./numeric.js"
+import { renderLiteral } from "./render-type.js"
 import {
-  isBooleanLiteral,
   isChoiceState,
   isCompoundState,
   isConstructorPattern,
@@ -12,7 +13,6 @@ import {
   isLiteralPattern,
   isMatchTransitionBody,
   isNamedPatternArg,
-  isNumberLiteral,
   isParallelState,
   isRecordPattern,
   isStringLiteral,
@@ -25,7 +25,6 @@ import {
   type CompletionTransition,
   type AfterTransition,
   type ValueExpr,
-  type Literal,
   type Machine,
   type Pattern,
   type RuleExpr,
@@ -222,10 +221,16 @@ function edgeLabel(edge: Edge): string {
 
 function valueLabel(output: ValueExpr): string {
   switch (output.$type) {
+    case "Arithmetic":
+      return `${valueLabel(output.left)} ${output.op} ${valueLabel(output.right)}`
+    case "Group":
+      return `(${conditionLabel(output.nested)})`
+    case "Negated":
+      return `-${valueLabel(output.operand)}`
     case "NullValue":
       return "null"
     case "LiteralValue":
-      return isStringLiteral(output.value) ? "string" : renderLiteralText(output.value)
+      return isStringLiteral(output.value) ? "string" : renderLiteral(output.value)
     case "CallOrPathValue":
       return output.isCall ? `${output.path}(...)` : output.path
   }
@@ -239,6 +244,7 @@ function armLabel(arm: MatchArm | ChoiceArm): string {
 
 // Use the AST so comments, newlines and arbitrary value strings stay out of edge labels.
 function conditionLabel(expr: RuleExpr): string {
+  expr = unwrapRule(expr)
   switch (expr.$type) {
     case "RuleBinaryExpr":
       return `(${conditionLabel(expr.left)} ${expr.op} ${conditionLabel(expr.right)})`
@@ -260,7 +266,7 @@ function patternLabel(pattern: Pattern): string {
   if (isWildcardPattern(pattern)) return "_"
   if (isLiteralPattern(pattern)) {
     if (pattern.isNull) return "null"
-    return pattern.value ? renderLiteralText(pattern.value) : "?"
+    return pattern.value ? renderLiteral(pattern.value) : "?"
   }
   if (isRecordPattern(pattern)) {
     const fields = pattern.fields.map((f) =>
@@ -277,11 +283,4 @@ function patternLabel(pattern: Pattern): string {
     return `${pattern.name}(${args.join(", ")})`
   }
   return "?"
-}
-
-function renderLiteralText(lit: Literal): string {
-  if (isStringLiteral(lit)) return JSON.stringify(lit.value)
-  if (isNumberLiteral(lit)) return lit.negative ? `-${lit.value}` : String(lit.value)
-  if (isBooleanLiteral(lit)) return lit.value
-  return "undefined"
 }

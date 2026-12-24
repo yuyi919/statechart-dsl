@@ -18,7 +18,7 @@ export const StatechartLanguageMetaData = {
   languageId: "statechart",
   fileExtensions: [".sc"],
   caseInsensitive: false,
-  mode: "development",
+  mode: "production",
 } as const satisfies LanguageMetaData
 
 export const StatechartGeneratedSharedModule: Module<

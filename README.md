@@ -48,6 +48,8 @@ node "$demo/run.ts"
 
 [支付状态](examples/models/features/payment-status.sc)演示两种数据的区别。失败原因通过 `Failed(event.reason)` 传入，离开该状态后失效。凭据由 `assign` 写入共享上下文，`Settled where { receipt: string }` 要求进入时已有字符串凭据。参见[机器与状态数据术语](docs/GLOSSARY.md)和[状态输入与约束](docs/DSL-SYNTAX.md#状态输入与-typestate-约束)。
 
+[完整语法示例](examples/models/features/full-syntax-tour.sc)的 `scoreDelta` 用 `(event.score + level) / 2 - level` 计算调整量。升级旧规则时，从第二臂起在每个条件前补 `|`。首臂与兜底 `_` 前仍可省略。见[数值表达式](docs/DSL-SYNTAX.md#数值表达式)与[分臂迁移](docs/DSL-SYNTAX.md#带值规则的分臂迁移)。
+
 [费用审核](examples/models/features/expense-review.sc)先用组合守卫检查锁定状态和凭证，再用 `[ruleset needsReview]` 判断是否超限。见[转移守卫](docs/DSL-SYNTAX.md#转移守卫)。
 
 [库存预留](examples/models/features/stock-reservation.sc)用 `onDone -> match event.output` 直接处理查询结果。模式命中后还可以用 `where` 筛选，如只接受不超过可用库存的数量。见[调用结果与分支条件](docs/DSL-SYNTAX.md#调用结果与分支条件)。
@@ -117,7 +119,7 @@ Playground 默认展示交通灯。在「更多示例」中选择「雾港回声
 
 </details>
 
-Web 用生成的机器创建 XState Actor。机器处理事件时用 `assign` 保存每条 `Option<string>` 线索。`progress` 用 [`strategy count`](docs/DSL-SYNTAX.md#计数策略-count) 统计匹配 `Some` 的线索数，开门和发信号分别检验电文、海图。`objective` 根据已收集的证据更新目标和提示，三个终态直接输出含标题和正文的 `JournalEntry.Ending`。当前表达式不支持用 `+` 累加数字或拼接频率，`decode` 核实两条线索后直接比较输入的字符串。玩家根据吃水与海图选航道，模型判定结局。
+Web 用生成的机器创建 XState Actor。机器处理事件时用 `assign` 保存每条 `Option<string>` 线索。`progress` 用 [`strategy count`](docs/DSL-SYNTAX.md#计数策略-count) 统计匹配 `Some` 的线索数，开门和发信号分别检验电文、海图。`objective` 根据已收集的证据更新目标和提示，三个终态直接输出含标题和正文的 `JournalEntry.Ending`。`decode` 核实两条线索后直接比较输入的频率字符串。`+` 仅用于[数值运算](docs/DSL-SYNTAX.md#数值表达式)，不能拼接字符串。玩家根据吃水与海图选航道，模型判定结局。
 
 ## 试用支付查询
 
@@ -160,7 +162,7 @@ node packages/statechart-compiler/dist/cli/main.mjs coverage examples/models/bas
 - `check <file>` 解析并静态校验，不生成文件。`generate <file> -d <outDir> --mermaid --impl` 输出 XState TypeScript、Mermaid 图和实现骨架，已有的 `.impl.ts` 会保留。单文件或目录 `generate` 只要选中了调用子机的父机，就会在写入前整体报错并提示改用 `emit-pkg`。仍可单独生成没有子机调用的文件。
 - 支付示例的 Mermaid 转移标签列出 `assign` 写入的字段，终态连到结束节点的边标注 `output`。同一转移的动作读取旧上下文，目标态的 `entry` 和终态输出读取更新后的值。见[赋值时序](docs/DSL-SYNTAX.md#机器输入上下文赋值与终态输出)。
 - `validate` 返回诊断，`outline` 列出顶层状态及类型。每台机器的 [`structure` 报告](CONTRIBUTING.md#读取结构投影)说明能否交给 XState 的纯数据 CLI 验证，并列出需要的宿主实现。普通叶状态为 `atomic`，含子状态的普通状态为 `compound`，路由、并行态和终态分别为 `choice`、`parallel` 和 `final`。
-- `eval -i` 接受 JSON 或 `@input.json`。顶层仅允许 `context`、`event` 两个可选对象。脚本里的 `ctx.trust` 对应输入的 `context.trust`。省略 `-r` 会求值全部规则集。
+- `eval -i` 接受 JSON 或 `@input.json`。顶层仅允许 `context`、`event` 两个可选对象。脚本里的 `ctx.trust` 对应输入的 `context.trust`。省略 `-r` 会求值全部规则集。动态除零或数值溢出时，`eval --json` 返回 `ok: false` 和 `error`，以非零状态退出。见[数值求值错误](docs/SEMANTICS.md#有限数与求值错误)。
 - `coverage` 分别统计规则条件与宿主守卫中的取反。`!` 对应 `RuleUnaryBang` 或 `GuardUnaryBang`，`not` 对应 `RuleUnaryNot` 或 `GuardUnaryNot`。
 
 ## 迁移到 XState v6

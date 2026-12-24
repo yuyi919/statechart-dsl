@@ -6,8 +6,8 @@ You write valid, idiomatic **StateClause (`.sc`)** programs that parse cleanly w
 
 - Comments: `// line comment` and `/* block comment */`.
 - Identifiers: `/[_a-zA-Z][\w_]*/` (ASCII only; no Chinese/Unicode identifiers, no hyphens).
-- Numbers: **integers only** (`0`, `42`, `-18`). **Decimals/floats like `0.5` or `1.5` are syntax errors.** Scale scores to integers (e.g. `0..100`).
-- Durations: `<int>(ms|s|m|h)` with no space (e.g. `500ms`, `4s`, `2m`, `1h`).
+- Use finite integer or decimal literals such as `0`, `-18`, `0.5` and `-1.25`. Put digits on both sides of the decimal point. No exponents or digit separators such as `1_000`.
+- Durations use unsigned integer digits immediately followed by `ms`, `s`, `m` or `h`. Write half a second as `500ms`.
 - Booleans: `true`, `false`. Strings: `"..."` or `'...'`. Null: `null`.
 - Reserved words and symbols include `machine`, `data`, `newtype`, `type`, `context`, `events`, `actions`, `guards`, `actors`, `facts`, `ruleset`, `initial`, `state`, `parallel`, `region`, `final`, `entry`, `exit`, `on`, `after`, `invoke`, `onDone`, `onError`, `match`, `is`, `where`, `and`, `or`, `not`, `null`, `true`, `false`, and `_`.
 - `strategy`, `first`, `collect`, `sum`, `max`, and `count` are contextual keywords. You can use them as names, as in `actions { log first }` or `ruleset max strategy first -> number { _ => ctx.first }` with a numeric context field named `first`. Keep `event.type` for the event tag and `facts.name` for derived facts.
@@ -34,7 +34,7 @@ data Decision {
 - Supply one argument for `Option`, `Promise`, `PromiseLike`, `Array`, `ReadonlyArray`, `Set`, `ReadonlySet`, `Partial`, `Required`, `Readonly`, `NonNullable`, `Awaited`.
 - Supply two arguments for `Result`, `Record`, `Map`, `ReadonlyMap`, `Pick`, `Omit`, `Exclude`, `Extract`. Nested types like `Promise<Record<string, Money[]>>` are checked at every level. Previously accepted unknown names like `string2` and external names like `SDK.User` now fail validation.
 - Construct values with `UserId("u_1")`, `Decision.Approve`, `Decision.Review("check")`.
-- Never write `new Decision.Review(...)` or object literals `{ ... }` as values (`ValueExpr` supports literals, `null`, paths, and constructor calls only).
+- Use literals, paths, constructor calls or runtime numeric expressions as values. Avoid `new Decision.Review(...)`, object and array literals, arbitrary function calls, string concatenation and ternaries.
 
 ## 3. `machine` Body Order (Strict)
 
@@ -72,25 +72,31 @@ actors {
 - Reference context fields via `ctx.<field>`, event fields via `event.<param>`, and derived facts via `facts.<factName>`.
 - No commas between lines in `context`, `events`, `internalEvents`, `emitted`, `actions`, `guards`, `actors`, `delays`, `facts`, or `ruleset` arms.
 
-## 5. `facts` (Single-Pass Acyclic Derived Booleans)
+## 5. Numeric expressions and `facts`
+
+- In decreasing precedence use unary minus, `* /`, `+ -`, comparison or `is`, `not` or `!`, `and`, then `or`. Binary arithmetic associates left. Write `-ctx.n`, `-(ctx.n + 1)` or `ctx.n - (-1)`.
+- Compute in facts, conditions, branch `where`, rule results, `assign` values, transition target arguments, call arguments and final `output`. Only numbers can be grouped in value positions. Boolean grouping belongs in conditions. A host guard may take a numeric argument such as `[ok(1 / 2)]`. Keep selectors and duration slots free of arithmetic.
+- Numeric patterns and literal types take literals only. Negative decimals are valid there, in `initial` arguments and in `context` defaults. Keep arithmetic and numeric groups out of both initializers, even inside constructors.
+- Arithmetic requires finite IEEE 754 double-precision numbers. No coercion. Normalize `-0` to `0`. Non-finite literals and statically known zero divisors fail validation. At runtime a zero divisor, invalid operand or non-finite result stops evaluation. Guard division with `ctx.parts != 0 => ctx.total / ctx.parts`. Short-circuited operands and unselected results are skipped.
 
 ```sc
 facts {
   escalated = facts.isHostile and facts.isStrong
   isHostile = event.kind == "insult" or event.kind == "threat"
-  isStrong = event.intensity >= 70
+  isStrong = event.type == "STIMULUS" and event.intensity / 100 >= 0.7
 }
 ```
 
 - Declaration order does not matter (topologically sorted), **but cycles are errors**.
-- Facts can reference `ctx.*`, `event.*`, and other `facts.*`.
+- Facts can reference `ctx.*`, `event.*` and other `facts.*`. All facts run before the arms. Keep event-specific arithmetic behind a check as in `isStrong` so `RESET` skips the division.
+- In facts and rules, bind own fields named `__proto__`, `constructor` or `prototype` with a record pattern. Direct path access is an error.
 
 ## 6. `ruleset` & Strategies
 
 ```sc
 ruleset scoreDelta strategy sum -> number {
   | facts.isHostile => 25
-  | facts.isStrong  => 15
+  | facts.isStrong  => (event.intensity - 70) * 0.5
 }
 ruleset signalCount strategy count -> number {
   | facts.isHostile
@@ -102,20 +108,22 @@ ruleset needsReview -> boolean {
 }
 ```
 
+- In `first`, `collect`, `sum` and `max`, **put `|` before every condition after the first**. The first arm and the final `_` may omit it. Fix `missing-rule-arm-separator` at the intended branch boundary, e.g. `ctx.n > 0 => ctx.n | -1 == ctx.n => 2 _ => 0`. Newlines and comments cannot separate arms. Bars remain optional on each `match` or `choice` arm.
 - Strategies:
   - `first` (default when omitted): first matching arm wins.
   - `collect`: both `-> string` and `-> string[]` take string arms and produce a string array. Returns an array of all matching arm results (falls back to `_` only when no conditional arm matches).
   - `sum`: sums all matching numeric arm results (**return type MUST be `number`**).
   - `count` requires `-> number` and at least one condition. Write `| condition` for every arm. Only the first bar is optional. Never add `=>` or a top-level `_` fallback. Each matching occurrence contributes 1, including duplicates. A miss returns 0 with no matched arms. Patterns like `is Option.Some(_)` are valid. Use `sum` for weights or a custom fallback.
   - `max`: maximum of all matching numeric arm results (**return type MUST be `number`**).
-- Boolean operators: `or` < `and` < `!` / `not`, plus parentheses `(...)`.
+- Every `sum` and `max` contribution and each running sum must be finite. This also applies to numbers published in facts, rule results, trace bindings, final outputs and their constructor arguments. Dynamic numeric errors include a source location and the rule ID when available. CLI `eval --json` and browser `evalStatechartSource` report `ok: false` and `error`. The CLI exits nonzero. Generated rules throw without returning partial contributions or signaling an Actor business failure.
 - Comparisons: `==`, `!=`, `>=`, `<=`, `>`, `<`.
 - Pattern matching in rules: `<expr> is <Pattern> [where <RuleExpr>]`.
   - Patterns: `_`, literals / `null`, `{ field: pattern, shorthand }`, `Type.Variant(pos1, _)` or `Type.Variant(field: pattern)`.
-  - Keep a binding-producing `is` at the top of its rule arm. Write `event.t is Tone.Loud(n) where n > 1 => n`. An outer `and` or `or` loses that binding. Use separate arms for independent alternatives.
+  - A bare top-level `fee` cannot capture a number. Bind a payload with `Option.Some(fee)` or use record shorthand `{ fee }`. Put a nested test after a colon in a record pattern, e.g. `{ fee: 0 }`.
+  - Keep a binding-producing `is` at the top of its rule arm. Parentheses preserve bindings, as in `(event.t is Tone.Loud(n) where n > 1) => n`. An outer `and` or `or` loses that binding. Use separate arms for independent alternatives.
 - Prefer ending `first` with `_ => ...`. Omitting it warns on the ruleset, and evaluation throws on a miss. An explicit fallback is mandatory for a `first` rule used as a transition guard or `choice` selector.
 - `sum` and `collect` default to `0` and `[]`. A `max` without `_` warns and defaults to `0` on a miss, even for negative candidates. Choose a meaningful fallback or retain the warning for an empty `matchedArms` trace. Fallbacks never compete with actual hits. An explicit fallback adds a wildcard trace and no contribution.
-- For CLI `eval` supply `context` and `event` explicitly. Machine initializers do not run. Arm indexes start at 0. The first hit in `signalCount` above has ID `signalCount#0` if `facts.isHostile` is true.
+- For CLI `eval` supply `context` and `event` explicitly. Machine initializers do not run. Include both tags in ADT inputs, e.g. `{"_adt":"Option","_tag":"Some","value":3}`. Arm indexes start at 0. The first hit in `signalCount` above has ID `signalCount#0` if `facts.isHostile` is true.
 - With `A(n: number)` and `B`, guard a required result using `event.type == "A" => event.n` and a fallback. A provably missing field warns at the rule read. If a specific transition using `[ruleset ...]` is guaranteed to hit that read without the field, the guard reference is an error. Returning a missing required value throws, even through copied facts or `Option.Some(event.n)`.
 - Avoid reserved ruleset names `rule_contribution` and names starting with `fact_`. Use `event.type` or declared parameters. Invoke branches also expose `event.output` in `onDone` and `event.error` in `onError`.
 
@@ -142,7 +150,8 @@ state idle {
 - Every `data` ADT variant returned by a `ruleset` MUST be covered in `on EVENT -> match <ruleset>` (unless a wildcard `| _ => ...` arm is present).
 - Event `match`, invocation success `match` and `choice` accept `Pattern where condition => Target`. Read the selector once. Check the pattern first, then the condition. On false, try the next arm. The pattern binds only inside that arm's condition and right side. Bindings from a nested `is` stay inside its own `where`.
 - Only unconditional arms prove coverage. Supply an unguarded fallback or cover all cases without conditions. Even `_ where ...` needs a later alternative.
-- In a `match` arm, action arguments may use literals, pattern bindings, local state parameters via `input.*`, `ctx`, `event` or declared constructors. Only a ruleset selector provides `facts`. The validator rejects unbound roots.
+- In a `match` arm, action arguments may use literals, numeric expressions, pattern bindings, local state parameters via `input.*`, `ctx`, `event` or declared constructors. Only a ruleset selector provides `facts`. The validator rejects unbound roots.
+- In `-> Review(ctx.total / 2) / log, audit(ctx.total)` the first slash divides and the second begins one comma-separated action list. Never write `/ log / audit`.
 - `final <name>` has NO `{ ... }` body.
 - Do not use semicolons. Set an initial state for nonempty regions and compound states with multiple children. A rules-only machine needs no initial state. A compound state with one parameterless child can omit it. Prefer writing it explicitly before hooks, transitions, invokes and children.
 
@@ -569,8 +578,8 @@ machine OrderCheck {
 
 ## 16. Common Mistakes to Avoid
 
-1. **No floats**: write `intensity: number = 75`, never `0.75`.
-2. **No arithmetic expressions** (`ctx.x + 1` is not in the grammar): use `ruleset strategy sum` for additive scoring.
+1. Keep defaults static. Initialize with `context { x: number = -0.5 }` and update on a transition with `assign { x = ctx.x + 1 }`.
+2. Separate later rule conditions with `|`, even across lines. Use `sum` for multiple contributions and `count` for unweighted hits.
 3. **No unreferenced/undeclared actions, guards, events, or states**: declare every symbol in its section before using it.
 4. **No duplicate state, event, fact, or ruleset names** within the same machine.
 5. **No `sum`/`max`/`count` ruleset returning non-`number`** (e.g. `-> string` or `-> Mood` is a static error).

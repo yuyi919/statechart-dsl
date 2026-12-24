@@ -10,10 +10,10 @@ type Failure = Denied | Timeout
 machine Probe {
   events { TEST(reply: Result<string, Failure>, score: number) EMPTY }
   facts { sample = event.score }
-  ruleset peak strategy max -> number { facts.sample > 0 => -2 facts.sample > 1 => -5 }
+  ruleset peak strategy max -> number { facts.sample > 0 => -2 | facts.sample > 1 => -5 }
   ruleset reason -> string {
     event.reply is Result.Err(Timeout()) => "expired"
-    event.reply is Result.Err(Denied(msg)) where msg != "" => msg
+    | event.reply is Result.Err(Denied(msg)) where msg != "" => msg
     _ => "other"
   }
   ruleset original -> Failure { event.reply is Result.Err(Timeout) => Timeout _ => Timeout() }

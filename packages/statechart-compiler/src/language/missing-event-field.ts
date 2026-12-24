@@ -1,7 +1,11 @@
+import { applyOperator, groupValue, unwrapRule } from "./numeric.js"
 import { AstUtils, type ValidationAcceptor } from "langium"
 import { collectMachineFacts, sortFactsTopologically } from "./facts-utils.js"
 import {
   isCallOrPathValue,
+  isGroup,
+  isArithmetic,
+  isNegated,
   isConstructorPattern,
   isDirectTransitionBody,
   isRulesetGuard,
@@ -45,7 +49,7 @@ type Value =
   | null
   | undefined
   | ReadonlySet<string>
-type Read = (node: ValueExpr, locals?: Set<string>) => Value
+type Read = (node: ValueExpr, locals?: Set<string>, definite?: boolean) => Value
 
 function compare(op: string, left: Value, right: Value): Truth {
   if (left === unknown || right === unknown) return unknown
@@ -72,23 +76,27 @@ function compare(op: string, left: Value, right: Value): Truth {
 
 function bindings(expr: RuleExpr | undefined, outer?: Set<string>) {
   const names = new Set(outer)
+  if (expr) expr = unwrapRule(expr)
   if (isRuleCompareOrMatch(expr)) collectPatternBindings(expr.pattern, names)
   return names
 }
 
-function condition(expr: RuleExpr, value: Read, locals?: Set<string>): Truth {
+// Unknown branches still help infer the result (e.g. unknown or true), but
+// only a branch that must execute can prove a required operand is missing.
+function condition(expr: RuleExpr, value: Read, locals?: Set<string>, definite = true): Truth {
+  expr = unwrapRule(expr)
   if (isRuleBinaryExpr(expr)) {
     const stop = expr.op === "or"
-    const left = condition(expr.left, value, locals)
+    const left = condition(expr.left, value, locals, definite)
     if (left === stop) return stop
-    const right = condition(expr.right, value, locals)
+    const right = condition(expr.right, value, locals, definite && left !== unknown)
     return left === unknown && right !== stop ? unknown : right
   }
   if (isRuleUnaryNot(expr)) {
-    const inner = condition(expr.operand, value, locals)
+    const inner = condition(expr.operand, value, locals, definite)
     return inner === unknown ? unknown : !inner
   }
-  const left = value(expr.subject, locals)
+  const left = value(expr.subject, locals, definite)
   if (expr.pattern) {
     let matched: Truth = unknown
     if (isWildcardPattern(expr.pattern)) matched = true
@@ -111,12 +119,16 @@ function condition(expr: RuleExpr, value: Read, locals?: Set<string>): Truth {
       else if (!expr.pattern.fields.length) matched = true
     } else if (left === undefined) matched = false
     if (!expr.whereClause || matched === false) return matched
-    const where = condition(expr.whereClause, value, bindings(expr, locals))
+    const where = condition(
+      expr.whereClause,
+      value,
+      bindings(expr, locals),
+      definite && matched === true,
+    )
     return where === false ? false : matched === true ? where : unknown
   }
-  if (left === unknown) return unknown
-  if (!expr.right) return Boolean(left)
-  return expr.compOp ? compare(expr.compOp, left, value(expr.right, locals)) : unknown
+  if (!expr.right) return left === unknown ? unknown : Boolean(left)
+  return expr.compOp ? compare(expr.compOp, left, value(expr.right, locals, definite)) : unknown
 }
 
 export function checkMissingEventFields(machine: Machine, accept: ValidationAcceptor) {
@@ -150,6 +162,10 @@ export function checkMissingEventFields(machine: Machine, accept: ValidationAcce
   type Origin = string | Map<string, Origin>
   const copies = new Map<string, Origin>()
   function origin(node: ValueExpr, locals?: Set<string>): Origin | undefined {
+    if (isGroup(node)) {
+      const inner = groupValue(node)
+      return inner && origin(inner, locals)
+    }
     if (!isCallOrPathValue(node)) return
     if (node.isCall) {
       const projected = new Map<string, Origin>()
@@ -169,23 +185,18 @@ export function checkMissingEventFields(machine: Machine, accept: ValidationAcce
     for (const key of tail) src = typeof src === "string" ? src + "." + key : src?.get(key)
     return src
   }
-  for (const { name, expr } of ordered) {
+  for (const { name, expr: raw } of ordered) {
+    const expr = unwrapRule(raw)
     if (!isRuleCompareOrMatch(expr) || expr.compOp || expr.isMatch) continue
     const path = origin(expr.subject)
     if (path) copies.set(name, path)
   }
 
-  const reads = new Map<CallOrPathValue, { arm: RuleArm; path: string; field: string }>()
-  for (const node of registry.requiredPaths.keys()) {
-    if (!isCallOrPathValue(node)) continue
-    const arm = AstUtils.getContainerOfType(node, isRuleArm)!
-    const path = origin(node, bindings(arm.condition))
-    if (typeof path !== "string") continue
-    const field = path.split(".")[1]
-    if (field && fields.has(field)) reads.set(node, { arm, path, field })
-  }
-  if (!reads.size) return
-
+  if (
+    !registry.requiredPaths.size &&
+    !AstUtils.streamAllContents(machine).some((n) => isArithmetic(n) || isNegated(n) || isGroup(n))
+  )
+    return
   const warned = new Set<CallOrPathValue>()
   for (const [trigger, guards] of triggers) {
     // Non-event rule guards receive only the trigger type, never the platform
@@ -193,26 +204,73 @@ export function checkMissingEventFields(machine: Machine, accept: ValidationAcce
     const event = trigger === "lifecycle" ? undefined : trigger
     const declared = new Set(event?.params.map((p) => p.name))
     const facts = new Map<string, Value>()
-    function value(node: ValueExpr, locals?: Set<string>): Value {
+    function report(node: CallOrPathValue, path: string) {
+      const arm = AstUtils.getContainerOfType(node, isRuleArm)
+      for (const guard of guards) {
+        if (!guard.ruleset.ref || (arm && guard.ruleset.ref !== arm.$container)) continue
+        accept(
+          "error",
+          `Guard ruleset '${guard.ruleset.ref.name}' requires '${path}', which is unavailable on this transition. Check event.type before reading the field or provide a fallback value.`,
+          { node: guard, property: "ruleset", code: "missing-guard-event-field" },
+        )
+      }
+      // A single declared counterexample per read is sufficient.
+      if (!event || warned.has(node)) return
+      warned.add(node)
+      accept(
+        "warning",
+        `Event '${event.name}' lacks '${path}', required by ${arm ? "this arm" : "an eagerly evaluated fact"}. Move the read behind an event.type check or provide a fallback value.`,
+        { node, property: "path", code: "missing-event-field" },
+      )
+    }
+
+    function value(node: ValueExpr, locals?: Set<string>, definite = true, numeric = false): Value {
       if (isLiteralValue(node)) return evaluateLiteral(node.value)
       if (isNullValue(node)) return null
-      if (node.isCall) return unknown
+      if (isGroup(node)) {
+        const inner = groupValue(node)
+        // Condition parentheses were stripped by unwrapRule. A remaining
+        // value group requires a number, even if it contains just a path.
+        return inner ? value(inner, locals, definite, true) : unknown
+      }
+      if (isNegated(node)) {
+        const n = value(node.operand, locals, definite, true)
+        return typeof n === "number" ? -n : unknown
+      }
+      if (isArithmetic(node)) {
+        const left = value(node.left, locals, definite, true)
+        const right = value(node.right, locals, definite, true)
+        if (typeof left !== "number" || typeof right !== "number") return unknown
+        const n = applyOperator(node.op, left, right)
+        return Number.isFinite(n) ? n : unknown
+      }
+      if (node.isCall) {
+        if (definite) for (const arg of node.args) value(arg, locals)
+        return unknown
+      }
       const path = origin(node, locals)
       if (path === "event") return declared
       if (path === "event.type") return event?.name ?? lifecycleType
       if (path === "event.type.length") return event?.name.length ?? lifecycleLength
-      const field = typeof path === "string" && path.split(".")[1]
-      if (field && fields.has(field) && !declared.has(field)) return undefined
+      if (typeof path === "string") {
+        const field = path.split(".")[1]
+        if (field && fields.has(field) && !declared.has(field)) {
+          // Numeric operands are mandatory even in an optional result. Keep
+          // requiredPaths for direct reads so runtime errors point at the operation.
+          if (definite && (numeric || registry.requiredPaths.has(node))) report(node, path)
+          return undefined
+        }
+      }
       if (!locals?.has("facts") && facts.has(node.path)) return facts.get(node.path)
       return unknown
     }
 
-    for (const { name, expr } of ordered) {
+    for (const { name, expr: raw } of ordered) {
+      const expr = unwrapRule(raw)
       const direct = isRuleCompareOrMatch(expr) && !expr.compOp && !expr.isMatch
       facts.set("facts." + name, direct ? value(expr.subject) : condition(expr, value))
     }
 
-    const matching = new Set<RuleArm>()
     for (const rule of machine.rulesets) {
       const first = !rule.strategy || rule.strategy === "first"
       let fallback: RuleArm | undefined
@@ -227,30 +285,10 @@ export function checkMissingEventFields(machine: Machine, accept: ValidationAcce
         // Any possible hit blocks a definite fallback. Aggregations can still
         // have other matching non-wildcard arms.
         possible = true
-        if (hit === true) matching.add(arm)
+        if (hit === true && arm.result) value(arm.result, bindings(arm.condition))
         if (first) break
       }
-      if (!possible && fallback) matching.add(fallback)
-    }
-
-    for (const [node, { arm, path, field }] of reads) {
-      if (!matching.has(arm) || declared.has(field)) continue
-      for (const guard of guards) {
-        if (guard.ruleset.ref !== arm.$container) continue
-        accept(
-          "error",
-          `Guard ruleset '${arm.$container.name}' requires '${path}', which is unavailable on this transition. Check event.type before returning the field or provide a fallback value.`,
-          { node: guard, property: "ruleset", code: "missing-guard-event-field" },
-        )
-      }
-      // A single declared counterexample per read is sufficient.
-      if (!event || warned.has(node)) continue
-      warned.add(node)
-      accept(
-        "warning",
-        `Event '${event.name}' lacks '${path}', required by this arm. Guard the read with an event.type check or provide a fallback value.`,
-        { node, property: "path", code: "missing-event-field" },
-      )
+      if (!possible && fallback?.result) value(fallback.result)
     }
   }
 }

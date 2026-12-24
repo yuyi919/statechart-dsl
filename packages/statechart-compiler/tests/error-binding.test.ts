@@ -136,8 +136,8 @@ test("only reads of the visible binding count in conditions and results", async 
     }
     ruleset get -> Failure {
       event.reply is Result.Err(Timeout) => Timeout()
-      event.reply is Result.Err(Timeout) => Timeout
-      (event.reply is Result.Err(Timeout)) and true => Timeout
+      | event.reply is Result.Err(Timeout) => Timeout
+      | (event.reply is Result.Err(Timeout)) and true => Timeout
       _ => Timeout()
     }
   }`,

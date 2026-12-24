@@ -1,5 +1,6 @@
 {
   "projectName": "Statechart",
+  "mode": "production",
   "languages": [
     {
       "id": "statechart",

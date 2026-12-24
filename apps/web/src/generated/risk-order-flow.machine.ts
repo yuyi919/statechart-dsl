@@ -27,6 +27,19 @@ function $required<T>(value: T | undefined, label: string): T {
   return value
 }
 
+function $finite<T extends number>(value: T, at: string): T
+function $finite(value: unknown, at: string): number
+function $finite(value: unknown, at: string): number {
+  if (typeof value !== "number" || !globalThis.Number.isFinite(value))
+    throw new globalThis.RangeError("Expected a finite number at " + at)
+  return value === 0 ? 0 : value
+}
+
+function $numericResult<T>(value: T, at: string): T
+function $numericResult(value: unknown, at: string): unknown {
+  return typeof value === "number" ? $finite(value, at) : value
+}
+
 type $Trace<T, A, F> = {
   ruleset: string
   strategy: "first" | "sum" | "max" | "collect"
@@ -190,7 +203,7 @@ export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
     const facts = computeFacts({ context, event })
     const $base = { ruleset: "evaluateOrder", strategy: "first", facts } as const
 
-    if ($field(context, "blacklisted") === true) {
+    if (($field(context, "blacklisted") as unknown) === true) {
       const $result: Decision = /*#__PURE__*/ $new$Decision.Reject("blacklisted")
       return {
         ...$base,
@@ -208,8 +221,11 @@ export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
     }
     {
       const $subject = $field(context, "risk")
-      if ($subject === "bypass") {
-        const $result: Decision = $new$Decision.Approve
+      if (($subject as unknown) === "bypass") {
+        const $result: Decision = $numericResult(
+          $new$Decision.Approve,
+          "line 41, offset 933 (evaluateOrder#1)",
+        )
         return {
           ...$base,
           value: $result,
@@ -233,7 +249,7 @@ export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
         !("_tag" in $subject) &&
         "manualFlag" in $subject &&
         globalThis.Object.hasOwn($subject, "manualFlag") &&
-        $subject.manualFlag === true
+        ($subject.manualFlag as unknown) === true
       ) {
         const $result: Decision = /*#__PURE__*/ $new$Decision.Review("manual_flag")
         return {
@@ -270,7 +286,9 @@ export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
                 armIndex: 3,
                 ruleId: "evaluateOrder#3",
                 wildcard: false,
-                bindings: { score: $binding$score },
+                bindings: {
+                  score: $numericResult($binding$score, "line 43, offset 1101 (evaluateOrder#3)"),
+                },
                 result: $result,
               },
             ],
@@ -283,7 +301,10 @@ export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
       if ($new$RiskLevel.isMedium($subject) && globalThis.Object.hasOwn($subject, "reason")) {
         const $binding$reason = $subject.reason
         const $result: Decision = /*#__PURE__*/ $new$Decision.Review(
-          $required($binding$reason, "evaluateOrder#4 reason"),
+          $numericResult(
+            $required($binding$reason, "evaluateOrder#4 reason"),
+            "line 44, offset 1190 (evaluateOrder#4)",
+          ),
         )
         return {
           ...$base,
@@ -293,7 +314,9 @@ export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
               armIndex: 4,
               ruleId: "evaluateOrder#4",
               wildcard: false,
-              bindings: { reason: $binding$reason },
+              bindings: {
+                reason: $numericResult($binding$reason, "line 44, offset 1190 (evaluateOrder#4)"),
+              },
               result: $result,
             },
           ],
@@ -326,7 +349,10 @@ export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
       }
     }
     {
-      const $result: Decision = $new$Decision.Approve
+      const $result: Decision = $numericResult(
+        $new$Decision.Approve,
+        "line 46, offset 1365 (evaluateOrder#6)",
+      )
       return {
         ...$base,
         value: $result,

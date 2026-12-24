@@ -363,22 +363,26 @@ export function evaluateLoadedRules(
   }
 
   try {
-    const facts = res.bundle.evaluateFacts(input, options?.maxSteps)
-    if (options?.ruleset) {
-      const single = res.bundle.evaluateRuleset(options.ruleset, input, options?.maxSteps)
+    const { bundle } = res
+    const { ruleset, maxSteps } = options ?? {}
+    if (ruleset) {
+      // Reports surface fact errors before unknown-rule errors.
+      if (!bundle.rulesetNames.includes(ruleset)) bundle.evaluateFacts(input, maxSteps)
+      const single = bundle.evaluateRuleset(ruleset, input, maxSteps)
       return Object.freeze({
         ok: true,
-        machineName: res.bundle.machineName,
-        facts,
-        results: Object.freeze({ [options.ruleset]: single }),
+        machineName: bundle.machineName,
+        facts: single.facts,
+        results: Object.freeze({ [ruleset]: single }),
         diagnostics: res.diagnostics,
       })
     }
-    const results = res.bundle.evaluateAll(input, options?.maxSteps)
+    const results = bundle.evaluateAll(input, maxSteps)
+    const [first] = bundle.rulesetNames
     return Object.freeze({
       ok: true,
-      machineName: res.bundle.machineName,
-      facts,
+      machineName: bundle.machineName,
+      facts: first === undefined ? bundle.evaluateFacts(input, maxSteps) : results[first]!.facts,
       results,
       diagnostics: res.diagnostics,
     })

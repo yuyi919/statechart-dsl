@@ -458,9 +458,9 @@ test.each(["browser", "v6"] as const)(
         events { GO(packet: Envelope) }
         ruleset classify -> string {
           event.packet is Envelope.Wrap(Ticket(_)) => "newtype"
-          event.packet is Envelope.Wrap(Status.Ticket()) => "data"
-          event.packet is Envelope.Raw(prototype: string) => "text"
-          event.packet is Envelope.Raw(_, _) => "number"
+          | event.packet is Envelope.Wrap(Status.Ticket()) => "data"
+          | event.packet is Envelope.Raw(prototype: string) => "text"
+          | event.packet is Envelope.Raw(_, _) => "number"
           _ => "none"
         }
         initial idle
@@ -491,9 +491,9 @@ test.each(["browser", "v6"] as const)(
         events { GO(packet: Packet) }
         ruleset read -> string {
           event.packet is Packet.Wrap({prototype: "a", note: _}) => "note"
-          event.packet is Packet.Wrap({prototype: "a"}) => "yes"
-          event.packet is Packet.Key(id: Id(_)) => "key"
-          event.packet is Packet.Raw({__proto__}) => __proto__
+          | event.packet is Packet.Wrap({prototype: "a"}) => "yes"
+          | event.packet is Packet.Key(id: Id(_)) => "key"
+          | event.packet is Packet.Raw({__proto__}) => __proto__
           _ => "no"
         }
         initial A

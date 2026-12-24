@@ -34,7 +34,8 @@ Run `statechart-cli check gate.sc`. Expect one validated machine. The final outp
 
 - Put shared types and services before machines. Put all machine declarations before `initial` and states. Use spaces or newlines between declarations, commas between parameters and no semicolons. See [names, types, expressions and patterns](references/language.md).
 - Keep data across states in `context`. Read creation `input` during context initialization. Pass temporary values into a parameterized state. See [Ticket](examples/ticket.sc) for `assign`, state input, `where`, `raise` and `emit`.
-- Derive a decision with `facts` and a `ruleset`. Use `on REPORT -> match route` to act on the result of an event. [Triage](examples/triage.sc) shows all five strategies. With `strategy count -> number` write only conditions, one per `|`. Omit `=>` and the fallback.
+- Compute with [finite numbers](references/language.md#numeric-expressions). [Speed](examples/speed.sc) scales a signed difference by `0.5` and checks elapsed time before dividing. Keep arithmetic out of `initial` and context defaults.
+- Derive a decision with `facts` and a `ruleset`. Use `on REPORT -> match route` to act on the result of an event. [Triage](examples/triage.sc) shows all five strategies. Use `|` before every condition after the first. The first arm and a trailing `_` can omit it. With `strategy count -> number` write only conditions, without `=>` or a fallback.
 - Gate a transition with [host guards or a rule](references/execution.md#transition-guards). Write `[canRetry and not isLocked]` or `[ruleset needsReview]`. The latter must stand alone and select a `first -> boolean` rule with a final `_`.
 - Inside `invoke`, [match a transient reply](examples/route-result.sc) with `onDone -> match event.output`. A branch such as `Result.Ok(n) where n > 0 => Approved` needs another arm for nonpositive values. Only unconditional patterns count towards coverage.
 - Use `choice` for immediate routing. Give its `first` ruleset a final `_` fallback and cover every result in the choice. Choice arms allow `assign` and forbid `/ actions`. [Lookup](examples/lookup.sc) saves the reply because its final states reuse it.
@@ -45,11 +46,14 @@ Run `statechart-cli check gate.sc`. Expect one validated machine. The final outp
 
 - **Names and types.** Keep `type` and `facts` reserved. The strategy words can be names. Never redeclare built-in types, even inside a machine. A missing field, explicit `null` and `Option.None` need [different types](references/language.md#three-ways-to-represent-absence).
 - **State data.** A transition reads the old context throughout `assign` and its actions. The target sees the patch. `where` only narrows. Preserve state input on a self-transition by omitting arguments, or supply fresh arguments with `reenter`.
+- **Pattern bindings.** A bare name such as `fee => Paid` cannot capture a numeric selector. Use a [constructor or record pattern](references/language.md#expressions-paths-and-patterns) to bind a payload, e.g. `Option.Some(fee) => Paid(fee)`.
 - **Failures.** Only `first` rulesets accept `-> T fails E`. Return the whole `Result` on every arm. A resolved `Result.Err` takes `onDone`. An Effect Actor defaults to `E = never`. Use `fails unknown` to allow arbitrary business failures. [Parent cancellation](references/execution.md#invocation-and-cancellation) sends neither completion nor error.
 
 ## Check the model in layers
 
 Use the local `statechart-cli` on the default v6 target. The remaining examples assume you copied the supplied `examples` directory into a writable project and run commands from its parent. Keep the directory structure. Each directory is a separate module.
+
+For `eval`, supply the full tagged shape of each variant. For instance, `Option.Some(3)` is `{"_adt":"Option","_tag":"Some","value":3}`. Omitting `_adt` can select the fallback even when `ok` is true.
 
 ```sh
 statechart-cli check examples/triage.sc
@@ -70,6 +74,11 @@ statechart-cli generate examples/triage.sc -d out --impl --mermaid
 | --------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `Cannot redeclare built-in type` (`builtin-type-redeclaration`) | Rename the conflicting top-level or private declaration and its uses. Keep actual built-ins such as `unknown` intact. Use the code when available.      |
 | `ambiguous-error-binding`                                       | Match only `Timeout()`, ignore the payload with `_`, or rename a binding you read and update its uses.                                                  |
+| `missing-rule-arm-separator`                                    | Insert `\|` at the start of the next condition. Check whether a minus sign starts that condition or subtracts from the previous result.                 |
+| `static-numeric-expression`                                     | Use a literal or move the calculation to a runtime value. Check nested constructor arguments too.                                                       |
+| `non-finite-number` or `non-finite-duration`                    | Check the magnitude of the literal or the duration in milliseconds. Reduce the value or change units.                                                   |
+| `numeric-operand` or `Expected a finite number`                 | Check operand types and actual inputs, including missing fields and overflow. Supply `context` for CLI evaluation.                                      |
+| `division-by-zero` or `Division by zero`                        | Fix a constant zero divisor. Guard a dynamic divisor before evaluating the division, as in [Speed](examples/speed.sc).                                  |
 | `max-without-fallback`                                          | Check whether zero is meaningful when nothing matches, especially for negative inputs. Choose a business fallback or preserve the empty trace.          |
 | `pattern-binding-out-of-scope`                                  | Keep `is` at the top of a rule arm. Move the extra condition into `where`.                                                                              |
 | `missing-event-field`                                           | Branch on `event.type` before reading a required payload. Check copied facts and individual constructor arguments too.                                  |

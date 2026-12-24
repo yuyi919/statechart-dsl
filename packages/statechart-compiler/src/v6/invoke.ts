@@ -132,7 +132,7 @@ function childCall(
       expected.type,
       machine.name + "." + invoke.alias + "." + field.name,
       state.bindings,
-      false,
+      undefined,
       childTypes,
     )
     return `["${field.name}"]: ${arg}`

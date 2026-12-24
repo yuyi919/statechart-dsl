@@ -28,6 +28,8 @@ console.log(actor.getSnapshot().value) // Alerted
 
 Use `rulesTriage.evalRule_points(input)` for the weighted result and `rulesTriage.evalRule_countWithTrace(input)` to inspect the same hits with one unit each. The event match uses `route` and does not automatically store `points`. Regeneration replaces the machine and diagram files. Review signatures in existing `.impl.ts` files because the CLI preserves them. XState v6 is the only generation target. The `generate` command accepts `--target v6` explicitly or by default.
 
+Pure and Effect share the same [numeric checks](language.md#numeric-expressions). Both plain and traced rule functions throw on division by zero or overflow. The message includes a source location and a rule ID when available. No partial trace is returned. Handle this as an evaluation error outside the Actor's business failure channel.
+
 ## Compose a module
 
 Copy [dispatch.sc](../examples/delivery/dispatch.sc) and [courier.sc](../examples/delivery/courier.sc) into the same directory. Validate the directory and generate a package.
@@ -74,7 +76,7 @@ Bind **logic returned by the matching factory** to each child alias. Use the sam
 
 ## Effect and service identity
 
-The plain package works without service mappings. For an Effect package with no business services, the four standalone examples can be emitted together. Directory selection skips the nested delivery module.
+The plain package works without service mappings. For an Effect package with no business services, emit all standalone examples together. Directory selection skips the nested delivery module.
 
 ```sh
 statechart-cli emit-pkg examples --effect --name @example/support -d support-dual

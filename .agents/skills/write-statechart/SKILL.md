@@ -15,7 +15,10 @@ Start with the [portable StateClause skill](../../../skills/stateclause/SKILL.md
    cli=packages/statechart-compiler/dist/cli/main.mjs
    node "$cli" validate examples/models/basics --json
    node "$cli" outline examples/models/basics/traffic-light.sc --json
+   node "$cli" eval skills/stateclause/examples/speed.sc -i '{"context":{"scale":0.5},"event":{"type":"SAMPLE","previous":10,"current":2,"seconds":2}}' --json
    ```
+
+   For a rule change, check the value and `matchedArms` on both sides of the boundary. In [Speed](../../../skills/stateclause/examples/speed.sc), expect `speed#1` to return 2. Change `seconds` to 0 and expect `speed#0` to return 0.
 
 3. Update the [descriptor](../../../packages/statechart-compiler/statechart.descriptor.yml) if the model belongs in the evaluation corpus. Refresh tracked outputs via the [asset commands](../../../CONTRIBUTING.md#生成物与手工资产) and run `pnpm run verify`.
 

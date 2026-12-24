@@ -29,6 +29,14 @@
           "include": "#string-character-escape"
         }
       ]
+    },
+    {
+      "name": "constant.numeric.statechart",
+      "match": "(?<![\\w.])[0-9]+(?:[.][0-9]+)?(?![\\w.])"
+    },
+    {
+      "name": "keyword.operator.statechart",
+      "match": "[+*]|-(?!>)|\\/(?![*/])"
     }
   ],
   "repository": {

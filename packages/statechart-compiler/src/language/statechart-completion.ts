@@ -14,6 +14,7 @@ import {
 import type { Position } from "vscode-languageserver"
 import {
   GuardDecl,
+  RuleArm,
   isInvokeBranch,
   isMachine,
   isModel,
@@ -76,9 +77,11 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
   protected override filterKeyword(context: CompletionContext, keyword: GrammarAST.Keyword) {
     if (keyword.value === "|") {
       // The same token can introduce a union member or a routing arm.
+      const rule = AstUtils.getContainerOfType(keyword, GrammarAST.isParserRule)
       return (
         context.tokenOffset === context.offset &&
-        AstUtils.getContainerOfType(context.node, isRulesetDecl)?.strategy === "count"
+        rule !== undefined &&
+        GrammarUtils.getTypeName(rule) === RuleArm.$type
       )
     }
     if (keyword.value === "!" || keyword.value === "(") {

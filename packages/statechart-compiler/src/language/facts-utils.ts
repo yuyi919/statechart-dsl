@@ -1,8 +1,7 @@
+import { resolvePatternBinding } from "./module-symbols.js"
+import { AstUtils } from "langium"
 import {
   isCallOrPathValue,
-  isRuleBinaryExpr,
-  isRuleCompareOrMatch,
-  isRuleUnaryNot,
   type FactDecl,
   type Machine,
   type RuleExpr,
@@ -13,51 +12,13 @@ export function collectMachineFacts(machine: Machine): FactDecl[] {
   return machine.factsSections.flatMap((section) => section.facts)
 }
 
-export function extractFactReferencesFromValue(
-  expr: ValueExpr | undefined,
-  out: Set<string>,
-): void {
+// Traverse nested arguments, arithmetic and conditions with the same AST walk.
+export function extractFactReferences(expr: ValueExpr | RuleExpr | undefined, out: Set<string>) {
   if (!expr) return
-  if (isCallOrPathValue(expr)) {
-    if (!expr.isCall && expr.path.startsWith("facts.")) {
-      const rest = expr.path.slice("facts.".length)
-      const factName = rest.split(".")[0]
-      if (factName) {
-        out.add(factName)
-      }
-    }
-    for (const arg of expr.args) {
-      extractFactReferencesFromValue(arg, out)
-    }
-  }
-}
-
-export function extractFactReferencesFromRuleExpr(expr: unknown, out: Set<string>): void {
-  if (!expr || typeof expr !== "object") return
-  if (isRuleBinaryExpr(expr as never)) {
-    const bin = expr as { left?: unknown; right?: unknown }
-    extractFactReferencesFromRuleExpr(bin.left, out)
-    extractFactReferencesFromRuleExpr(bin.right, out)
-    return
-  }
-  if (isRuleUnaryNot(expr as never)) {
-    const un = expr as { operand?: unknown }
-    extractFactReferencesFromRuleExpr(un.operand, out)
-    return
-  }
-  if (isRuleCompareOrMatch(expr as never)) {
-    const cm = expr as {
-      subject?: ValueExpr
-      right?: ValueExpr
-      whereClause?: RuleExpr
-    }
-    extractFactReferencesFromValue(cm.subject, out)
-    extractFactReferencesFromValue(cm.right, out)
-    extractFactReferencesFromRuleExpr(cm.whereClause, out)
-    return
-  }
-  if ("left" in expr) {
-    extractFactReferencesFromRuleExpr((expr as { left?: unknown }).left, out)
+  for (const node of AstUtils.streamAst(expr)) {
+    if (!isCallOrPathValue(node) || node.isCall || !node.path?.startsWith("facts.")) continue
+    const name = node.path.split(".")[1]
+    if (name && !resolvePatternBinding(node, "facts")) out.add(name)
   }
 }
 
@@ -75,7 +36,7 @@ export function sortFactsTopologically(facts: readonly FactDecl[]): FactSortResu
     if (byName.has(fact.name)) continue
     byName.set(fact.name, fact)
     const refs = new Set<string>()
-    extractFactReferencesFromRuleExpr(fact.expr, refs)
+    extractFactReferences(fact.expr, refs)
     dependencies.set(fact.name, refs)
   }
 

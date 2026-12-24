@@ -152,13 +152,19 @@ test.each([
 
 const huge = "9".repeat(310)
 test.each([
-  ["number", `type Huge = ${huge}`],
+  ["number", `type Huge = ${huge} machine A {}`],
   ["duration", `machine A { initial a state a { after ${huge}s -> f } final f }`],
 ])("rejects non-finite %s values before JSON serialization", async (kind, text) => {
   const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
   const doc = await parse(text, { validation: true })
-  expect(doc.diagnostics).toEqual([])
-  expect(() => compileModuleIR(doc.parseResult.value)).toThrow(
+  expect(doc.diagnostics).toContainEqual(
+    expect.objectContaining({ severity: 1, code: "non-finite-" + kind }),
+  )
+  const model = doc.parseResult.value
+  expect(() => compileModuleIR(model)).toThrow(/validated/)
+  // The single-machine API can receive a raw AST. Retain the lowering guard
+  // even when validation would normally reject this document first.
+  expect(() => compileMachineToXState(model.machines[0]!, model)).toThrow(
     `Non-finite ${kind} at ${doc.uri.toString()}:1`,
   )
 })

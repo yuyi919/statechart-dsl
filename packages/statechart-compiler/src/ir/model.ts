@@ -93,8 +93,10 @@ export function operationContract(actor: Extract<SlotIR, { kind: "actor" }>): Op
 
 export type ValueIR =
   | LiteralIR
-  | { kind: "path"; path: string }
+  | { kind: "path"; path: string; numericGroup?: SourceSpan }
   | { kind: "call"; path: string; args: ValueIR[] }
+  | (Located & { kind: "negated"; operand: ValueIR })
+  | (Located & { kind: "arithmetic"; left: ValueIR; op: "+" | "-" | "*" | "/"; right: ValueIR })
 
 export type PatternIR =
   | LiteralIR

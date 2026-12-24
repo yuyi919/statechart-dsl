@@ -45,15 +45,15 @@ test("checks first-hit reachability and keeps aggregate matches separate from th
     events { A(n: number) B }
     context { enabled: boolean = false }
     facts { kind = event.type b = facts.kind == "B" large = event.n >= 10 }
-    ruleset first -> number { facts.b => 1 facts.b => event.n _ => event.n }
+    ruleset first -> number { facts.b => 1 | facts.b => event.n _ => event.n }
     ruleset guarded -> number { not facts.b => event.n _ => 0 }
     ruleset conditional -> number { facts.large => event.n _ => 0 }
     ruleset uncertain -> number { ctx.enabled => 0 _ => event.n }
     ruleset guardedMax strategy max -> number { facts.b => 0 _ => event.n }
     ruleset unknownMax strategy max -> number { ctx.enabled => 0 _ => event.n }
-    ruleset total strategy sum -> number { facts.b => 1 facts.b => event.n }
+    ruleset total strategy sum -> number { facts.b => 1 | facts.b => event.n }
     ruleset peak strategy max -> number { facts.large => 1 _ => event.n }
-    ruleset list strategy collect -> number[] { ctx.enabled => 1 "B" == event.type => event.n }
+    ruleset list strategy collect -> number[] { ctx.enabled => 1 | "B" == event.type => event.n }
   }`)
   expect(diagnostics.map((d) => d.rule)).toEqual(["total", "peak", "list"])
 })
@@ -61,12 +61,12 @@ test("checks first-hit reachability and keeps aggregate matches separate from th
 test("aggregate wildcards wait for all conditions, including later arms", async () => {
   const diagnostics = await warnings(`machine Probe {
     events { A(n: number) B }
-    ruleset peak strategy max -> number { _ => event.n true => 3 }
-    ruleset total strategy sum -> number { _ => event.n true => 3 }
-    ruleset items strategy collect -> number[] { _ => event.n true => 3 }
+    ruleset peak strategy max -> number { _ => event.n | true => 3 }
+    ruleset total strategy sum -> number { _ => event.n | true => 3 }
+    ruleset items strategy collect -> number[] { _ => event.n | true => 3 }
     ruleset another strategy max -> number { _ => 0 _ => event.n }
-    ruleset fallback strategy max -> number { _ => event.n false => 3 }
-    ruleset direct -> number { _ => event.n true => 3 }
+    ruleset fallback strategy max -> number { _ => event.n | false => 3 }
+    ruleset direct -> number { _ => event.n | true => 3 }
   }`)
   expect(diagnostics.map((d) => d.rule)).toEqual(["fallback", "direct"])
 })

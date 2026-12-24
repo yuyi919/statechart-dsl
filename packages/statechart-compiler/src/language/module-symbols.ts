@@ -1,4 +1,5 @@
 import { builtinArities } from "./builtin-adt.js"
+import { unwrapRule } from "./numeric.js"
 import { bindingName } from "./constructors.js"
 import type { CancellationToken } from "vscode-languageserver"
 import {
@@ -139,8 +140,10 @@ export function resolvePatternBinding(node: AstNode, name: string) {
     let pattern: Pattern | undefined
     if (isMatchArm(parent) || isChoiceArm(parent)) pattern = parent.pattern
     if (isRuleCompareOrMatch(parent) && parent.whereClause === child) pattern = parent.pattern
-    if (isRuleArm(parent) && parent.result === child && isRuleCompareOrMatch(parent.condition))
-      pattern = parent.condition.pattern
+    if (isRuleArm(parent) && parent.result === child && parent.condition) {
+      const condition = unwrapRule(parent.condition)
+      if (isRuleCompareOrMatch(condition)) pattern = condition.pattern
+    }
     if (!pattern) continue
     for (const binding of patternBindings(pattern)) if (binding.name === name) return binding
   }

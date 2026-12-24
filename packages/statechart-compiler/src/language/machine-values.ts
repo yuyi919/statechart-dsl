@@ -1,3 +1,6 @@
+import { isNumericExpression, NumericChecks } from "./numeric-validation.js"
+import { protectedRuleKeys } from "./rule-values.js"
+import { unwrapRule } from "./numeric.js"
 import { rulesetReturnType } from "./ruleset-result.js"
 import { renderTypeExpr } from "./render-type.js"
 import { builtinVariant } from "./builtin-adt.js"
@@ -34,6 +37,8 @@ import {
   isAfterTransition,
   isDirectTransitionBody,
   isCallOrPathValue,
+  isGroup,
+  isValueExpr,
   isConstructorPattern,
   isContextSection,
   isEventTransition,
@@ -89,6 +94,7 @@ function crossesBooleanBinding(node: CallOrPathValue, name: string): boolean {
   if (node.isCall) return false
   const names = new Set<string>()
   function collect(expr: RuleExpr) {
+    expr = unwrapRule(expr)
     if (isRuleBinaryExpr(expr)) {
       collect(expr.left)
       collect(expr.right)
@@ -99,8 +105,8 @@ function crossesBooleanBinding(node: CallOrPathValue, name: string): boolean {
     const parent = child.$container
     if (isRuleBinaryExpr(parent)) collect(parent.left === child ? parent.right : parent.left)
     if (isRuleArm(parent) && parent.result === child) {
-      let condition = parent.condition
-      while (isRuleUnaryNot(condition)) condition = condition.operand
+      let condition = parent.condition && unwrapRule(parent.condition)
+      while (isRuleUnaryNot(condition)) condition = unwrapRule(condition.operand)
       if (isRuleBinaryExpr(condition)) collect(condition)
     }
     if (names.has(name)) return true
@@ -108,12 +114,20 @@ function crossesBooleanBinding(node: CallOrPathValue, name: string): boolean {
   return false
 }
 
-function outerValue(node: CallOrPathValue) {
-  while (isCallOrPathValue(node.$container)) node = node.$container
-  return node
+function outerValue(node: ValueExpr) {
+  for (;;) {
+    const parent = node.$container
+    if (isValueExpr(parent)) node = parent
+    else if (isRuleCompareOrMatch(parent) && isGroup(parent.$container)) node = parent.$container
+    else return node
+  }
 }
 
-export function isStateArgument(node: CallOrPathValue) {
+function usesNumericValues(node: AstNode) {
+  return AstUtils.streamAst(node).some(isNumericExpression)
+}
+
+export function isStateArgument(node: ValueExpr) {
   const property = outerValue(node).$containerProperty
   return property === "initialArgs" || property === "targetArgs"
 }
@@ -371,6 +385,17 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     const [root, ...path] = node.path.split(".")
     const source = scope.get(root!)
     if (source && !node.isCall) {
+      if (
+        path.some((key) => protectedRuleKeys.has(key)) &&
+        AstUtils.hasContainerOfType(node, (n) => isRuleArm(n) || isFactDecl(n))
+      ) {
+        accept(
+          "error",
+          `Protected key in rule path '${node.path}'. Use a pattern to bind an own field or rename it.`,
+          { node, property: "path", code: "protected-rule-path" },
+        )
+        return
+      }
       const rulePath = (source === ruleEvent || source === rules.get("facts")) && path.length > 0
       const parent = node.$container
       const match = path.length > 1 && isRuleCompareOrMatch(parent) && parent.isMatch
@@ -423,13 +448,22 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     return [ctor.owner]
   }
 
-  function check(node: ValueExpr, expected: TypeExpr | undefined, scope: Scope) {
+  const numbers = new NumericChecks(accept)
+  function check(
+    node: ValueExpr,
+    expected: TypeExpr | undefined,
+    scope: Scope,
+  ): ValueType | undefined {
     if (!node) return
     const actual = isLiteralValue(node)
       ? [literalType(node.value)]
       : isNullValue(node)
         ? ["null"]
-        : infer(node, scope)
+        : isNumericExpression(node)
+          ? numbers.check(node, scope === init || scope === staticScope, (value) =>
+              check(value, undefined, scope),
+            )
+          : infer(node, scope)
     if (actual && expected && !types.accepts(types.resolve(expected), actual)) {
       accept(
         "error",
@@ -441,6 +475,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
   }
 
   function condition(expr: RuleExpr, scope: Scope): Scope {
+    expr = unwrapRule(expr)
     if (isRuleBinaryExpr(expr)) {
       condition(expr.left, scope)
       condition(expr.right, scope)
@@ -457,10 +492,14 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     }
     return scope
   }
-  for (const { name, expr } of sortFactsTopologically(collectMachineFacts(machine)).ordered) {
-    if (isRuleCompareOrMatch(expr) && !expr.compOp && !expr.isMatch)
-      facts.push({ name, type: check(expr.subject, undefined, rules) ?? ["any"] })
-    else {
+  for (const fact of sortFactsTopologically(collectMachineFacts(machine)).ordered) {
+    const { name } = fact
+    const expr = unwrapRule(fact.expr)
+    if (isRuleCompareOrMatch(expr) && !expr.compOp && !expr.isMatch) {
+      const type = check(expr.subject, undefined, rules) ?? ["any"]
+      numbers.rememberFact(name, expr.subject, type)
+      facts.push({ name, type })
+    } else {
       condition(expr, rules)
       facts.push({ name, type: ["boolean"] })
     }
@@ -596,7 +635,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
       strictTransitions ||
       isCompletionTransition(edge) ||
       (isInvokeBranch(edge) && !!edge.$container.child)
-    if (edge.guard && checkCalls) {
+    if (edge.guard && (checkCalls || usesNumericValues(edge.guard))) {
       for (const call of AstUtils.streamAst(edge.guard).filter(isGuardCall)) {
         const params = call.guard.ref?.params
         call.args.forEach((arg, i) => check(arg, params?.[i]?.type, scope))
@@ -623,7 +662,8 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     // 'context' is reserved. A pattern can bind the 'ctx' shorthand.
     const localCtx = scope.get("context")!
     if (!isChoiceArm(edge)) {
-      for (const action of edge.actions) if (checkCalls || action.kind) checkAction(action, scope)
+      for (const action of edge.actions)
+        if (checkCalls || action.kind || usesNumericValues(action)) checkAction(action, scope)
     }
     const written = new Map<string, ValueType>()
     for (const node of edge.assignments) {
@@ -656,12 +696,16 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
   entry.initialArgs(machine, checkInitial)
   for (const node of AstUtils.streamAllContents(machine)) {
     if (isCompoundState(node)) entry.declaration(node)
-    if (isActionCall(node) && (checkOperations || node.kind) && isLifecycleHook(node.$container)) {
+    if (
+      isActionCall(node) &&
+      isLifecycleHook(node.$container) &&
+      (checkOperations || node.kind || usesNumericValues(node))
+    ) {
       const scope = stateScope(node.$container.$container)
       scope.set("event", (hookPayload ??= hookEvent()))
       checkAction(node, scope)
     }
-    if (checkOperations && isInvoke(node) && node.actor?.ref) {
+    if (isInvoke(node) && node.actor?.ref && (checkOperations || usesNumericValues(node))) {
       const scope = stateScope(node.$container)
       scope.set("event", (hookPayload ??= hookEvent()))
       const params = node.actor.ref.params
@@ -697,7 +741,11 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
         })
       }
     }
-    if (isFieldDecl(node) && node.defaultValue && checkInit)
+    if (
+      isFieldDecl(node) &&
+      node.defaultValue &&
+      (checkInit || usesNumericValues(node.defaultValue))
+    )
       initialValues.set(node.name, check(node.defaultValue, node.type, init) ?? ["never"])
     if (
       isCallOrPathValue(node) &&
@@ -719,7 +767,11 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
         const arg = outerValue(node)
         const call = arg.$container
         if (isActionCall(call) && call.kind) continue
-        if (checkOperations && (isActionCall(call) || isGuardCall(call) || isInvoke(call))) continue
+        if (
+          (isActionCall(call) || isGuardCall(call) || isInvoke(call)) &&
+          (checkOperations || usesNumericValues(call))
+        )
+          continue
         if (isActionCall(call) || isGuardCall(call) || isInvoke(call)) {
           const owner = AstUtils.getContainerOfType(call, isCompoundState)
           const scope = new Map(runtime)

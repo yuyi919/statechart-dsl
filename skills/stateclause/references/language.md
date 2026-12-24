@@ -55,9 +55,11 @@ Neither file-level nor machine-level `type`, `newtype`, `data` or `error` may re
 
 These representations never convert automatically. `Option.Some(0)` is present. Nesting `Result<Option<number>, Problem>` distinguishes `Result.Ok(Option.Some(0))`, `Result.Ok(Option.None)` and `Result.Err(Denied("blocked"))`. Use qualified constructors. `Some` and `Ok` carry `value`, `Err` carries `error`. See [Lookup](../examples/lookup.sc).
 
+In CLI JSON, include both tags at every ADT level. For instance, `Result.Ok(Option.Some(0))` becomes `{"_adt":"Result","_tag":"Ok","value":{"_adt":"Option","_tag":"Some","value":0}}`. Use `{"_adt":"Option","_tag":"None"}` for absence.
+
 ## Expressions, paths and patterns
 
-A **value** is a literal, a readable path or a constructor with positional value arguments. Strings use single or double quotes and backslash escapes. Numeric literals use digits and an optional minus sign. Scale fractions to integers. Other literals are `true`, `false` and `null`. There are no object or array value literals, arithmetic, concatenation, arbitrary function calls, ternaries or `undefined` literal. Supply structured data through inputs or events.
+A **value** is a literal, a readable path, a constructor with positional value arguments or a runtime numeric expression. Strings use single or double quotes and backslash escapes. Other literals include numbers, `true`, `false` and `null`. There are no object or array value literals, string concatenation, arbitrary function calls, ternaries or `undefined` literal. Supply structured data through inputs or events.
 
 | Read                                        | Available data                                                                          |
 | ------------------------------------------- | --------------------------------------------------------------------------------------- |
@@ -68,24 +70,45 @@ A **value** is a literal, a readable path or a constructor with positional value
 | `event.output`, `event.error`               | Invocation completion and failure respectively.                                         |
 | `n` in `Route.Escalate(n)`                  | A binding scoped to that branch. A binding named `input` shadows the state input there. |
 
-Use dot paths. Avoid `__proto__`, `prototype` and `constructor` in path lookups. Named and record patterns match own fields. Missing fields in conditions yield `undefined`. If `A(n: number)` and `B` share a rule, guard a numeric result with `event.type == "A" => event.n` and supply a fallback. A provably missing required field warns at the rule read (`missing-event-field`). If a specific [transition guard](execution.md#transition-guards) would necessarily reach such a read, its rule reference is an error (`missing-guard-event-field`).
+Use dot paths. In facts and rules, direct path access to `__proto__`, `prototype` or `constructor` fails with `protected-rule-path`. Bind a declared own field with a pattern such as `event.rec is { prototype } => prototype + 1`.
+
+Missing fields in conditions yield `undefined`. If `A(n: number)` and `B` share a rule, guard a numeric result with `event.type == "A" => event.n` and supply a fallback. A provably missing required field warns at the rule read (`missing-event-field`). If a specific [transition guard](execution.md#transition-guards) would necessarily reach such a read, its rule reference is an error (`missing-guard-event-field`).
 
 Returning a missing required value still throws even through facts or nested paths. A union allowing `undefined` permits absence only at that position. `Option.Some(event.n)` still requires a number for `Option<number>`.
 
-A **condition** can use a value, a single comparison (`== != >= <= > <`) or a pattern test. Combine atoms with `!` or `not`, then `and`, then `or` in descending precedence. Use parentheses to group conditions. Keep a binding-producing `is` at the top level and put extra conditions inside `where`, as in `ctx.route is Route.Escalate(n) where n >= 70 and facts.high => n`. A binding cannot cross an outer `and` or `or` into another operand or the result. Use separate arms for independent alternatives.
+A **condition** can use a value, a single comparison (`== != >= <= > <`) or a pattern test. Combine atoms with `!` or `not`, then `and`, then `or` in descending precedence. Use parentheses to group conditions. Keep a binding-producing `is` at the top level and put extra conditions inside `where`, as in `(ctx.route is Route.Escalate(n) where n >= 70 and facts.high) => n`. Grouping preserves the binding and its type. A binding cannot cross an outer `and` or `or` into another operand or the result. Use separate arms for independent alternatives.
 
 Patterns work recursively in `is` and `match`.
 
 - `_` ignores a value. Literals such as `"blocked"`, `true` and `null` test equality.
 - `Route.Escalate(n)` binds by position and `Route.Escalate(score: n)` by field. Use `_` for unwanted positions. Supply arguments in declaration order for positional patterns.
-- `{ score: n, note }` requires both fields and binds them as `n` and `note`. Use this form for records. A pattern requiring an optional field leaves missing-field cases open.
+- A top-level name such as `fee` is a constructor reference. To route a number, test a literal, `number` or `_`. To use a calculated payload in an assignment, return a variant such as `Route.Escalate(3.5)` and match `Route.Escalate(n)`.
+- `{ score, note }` requires both fields and binds their names. After a record field's colon put a nested pattern, such as `{ score: 0 }`. A bare name here cannot rename a field. Requiring an optional field leaves missing-field cases open.
 - `Result.Err(Denied("blocked"))` covers only one reason. Use `Result.Err(Denied(why))` for every reason, then handle the other errors and success cases. Avoid duplicate or shadowed branches.
+
+### Numeric expressions
+
+- Write `0`, `42`, `-1`, `0.5` or `-1.25`. Include digits on both sides of the decimal point. No exponent notation or digit separators. Use `1000` instead of `1_000` and `500ms` instead of `0.5s`.
+- Precedence from highest to lowest is unary minus, `* /`, `+ -`, comparison or `is`, `not` or `!`, `and`, then `or`. Binary arithmetic associates left. `8 / 4 / 2` gives 1. Use `-ctx.n` or `-(ctx.n + 1)`. The compact `ctx.n--1` subtracts negative one.
+- Calculate in facts, conditions, branch `where`, rule results, `assign` values, transition target arguments, call arguments and final output. Group only numbers in value positions. Keep Boolean grouping in conditions. To route on a calculation, select a rule that returns its result.
+- Use numeric literals, never calculations, in literal types and patterns. Context defaults and `initial` arguments can also use negative decimals. Arithmetic and numeric groups are invalid in either position, even inside constructors. Write `Option.Some(-0.5)` in a default, never `Option.Some(1 / 2)`.
+- Use finite IEEE 754 double-precision numbers. Negative zero becomes zero. Non-finite literals and statically known zero divisors fail validation. Evaluated operands and each result must be finite numbers. Strings and missing values do not convert. Division by either sign of zero or overflow stops evaluation. Every `sum` and `max` contribution and each running sum must be finite. This includes numbers published in facts, rule results, trace bindings, final outputs and their constructor arguments. Host objects are read on demand.
+
+[Speed](../examples/speed.sc) computes speed from two positions, a scale factor and elapsed time. Run this from the parent of the examples directory.
+
+```sh
+statechart-cli eval examples/speed.sc -i '{"context":{"scale":0.5},"event":{"type":"SAMPLE","previous":10,"current":2,"seconds":2}}' --json
+```
+
+Expect `facts.delta` to be −4 and `speed#1` to return 2. Set `seconds` to 0 and `speed#0` returns 0 without dividing. Conditions short-circuit and unused arm results are skipped. All facts run **before** any arm, so keep the division inside the rule. Omitting `scale` fails in the fact because CLI evaluation skips initializers. On a dynamic numeric error the CLI exits nonzero with `ok: false` and an `error` containing a source location and the rule ID when available.
 
 ## Pure decisions
 
 Declare each fact once inside `facts { high = event.score >= ctx.limit }`. Dependencies through `facts.name` are sorted automatically. Forward references work, missing names and cycles fail. Values are recomputed for each evaluation. Store persistent history in context.
 
-Write `ruleset name strategy first -> T { | condition => value | _ => fallback }`. Prefer `|` before each arm. Use at least one arm and a unique ruleset name. Only the four strategies with explicit results allow a single trailing fallback. Avoid `rule_contribution` and the prefix `fact_`. In [Triage](../examples/triage.sc), try inputs that satisfy both, one and neither condition.
+Write `ruleset name strategy first -> T { | condition => value | _ => fallback }`. In `first`, `collect`, `sum` and `max`, put `|` before every condition after the first. The first arm and the final `_` may omit it. Newlines and comments cannot replace the separator. When migrating, check the intended boundary, as in `ctx.n > 0 => ctx.n | -1 == ctx.n => 2 _ => 0`. Each `match` and `choice` arm still allows an optional bar.
+
+Use at least one arm and a unique ruleset name. Only the four strategies with explicit results allow a single trailing fallback. Avoid `rule_contribution` and the prefix `fact_`. In [Triage](../examples/triage.sc), try inputs that satisfy both, one and neither condition.
 
 | Strategy          | Result                                                                                                                                                   | No conditional hit without fallback                                    |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |

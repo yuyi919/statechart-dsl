@@ -11,7 +11,7 @@ export const StatechartTerminals = {
   Duration: /[0-9]+(ms|s|m|h)/,
   LEGACY_FAILURE: /failure\b/,
   ID: /[_a-zA-Z][\w_]*/,
-  INT: /[0-9]+/,
+  NUM: /[0-9]+(?:[.][0-9]+)?/,
   STRING: /"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/,
   ML_COMMENT: /\/\*[\s\S]*?\*\//,
   SL_COMMENT: /\/\/[^\n\r]*/,
@@ -24,6 +24,8 @@ export type StatechartKeywordNames =
   | "!="
   | "("
   | ")"
+  | "*"
+  | "+"
   | ","
   | "-"
   | "->"
@@ -292,6 +294,45 @@ export function isAfterTransition(item: unknown): item is AfterTransition {
   return reflection.isInstance(item, AfterTransition.$type)
 }
 
+export interface Arithmetic extends langium.AstNode {
+  readonly $container:
+    | ActionCall
+    | AfterTransition
+    | Arithmetic
+    | Assignment
+    | CallOrPathValue
+    | ChildInput
+    | ChoiceArm
+    | CompletionTransition
+    | CompoundState
+    | DirectTransitionBody
+    | FieldDecl
+    | FinalState
+    | GuardCall
+    | Invoke
+    | InvokeBranch
+    | Machine
+    | MatchArm
+    | Region
+    | RuleArm
+    | RuleCompareOrMatch
+  readonly $type: "Arithmetic"
+  left: ValueExpr
+  op: "*" | "+" | "-" | "/"
+  right: ValueExpr
+}
+
+export const Arithmetic = {
+  $type: "Arithmetic",
+  left: "left",
+  op: "op",
+  right: "right",
+} as const
+
+export function isArithmetic(item: unknown): item is Arithmetic {
+  return reflection.isInstance(item, Arithmetic.$type)
+}
+
 export interface Assignment extends langium.AstNode {
   readonly $container:
     | AfterTransition
@@ -340,6 +381,7 @@ export interface CallOrPathValue extends langium.AstNode {
   readonly $container:
     | ActionCall
     | AfterTransition
+    | Arithmetic
     | Assignment
     | CallOrPathValue
     | ChildInput
@@ -354,6 +396,7 @@ export interface CallOrPathValue extends langium.AstNode {
     | InvokeBranch
     | Machine
     | MatchArm
+    | Negated
     | Region
     | RuleArm
     | RuleCompareOrMatch
@@ -772,6 +815,42 @@ export function isFinalState(item: unknown): item is FinalState {
   return reflection.isInstance(item, FinalState.$type)
 }
 
+export interface Group extends langium.AstNode {
+  readonly $container:
+    | ActionCall
+    | AfterTransition
+    | Arithmetic
+    | Assignment
+    | CallOrPathValue
+    | ChildInput
+    | ChoiceArm
+    | CompletionTransition
+    | CompoundState
+    | DirectTransitionBody
+    | FieldDecl
+    | FinalState
+    | GuardCall
+    | Invoke
+    | InvokeBranch
+    | Machine
+    | MatchArm
+    | Negated
+    | Region
+    | RuleArm
+    | RuleCompareOrMatch
+  readonly $type: "Group"
+  nested: RuleExpr
+}
+
+export const Group = {
+  $type: "Group",
+  nested: "nested",
+} as const
+
+export function isGroup(item: unknown): item is Group {
+  return reflection.isInstance(item, Group.$type)
+}
+
 export type Guard = HostGuard | RulesetGuard
 
 export const Guard = {
@@ -1102,6 +1181,7 @@ export interface LiteralValue extends langium.AstNode {
   readonly $container:
     | ActionCall
     | AfterTransition
+    | Arithmetic
     | Assignment
     | CallOrPathValue
     | ChildInput
@@ -1257,6 +1337,43 @@ export function isNamedTypeRef(item: unknown): item is NamedTypeRef {
   return reflection.isInstance(item, NamedTypeRef.$type)
 }
 
+export interface Negated extends langium.AstNode {
+  readonly $container:
+    | ActionCall
+    | AfterTransition
+    | Arithmetic
+    | Assignment
+    | CallOrPathValue
+    | ChildInput
+    | ChoiceArm
+    | CompletionTransition
+    | CompoundState
+    | DirectTransitionBody
+    | FieldDecl
+    | FinalState
+    | GuardCall
+    | Invoke
+    | InvokeBranch
+    | Machine
+    | MatchArm
+    | Region
+    | RuleArm
+    | RuleCompareOrMatch
+  readonly $type: "Negated"
+  op: "-"
+  operand: CallOrPathValue | Group
+}
+
+export const Negated = {
+  $type: "Negated",
+  op: "op",
+  operand: "operand",
+} as const
+
+export function isNegated(item: unknown): item is Negated {
+  return reflection.isInstance(item, Negated.$type)
+}
+
 export interface NewtypeDecl extends langium.AstNode {
   readonly $container: Machine | Model
   readonly $type: "NewtypeDecl"
@@ -1278,6 +1395,7 @@ export interface NullValue extends langium.AstNode {
   readonly $container:
     | ActionCall
     | AfterTransition
+    | Arithmetic
     | Assignment
     | CallOrPathValue
     | ChildInput
@@ -1607,6 +1725,7 @@ export interface RuleBinaryExpr extends langium.AstNode {
   readonly $container:
     | ChoiceArm
     | FactDecl
+    | Group
     | MatchArm
     | RuleArm
     | RuleBinaryExpr
@@ -1633,6 +1752,7 @@ export interface RuleCompareOrMatch extends langium.AstNode {
   readonly $container:
     | ChoiceArm
     | FactDecl
+    | Group
     | MatchArm
     | RuleArm
     | RuleBinaryExpr
@@ -1721,6 +1841,7 @@ export interface RuleUnaryNot extends langium.AstNode {
   readonly $container:
     | ChoiceArm
     | FactDecl
+    | Group
     | MatchArm
     | RuleArm
     | RuleBinaryExpr
@@ -1873,7 +1994,7 @@ export function isUnionType(item: unknown): item is UnionType {
   return reflection.isInstance(item, UnionType.$type)
 }
 
-export type ValueExpr = CallOrPathValue | LiteralValue | NullValue
+export type ValueExpr = Arithmetic | CallOrPathValue | Group | LiteralValue | Negated | NullValue
 
 export const ValueExpr = {
   $type: "ValueExpr",
@@ -1929,6 +2050,7 @@ export type StatechartAstType = {
   ActorDecl: ActorDecl
   ActorsSection: ActorsSection
   AfterTransition: AfterTransition
+  Arithmetic: Arithmetic
   Assignment: Assignment
   BooleanLiteral: BooleanLiteral
   CallOrPathValue: CallOrPathValue
@@ -1953,6 +2075,7 @@ export type StatechartAstType = {
   FactsSection: FactsSection
   FieldDecl: FieldDecl
   FinalState: FinalState
+  Group: Group
   Guard: Guard
   GuardBinaryExpr: GuardBinaryExpr
   GuardCall: GuardCall
@@ -1977,6 +2100,7 @@ export type StatechartAstType = {
   Model: Model
   NamedPatternArg: NamedPatternArg
   NamedTypeRef: NamedTypeRef
+  Negated: Negated
   NewtypeDecl: NewtypeDecl
   NullValue: NullValue
   NumberLiteral: NumberLiteral
@@ -2155,6 +2279,21 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         },
       },
       superTypes: [Transition.$type],
+    },
+    Arithmetic: {
+      name: Arithmetic.$type,
+      properties: {
+        left: {
+          name: Arithmetic.left,
+        },
+        op: {
+          name: Arithmetic.op,
+        },
+        right: {
+          name: Arithmetic.right,
+        },
+      },
+      superTypes: [ValueExpr.$type],
     },
     Assignment: {
       name: Assignment.$type,
@@ -2568,6 +2707,15 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
       },
       superTypes: [RootState.$type],
     },
+    Group: {
+      name: Group.$type,
+      properties: {
+        nested: {
+          name: Group.nested,
+        },
+      },
+      superTypes: [ValueExpr.$type],
+    },
     Guard: {
       name: Guard.$type,
       properties: {},
@@ -2971,6 +3119,18 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         },
       },
       superTypes: [PrimaryType.$type],
+    },
+    Negated: {
+      name: Negated.$type,
+      properties: {
+        op: {
+          name: Negated.op,
+        },
+        operand: {
+          name: Negated.operand,
+        },
+      },
+      superTypes: [ValueExpr.$type],
     },
     NewtypeDecl: {
       name: NewtypeDecl.$type,

@@ -9,6 +9,7 @@ languages:
     description: >-
       StateClause (.sc) is a typed statechart language with nominal ADTs (data), newtypes, structural TS type aliases,
       built-in Option and Result types, nominal errors and first rulesets with a `fails` clause,
+      finite decimal numbers, unary minus and numeric +, -, *, / with grouping,
       acyclic derived facts, rulesets (first / collect / sum / max / count), pattern matching with where guards,
       hierarchical/parallel states, fixed and named timers (after and timeout), logical service requirements, optional `fails` types for Effect actors (default `never`), state tags, shallow and deep history,
       targetless transitions, explicit reentry, internal events (raise), typed notifications (emit), async actor invocations, child machines with named inputs, typed machine input and output,
@@ -58,9 +59,9 @@ examples:
     file: ../../examples/models/fog-harbor/fog-harbor.sc
     tags: [advanced, Option, Result, error, fails, count, choice, assign]
   - name: Full Syntax Tour (Grammar Coverage Fixture)
-    description: Compares weighted `sum` with `count` on the same conditions. Exercises machine-scoped type declarations, array/parenthesized/optional record types, `null` values/patterns, `not` negation, named pattern args, nested compound states, `exit` hooks, and guarded `after` transitions.
+    description: Calculates the change in score with decimal arithmetic and compares weighted `sum` with `count` on the same conditions. Exercises machine-scoped type declarations, array/parenthesized/optional record types, `null` values/patterns, `not` negation, named pattern args, nested compound states, `exit` hooks, and guarded `after` transitions.
     file: ../../examples/models/features/full-syntax-tour.sc
-    tags: [advanced, coverage, nested-states, named-patterns, hooks]
+    tags: [advanced, coverage, nested-states, named-patterns, hooks, arithmetic]
   - name: Expense Review
     description: Check receipt requirements with grouped host guards, then route large submissions using a standalone boolean ruleset guard.
     file: ../../examples/models/features/expense-review.sc

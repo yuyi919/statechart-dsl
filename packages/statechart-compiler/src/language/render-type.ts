@@ -51,7 +51,7 @@ function renderPrimaryType(primary: PrimaryType): string {
 
 export function renderLiteral(lit: Literal): string {
   if (isStringLiteral(lit)) return JSON.stringify(lit.value)
-  if (isNumberLiteral(lit)) return lit.negative ? `-${lit.value}` : String(lit.value)
+  if (isNumberLiteral(lit)) return String(lit.negative ? -lit.value : lit.value)
   if (isBooleanLiteral(lit)) return lit.value
   return "undefined"
 }

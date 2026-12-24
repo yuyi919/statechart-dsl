@@ -1,3 +1,4 @@
+import { checkDuration, checkNumberLiteral } from "./numeric-validation.js"
 import { builtinVariant } from "./builtin-adt.js"
 import { checkErrorBinding } from "./error-binding.js"
 import { checkMissingEventFields } from "./missing-event-field.js"
@@ -14,6 +15,7 @@ import {
 } from "./machine-values.js"
 import {
   collectPatternBindings,
+  resolvePatternBinding,
   referencedTypeName,
   machineTypes,
   getModuleSymbols,
@@ -24,14 +26,14 @@ import {
 import { AstUtils, GrammarUtils, type ValidationAcceptor, type ValidationChecks } from "langium"
 import {
   collectMachineFacts,
-  extractFactReferencesFromRuleExpr,
-  extractFactReferencesFromValue,
+  extractFactReferences,
   sortFactsTopologically,
 } from "./facts-utils.js"
 import {
   isAssignment,
   isFieldDecl,
   isCallOrPathValue,
+  isNumberLiteral,
   isCompoundState,
   isChoiceState,
   isCompletionTransition,
@@ -91,6 +93,8 @@ export function registerValidationChecks(services: StatechartServices): void {
     DataDecl: [validator.checkUniqueDataVariants],
     ErrorDecl: [validator.checkErrorFields],
     NamedTypeRef: [validator.checkNamedTypeRef],
+    NumberLiteral: checkNumberLiteral,
+    AfterTransition: checkDuration,
     CallOrPathValue: [validator.checkConstructorReference],
     ConstructorPattern: [validator.checkConstructorReference, checkErrorBinding],
     RecordType: [validator.checkRecordNoReservedFields],
@@ -243,6 +247,7 @@ export class StatechartValidator {
       for (const node of AstUtils.streamAllContents(decl)) {
         if (isNamedTypeRef(node)) this.checkNamedTypeRef(node, report)
         if (isRecordType(node)) this.checkRecordNoReservedFields(node, report)
+        if (isNumberLiteral(node)) checkNumberLiteral(node, report)
       }
     }
   }
@@ -311,6 +316,7 @@ export class StatechartValidator {
     }
     for (const node of AstUtils.streamAllContents(machine)) {
       if (!isCallOrPathValue(node) || !node.path?.startsWith("event.")) continue
+      if (!node.isCall && resolvePatternBinding(node, "event")) continue
       if (
         AstUtils.getContainerOfType(node, isActionCall)?.kind ||
         childInvoke(node) ||
@@ -417,7 +423,7 @@ export class StatechartValidator {
     // Check undeclared facts.<name> references inside facts
     for (const fact of facts) {
       const refs = new Set<string>()
-      extractFactReferencesFromRuleExpr(fact.expr, refs)
+      extractFactReferences(fact.expr, refs)
       for (const refName of refs) {
         if (!declared.has(refName)) {
           accept("error", `Unknown fact 'facts.${refName}' referenced in fact '${fact.name}'.`, {
@@ -433,9 +439,9 @@ export class StatechartValidator {
       for (const arm of ruleset.arms) {
         const refs = new Set<string>()
         if (arm.condition) {
-          extractFactReferencesFromRuleExpr(arm.condition, refs)
+          extractFactReferences(arm.condition, refs)
         }
-        if (arm.result) extractFactReferencesFromValue(arm.result, refs)
+        if (arm.result) extractFactReferences(arm.result, refs)
         for (const refName of refs) {
           if (!declared.has(refName)) {
             accept(
@@ -521,7 +527,18 @@ export class StatechartValidator {
         seenWildcard = true
       }
     }
+    // Recovery can truncate the declaration before its actual fallback.
     if (seenWildcard) return
+    const cst = ruleset.$cstNode
+    if (
+      cst &&
+      AstUtils.getDocument(ruleset).parseResult.parserErrors.some(
+        ({ token }) =>
+          token.startOffset >= cst.offset &&
+          (token.startOffset < cst.end || !GrammarUtils.findNodeForKeyword(cst, "}")),
+      )
+    )
+      return
     if (strategy === "first") {
       accept(
         "warning",

@@ -1,4 +1,5 @@
 import { rulesetReturnType } from "../language/ruleset-result.js"
+import { groupValue, normalizeNumber, unwrapRule } from "../language/numeric.js"
 import { bindingName } from "../language/constructors.js"
 import { AstUtils, type AstNode } from "langium"
 import type * as AST from "../language/generated/ast.js"
@@ -144,7 +145,7 @@ function finite(node: AST.NumberLiteral | AST.AfterTransition, value: number): n
     const kind = node.$type === "NumberLiteral" ? "number" : "duration"
     throw new Error(`Non-finite ${kind} at ${uri}:${line}`)
   }
-  return value
+  return normalizeNumber(value)
 }
 
 function literal(node?: AST.Literal): Extract<ValueIR, { kind: "literal" }> {
@@ -162,6 +163,24 @@ function literal(node?: AST.Literal): Extract<ValueIR, { kind: "literal" }> {
 
 function value(node: AST.ValueExpr): ValueIR {
   switch (node.$type) {
+    case "Group": {
+      const nested = groupValue(node)
+      if (!nested) throw new Error("Expected a value inside parentheses")
+      // Arithmetic already checks its own result. A grouped scalar path
+      // also has a numeric contract, even without a surrounding operator.
+      const inner = value(nested)
+      return inner.kind === "path" ? { ...inner, numericGroup: source(node) } : inner
+    }
+    case "Negated":
+      return { kind: "negated", operand: value(node.operand), source: source(node) }
+    case "Arithmetic":
+      return {
+        kind: "arithmetic",
+        left: value(node.left),
+        op: node.op,
+        right: value(node.right),
+        source: source(node),
+      }
     case "LiteralValue":
       return literal(node.value)
     case "NullValue":
@@ -203,7 +222,8 @@ function pattern(node: AST.Pattern): PatternIR {
   }
 }
 
-function rule(node: AST.RuleExpr): RuleExprIR {
+function rule(expression: AST.RuleExpr): RuleExprIR {
+  const node = unwrapRule(expression)
   switch (node.$type) {
     case "RuleBinaryExpr":
       return { kind: node.op, left: rule(node.left), right: rule(node.right) }

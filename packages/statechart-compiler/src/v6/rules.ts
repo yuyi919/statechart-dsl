@@ -1,3 +1,5 @@
+import { numericHelpers } from "./numeric.js"
+import { numericLocation } from "../language/numeric.js"
 import { emitErrorGuards } from "./error-guards.js"
 import { builtinVariant } from "../language/builtin-adt.js"
 import type {
@@ -17,6 +19,7 @@ import type {
 } from "../ir/model.js"
 import {
   type Bindings,
+  type RuleScope,
   constructorName,
   builtinDeclaration,
   typeName,
@@ -209,22 +212,17 @@ export function guardUsage(machine: MachineIR) {
   return { checked, lifecycle }
 }
 
-function ruleExpressions(
-  machine: MachineIR,
-  types: TypeDeclIR[],
-  scope: "rule" | "fact" | "route" = "rule",
-  widenComparisons = scope === "route",
-) {
+function ruleExpressions(machine: MachineIR, types: TypeDeclIR[], scope?: RuleScope) {
   const visibleTypes = [...machine.types, ...types]
-  function read(expr: ValueIR, bindings: Bindings, expected?: TypeIR, arm?: string): string {
+  function read(expr: ValueIR, bindings: Bindings, expected?: TypeIR): string {
     return typedValue(
       expr,
       machine,
       visibleTypes,
       expected,
-      arm ?? machine.name,
+      scope?.ruleId ?? machine.name,
       bindings,
-      scope === "fact",
+      scope,
     )
   }
 
@@ -241,11 +239,11 @@ function ruleExpressions(
     })
   }
 
-  // An outer arm may have narrowed the selector, and a lifecycle guard may
-  // see a platform type outside the public event union (also via facts).
-  // Only widen the comparison operand, preserving payload and fact types.
+  // Strict equality is defined even for disjoint literal types (e.g. a
+  // 0.25 | 0.5 divisor compared to zero), narrowed selectors and platform
+  // events. Only widen this operand. Keep fact and payload types exact.
   function comparisonOperand(expression: string) {
-    return widenComparisons ? `(${expression} as unknown)` : expression
+    return `(${expression} as unknown)`
   }
 
   function match(
@@ -293,7 +291,7 @@ function routeArms(
   scope: Bindings,
   renderEdge: RenderEdge,
 ) {
-  const { guardedPattern } = ruleExpressions(machine, types, "route")
+  const { guardedPattern } = ruleExpressions(machine, types)
   return arms.map((arm) =>
     guardedPattern("$decision", arm, scope, (bindings) => renderEdge(arm, bindings)),
   )
@@ -333,16 +331,16 @@ export function emitChoice(
   const { selector, arms } = state.choice
   for (const arm of arms)
     if (arm.guard || arm.actions.length) unsupported(arm, "choice guards or actions")
-  // Keep legacy unguarded choices unchanged. With conditions, reuse the
-  // selected value even when a later arm reads the same path explicitly.
+  // A branch must use the value that selected it, even without a where.
   const scope = new Map<string, string>()
   let select: string
   if (selector.startsWith("ctx.")) {
     const path = { kind: "path", path: selector } as const
-    if (arms.some((arm) => arm.where)) {
-      scope.set(selector, "$selected")
-      select = `const $selected = ${typedValue(path, machine, types, undefined, machine.name)}\nconst $decision = $selected`
-    } else select = `const $decision = ${value(path, state, machine)}`
+    scope.set(selector, "$selected")
+    const selected = arms.some((arm) => arm.where)
+      ? typedValue(path, machine, types, undefined, machine.name)
+      : value(path, state, machine)
+    select = `const $selected = ${selected}\nconst $decision = $selected`
   } else {
     select = `const { value: $decision, facts } = $rules${machine.name}.evalRule_${selector}WithTrace({ context, event })`
   }
@@ -373,8 +371,8 @@ function collectItemType(type: TypeIR, types: TypeDeclIR[]): TypeIR {
 const aggregateValue = {
   collect: "$matched.map(m => m.result)",
   count: "$matched.length",
-  sum: "$matched.reduce((a,m) => a + globalThis.Number(m.result), 0)",
-  max: "$matched.length ? $matched.reduce((a,m) => globalThis.Number(m.result) > a ? globalThis.Number(m.result) : a, globalThis.Number($matched[0]!.result)) : 0",
+  sum: "$aggregate",
+  max: "$aggregate",
 }
 
 function emitMachineRules(machine: MachineIR, types: TypeDeclIR[]) {
@@ -402,14 +400,20 @@ function emitMachineRules(machine: MachineIR, types: TypeDeclIR[]) {
   }
 
   const visibleTypes = [...machine.types, ...types]
-  const { lifecycle } = guardUsage(machine)
-  const { read, match, condition } = ruleExpressions(machine, types, "rule", lifecycle)
-  const fact = ruleExpressions(machine, types, "fact", lifecycle)
   const empty = new Map<string, string>()
   const facts = machine.facts.map((f) => {
+    const at = numericLocation(f.source)
+    const fact = ruleExpressions(machine, types, { kind: "fact", at })
     const rhs =
       f.expr.kind === "value" ? fact.read(f.expr.subject, empty) : fact.condition(f.expr, empty)
-    return `const $fact$${f.name} = ${rhs}`
+    const result =
+      f.expr.kind === "value" && f.expr.subject.kind === "path"
+        ? `$numericResult(${rhs}, "${at}")`
+        : rhs
+    // Preserve constant types through aliases and the returned facts object.
+    const literal =
+      f.expr.kind === "value" && f.expr.subject.kind === "literal" && f.expr.subject.value !== null
+    return `const $fact$${f.name} = ${result}${literal ? " as const" : ""}`
   })
   const factObject = machine.facts.map((f) => `${f.name}: $fact$${f.name}`).join(", ")
   const compute = `function computeFacts({context,event}: ${input}) {
@@ -420,21 +424,45 @@ return { ${factObject} }
   function ruleset(rule: RulesetIR) {
     const { strategy, arms } = rule
     const first = strategy === "first"
+    const aggregate = strategy === "sum" || strategy === "max"
     const raw = rule.returnType
     const itemType = strategy === "collect" ? collectItemType(raw, visibleTypes) : raw
     const item = emitType(itemType, rule, machine)
     const resultType = strategy === "collect" ? `globalThis.Array<${item}>` : item
     const fn = "evalRule_" + rule.name
     function arm(i: number) {
-      const { condition: when, result } = arms[i]!
+      const { condition: when, result, source } = arms[i]!
+      const ruleId = rule.name + "#" + i
+      const at = JSON.stringify(numericLocation(source, ruleId))
+      const { read, match, condition } = ruleExpressions(machine, types, {
+        kind: "rule",
+        ruleId,
+        at: numericLocation(source, ruleId),
+      })
       function hit(b: Bindings) {
         const bound = Array.from(
           b,
-          ([k, v]) => `${k === "__proto__" ? '["__proto__"]' : k}: ${v}`,
+          ([k, v]) => `${k === "__proto__" ? '["__proto__"]' : k}: $numericResult(${v}, ${at})`,
         ).join(", ")
-        const trace = `{ armIndex: ${i}, ruleId: "${rule.name}#${i}", wildcard: ${!when}, bindings: { ${bound} }, result: $result }`
-        return `const $result: ${item} = ${read(result, b, itemType, rule.name + "#" + i)}
-${first ? `return { ...$base, value: $result, matchedArms: [${trace}] }` : `$matched.push(${trace})`}`
+        const trace = `{ armIndex: ${i}, ruleId: "${ruleId}", wildcard: ${!when}, bindings: { ${bound} }, result: $result }`
+        const expression = read(result, b, itemType)
+        const checked = aggregate
+          ? `$finite(${expression}, ${at})`
+          : result.kind === "path"
+            ? `$numericResult(${expression}, ${at})`
+            : expression
+        // Stop on the first failed contribution before a later condition or
+        // getter runs. The trace retains individual values, never subtotals.
+        const lines = [`const $result: ${item} = ${checked}`]
+        if (strategy === "sum") lines.push(`$aggregate = $finite($aggregate + $result, ${at})`)
+        if (strategy === "max")
+          lines.push("if (!$matched.length || $result > $aggregate) $aggregate = $result")
+        lines.push(
+          first
+            ? `return { ...$base, value: $result, matchedArms: [${trace}] }`
+            : `$matched.push(${trace})`,
+        )
+        return lines.join("\n")
       }
       if (when?.kind === "is") return match(when, empty, hit)
       if (!when) return `${first ? "" : "if (!$matched.length) "}{ ${hit(empty)} }`
@@ -454,7 +482,7 @@ ${first ? `return { ...$base, value: $result, matchedArms: [${trace}] }` : `$mat
     return `function ${fn}WithTrace({context,event}: ${input}): ${traceType} {
 const facts = computeFacts({context,event})
 const $base = { ruleset: "${rule.name}", strategy: "${strategy}", facts } as const
-${first ? "" : `const $matched: $Arm<${item}>[] = []`}
+${first ? "" : `const $matched: $Arm<${item}>[] = []`}${aggregate ? "\nlet $aggregate = 0" : ""}
 ${checks.join("\n")}${first ? "" : `\nreturn { ...$base, value: ${aggregateValue[strategy]}, matchedArms: $matched }`}
 }
 function ${fn}(input: ${input}): ${resultType} { return ${fn}WithTrace(input).value }`
@@ -482,8 +510,9 @@ export const rules${name}: {
   }`
 }
 
-export function emitRules(ir: ModuleIR, hasChildren: boolean) {
+export function emitRules(ir: ModuleIR, hasChildren: boolean, numeric = numericHelpers(ir)) {
   const required =
+    numeric.arithmetic ||
     hasChildren ||
     ir.machines.some(
       (m) =>
@@ -514,7 +543,7 @@ type $Arm<T> = { armIndex: number, ruleId: string, wildcard: boolean, bindings: 
 `
     : ""
   return [
-    required,
+    required + numeric.source,
     helpers,
     ...(ir.builtins ?? []).map(builtinDeclaration),
     ...emitErrorGuards(ir, hasNestedPatterns(ir)),
@@ -572,6 +601,9 @@ export function emitPackageRules(ir: ModuleIR) {
   const hasChildren = ir.machines.some((machine) => machine.states.some(invokesChild))
   internal.push("$eventNormalizer", "type $Enqueue")
   if (hasChildren) internal.push("$childCheck")
+  const numeric = numericHelpers(ir)
+  if (numeric.arithmetic) internal.push("$finite", "$divisor")
+  if (numeric.output) internal.push("$numericResult")
   const add = (type: TypeDeclIR, machine?: MachineIR) => {
     const name = typeName(type.name, machine)
     const list = machine ? internal : visible
@@ -609,7 +641,7 @@ export function emitPackageRules(ir: ModuleIR) {
   return {
     core:
       machineHelpers(hasChildren, true) +
-      emitRules(ir, true) +
+      emitRules(ir, true, numeric) +
       "\nexport { " +
       internal.join(", ") +
       " }\n",

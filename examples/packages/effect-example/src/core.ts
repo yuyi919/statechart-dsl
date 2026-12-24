@@ -31,6 +31,19 @@ function $required<T>(value:T|undefined,label:string):T {
   return value
 }
 
+function $finite<T extends number>(value: T, at: string): T
+function $finite(value: unknown, at: string): number
+function $finite(value: unknown, at: string): number {
+  if (typeof value !== "number" || !globalThis.Number.isFinite(value))
+  throw new globalThis.RangeError("Expected a finite number at " + at)
+  return value === 0 ? 0 : value
+}
+
+function $numericResult<T>(value: T, at: string): T
+function $numericResult(value: unknown, at: string): unknown {
+  return typeof value === "number" ? $finite(value, at) : value
+}
+
 type $Trace<T,A,F> = {
   ruleset: string,
   strategy: "first"|"sum"|"max"|"collect",
@@ -178,7 +191,7 @@ export const rulesCheckout = /*#__PURE__*/ (
     > {
       const facts = computeFacts({context,event})
       const $base = { ruleset: "pending", strategy: "first", facts } as const
-      if (($field(context, "result") === "pending")) {
+      if ((($field(context, "result") as unknown) === "pending")) {
         const $result: boolean = true
         return {
           ...$base,
@@ -216,9 +229,9 @@ export const rulesLookup = /*#__PURE__*/ (
       const facts = computeFacts({context,event})
       const $base = { ruleset: "lookup", strategy: "first", facts } as const
       {
-        const $result: Result<Option<string>, Timeout> = $required(
-          $field(context, "result"),
-          "lookup#0 ctx.result"
+        const $result: Result<Option<string>, Timeout> = $numericResult(
+          $required($field(context, "result"), "lookup#0 ctx.result"),
+          "line 7, offset 265 (lookup#0)"
         )
         return {
           ...$base,
@@ -241,6 +254,7 @@ export {
   $eventNormalizer,
   type $Enqueue,
   $childCheck,
+  $numericResult,
   type $PaymentFlowContext,
   type $CheckoutContext,
   type $LookupContext,

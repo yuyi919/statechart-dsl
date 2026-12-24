@@ -6,6 +6,12 @@
 
 当 `error Timeout` 在当前作用域可见时，选中 `Result.Err(Timeout)` 中的 `Timeout`，使用「快速修复」查看建议。未读取该绑定时，可选 `_` 忽略任意载荷。编辑器还会用当前模块预检 `Timeout()`，若只匹配超时会造成类型冲突或遗漏其他分支，就不提供此选项。已读取时仅提供重命名，连同这一绑定的引用一起修改。
 
+## 数值与规则分臂
+
+升级旧规则时，遇到 `missing-rule-arm-separator`，先确认下一条件的起点，再补 `|`。例如 `ctx.n > 0 => ctx.n | -1 == ctx.n => 2 _ => 0` 把 `-1` 留给下一条件。首臂和兜底 `_` 前可省略竖线。详见[分臂迁移](DSL-SYNTAX.md#带值规则的分臂迁移)。
+
+`division-by-zero` 表示除数可静态确定为零。对依赖输入的除数，用条件或分支 `where` 先排除零，再在命中后计算。运行时错误见[有限数与求值错误](SEMANTICS.md#有限数与求值错误)。
+
 ## 转移守卫
 
 输入 `on RETRY [` 后可补全本机守卫、`!`、`not`、左括号和 `ruleset`。输入 `and` 或 `or` 后只补全宿主表达式。`[ruleset ` 之后仅建议带 `_` 兜底、无 `fails` 且返回布尔值的 `first` 规则。即使宿主守卫与规则集同名，[跳转、查引用和重命名](../packages/statechart-compiler/tests/guard-editor.test.ts)也分别指向各自声明。

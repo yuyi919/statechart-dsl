@@ -29,9 +29,9 @@ test("descriptor corpus covers grammar rules independently of domain features", 
     expect(report.scope.excluded).toContain(fragment)
     expect(report.grammar.usage).not.toHaveProperty(fragment)
   }
-  expect(report.grammar.total).toBe(113)
+  expect(report.grammar.total).toBe(117)
   expect(report.grammar.diversity.entropy).toBeGreaterThan(0)
-  expect(report.domain.totalConstructs).toBe(88)
+  expect(report.domain.totalConstructs).toBe(95)
   const expense = report.domain.perFile.find((f) => f.name.endsWith("expense-review.sc"))
   expect(expense?.covered).toEqual(
     expect.arrayContaining(["GuardBinaryAndOr", "GuardUnaryBang", "GuardUnaryNot", "RulesetGuard"]),
@@ -56,7 +56,17 @@ test("descriptor corpus covers grammar rules independently of domain features", 
   )
   const tour = report.domain.perFile.find((f) => f.name.endsWith("full-syntax-tour.sc"))
   expect(tour?.covered).toEqual(
-    expect.arrayContaining(["RulesetStrategyCount", "RulesetStrategySum"]),
+    expect.arrayContaining([
+      "RulesetStrategyCount",
+      "RulesetStrategySum",
+      "DecimalLiteral",
+      "ValueGroup",
+      "UnaryMinus",
+      "Addition",
+      "Subtraction",
+      "Multiplication",
+      "Division",
+    ]),
   )
   const order = report.domain.perFile.find((f) => f.name.endsWith("order-check.sc"))
   expect(order?.covered).toEqual(

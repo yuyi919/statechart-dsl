@@ -45,7 +45,7 @@ machine Gate {
   facts { enabled = event.packet.flag equal = event.n == ctx.count }
   ruleset admit strategy first -> boolean {
     event.type == "CHECK" => facts.equal
-    facts.enabled => true
+    | facts.enabled => true
     _ => false
   }
   initial Waiting(3)
@@ -72,7 +72,7 @@ machine Timed {
   delays { START }
   facts { sent = event.amount > 0 or event.stateId }
   ruleset user -> boolean { facts.sent => true _ => false }
-  ruleset system -> boolean { facts.sent => false event.type and ctx.total == 4 => true _ => false }
+  ruleset system -> boolean { facts.sent => false | event.type and ctx.total == 4 => true _ => false }
   initial Idle
   state Idle { on START [ruleset user] -> Waiting assign { total = event.amount } }
   state Waiting {

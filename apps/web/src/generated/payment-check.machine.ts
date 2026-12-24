@@ -319,7 +319,8 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
               event: { type: string }
             }) => {
               const event: { type: string; orderId?: string } = $event($raw)
-              const $decision = context.result
+              const $selected = context.result
+              const $decision = $selected
               if ($decision === null) {
                 return { target: "#PaymentCheck.Failed" }
               }
@@ -413,7 +414,8 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
           event: { type: string }
         }) => {
           const event: { type: string; orderId?: string } = $event($raw)
-          const $decision = context.retries
+          const $selected = context.retries
+          const $decision = $selected
           if ($decision === 0) {
             return { target: "#PaymentCheck.Waiting" }
           }

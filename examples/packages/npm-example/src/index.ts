@@ -31,6 +31,19 @@ function $required<T>(value:T|undefined,label:string):T {
   return value
 }
 
+function $finite<T extends number>(value: T, at: string): T
+function $finite(value: unknown, at: string): number
+function $finite(value: unknown, at: string): number {
+  if (typeof value !== "number" || !globalThis.Number.isFinite(value))
+  throw new globalThis.RangeError("Expected a finite number at " + at)
+  return value === 0 ? 0 : value
+}
+
+function $numericResult<T>(value: T, at: string): T
+function $numericResult(value: unknown, at: string): unknown {
+  return typeof value === "number" ? $finite(value, at) : value
+}
+
 type $Trace<T,A,F> = {
   ruleset: string,
   strategy: "first"|"sum"|"max"|"collect",
@@ -256,7 +269,7 @@ function $configCheckout(impl: $CheckoutImplementations) {
       Complete: {
         type: "final",
         output: ({ context }: { context: $CheckoutContext }): string |
-          null => context.receipt
+          null => $numericResult(context.receipt, "line 42, offset 1001")
       },
       Declined: {
         type: "final",
@@ -330,7 +343,10 @@ function $configPaymentFlow(impl: $PaymentFlowImplementations) {
       },
       Paid: {
         type: "final",
-        output: ({ context }: { context: $PaymentFlowContext }): string => context.receipt
+        output: ({ context }: { context: $PaymentFlowContext }): string => $numericResult(
+          context.receipt,
+          "line 16, offset 337"
+        )
       }
     }
   } as const

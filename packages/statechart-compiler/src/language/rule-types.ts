@@ -1,10 +1,12 @@
 import { rulesetReturnType } from "./ruleset-result.js"
 import { constructors } from "./constructors.js"
+import { groupValue } from "./numeric.js"
 import { variants, builtinVariant } from "./builtin-adt.js"
 import { referencedTypeName } from "./module-symbols.js"
 import { ValueTypes, type ValueType } from "./value-types.js"
 import {
   isCallOrPathValue,
+  isGroup,
   type Machine,
   type TopLevelDecl,
   type ValueExpr,
@@ -28,6 +30,11 @@ export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): Type
 
   const requiredPaths = new Map<ValueExpr, string>()
   function visit(expr: ValueExpr, ruleId: string, expected: ValueType) {
+    if (isGroup(expr)) {
+      const value = groupValue(expr)
+      if (value) visit(value, ruleId, expected)
+      return
+    }
     if (!isCallOrPathValue(expr)) return
     if (!expr.isCall) {
       if (!types.accepts(expected, ["undefined"]) && !referencedTypeName(expr))

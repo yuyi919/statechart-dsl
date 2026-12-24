@@ -78,9 +78,15 @@ export function literalType(value: Literal): string {
   return value.value
 }
 
+// Literal types use Number's canonical spelling, including exponent notation
+// for very small or large values. Source tokens themselves have no exponent.
+export function isNumericLiteralType(name: string) {
+  return /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/.test(name)
+}
+
 function primitive(name: string) {
   if (name.startsWith('"')) return "string"
-  if (/^-?\d+$/.test(name)) return "number"
+  if (isNumericLiteralType(name)) return "number"
   if (name === "true" || name === "false") return "boolean"
   return name
 }
@@ -185,7 +191,7 @@ export class ValueTypes {
       // A finite key union describes required fields, not a covariant key parameter.
       const fields: Field[] = []
       for (const key of source) {
-        if (typeof key !== "string" || !(key.startsWith('"') || /^-?\d+$/.test(key)))
+        if (typeof key !== "string" || !(key.startsWith('"') || isNumericLiteralType(key)))
           return [{ generic: name, args: [source, this.resolve(args[1]!, false, seen)] }]
         fields.push({ name: key.startsWith('"') ? JSON.parse(key) : key, type: args[1]! })
       }
@@ -204,7 +210,7 @@ export class ValueTypes {
   private matchesKey(keys: ValueType, name: string): boolean {
     return (
       this.accepts(keys, [JSON.stringify(name)]) ||
-      (/^-?\d+$/.test(name) && this.accepts(keys, [name]))
+      (isNumericLiteralType(name) && this.accepts(keys, [name]))
     )
   }
 

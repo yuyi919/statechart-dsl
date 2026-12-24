@@ -1,3 +1,5 @@
+import { emitArithmetic } from "./numeric.js"
+import { numericLocation } from "../language/numeric.js"
 import { builtinArities, builtinVariant, variants, type Variant } from "../language/builtin-adt.js"
 import type { MachineIR, TypeDeclIR, ParamIR, SourceSpan, TypeIR, ValueIR } from "../ir/model.js"
 
@@ -184,25 +186,74 @@ export function pathSegments(path: string, bindings?: Bindings) {
   return keys
 }
 
+function fieldAccess(
+  path: string,
+  bindings?: Bindings,
+  buildingFacts = false,
+  strictInput = false,
+) {
+  const [root, ...keys] = pathSegments(path, bindings)
+  if (!root) return
+  let base = bindings?.get(root)
+  if (base === "input" && strictInput) return
+  if (!base && (root === "context" || root === "ctx")) base = "context"
+  if (!base && root === "event") base = "event"
+  if (!base && root === "facts") base = buildingFacts ? "$fact$" + keys.shift() : "facts"
+  if (base) return keys.reduce((ref, key) => `$field(${ref}, "${key}")`, base)
+}
+
+export interface RuleScope {
+  kind: "fact" | "rule" | "output"
+  at: string
+  ruleId?: string
+}
+
+interface ValueOptions {
+  resolvePath?: (path: string) => string | undefined
+  renderArgument?: (arg: ValueIR, index: number) => string
+  scope?: RuleScope | undefined
+  operand?: boolean
+}
+
 export function value(
   expr: ValueIR,
   owner: { source: SourceSpan },
   machine?: MachineIR,
   bindings?: Bindings,
-  resolvePath?: (path: string) => string | undefined,
-  renderArgument?: (arg: ValueIR, index: number) => string,
+  options: ValueOptions = {},
 ): string {
   if (expr.kind === "literal") return JSON.stringify(expr.value)
+  if (expr.kind === "path" && expr.numericGroup) {
+    const raw = value({ kind: "path", path: expr.path }, owner, machine, bindings, {
+      ...options,
+      operand: true,
+    })
+    const at = JSON.stringify(numericLocation(expr.numericGroup, options.scope?.ruleId))
+    return `$finite(${raw}, ${at})`
+  }
+  if (expr.kind === "arithmetic" || expr.kind === "negated") {
+    const operand = { ...options, operand: true }
+    return emitArithmetic(
+      expr,
+      (arg) => value(arg, owner, machine, bindings, operand),
+      options.scope?.ruleId,
+    )
+  }
   const [root, ...path] = pathSegments(expr.path, expr.kind === "path" ? bindings : undefined)
   if (!root) return unsupported(owner, "empty expression")
   if (expr.kind === "call") {
     const suffix = path.length ? "." + path.join(".") : ""
-    const args = expr.args.map(
-      renderArgument ?? ((a) => value(a, owner, machine, bindings, resolvePath)),
-    )
+    const args = expr.args.map((arg, i) => {
+      const rendered =
+        options.renderArgument?.(arg, i) ?? value(arg, owner, machine, bindings, options)
+      return options.scope && arg.kind === "path"
+        ? `$numericResult(${rendered}, "${options.scope.at}")`
+        : rendered
+    })
     return `/*#__PURE__*/ ${constructorName(root, machine)}${suffix}(${args.join(", ")})`
   }
-  const resolved = resolvePath?.(expr.path)
+  const resolved =
+    options.resolvePath?.(expr.path) ?? (options.operand && fieldAccess(expr.path, bindings))
   if (resolved) return resolved
   // Transition arguments retain TypeScript property checks. A matched binding
   // can itself be absent, while the event, context and facts roots always exist.
@@ -224,27 +275,23 @@ export function typedValue(
   expected: TypeIR | undefined,
   label: string,
   bindings?: Bindings,
-  buildingFacts = false,
+  scope?: RuleScope,
   // A child input belongs to the callee. Nested constructor arguments belong to the caller.
   expectedTypes = visibleTypes,
 ): string {
-  function pathValue(path: string) {
-    const [root, ...keys] = pathSegments(path, bindings)
-    if (!root) return
-    let base = bindings?.get(root)
-    // Typed host arguments retain strict property checks. Conditions must
-    // treat missing fields as absent even on a state input with a prototype.
-    if (base === "input" && expected) return
-    if (!base && (root === "context" || root === "ctx")) base = "context"
-    if (!base && root === "event") base = "event"
-    if (!base && root === "facts") base = buildingFacts ? "$fact$" + keys.shift() : "facts"
-    if (!base) return
-    const access = keys.reduce((ref, key) => `$field(${ref}, "${key}")`, base)
-    return expected && !allowsUndefined(expected, expectedTypes)
-      ? `$required(${access}, "${label} ${path}")`
-      : access
+  const options: ValueOptions = {
+    scope,
+    resolvePath(path) {
+      // An absent operand fails at its operation. Only a direct read has
+      // the result's required type and uses the missing-field diagnostic.
+      const required = expr.kind === "path" && expected
+      const access = fieldAccess(path, bindings, scope?.kind === "fact", !!required)
+      return access && required && !allowsUndefined(required, expectedTypes)
+        ? `$required(${access}, "${label} ${path}")`
+        : access
+    },
   }
-  if (expr.kind !== "call" || !expected) return value(expr, machine, machine, bindings, pathValue)
+  if (expr.kind !== "call" || !expected) return value(expr, machine, machine, bindings, options)
   const [type, variant] = expr.path.split(".")
   const decl = visibleTypes.find((t) => t.name === type)
   const builtin = !decl && builtinVariant(expr.path)
@@ -254,7 +301,7 @@ export function typedValue(
       : decl?.kind === "data"
         ? decl.variants.find((v) => v.name === variant)?.params
         : undefined
-  return value(expr, machine, machine, bindings, pathValue, (arg, i) =>
+  options.renderArgument = (arg, i) =>
     typedValue(
       arg,
       machine,
@@ -266,10 +313,10 @@ export function typedValue(
           : params?.[i]?.type,
       label,
       bindings,
-      buildingFacts,
+      scope,
       builtin ? expectedTypes : visibleTypes,
-    ),
-  )
+    )
+  return value(expr, machine, machine, bindings, options)
 }
 
 export function eventUnion(events: MachineIR["events"], machine: MachineIR) {

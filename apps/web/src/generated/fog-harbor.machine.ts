@@ -27,6 +27,19 @@ function $required<T>(value: T | undefined, label: string): T {
   return value
 }
 
+function $finite<T extends number>(value: T, at: string): T
+function $finite(value: unknown, at: string): number
+function $finite(value: unknown, at: string): number {
+  if (typeof value !== "number" || !globalThis.Number.isFinite(value))
+    throw new globalThis.RangeError("Expected a finite number at " + at)
+  return value === 0 ? 0 : value
+}
+
+function $numericResult<T>(value: T, at: string): T
+function $numericResult(value: unknown, at: string): unknown {
+  return typeof value === "number" ? $finite(value, at) : value
+}
+
 type $Trace<T, A, F> = {
   ruleset: string
   strategy: "first" | "sum" | "max" | "collect"
@@ -626,7 +639,7 @@ const $rulesFogHarbor = /*#__PURE__*/ (() => {
       const $subject = $field(context, "message")
       if ($new$Option.isSome($subject) && globalThis.Object.hasOwn($subject, "value")) {
         const $result: Result<Option<string>, RadioError> = /*#__PURE__*/ $new$Result.Ok(
-          $new$Option.None,
+          $numericResult($new$Option.None, "line 60, offset 1931 (decode#0)"),
         )
         return {
           ...$base,
@@ -667,7 +680,7 @@ const $rulesFogHarbor = /*#__PURE__*/ (() => {
         }
       }
     }
-    if ($field(event, "frequency") === "1742") {
+    if (($field(event, "frequency") as unknown) === "1742") {
       const $result: Result<Option<string>, RadioError> = /*#__PURE__*/ $new$Result.Ok(
         /*#__PURE__*/ $new$Option.Some(
           "白鹭号来电：吃水 5 米。已遥控开启塔门，另闻三短三长三短的敲击声。",
@@ -755,7 +768,10 @@ const $rulesFogHarbor = /*#__PURE__*/ (() => {
       }
     }
     {
-      const $result: Discovery = $new$Discovery.Revisit
+      const $result: Discovery = $numericResult(
+        $new$Discovery.Revisit,
+        "line 69, offset 2526 (searchBoat#2)",
+      )
       return {
         ...$base,
         value: $result,
@@ -874,7 +890,8 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
           event: { type: string }
         }) => {
           const event: { type: string; frequency?: string } = $event($raw)
-          const $decision = context.dockClue
+          const $selected = context.dockClue
+          const $decision = $selected
           if ($new$Option.isNone($decision)) {
             return {
               target: "#FogHarbor.Dock",
@@ -1007,7 +1024,8 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
           event: { type: string }
         }) => {
           const event: { type: string; frequency?: string } = $event($raw)
-          const $decision = context.distress
+          const $selected = context.distress
+          const $decision = $selected
           if ($new$Option.isSome($decision) && globalThis.Object.hasOwn($decision, "value")) {
             const $binding$note = $decision.value
             return {
@@ -1290,7 +1308,8 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
           event: { type: string }
         }) => {
           const event: { type: string; frequency?: string } = $event($raw)
-          const $decision = context.chart
+          const $selected = context.chart
+          const $decision = $selected
           if ($new$Option.isNone($decision)) {
             return {
               target: "#FogHarbor.Tower",
@@ -1324,7 +1343,8 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
           event: { type: string }
         }) => {
           const event: { type: string; frequency?: string } = $event($raw)
-          const $decision = context.distress
+          const $selected = context.distress
+          const $decision = $selected
           if ($new$Option.isNone($decision)) {
             return { target: "#FogHarbor.Safe" }
           }

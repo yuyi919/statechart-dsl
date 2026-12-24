@@ -1,4 +1,12 @@
-import { compareRuleValues, evaluateLiteral } from "../language/rule-values.js"
+import { compareRuleValues, evaluateLiteral, protectedRuleKeys } from "../language/rule-values.js"
+import {
+  arithmetic,
+  finiteNumber,
+  groupValue,
+  normalizeNumber,
+  numericLocation,
+  unwrapRule,
+} from "../language/numeric.js"
 import { liveErrorGuards, patternReads } from "./error-guards.js"
 import { bindingName } from "../language/constructors.js"
 import { buildTypeRegistry, type TypeRegistry } from "../language/rule-types.js"
@@ -7,11 +15,14 @@ import { normalizeDiagnostics } from "./diagnostics.js"
 import { EmptyFileSystem, URI, type LangiumDocument } from "langium"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
 import {
+  isArithmetic,
   isCallOrPathValue,
   isConstructorPattern,
+  isGroup,
   isLiteralPattern,
   isLiteralValue,
   isNamedPatternArg,
+  isNegated,
   isNullValue,
   isRecordPattern,
   isRuleBinaryExpr,
@@ -23,6 +34,7 @@ import {
   type Model,
   type Pattern,
   type RuleArm,
+  type RuleCompareOrMatch,
   type RuleExpr,
   type RulesetDecl,
   type RuleStrategy,
@@ -146,7 +158,6 @@ interface StepBudget {
   readonly maxSteps: number
 }
 
-const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"])
 const DEFAULT_MAX_STEPS = 10_000
 
 let sharedRuntime: {
@@ -383,6 +394,16 @@ interface LiveTypes extends TypeRegistry {
   readonly constants: ReadonlyMap<string, object>
 }
 
+interface EvaluationScope {
+  readonly input: LiveEvalInput
+  readonly facts: Readonly<Record<string, unknown>>
+  readonly locals: Readonly<Record<string, unknown>>
+  readonly types: LiveTypes
+  readonly budget: StepBudget
+  readonly ruleId?: string
+  readonly owner: RuleArm | FactDecl
+}
+
 function createImmutableRuleBundle(
   model: Model,
   machine: Machine,
@@ -421,114 +442,91 @@ function createImmutableRuleBundle(
   const rulesetNames = Object.freeze(machine.rulesets.map((r) => r.name))
   const frozenWarnings = Object.freeze([...warnings])
 
-  const computeFactsWithBudget = (
-    input: LiveEvalInput,
-    budget: StepBudget,
-  ): Record<string, unknown> => {
+  const prepareEvaluation = (input: LiveEvalInput, maxSteps: number) => {
+    const budget: StepBudget = { count: 0, maxSteps }
     const facts: Record<string, unknown> = {}
+    const scope = { input, facts, locals: {}, types, budget }
     for (const fact of orderedFacts) {
       tick(budget)
-      facts[fact.name] = evaluateFactExpr(fact, input, facts, types, budget)
+      facts[fact.name] = evaluateFactExpr(fact, { ...scope, owner: fact })
     }
-    return facts
+    return { input, facts: Object.freeze(facts), budget }
   }
 
-  const evaluateRuleset = <T = unknown>(
-    rulesetName: string,
-    input: LiveEvalInput,
-    maxSteps = defaultMaxSteps,
+  const evaluateWithFacts = <T = unknown>(
+    ruleset: RulesetDecl,
+    snapshot: ReturnType<typeof prepareEvaluation>,
   ): LiveRuleEvaluation<T> => {
-    const ruleset = rulesetMap.get(rulesetName)
-    if (!ruleset) {
-      throw new Error(`Unknown ruleset '${rulesetName}' in machine '${machine.name}'.`)
-    }
-    const budget: StepBudget = { count: 0, maxSteps }
-    const facts = computeFactsWithBudget(input, budget)
+    const { input, facts } = snapshot
+    // Each rule starts with the cost of the shared facts, independent of earlier rules.
+    const budget = { ...snapshot.budget }
     const strategy = ruleset.strategy ?? "first"
 
-    if (strategy === "first") {
-      for (let i = 0; i < ruleset.arms.length; i++) {
-        tick(budget)
-        const arm = ruleset.arms[i]!
-        const hit = evaluateRuleArm(arm, input, facts, types, budget)
-        if (hit.matched) {
-          const trace: LiveRuleArmTrace = Object.freeze({
-            armIndex: i,
-            ruleId: `${ruleset.name}#${i}`,
-            wildcard: Boolean(arm.wildcard),
-            bindings: Object.freeze(hit.bindings),
-            result: hit.value,
-            sourceLine: (arm.$cstNode?.range.start.line ?? 0) + 1,
-          })
-          return Object.freeze({
-            machine: machine.name,
-            ruleset: ruleset.name,
-            strategy,
-            value: hit.value as T,
-            facts: Object.freeze(facts),
-            matchedArms: Object.freeze([trace]),
-            steps: budget.count,
-          })
-        }
-      }
-      throw new Error(`Non-exhaustive ruleset: ${ruleset.name}`)
-    }
-
     const matchedArms: LiveRuleArmTrace[] = []
-    let fallbackArm: { arm: RuleArm; index: number } | undefined
+    let aggregate = 0
+    let fallbackIndex: number | undefined
 
-    for (let i = 0; i < ruleset.arms.length; i++) {
-      tick(budget)
-      const arm = ruleset.arms[i]!
-      if (arm.wildcard) {
-        if (!fallbackArm) fallbackArm = { arm, index: i }
-        continue
+    function evaluateArm(arm: RuleArm, armIndex: number) {
+      const ruleId = `${ruleset.name}#${armIndex}`
+      const scope = matchRuleArm(arm, {
+        input,
+        facts,
+        types,
+        budget,
+        ruleId,
+        owner: arm,
+        locals: {},
+      })
+      if (!scope) return
+      let result = evaluateRuleResult(arm, scope)
+      // Check each contribution before evaluating another condition or exposing a trace.
+      if (strategy === "sum" || strategy === "max") {
+        const location = numericLocation(arm, ruleId)
+        const value = finiteNumber(result, location)
+        result = value
+        if (strategy === "sum") aggregate = finiteNumber(aggregate + value, location)
+        else if (matchedArms.length === 0 || value > aggregate) aggregate = value
+      } else if (typeof result === "number" && strategy !== "count") {
+        result = finiteNumber(result, numericLocation(arm, ruleId))
       }
-      const hit = evaluateRuleArm(arm, input, facts, types, budget)
-      if (hit.matched) {
-        matchedArms.push(
-          Object.freeze({
-            armIndex: i,
-            ruleId: `${ruleset.name}#${i}`,
-            wildcard: false,
-            bindings: Object.freeze(hit.bindings),
-            result: hit.value,
-            sourceLine: (arm.$cstNode?.range.start.line ?? 0) + 1,
-          }),
-        )
-      }
-    }
-
-    if (matchedArms.length === 0 && fallbackArm) {
-      tick(budget)
-      const fallbackVal = evaluateRuleResult(fallbackArm.arm, input, facts, {}, types, budget)
       matchedArms.push(
         Object.freeze({
-          armIndex: fallbackArm.index,
-          ruleId: `${ruleset.name}#${fallbackArm.index}`,
-          wildcard: true,
-          bindings: Object.freeze({}),
-          result: fallbackVal,
-          sourceLine: (fallbackArm.arm.$cstNode?.range.start.line ?? 0) + 1,
+          armIndex,
+          ruleId,
+          wildcard: arm.wildcard,
+          bindings: traceBindings(scope),
+          result,
+          sourceLine: (arm.$cstNode?.range.start.line ?? 0) + 1,
         }),
       )
     }
 
+    for (let i = 0; i < ruleset.arms.length; i++) {
+      tick(budget)
+      const arm = ruleset.arms[i]!
+      if (arm.wildcard && strategy !== "first") {
+        fallbackIndex ??= i
+        continue
+      }
+      evaluateArm(arm, i)
+      if (strategy === "first" && matchedArms.length) break
+    }
+
+    if (matchedArms.length === 0 && fallbackIndex !== undefined) {
+      tick(budget)
+      evaluateArm(ruleset.arms[fallbackIndex]!, fallbackIndex)
+    }
+
     let value: unknown
-    if (strategy === "collect") {
+    if (strategy === "first") {
+      if (!matchedArms.length) throw new Error(`Non-exhaustive ruleset: ${ruleset.name}`)
+      value = matchedArms[0]!.result
+    } else if (strategy === "collect") {
       value = matchedArms.map((m) => m.result)
     } else if (strategy === "count") {
       value = matchedArms.length
-    } else if (strategy === "sum") {
-      value = matchedArms.reduce((acc, m) => acc + Number(m.result), 0)
     } else {
-      value =
-        matchedArms.length > 0
-          ? matchedArms.reduce((acc, m) => {
-              const n = Number(m.result)
-              return n > acc ? n : acc
-            }, Number(matchedArms[0]!.result))
-          : 0
+      value = aggregate
     }
 
     return Object.freeze({
@@ -536,7 +534,7 @@ function createImmutableRuleBundle(
       ruleset: ruleset.name,
       strategy,
       value: value as T,
-      facts: Object.freeze(facts),
+      facts,
       matchedArms: Object.freeze(matchedArms),
       steps: budget.count,
     })
@@ -551,172 +549,106 @@ function createImmutableRuleBundle(
     rulesetNames,
     warnings: frozenWarnings,
     evaluateFacts(input: LiveEvalInput, maxSteps = defaultMaxSteps) {
-      const budget: StepBudget = { count: 0, maxSteps }
-      return Object.freeze(computeFactsWithBudget(input, budget))
+      return prepareEvaluation(input, maxSteps).facts
     },
-    evaluateRuleset,
+    evaluateRuleset<T = unknown>(
+      rulesetName: string,
+      input: LiveEvalInput,
+      maxSteps = defaultMaxSteps,
+    ) {
+      const ruleset = rulesetMap.get(rulesetName)
+      if (!ruleset) {
+        throw new Error(`Unknown ruleset '${rulesetName}' in machine '${machine.name}'.`)
+      }
+      return evaluateWithFacts<T>(ruleset, prepareEvaluation(input, maxSteps))
+    },
     evaluateAll(input: LiveEvalInput, maxSteps = defaultMaxSteps) {
       const out: Record<string, LiveRuleEvaluation> = {}
-      for (const name of rulesetNames) {
-        out[name] = evaluateRuleset(name, input, maxSteps)
+      if (rulesetMap.size) {
+        const snapshot = prepareEvaluation(input, maxSteps)
+        for (const [name, ruleset] of rulesetMap) {
+          out[name] = evaluateWithFacts(ruleset, snapshot)
+        }
       }
       return Object.freeze(out)
     },
   })
 }
 
-function evaluateFactExpr(
-  fact: FactDecl,
-  input: LiveEvalInput,
-  facts: Record<string, unknown>,
-  types: LiveTypes,
-  budget: StepBudget,
-): unknown {
-  const direct = unwrapDirectCompareOrMatch(fact.expr)
-  if (direct && !direct.isMatch && !direct.compOp) {
-    return evaluateValueExpr(direct.subject, input, facts, {}, types, budget)
-  }
-  return evaluateRuleExpr(fact.expr, input, facts, {}, types, budget)
+// Validate only scalar values that the DSL publishes. Do not enumerate
+// arbitrary host objects, whose nested properties may be lazy or cyclic.
+function checkedScalar(value: unknown, scope: EvaluationScope): unknown {
+  return typeof value === "number"
+    ? finiteNumber(value, numericLocation(scope.owner, scope.ruleId))
+    : value
 }
 
-function evaluateRuleResult(
-  arm: RuleArm,
-  input: LiveEvalInput,
-  facts: Record<string, unknown>,
-  bindings: Record<string, unknown>,
-  types: LiveTypes,
-  budget: StepBudget,
-): unknown {
+function traceBindings(scope: EvaluationScope) {
+  const entries = Object.entries(scope.locals)
+  if (!entries.length) return Object.freeze(scope.locals)
+  return Object.freeze(
+    Object.fromEntries(entries.map(([name, value]) => [name, checkedScalar(value, scope)])),
+  )
+}
+
+function evaluateFactExpr(fact: FactDecl, scope: EvaluationScope): unknown {
+  const expr = unwrapRule(fact.expr)
+  if (isRuleCompareOrMatch(expr) && !expr.isMatch && !expr.compOp) {
+    const value = evaluateValueExpr(expr.subject, scope)
+    return checkedScalar(value, scope)
+  }
+  return evaluateRuleExpr(expr, scope)
+}
+
+function evaluateRuleResult(arm: RuleArm, scope: EvaluationScope): unknown {
   if (arm.$container.strategy === "count") {
     // Charge exactly the same step as the literal in a sum arm ending in => 1.
-    tick(budget)
+    tick(scope.budget)
     return 1
   }
   if (!arm.result) throw new Error(`Missing result in ruleset '${arm.$container.name}'.`)
-  return evaluateValueExpr(arm.result, input, facts, bindings, types, budget)
+  return evaluateValueExpr(arm.result, scope)
 }
 
-function evaluateRuleArm(
-  arm: RuleArm,
-  input: LiveEvalInput,
-  facts: Record<string, unknown>,
-  types: LiveTypes,
-  budget: StepBudget,
-): { matched: boolean; bindings: Record<string, unknown>; value?: unknown } {
-  if (arm.wildcard) {
-    const value = evaluateRuleResult(arm, input, facts, {}, types, budget)
-    return { matched: true, bindings: {}, value }
-  }
-  if (!arm.condition) {
-    return { matched: false, bindings: {} }
-  }
+function matchRuleArm(arm: RuleArm, scope: EvaluationScope): EvaluationScope | undefined {
+  if (arm.wildcard) return scope
+  if (!arm.condition) return undefined
 
-  // Top-level `subject is Pattern (where ...)?` exposes bindings to `result`
-  const direct = unwrapDirectCompareOrMatch(arm.condition)
-  if (direct && direct.isMatch && direct.pattern) {
-    const subjVal = evaluateValueExpr(direct.subject, input, facts, {}, types, budget)
-    const bindings: Record<string, unknown> = {}
-    if (!matchPattern(subjVal, direct.pattern, bindings, types, budget)) {
-      return { matched: false, bindings: {} }
-    }
-    if (direct.whereClause) {
-      const passed = evaluateRuleExpr(direct.whereClause, input, facts, bindings, types, budget)
-      if (!passed) return { matched: false, bindings: {} }
-    }
-    const value = evaluateRuleResult(arm, input, facts, bindings, types, budget)
-    return { matched: true, bindings, value }
-  }
-
-  const matched = evaluateRuleExpr(arm.condition, input, facts, {}, types, budget)
-  if (!matched) {
-    return { matched: false, bindings: {} }
-  }
-  const value = evaluateRuleResult(arm, input, facts, {}, types, budget)
-  return { matched: true, bindings: {}, value }
+  // Only a top-level match, including one wrapped in parentheses, exports its bindings.
+  const condition = unwrapRule(arm.condition)
+  if (isRuleCompareOrMatch(condition) && condition.isMatch)
+    return matchRulePattern(condition, scope)
+  return evaluateRuleExpr(condition, scope) ? scope : undefined
 }
 
-function unwrapDirectCompareOrMatch(expr: unknown):
-  | {
-      subject: ValueExpr
-      isMatch?: boolean
-      pattern?: Pattern
-      whereClause?: RuleExpr
-      compOp?: string
-      right?: ValueExpr
-    }
-  | undefined {
-  if (isRuleCompareOrMatch(expr as never)) {
-    return expr as {
-      subject: ValueExpr
-      isMatch?: boolean
-      pattern?: Pattern
-      whereClause?: RuleExpr
-      compOp?: string
-      right?: ValueExpr
-    }
-  }
-  if (typeof expr === "object" && expr !== null && "left" in expr && !("op" in expr)) {
-    return unwrapDirectCompareOrMatch((expr as { left: unknown }).left)
-  }
-  return undefined
+function matchRulePattern(
+  expr: RuleCompareOrMatch,
+  scope: EvaluationScope,
+): EvaluationScope | undefined {
+  const subject = evaluateValueExpr(expr.subject, scope)
+  const locals = { ...scope.locals }
+  if (!expr.pattern || !matchPattern(subject, expr.pattern, locals, scope.types, scope.budget))
+    return undefined
+  const matched = { ...scope, locals }
+  if (expr.whereClause && !evaluateRuleExpr(expr.whereClause, matched)) return undefined
+  return matched
 }
 
-function evaluateRuleExpr(
-  expr: unknown,
-  input: LiveEvalInput,
-  facts: Record<string, unknown>,
-  locals: Record<string, unknown>,
-  types: LiveTypes,
-  budget: StepBudget,
-): boolean {
-  tick(budget)
-  if (isRuleBinaryExpr(expr as never)) {
-    const bin = expr as { left: unknown; op: string; right: unknown }
-    if (bin.op === "and") {
-      return (
-        evaluateRuleExpr(bin.left, input, facts, locals, types, budget) &&
-        evaluateRuleExpr(bin.right, input, facts, locals, types, budget)
-      )
-    }
-    return (
-      evaluateRuleExpr(bin.left, input, facts, locals, types, budget) ||
-      evaluateRuleExpr(bin.right, input, facts, locals, types, budget)
-    )
+function evaluateRuleExpr(condition: RuleExpr, scope: EvaluationScope): boolean {
+  tick(scope.budget)
+  const expr = unwrapRule(condition)
+  if (isRuleBinaryExpr(expr)) {
+    const left = evaluateRuleExpr(expr.left, scope)
+    return expr.op === "and"
+      ? left && evaluateRuleExpr(expr.right, scope)
+      : left || evaluateRuleExpr(expr.right, scope)
   }
-  if (isRuleUnaryNot(expr as never)) {
-    const un = expr as { operand: unknown }
-    return !evaluateRuleExpr(un.operand, input, facts, locals, types, budget)
-  }
-  if (isRuleCompareOrMatch(expr as never)) {
-    const cm = expr as {
-      subject: ValueExpr
-      isMatch?: boolean
-      pattern?: Pattern
-      whereClause?: RuleExpr
-      compOp?: string
-      right?: ValueExpr
-    }
-    const subj = evaluateValueExpr(cm.subject, input, facts, locals, types, budget)
-    if (cm.isMatch && cm.pattern) {
-      const innerBindings: Record<string, unknown> = { ...locals }
-      if (!matchPattern(subj, cm.pattern, innerBindings, types, budget)) {
-        return false
-      }
-      if (cm.whereClause) {
-        return evaluateRuleExpr(cm.whereClause, input, facts, innerBindings, types, budget)
-      }
-      return true
-    }
-    if (cm.compOp && cm.right) {
-      const rhs = evaluateValueExpr(cm.right, input, facts, locals, types, budget)
-      return compareRuleValues(cm.compOp, subj, rhs)
-    }
-    return Boolean(subj)
-  }
-  if (typeof expr === "object" && expr !== null && "left" in expr) {
-    return evaluateRuleExpr((expr as { left: unknown }).left, input, facts, locals, types, budget)
-  }
-  return false
+  if (isRuleUnaryNot(expr)) return !evaluateRuleExpr(expr.operand, scope)
+  if (expr.isMatch) return matchRulePattern(expr, scope) !== undefined
+  const subject = evaluateValueExpr(expr.subject, scope)
+  if (expr.compOp && expr.right)
+    return compareRuleValues(expr.compOp, subject, evaluateValueExpr(expr.right, scope))
+  return Boolean(subject)
 }
 
 function matchPattern(
@@ -796,15 +728,29 @@ function matchPattern(
   return false
 }
 
-function evaluateValueExpr(
-  expr: ValueExpr,
-  input: LiveEvalInput,
-  facts: Record<string, unknown>,
-  locals: Record<string, unknown>,
-  types: LiveTypes,
-  budget: StepBudget,
-): unknown {
+function evaluateValueExpr(expr: ValueExpr, scope: EvaluationScope): unknown {
+  const { input, facts, locals, types, budget, ruleId } = scope
   tick(budget)
+  if (isArithmetic(expr)) {
+    const location = numericLocation(expr, ruleId)
+    const left = finiteNumber(evaluateValueExpr(expr.left, scope), location)
+    return arithmetic(expr.op, left, evaluateValueExpr(expr.right, scope), location)
+  }
+  if (isNegated(expr)) {
+    const operand = finiteNumber(
+      evaluateValueExpr(expr.operand, scope),
+      numericLocation(expr, ruleId),
+    )
+    return normalizeNumber(-operand)
+  }
+  if (isGroup(expr)) {
+    const value = groupValue(expr)
+    if (!value) throw new TypeError(`Expected a value at ${numericLocation(expr, ruleId)}`)
+    const result = evaluateValueExpr(value, scope)
+    return isCallOrPathValue(value) && !value.isCall
+      ? finiteNumber(result, numericLocation(expr, ruleId))
+      : result
+  }
   if (isLiteralValue(expr)) {
     return evaluateLiteral(expr.value)
   }
@@ -814,9 +760,7 @@ function evaluateValueExpr(
   if (isCallOrPathValue(expr)) {
     const rawPath = expr.path
     if (expr.isCall) {
-      const argVals = expr.args.map((a) =>
-        evaluateValueExpr(a, input, facts, locals, types, budget),
-      )
+      const argVals = expr.args.map((a) => checkedScalar(evaluateValueExpr(a, scope), scope))
       const ctor = types.constructors.get(rawPath)
       if (ctor) {
         const tag = rawPath.split(".")[1]
@@ -850,7 +794,7 @@ function evaluateValueExpr(
 function readPath(target: unknown, fields: readonly string[]): unknown {
   let curr: unknown = target
   for (const key of fields) {
-    if (FORBIDDEN_KEYS.has(key)) return undefined
+    if (protectedRuleKeys.has(key)) return undefined
     if (typeof curr === "string" && key === "length") {
       curr = curr.length
       continue

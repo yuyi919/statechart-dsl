@@ -51,6 +51,11 @@ async function run() {
 machine Probe {
   events { GO }
   actors { load: string fails Declined fetch: string failure Declined }
+  ruleset ratio -> number {
+    true => -1.25 + 2 * 3 / 4 /* 99 / 0 */
+    | false => 0.5 // 88 + 1
+    _ => 0
+  }
   initial A
   state A { on GO -> B }
   final B
@@ -70,8 +75,31 @@ machine Probe {
     tokens.some((t) => t.c === "fails" && t.t.includes("keyword.control.statechart")),
     JSON.stringify(tokens).slice(0, 1500),
   )
+  for (const literal of ["1.25", "0.5"]) {
+    assert.ok(tokens.some((t) => t.c === literal && t.t.includes("constant.numeric.statechart")))
+  }
+  for (const operator of ["+", "-", "*", "/"]) {
+    assert.ok(tokens.some((t) => t.c === operator && t.t.includes("keyword.operator.statechart")))
+  }
+  assert.ok(
+    !tokens.some((t) => ["99", "88"].includes(t.c) && t.t.includes("constant.numeric.statechart")),
+  )
   assert.ok(await editor.edit((edit) => edit.replace(diagnostic.range, "fails")))
   await until(() => !errors(uri).length, "clear migration")
+
+  const end = doc.positionAt(doc.getText().indexOf("/* 99"))
+  const items = (await command("vscode.executeCompletionItemProvider", uri, end)).items
+  assert.ok(items.some((item) => item.label === "|"))
+  const pipe = doc.positionAt(doc.getText().indexOf("| false"))
+  assert.ok(await editor.edit((edit) => edit.delete(new vscode.Range(pipe, pipe.translate(0, 2)))))
+  const separator = await until(
+    () => errors(uri).find((d) => d.code === "missing-rule-arm-separator"),
+    "missing rule separator",
+  )
+  assert.equal(doc.getText(separator.range), "false")
+  assert.ok(await editor.edit((edit) => edit.insert(separator.range.start, "| ")))
+  await until(() => !errors(uri).length, "clear missing rule separator")
+  assert.equal(doc.getText(), source.replace("failure", "fails"))
   await doc.save()
   const pos = doc.positionAt(doc.getText().indexOf("on GO") + 3)
   const definitions = await command("vscode.executeDefinitionProvider", uri, pos)

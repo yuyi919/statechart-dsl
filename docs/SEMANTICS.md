@@ -18,9 +18,21 @@
 
 CLI `eval` 和浏览器解释器可单独核对规则值、事实及 `matchedArms`。它们不执行宿主守卫或转移。要核对短路、动作与状态，请运行生成的 Actor。见[转移守卫](DSL-SYNTAX.md#转移守卫)。
 
+## 有限数与求值错误
+
+[数值表达式](DSL-SYNTAX.md#数值表达式)按 IEEE 754 双精度计算，`-0` 归一为 `0`。非有限字面量和静态已知的零除数在校验时就会报错。运行时逐步检查实际参与算术的操作数和结果。字符串、缺失值、`NaN`、无穷大和正负零除数都会导致求值失败。
+
+`facts`、`first`、`collect` 的单项、命中轨迹的绑定及终态 `output` 直接给出数字时，该数也须有限。这项检查包括它们在 DSL 中构造值时传入的数字参数，不递归遍历宿主传入的整个对象。`max` 和 `sum` 逐项检查，`sum` 还检查每个中间和。例如前两臂各贡献宿主传入的 `1e308`，第二次相加就会溢出，后续能抵消的贡献也不会再计算。
+
+`and` 与 `or` 从左到右短路。未命中臂的右值、未采用的兜底和跳过的守卫实参都不求值。例如 `ctx.parts != 0 => ctx.total / ctx.parts` 只在分母非零时执行除法。所有 `facts` 都先于规则臂计算，所以把除法提到单独的事实中会绕过这层保护。CLI 和浏览器的一次求值报告只计算一遍事实，各规则共享这份快照，各自保留步数预算。`choice` 分支引用选择器路径时也复用本次选中的值。
+
+动态失败时，CLI `eval --json` 和浏览器 `evalStatechartSource` 返回 `ok: false`、`error` 和空的 `facts`、`results`，CLI 以非零状态退出。直接调用浏览器 bundle 或 Pure、Effect 共用的规则函数会抛出求值错误。不会发布部分贡献，也不会将错误当作 Actor 业务失败。
+
+例如 `Division by zero at line 2, offset 43 (tax#1)` 表示 `tax` 的第二臂除零。`line` 从 1 开始，`offset` 从源码开头按 UTF-16 码元从 0 计数。非数值操作数或溢出时消息以 `Expected a finite number at` 开头。事实求值时还没有 `ruleId`，只报告位置。详见 [ADR 0014](adr/0014-numeric-expressions.md)。
+
 ## 缺失字段
 
-浏览器解释器和两代 TypeScript 生成器都按当前事件读取字段。条件和 facts 中缺失的路径为 `undefined`，包括中途缺少对象的嵌套路径。仅当分支命中或实际采用兜底时，才检查返回值和各层构造参数。若路径值为 `undefined` 且对应类型不允许该值，求值抛出 `TypeError`，消息包含分支 ID 和读取路径。这同样适用于通过 facts 读回的值。聚合策略在汇总前检查每个命中项，未选用的兜底不求值。
+浏览器解释器和生成的 v6 规则都按当前事件读取字段。条件和 facts 中直接读取缺失路径得到 `undefined`，包括中途缺少对象的嵌套路径。仅当分支命中或实际采用兜底时，才检查返回值和各层构造参数。若路径值为 `undefined` 且对应类型不允许该值，求值抛出 `TypeError`，消息包含分支 ID 和读取路径。这同样适用于通过 facts 读回的值。聚合策略在汇总前检查每个命中项，未选用的兜底不求值。
 
 例如 `Option.Some(event.n)` 缺少 `n` 时，`Option<number>` 会报错，`Option<number | undefined>` 则保留自有字段 `value: undefined`。两种情况都不会变成 `Option.None`。
 

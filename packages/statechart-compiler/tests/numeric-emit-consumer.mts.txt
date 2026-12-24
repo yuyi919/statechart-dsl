@@ -1,0 +1,61 @@
+import assert from "node:assert/strict"
+import { createActor, toPromise } from "xstate"
+import { Effect } from "effect"
+import { createEffectActor, join, send } from "@xstate/effect"
+import { implementCheckout, implementHalf } from "./src/index.js"
+import { implementCheckoutEffect, implementHalfEffect } from "./src/effect.js"
+
+for (const target of ["pure", "effect"]) {
+  for (const d of [1, 0, -0, 2]) {
+    const checks: number[] = []
+    const records: number[] = []
+    const calls: number[] = []
+    const event = { type: "GO", n: 6, d } as const
+    const guards = { accepts(n: number) { checks.push(n); return true } }
+    const actions = { record(n: number) { records.push(n) } }
+    async function run() {
+      if (target === "pure") {
+        const logic = implementCheckout({
+          guards, actions, children: { half: implementHalf({}) },
+          actors: { async quote({ value }) {
+            calls.push(value)
+            if (d === 2) throw new Error("offline")
+            return value
+          } },
+        })
+        const actor = createActor(logic).start()
+        const result = toPromise(actor)
+        actor.send(event)
+        return result
+      }
+      const logic = implementCheckoutEffect({
+        guards, actions, children: { half: implementHalfEffect({}) },
+        actors: { quote({ value }) {
+          calls.push(value)
+          return d === 2 ? Effect.fail("offline") : Effect.succeed(value)
+        } },
+      })
+      return Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+        const actor = yield* createEffectActor(logic)
+        yield* send(actor, event)
+        return yield* join(actor)
+      })))
+    }
+    if (d === 0) {
+      // The actor input fails before the host is called. The DSL onError
+      // branch handles host failures and must not turn this error into -1.
+      await assert.rejects(run(), { name: "RangeError", message: /^Division by zero at line 16, offset \d+$/ })
+      assert.deepEqual(calls, [])
+    } else if (d === 2) {
+      assert.equal(await run(), -1)
+      assert.deepEqual(calls, [-1.75])
+      assert.deepEqual(records, [4, 19.5])
+    } else {
+      const result: number = await run()
+      assert.equal(result, -27.5)
+      assert.deepEqual(records, [4, 19.5, -1.75])
+      assert.deepEqual(calls, [-3.5])
+    }
+    assert.deepEqual(checks, [3])
+  }
+}

@@ -7,9 +7,14 @@ export default defineConfig({
   run: {
     tasks: {
       "langium:generate": {
-        command: "langium generate && vp fmt src/language/generated syntaxes",
+        command:
+          "langium generate && node scripts/extend-textmate.mjs && vp fmt src/language/generated syntaxes",
         cache: {
-          input: ["src/language/statechart.langium", "langium-config.json"],
+          input: [
+            "src/language/statechart.langium",
+            "langium-config.json",
+            "scripts/extend-textmate.mjs",
+          ],
           output: ["src/language/generated/**", "syntaxes/**"],
           remote: false,
         },

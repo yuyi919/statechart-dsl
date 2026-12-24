@@ -8,6 +8,7 @@ import {
   $eventNormalizer,
   type $Enqueue,
   $childCheck,
+  $numericResult,
   type $PaymentFlowContext,
   type $CheckoutContext,
   type $LookupContext,
@@ -88,7 +89,10 @@ function $configPaymentFlow<$R0>(impl: $PaymentFlowImplementations<$R0>) {
       },
       paid: {
         type: "final",
-        output: ({ context }: { context: $PaymentFlowContext }): string => context.receipt
+        output: ({ context }: { context: $PaymentFlowContext }): string => $numericResult(
+          context.receipt,
+          "line 17, offset 509"
+        )
       },
       failed: {
         type: "final",
@@ -215,7 +219,10 @@ function $configCheckout<$R0>(impl: $CheckoutImplementations<$R0>) {
       },
       complete: {
         type: "final",
-        output: ({ context }: { context: $CheckoutContext }): string => context.result
+        output: ({ context }: { context: $CheckoutContext }): string => $numericResult(
+          context.result,
+          "line 42, offset 1192"
+        )
       },
       cancelled: {
         type: "final",
@@ -293,7 +300,7 @@ function $configLookup(impl: $LookupImplementations) {
       done: {
         type: "final",
         output: ({ context }: { context: $LookupContext }): Result<Option<string>, Timeout> =>
-          context.result
+          $numericResult(context.result, "line 15, offset 430")
       },
       failed: {
         type: "final",

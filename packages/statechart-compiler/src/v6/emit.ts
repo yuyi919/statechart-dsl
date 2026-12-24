@@ -15,6 +15,7 @@ import {
   eventPayload,
 } from "./invoke.js"
 import { machineHelpers, emitRules, emitMatch, emitChoice, guardUsage } from "./rules.js"
+import { numericLocation } from "../language/numeric.js"
 import type {
   CallIR,
   EdgeIR,
@@ -89,7 +90,8 @@ function actions(
       return keys.reduce((ref, key) => `$field(${ref}, "${key}")`, base)
     }
     const payload = event.params.map(
-      (param, i) => `["${param.name}"]: ${value(call.args[i]!, call, machine, bindings, ownPath)}`,
+      (param, i) =>
+        `["${param.name}"]: ${value(call.args[i]!, call, machine, bindings, { resolvePath: ownPath })}`,
     )
     return `enqueue.${call.kind}({ ${[`type: "${event.name}"`, ...payload].join(", ")} })`
   })
@@ -265,8 +267,14 @@ function stateConfig(
   if (state.tags) sections.push(`tags: ${JSON.stringify(state.tags)} satisfies string[]`)
   if (state.output) {
     if (!machine.output) unsupported(state, "final output without machine output type")
+    const at = numericLocation(state.source)
+    const expr = value(state.output, state, machine, undefined, { scope: { kind: "output", at } })
+    const result =
+      state.output.kind === "path" && !state.output.numericGroup
+        ? `$numericResult(${expr}, "${at}")`
+        : expr
     sections.push(
-      `output: ({ context }: { context: $${machine.name}Context }): ${emitType(machine.output, machine, machine)} => ${value(state.output, state, machine)}`,
+      `output: ({ context }: { context: $${machine.name}Context }): ${emitType(machine.output, machine, machine)} => ${result}`,
     )
   }
   if (state.initial) sections.push(contracts.initial(state, path + "."))

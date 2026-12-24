@@ -33,7 +33,7 @@ machine Greeting {
   }
 
   ruleset scoreDelta strategy sum -> number {
-    | facts.isHurt => 25
+    | facts.isHurt => (event.intensity - 70) * 0.5
     | facts.isNice => -10
   }
 
@@ -72,7 +72,9 @@ machine Greeting {
 
 阅读顺序：**先定义类型（`data` / `newtype` / `type`）→ 声明输入与动作 → 用 `facts` 算中间特征 → 用 `ruleset` 产出打分或结论 → 用 `state` + `on ... -> match` 控制流转。**
 
-> **重要边界（先看懂再写）**：XState v6 机器可在转移上用 `assign` 更新上下文。浏览器规则解释器和 CLI `eval` 只计算规则，不执行状态转移。`.sc` 没有内置 `+ - * /` 算术、`if/else` 三元或字符串拼接。`scoreDelta`（`sum`）、`moodTags`（`collect`）、`peakIntensity`（`max`）这类结果，是在宿主 TypeScript 里通过 `rules<机器名>.evalRule_<name>(input)` / `rules<机器名>.evalRule_<name>WithTrace(input)`（AOT）或 `bundle.evaluateAll(input)`（浏览器运行时）消费并更新真实状态的。
+收到 `MSG` 且 `kind` 为 `"insult"`、`intensity` 为 80 时，`scoreDelta` 得到 `(80 - 70) * 0.5 = 5`。收到 `RESET` 时两臂都不命中，返回 0，跳过算术。
+
+浏览器规则解释器和 CLI `eval` 只计算规则，不执行转移。宿主可用 `rulesGreeting.evalRule_scoreDelta(input)` 读取结果，或用 `rulesGreeting.evalRule_scoreDeltaWithTrace(input)` 查看命中记录。浏览器中可用 `bundle.evaluateAll(input)`。在 XState v6 机器里，用转移上的 `assign` 更新上下文。
 
 ## 2. 词法与基础规则速查
 
@@ -80,9 +82,9 @@ machine Greeting {
 | ------------- | ------------------------------------------------------------------------------------------------------- |
 | 注释          | 支持 `// 单行注释` 与 `/* 多行注释 */`（**不支持 `#`**）                                                |
 | 字符串        | 支持双引号 `"..."` 和单引号 `'...'`，支持 `\` 转义                                                      |
-| 数字          | **仅支持有符号整数**（如 `-10`、`0`、`85`），**不支持小数/浮点数**（如 `1.5`）                          |
+| 数字          | 整数或小数，可带负号，如 `-10`、`0`、`0.5`、`-1.25`。小数点两侧须有数字，不支持指数写法或数字分隔符     |
 | 布尔与空值    | `true`、`false`、`null`                                                                                 |
-| 分支竖线 `\|` | `count` 仅首臂可省 `\|`。其他 `ruleset` 策略和 `match` 的每一臂都可省，建议统一写上                     |
+| 分支竖线 `\|` | `ruleset` 从第二臂起须在条件前写 `\|`，首臂与兜底 `_` 前可省。`match` 和 `choice` 的每一臂都可省        |
 | 分隔符与结尾  | 语句间靠空白/换行分隔，**不允许分号**；record 字段 `{ a: number, b?: string }` 用逗号分隔（允许尾逗号） |
 | 数组类型      | 推荐用 `string[]`、`number[][]` 等后缀写法，适用于 `actions`、`events` 参数和 `ruleset` 返回类型        |
 
@@ -97,6 +99,18 @@ machine Stats {
 ```
 
 `fails` 是上下文关键字。`failure` 和 `fails` 都可作标识符，例如 `actors { failure: string fails: boolean }` 声明两个 Actor。旧版 Actor 与规则集的 `failure E` 子句会报错，只将子句改写为 `fails E`，保留同名标识符和 `requires`。
+
+### 数值表达式
+
+用有限的 `number` 做 IEEE 754 双精度运算。`-0` 归一为 `0`。不把字符串或缺失值转换为数字，不支持字符串拼接或三元表达式。
+
+- **优先级**从高到低为一元负号、乘除 `* /`、加减 `+ -`、比较或 `is`、`not` 或 `!`、`and`、`or`。同级二元算术左结合，`8 / 4 / 2` 得 1。可写 `-ctx.n`、`-(ctx.n + 1)`。`ctx.n--1` 表示 `ctx.n - (-1)`。
+- **运行时**可在 `facts`、规则条件、分支 `where`、规则右值、`assign` 右值、转移目标实参、调用实参和终态 `output` 中计算。普通值位置只允许对数值分组，不能写 `assign { ready = (ctx.n > 0) }`。条件仍可用括号组合布尔表达式。
+- **守卫与转移**。宿主守卫可接收数值实参，如 `[ok(1 / 2)]`，方括号内不能直接写比较式。`-> Review(ctx.total / 2) / log, audit(ctx.total)` 中第一个 `/` 是除法，第二个引出动作列表。多动作用逗号分隔。`//` 和 `/* ... */` 仍是注释。
+- **静态位置**。数值字面量类型和数值模式都可写 `-0.5`，不能写算式。`initial` 实参和 `context` 默认值允许带负号的数字字面量，禁止算术与数值分组，嵌套的构造参数也一样。例如可写 `initial Start(-0.5)`，不能写 `initial Start(1 / 2)` 或 `context { x: Option<number> = Option.Some((1)) }`。
+- **选择器与时长**。需要按计算结果分流时，先用规则集返回结果，再用 `match` 选择该规则集。固定时长只接受无符号整数紧跟 `ms`、`s`、`m` 或 `h`。半秒写 `500ms`，不能写 `0.5s`。一千写 `1000`，不能写 `1_000`。
+
+非有限字面量和静态可确定的零除数（如 `1 / (2 - 2)`）会报错。动态除法可先检查分母，如 `ctx.units > 0 => ctx.total / ctx.units`。求值时逐步检查操作数、结果与聚合值，溢出立即中止。详见[有限数与求值错误](SEMANTICS.md#有限数与求值错误)。
 
 ## 3. 类型声明
 
@@ -173,7 +187,7 @@ machine PaymentReceipt {
 
 - **创建**。每台机器至多声明一个 `input` 块，字段间用空白分隔。宿主用 `createActor(logic, { input: { orderId: "A1" } })` 提供必填字段。只有 `context` 初始化表达式可读机器输入。要在后续转移读取订单号，先写 `id: string = input.orderId`，再读 `ctx.id`。
 - **转移**。在目标之后、可选的 `/ 动作` 之前写一个 `assign { 字段 = 值, 字段 = 值 }`。直连事件、`after`、容器 `onDone`、事件 `match` 的各分支和 `invoke` 的 `onDone`、`onError` 都支持这一写法。`match` 分支可使用模式绑定。只有选择规则集时才有该次求值的 `facts`。左侧只写已声明的顶层上下文字段名。
-- **完成**。机器声明 `output: 类型` 后，至少要有一个顶层 `final`，每个顶层 `final` 都要给出类型兼容的 `output` 值。可返回更新后的上下文字段、字面量或构造值。嵌套终态和未声明输出的机器不能写终态输出。宿主在快照的 `status` 为 `"done"` 时读取 `output`。
+- **完成**。机器声明 `output: 类型` 后，至少要有一个顶层 `final`，每个顶层 `final` 都要给出类型兼容的 `output` 值。可返回更新后的上下文字段、字面量、构造值或数值表达式。嵌套终态和未声明输出的机器不能写终态输出。宿主在快照的 `status` 为 `"done"` 时读取 `output`。
 
 **同一次转移读到哪个值？** 所有赋值右侧、转移动作的实参和宿主动作的 `scope.context` 都读取转移前的快照。XState v6 将赋值作为一个浅补丁应用，保留未写字段。例如 `assign { a = ctx.b, b = ctx.a }` 会交换两项。目标态的 `entry` 和终态输出读取更新后的快照。
 
@@ -228,12 +242,13 @@ machine PaymentStatus {
 
 ## 5. `facts`：单轮无环派生特征
 
-`facts` 用于把零散条件提炼成可复用的布尔/特征值，规则内通过 `facts.<name>` 引用：
+`facts` 提炼本轮可复用的值，如分差和布尔条件。规则内通过 `facts.<name>` 引用。
 
 ```sc
 facts {
   isStrong   = event.intensity >= 70
-  isLowTrust = ctx.trust < 30
+  gap        = 30 - ctx.trust
+  isLowTrust = facts.gap > 0
   escalated  = event.kind == "insult" and (facts.isStrong or facts.isLowTrust)
 }
 ```
@@ -243,8 +258,8 @@ facts {
 - **允许互相引用，但不能成环**：编译器会按依赖先后顺序自动排序计算；若 `a` 依赖 `b`、`b` 依赖 `a` 会直接报错。
 - **同机器内名称唯一**：重复声明同名 `fact` 会报错。
 - **只能引用已声明的 `facts.<name>`**：拼错名字会报错。
-- **多事件共享提醒**：如果机器里有多个载荷不同的事件（如 `WAIT_TICK(minutes)` 与 `FRIEND_MSG(kind, text)`），在 `facts` 里访问某个事件独有字段时，另一事件上该字段会是 `undefined`（`undefined >= 30` 为 `false`，不会直接崩溃，但逻辑上要留意）。
-- `facts` 只做**单轮特征计算**，不保留跨轮历史记忆；不支持 `+ - * /` 或 `if/else`。
+- **多事件共享**。所有事实都在分臂前计算。缺失字段直接读取为 `undefined`，参与算术会报错。例如 `event.type == "MSG" and event.intensity / 100 >= 0.7` 在 `RESET` 上会短路。不要把只对 `MSG` 有效的除法单独提成无条件计算的事实。
+- **单轮计算**。跨轮保留的值写入 `context`。
 
 ## 6. `ruleset` 规则表与五种命中策略
 
@@ -297,10 +312,10 @@ ruleset maybeCount -> number | undefined { _ => event.n }
 - 逻辑：`or`、`and`、`!` / `not`、圆括号 `(...)`（优先级：`!` > `and` > `or`）
 - 比较：`==`、`!=`、`>=`、`<=`、`>`、`<`
 - 模式匹配：`is <Pattern> [where <RuleExpr>]`
-  - 模式变量只对当前 `where` 条件和顶层 `is` 规则臂的返回值可见。跨 `and` 或 `or` 读取会报 `pattern-binding-out-of-scope`。把同一个模式的附加条件移进 `where`，独立的备选路径拆成多条规则臂。
+  - 模式变量只对当前 `where` 条件和顶层 `is` 规则臂的返回值可见。仅加括号仍保留绑定与类型收窄，例如 `(ctx.tone is Tone.Harsh(sev)) => sev`。分支内的同名绑定优先。跨 `and` 或 `or` 读取会报 `pattern-binding-out-of-scope`。把同一个模式的附加条件移进 `where`，独立的备选路径拆成多条规则臂。
     ```sc
     // ✅ 正确：is 作为顶层条件，额外条件放 where 里
-    | ctx.tone is Tone.Harsh(sev) where sev >= 85 and facts.isLowTrust => sev
+    | (ctx.tone is Tone.Harsh(sev) where sev >= 85 and facts.isLowTrust) => sev
 
     // 避免：顶层混写 and/or，会导致 sev 变量无法绑定到右侧返回值
     // | ctx.tone is Tone.Harsh(sev) and facts.isLowTrust => sev
@@ -310,7 +325,13 @@ ruleset maybeCount -> number | undefined { _ => event.n }
 
 - 允许的根对象：`ctx.<field>`、`event.<field>`、`facts.<name>`、字面量（`"ok"`、`10`、`true`、`null`）。
 - 构造函数：`Mood.Upset("reason", 80)` 或无参 `Mood.Calm`。
-- 通用路径禁止访问 `__proto__`、`constructor`、`prototype` 等原型链键。具名模式和记录模式可以匹配合法声明的同名自有字段，不读取继承属性。
+- `facts` 和 `ruleset` 中的路径禁止访问 `__proto__`、`constructor`、`prototype`，否则报 `protected-rule-path`。具名模式和记录模式可以匹配合法声明的同名自有字段，例如 `event.rec is { prototype } => prototype + 1`，不读取继承属性。
+
+### 带值规则的分臂迁移
+
+`first`（含默认策略）、`collect`、`sum`、`max` 从第二臂起必须在每个条件前写 `|`。首臂和兜底 `_` 前可省略。遇到 `missing-rule-arm-separator`，按旧模型的条件起点补写 `|`，再核对分支结果。换行和注释无法代替分隔符。
+
+例如旧规则 `ctx.n > 0 => ctx.n -1 == ctx.n => 2 _ => 0` 应写成 `ctx.n > 0 => ctx.n | -1 == ctx.n => 2 _ => 0`。当 `ctx.n` 为 1、-1、0 时分别返回 1、2、0。竖线明确了负数属于下一条件。见 [ADR 0014](adr/0014-numeric-expressions.md)。
 
 ### 计数策略 count
 
@@ -354,7 +375,7 @@ machine Signals {
      ```
      - **跳回自身**：直接写当前状态名（如 `=> idle`）。普通自转移执行转移动作，不重入当前状态，也不重新启动该状态的调用。每次进入 `match` 决策，规则集只求值一次。
      - **穷尽性**：对 `strategy first` 的规则集，`match` 必须覆盖返回类型（如 `Mood`）的全部变体，或者用 `| _ => ...` 兜底；重复分支会报错。
-     - **动作参数绑定**：`/ action(arg)` 里的每个参数可以是字面量（如 `"made_it"`、`10`），若是标识符则必须来自当前分支 `pattern` 绑定的变量（如 `reason`）、`ctx`/`event`/`facts`、当前状态的 `input.*`，或已声明的 `data`/`newtype` 类型名；**未绑定标识符会被 Validator 直接拦截报错**。
+     - **动作实参**。可以传字面量、数值表达式或构造值，例如 `/ logMood(reason)` 使用当前分支的绑定，`/ record(event.intensity / 2)` 传入计算结果。路径可读 `ctx`、`event`、当前状态的 `input.*`，选择规则集时还可读 `facts`。未绑定标识符会报错。
 
 嵌套复合状态 / 并行区域（可选进阶）：
 
@@ -841,17 +862,19 @@ machine OrderCheck {
 
 ## 8. 模式匹配写法速查
 
-| 模式               | 示例                             | 说明                                                            |
-| ------------------ | -------------------------------- | --------------------------------------------------------------- |
-| 通配符             | `_`                              | 匹配任意值且不绑定变量                                          |
-| 字面量 / `null`    | `"ok"`、`100`、`true`、`null`    | 精确匹配                                                        |
-| ADT 构造器（位置） | `Mood.Upset(reason, _)`          | 按顺序绑定 `reason`，忽略第二个字段                             |
-| ADT 构造器（具名） | `Mood.Upset(reason: r)`          | 按字段名匹配并绑定到 `r`                                        |
-| 可选值             | `Option.Some(id)`、`Option.None` | 前者绑定值，后者匹配无值                                        |
-| 嵌套成功值         | `Result.Ok(Option.Some(id))`     | 仅匹配成功且查到值的情况                                        |
-| 命名错误           | `Result.Err(Declined(why))`      | 匹配拒绝并绑定原因                                              |
-| 无参错误           | `Result.Err(Timeout())`          | 保留括号，去掉括号会把任意错误绑定到 `Timeout`                  |
-| 记录解构           | `{ score: s, note }`             | 匹配包含对应字段的对象（不匹配原型链继承属性）；`note` 同名绑定 |
+| 模式               | 示例                             | 说明                                                    |
+| ------------------ | -------------------------------- | ------------------------------------------------------- |
+| 通配符             | `_`                              | 匹配任意值且不绑定变量                                  |
+| 字面量 / `null`    | `"ok"`、`100`、`true`、`null`    | 精确匹配                                                |
+| ADT 构造器（位置） | `Mood.Upset(reason, _)`          | 按顺序绑定 `reason`，忽略第二个字段                     |
+| ADT 构造器（具名） | `Mood.Upset(reason: r)`          | 按字段名匹配并绑定到 `r`                                |
+| 可选值             | `Option.Some(id)`、`Option.None` | 前者绑定值，后者匹配无值                                |
+| 嵌套成功值         | `Result.Ok(Option.Some(id))`     | 仅匹配成功且查到值的情况                                |
+| 命名错误           | `Result.Err(Declined(why))`      | 匹配拒绝并绑定原因                                      |
+| 无参错误           | `Result.Err(Timeout())`          | 保留括号，去掉括号会把任意错误绑定到 `Timeout`          |
+| 记录解构           | `{ score, note }`                | 要求自有字段并同名绑定。`{ score: 0 }` 对字段做嵌套匹配 |
+
+模式顶层的裸名字会按构造器解析。`fee => Paid` 不能绑定数值结果，`number` 只检查类型。若目标状态需要这个数值，可以返回带载荷的变体，再用 `Option.Some(fee) => Paid(fee)` 这类模式传参。CLI `eval` 输入中 `Option.Some(3)` 应写成 `{"_adt":"Option","_tag":"Some","value":3}`，少了 `_adt` 可能直接进入兜底。
 
 事件转移用 `on EVENT -> match 规则名` 匹配规则结果。只需分流时用 [`onDone -> match event.output`](#调用结果与分支条件)。需要保留回复时，可像[支付查询](../examples/models/features/payment-check.sc)一样在 `onDone` 用 `assign` 保存结果，再在 `choice` 中匹配上下文字段。[雾港回声](../examples/models/fog-harbor/fog-harbor.sc)演示了如何根据调查进度更新目标并区分线索缺失和解码失败。
 
@@ -863,6 +886,11 @@ machine OrderCheck {
 | `Non-exhaustive match` 或 `Non-exhaustive choice` | 缺少变体或只列出带 `where` 的分支                       | 补齐无条件分支或加 `\| _ => ...`                                                |
 | `Cyclic dependency in facts: ...`                 | `facts` 里出现循环引用（如 `a` 依赖 `b`，`b` 依赖 `a`） | 拆开或改为单向依赖                                                              |
 | `Duplicate fact 'xxx'`                            | 同一台机器里写了两个同名 `fact`                         | 改名或合并                                                                      |
+| `missing-rule-arm-separator`                      | 带值规则的后续条件缺少分隔符                            | 按原分支边界在下一条件前补 `\|`                                                 |
+| `static-numeric-expression`                       | 在初态实参或上下文默认值中使用算式或数值分组            | 改用字面量，或移到运行时计算                                                    |
+| `numeric-operand`                                 | 运算或普通值分组中出现非数值                            | 检查类型，先处理可能缺失的字段                                                  |
+| `non-finite-number` 或 `non-finite-duration`      | 数字字面量或换算为毫秒的固定时长溢出                    | 缩小数值或调整单位                                                              |
+| `division-by-zero`                                | 除数可静态确定为零                                      | 修正除数。动态除法先判断分母                                                    |
 | `must declare return type 'number'`               | `sum`、`max` 或 `count` 返回类型不是 `number`           | 把 `->` 后改成 `number`                                                         |
 | `Unreachable rule arm after wildcard '_'`         | `first` 规则集里 `_` 后面又写了分支                     | 把 `\| _ => ...` 移到最后一行                                                   |
 | `Cannot redeclare built-in type`                  | 顶层或机内类型名与内建类型相同                          | 改用业务名称并更新指向它的引用，保留真正的内建类型引用                          |

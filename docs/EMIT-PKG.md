@@ -201,9 +201,11 @@ Actor 成功返回 `Result.Err(...)` 时走 `onDone`。声明 `fails PaymentDecl
 
 ## 支持范围与验收
 
-支持顶层 `type` 别名、普通状态、终态、嵌套状态、并行区域、entry、exit、事件和定时转移。相同触发器按源码顺序尝试，守卫通过后才将动作入队。全部拒绝时事件可继续冒泡。参数支持字面量、事件与上下文字段。每个 Actor 独立初始化上下文，支持机器输入、字面量和构造器作为初值。省略默认值时，直接声明的 `string`、`number`、`boolean` 分别初始化为空字符串、0、false。允许 `undefined` 的类型及其别名（如 `type Maybe = string | undefined`）初始化为 `undefined`。其他类型须显式给出默认值，例如 `newtype OrderId = string` 对应 `context { id: OrderId = OrderId("pending") }`。缺失时生成失败，不会自动切换目标。
+支持顶层 `type` 别名、普通状态、终态、嵌套状态、并行区域、entry、exit、事件和定时转移。相同触发器按源码顺序尝试，守卫通过后才将动作入队。全部拒绝时事件可继续冒泡。参数支持字面量、事件与上下文字段及[数值表达式](DSL-SYNTAX.md#数值表达式)。每个 Actor 独立初始化上下文，支持机器输入、字面量和构造器作为初值。`context` 默认值和 `initial` 实参可用负小数，不能包含算术或数值分组。省略默认值时，直接声明的 `string`、`number`、`boolean` 分别初始化为空字符串、0、false。允许 `undefined` 的类型及其别名（如 `type Maybe = string | undefined`）初始化为 `undefined`。其他类型须显式给出默认值，例如 `newtype OrderId = string` 对应 `context { id: OrderId = OrderId("pending") }`。缺失时生成失败，不会自动切换目标。
 
 支持共享与机内声明的 `type`、`data`、`newtype`、`error`，以及 `first`、`collect`、`sum`、`max`、`count` 五种规则策略。Pure 和 Effect 的 `count` 共用规则实现，`evalRule_<名称>WithTrace` 中每条命中的 `result` 均为 `1`。[支付路由](DSL-SYNTAX.md#纯路由与容器完成)的 `choice` 可用模式绑定传参和赋值，不能执行动作。Pure 与 Effect 的事件 `match` 和 [`onDone -> match event.output`](DSL-SYNTAX.md#调用结果与分支条件) 对每次决策求值一次，按顺序匹配并将绑定值传给动作。分支 `where` 只在模式命中后计算。规则入口不执行这些转移。以 `RiskOrderFlow` 为例，`rulesRiskOrderFlow.evalRule_evaluateOrderWithTrace({ context, event })` 返回结果、派生事实与命中分支，`evalRule_evaluateOrder` 只返回结果。上下文可从 Actor 的 `getSnapshot().context` 取得。
+
+Pure 和 Effect 共用[有限数检查](SEMANTICS.md#有限数与求值错误)。宿主传入的数字也要满足这一约束，例如 `sum` 每次累加后都必须有限。动态除零或溢出时，普通规则函数与 `WithTrace` 版本都会抛出带源码位置和可用 `ruleId` 的求值错误。调用方无法取得部分结果。不要用 `fails` 或 `Result.Err` 接收这类错误。
 
 本机异步 Actor 通过工厂参数中的 `actors` 绑定。实现接收声明的位置参数，最后一个参数是 `AbortSignal`，返回 Promise。退出调用状态时应监听取消信号，释放外部资源。完成值可通过 `event.output` 传递，拒绝值 `event.error` 为 `unknown`，宿主需先检查类型。普通自转移不会重新进入状态。例如 `OrderFlow` 选中 `canRetry` 分支时只执行转移动作，仍停留在 `charging`，不会再次发起扣款。
 

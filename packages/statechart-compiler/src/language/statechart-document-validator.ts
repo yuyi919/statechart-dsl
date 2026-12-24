@@ -1,0 +1,151 @@
+import {
+  CstUtils,
+  DefaultDocumentValidator,
+  DocumentValidator,
+  GrammarUtils,
+  type CstNode,
+  type LangiumCoreServices,
+  type LangiumDocument,
+  type ParseResult,
+  type ValidationOptions,
+} from "langium"
+import type { CancellationToken, Diagnostic, Range } from "vscode-languageserver"
+import { isArithmetic, isCallOrPathValue, isModel } from "./generated/ast.js"
+
+type ParserError = ParseResult["parserErrors"][number]
+const missingSeparator = "missing-rule-arm-separator"
+
+export class StatechartDocumentValidator extends DefaultDocumentValidator {
+  constructor(private readonly services: LangiumCoreServices) {
+    super(services)
+  }
+
+  override async validateDocument(
+    document: LangiumDocument,
+    options?: ValidationOptions,
+    cancelToken?: CancellationToken,
+  ): Promise<Diagnostic[]> {
+    const diagnostics = await super.validateDocument(document, options, cancelToken)
+    if (document.parseResult.parserErrors.length < 2) return diagnostics
+    // A lost arm can cause cascading syntax errors in later declarations.
+    // Suppress only parser fallout proven to disappear with the indicated
+    // pipes. The original document, its AST and other diagnostics stay intact.
+    const fixes = diagnostics.filter((d) => d.code === missingSeparator)
+    if (!fixes.length) return diagnostics
+    const text = document.textDocument
+    let source = text.getText()
+    for (const offset of fixes.map((d) => text.offsetAt(d.range.start)).sort((a, b) => b - a))
+      source = source.slice(0, offset) + "|" + source.slice(offset)
+    const probe = this.services.parser.LangiumParser.parse(source, { buildCst: false })
+    if (probe.parserErrors.length || probe.lexerErrors.length) return diagnostics
+    return diagnostics.filter(
+      (d) => d.code === missingSeparator || d.data?.code !== DocumentValidator.ParsingError,
+    )
+  }
+
+  protected override processParsingErrors(
+    result: ParseResult,
+    diagnostics: Diagnostic[],
+    options: ValidationOptions,
+  ): void {
+    const model = result.value
+    const source = model.$cstNode?.root.fullText
+    if (!source || !isModel(model) || !result.parserErrors.length)
+      return super.processParsingErrors(result, diagnostics, options)
+
+    // Recovery can discard the next arrow, especially after a record pattern.
+    // Reuse the lexer so strings and comments cannot manufacture a boundary.
+    const boundaries = this.services.parser.Lexer.tokenize(source).tokens.filter(
+      (token) => token.image === "=>" || token.image === "|",
+    )
+    const rules = model.machines.flatMap((machine) => machine.rulesets)
+    const reported = new Set<number>()
+    for (const error of result.parserErrors) {
+      const offset = error.token.startOffset
+      // Recovery can mistake 'facts.x' for a new facts section and truncate
+      // the unclosed ruleset just before this error. Still require a complete
+      // value and a complete condition at the proposed boundary below.
+      const rule = rules.findLast((r) => r.$cstNode && r.$cstNode.offset <= offset)
+      if (
+        rule?.$cstNode &&
+        offset >= rule.$cstNode.end &&
+        GrammarUtils.findNodeForKeyword(rule.$cstNode, "}")
+      ) {
+        super.processParsingErrors({ ...result, parserErrors: [error] }, diagnostics, options)
+        continue
+      }
+      const arm = rule?.arms.findLast((a) => a.$cstNode && a.$cstNode.offset <= offset)
+      const value = arm?.result?.$cstNode
+      const next = boundaries.find((t) => t.startOffset >= offset)
+      const arrow = next?.image === "=>" ? next.startOffset : undefined
+      // A grouped condition may first fail inside a call and again at '=>'.
+      if (arrow !== undefined && reported.has(arrow)) continue
+      const range =
+        value && arrow !== undefined && value.offset < offset
+          ? this.separatorRange(value, error, arrow)
+          : undefined
+      if (!range || arrow === undefined) {
+        super.processParsingErrors({ ...result, parserErrors: [error] }, diagnostics, options)
+        continue
+      }
+      reported.add(arrow)
+      diagnostics.push({
+        severity: 1,
+        source: this.metadata.languageId,
+        code: missingSeparator,
+        data: { code: DocumentValidator.ParsingError },
+        message:
+          "Start each subsequent ruleset condition with '|', for example '| -1 == ctx.n => 2'. The first arm and '_' fallback may omit it.",
+        range,
+      })
+    }
+  }
+
+  private separatorRange(value: CstNode, { token }: ParserError, arrow: number): Range | undefined {
+    const source = value.root.fullText
+    const parses = (text: string, rule: "RuleExpr" | "ValueExpr") => {
+      const parsed = this.services.parser.LangiumParser.parse(text, { rule, buildCst: false })
+      return !parsed.lexerErrors.length && !parsed.parserErrors.length
+    }
+    const fits = (start: number) =>
+      start > value.offset &&
+      start < arrow &&
+      parses(source.slice(start, arrow), "RuleExpr") &&
+      parses(source.slice(value.offset, start), "ValueExpr")
+
+    if (token.startOffset >= value.end && fits(token.startOffset))
+      return CstUtils.tokenToRange(token)
+
+    // A leading '-' or '(' may have been read as subtraction or a call.
+    // Only top-level boundaries can leave a complete value to their left.
+    const candidates: CstNode[] = []
+    let depth = 0
+    let open: CstNode | undefined
+    for (const node of CstUtils.flattenCst(value)) {
+      if (node.offset >= token.startOffset) break
+      if (node.text === "(") {
+        if (depth++ === 0) open = node
+      } else if (node.text === ")" && --depth === 0 && open) {
+        if (isCallOrPathValue(open.astNode) && open.astNode.args.length === 1) candidates.push(open)
+        open = undefined
+      } else if (!depth && node.text === "-" && isArithmetic(node.astNode)) {
+        // In x--1 neither minus can start a separate condition.
+        const right = node.astNode.right?.$cstNode
+        if (right && source[right.offset] !== "-") candidates.push(node)
+      }
+    }
+    if (open) return fits(open.offset) ? open.range : undefined
+
+    // A complete result plus its absorbed condition must itself parse as one
+    // expression. Reject incomplete tails once, even for long subtraction chains.
+    if (!candidates.length || !parses(source.slice(value.offset, arrow), "RuleExpr")) return
+    let match: Range | undefined
+    for (const node of candidates) {
+      if (!fits(node.offset)) continue
+      // If two splits parse, keep the actual failure location instead of guessing.
+      if (match) return CstUtils.tokenToRange(token)
+      match = node.range
+    }
+    return match
+  }
+}

@@ -70,6 +70,14 @@ machine FullSyntaxTour {
     _ => 0
   }
 
+  // A ping moves halfway toward the observed score. Reset drops the old level.
+  ruleset scoreDelta -> number {
+    ctx.alert is Alert.Elevated(level, _) where event.type == "PING" => (event.score + level) / 2 - level
+    | ctx.alert is Alert.Elevated(level, _) => -level
+    | event.type == "PING" => event.score * 0.5
+    _ => 0
+  }
+
   ruleset labels strategy collect -> string {
     | facts.hasNoNote => "no_note"
     | facts.shouldEscalate => "escalate"

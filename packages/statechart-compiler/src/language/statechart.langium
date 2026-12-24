@@ -155,7 +155,7 @@ Param:
 RulesetDecl:
     'ruleset' name=Identifier (
         'strategy' strategy='count' RuleReturn '{' arms+=FirstCountArm arms+=CountArm* '}'
-        | ('strategy' strategy=ExplicitResultStrategy)? RuleReturn '{' arms+=RuleArm+ '}'
+        | ('strategy' strategy=ExplicitResultStrategy)? RuleReturn '{' arms+=RuleArm arms+=NextArm* '}'
     );
 
 fragment RuleReturn:
@@ -169,6 +169,11 @@ ExplicitResultStrategy returns string:
 
 RuleArm:
     '|'? (wildcard?='_' | condition=RuleExpr) '=>' result=ValueExpr;
+
+// A leading '-' or '(' could otherwise continue the preceding result.
+// A bare wildcard cannot start a value expression, so it stays unambiguous.
+NextArm infers RuleArm:
+    ('|' (wildcard?='_' | condition=RuleExpr) | wildcard?='_') '=>' result=ValueExpr;
 
 // Without a result, an adjacent parenthesized condition could become a
 // constructor argument. Keep every separator inside its arm's source span.
@@ -188,14 +193,10 @@ RuleAndExpr infers RuleExpr:
     RuleNotExpr ({infer RuleBinaryExpr.left=current} op='and' right=RuleNotExpr)*;
 
 RuleNotExpr infers RuleExpr:
-    RuleUnaryNot | RuleAtom;
+    RuleUnaryNot | RuleCompareOrMatch;
 
 RuleUnaryNot:
     op=('!' | 'not') operand=RuleNotExpr;
-
-RuleAtom infers RuleExpr:
-    '(' RuleExpr ')'
-    | RuleCompareOrMatch;
 
 RuleCompareOrMatch:
     subject=ValueExpr (
@@ -234,11 +235,27 @@ NamedPatternArg:
 PositionalPatternArg:
     pattern=Pattern;
 
-// Value Expressions (Literals, Null, ADT/Newtype Constructors, Paths)
-ValueExpr:
-    LiteralValue
+ValueExpr infers ValueExpr:
+    Product ({infer Arithmetic.left=current} op=('+' | '-') right=Product)*;
+
+Product infers ValueExpr:
+    Factor ({infer Arithmetic.left=current} op=('*' | '/') right=Factor)*;
+
+Factor infers ValueExpr:
+    Negated
+    | Group
+    | LiteralValue
     | NullValue
     | CallOrPathValue;
+
+// A single grouping production also handles conditions. In a value slot
+// validation accepts only a numeric expression inside the parentheses.
+Group:
+    '(' nested=RuleExpr ')';
+
+// Signed literals retain their NumberLiteral node in values, types and patterns.
+Negated:
+    op='-' (operand=CallOrPathValue | operand=Group);
 
 LiteralValue:
     value=Literal;
@@ -414,7 +431,7 @@ StringLiteral:
     value=STRING;
 
 NumberLiteral:
-    negative?='-'? value=INT;
+    negative?='-'? value=NUM;
 
 BooleanLiteral:
     value=BOOLEAN;
@@ -443,7 +460,7 @@ hidden terminal WS: /\s+/;
 terminal Duration: /[0-9]+(ms|s|m|h)/;
 terminal LEGACY_FAILURE: /failure\b/;
 terminal ID: /[_a-zA-Z][\w_]*/;
-terminal INT returns number: /[0-9]+/;
+terminal NUM returns number: /[0-9]+(?:[.][0-9]+)?/;
 terminal STRING: /"(\\.|[^"\\])*"|'(\\.|[^'\\])*'/;
 hidden terminal ML_COMMENT: /\/\*[\s\S]*?\*\//;
 hidden terminal SL_COMMENT: /\/\/[^\n\r]*/;

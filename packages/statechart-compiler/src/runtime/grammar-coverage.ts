@@ -1,7 +1,11 @@
 import { normalizeDiagnostics } from "./diagnostics.js"
-import { AstUtils, EmptyFileSystem, URI, type LangiumDocument } from "langium"
+import { AstUtils, EmptyFileSystem, GrammarUtils, URI, type LangiumDocument } from "langium"
 import {
   isActionCall,
+  isArithmetic,
+  isGroup,
+  isNegated,
+  isNumberLiteral,
   isActionDecl,
   isActorDecl,
   isDelaysSection,
@@ -113,6 +117,13 @@ export const TRACKED_GRAMMAR_CONSTRUCTS = [
   "RuleCompareOp",
   "RuleIsMatch",
   "RuleWhereClause",
+  "DecimalLiteral",
+  "ValueGroup",
+  "UnaryMinus",
+  "Addition",
+  "Subtraction",
+  "Multiplication",
+  "Division",
   "NullValue",
   "WildcardPattern",
   "LiteralPattern",
@@ -206,6 +217,22 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
     if (isRecordField(node) && node.optional) hits.add("OptionalRecordField")
     if (isParenType(node)) hits.add("ParenType")
     if (isLiteralType(node)) hits.add("LiteralType")
+    if (
+      isNumberLiteral(node) &&
+      GrammarUtils.findNodeForProperty(node.$cstNode, "value")?.text.includes(".")
+    )
+      hits.add("DecimalLiteral")
+    if (isGroup(node) && !isRuleCompareOrMatch(node.$container)) hits.add("ValueGroup")
+    if (isNegated(node)) hits.add("UnaryMinus")
+    if (isArithmetic(node)) {
+      const operations = {
+        "+": "Addition",
+        "-": "Subtraction",
+        "*": "Multiplication",
+        "/": "Division",
+      } as const
+      hits.add(operations[node.op])
+    }
 
     if (isInputSection(node)) hits.add("InputSection")
     if (isOutputSection(node)) hits.add("OutputSection")

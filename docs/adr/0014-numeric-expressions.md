@@ -41,8 +41,10 @@ ctx.n > 0 => ctx.n | -1 -2 == ctx.n => 2 _ => 0
 
 **决定**。只对有限的 `number` 做 IEEE 754 双精度运算，禁止字符串或缺失值隐式转换。非有限字面量、已知零除数静态报 Error。动态检查实际求值的操作数、每步结果和聚合累加值，除数为 `±0` 或遇到非有限数即中止，统一将 `-0` 归一到 `0`。保留短路和未命中臂不求值的语义。CLI 非零退出，CLI 和浏览器报告 `ok: false`，Pure / Effect 共用规则抛相同原因的求值错误，保留源位置和可用的 `ruleId`，不发布部分贡献或冒充 Actor 业务失败。
 
+直接发布的数值标量（事实、规则结果及绑定、终态输出和其中的构造实参）也检查有限性。宿主对象按需读取，不递归扫描。单次求值报告共享事实快照，分支对 `choice` 选择器的引用复用已读取的值。按手册已有约束，`facts` 和 `ruleset` 通用路径访问 `__proto__`、`constructor` 或 `prototype` 在校验时报错，避免解释器与生成代码对同一操作数取值不同。合法的自有字段仍可通过记录模式绑定。
+
 ## 验收与回退
 
-TASK-67 在 Node 26.15.0、Langium 4.5.0 上的旧版对照实验可从 `89df97e` 重放，运行 `node packages/statechart-compiler/experiments/numeric-syntax.mjs`。候选解析器依赖当时的文法。TASK-69 以正式解析、校验和多端差分回归覆盖以上边界，并对比原有模型的分臂与绑定。
+TASK-67 的候选解析器依赖当时的文法。若要重放实验，在 `89df97e` 用 Node 26.15.0、Langium 4.5.0 运行 `node packages/statechart-compiler/experiments/numeric-syntax.mjs`。TASK-69 移除实验脚本，改由[正式文法测试](../../packages/statechart-compiler/tests/numeric-syntax.test.ts)、[分臂与编辑器测试](../../packages/statechart-compiler/tests/numeric-editor.test.ts)和[多端差分测试](../../packages/statechart-compiler/tests/numeric-emit.test.ts)持续验证。除前述 18 处，另迁移了 2 处动态拼接的条件臂。
 
 不新增保留字，不改内建类型保护。排除 `always`、字符串拼接、三元表达式和用户泛型。同步手册、提示词、描述符、Skill、示例、LSP、TextMate 和 VS Code。回退时先把算术移回宿主，传入经有限性检查的结果，保留显式分臂。

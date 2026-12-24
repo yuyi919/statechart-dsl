@@ -1,3 +1,4 @@
+import { normalizeNumber } from "./numeric.js"
 import {
   isBooleanLiteral,
   isNumberLiteral,
@@ -5,9 +6,13 @@ import {
   type Literal,
 } from "./generated/ast.js"
 
+// Generic rule paths may never follow prototype keys. A pattern can still
+// read an explicitly declared own field and expose it as a local binding.
+export const protectedRuleKeys = new Set(["__proto__", "constructor", "prototype"])
+
 export function evaluateLiteral(lit: Literal): string | number | boolean {
   if (isStringLiteral(lit)) return lit.value
-  if (isNumberLiteral(lit)) return lit.negative ? -lit.value : lit.value
+  if (isNumberLiteral(lit)) return normalizeNumber(lit.negative ? -lit.value : lit.value)
   if (isBooleanLiteral(lit)) return lit.value === "true"
   return ""
 }

@@ -87,8 +87,11 @@ test("derived facts cannot silently drop a nested payment error", async () => {
   expect(() => toReasonerFacts(trace)).toThrow(TypeError)
   expect(trace.facts).toStrictEqual({ receipt: { _adt: "Result", _tag: "Err", error } })
   expect(toReasonerFacts(evaluate(undefined)).map((seed) => seed.predicateName)).toEqual(["score"])
-  for (const invalid of [null, Infinity, { _adt: "Option", _tag: "Some", value: undefined }])
+  for (const invalid of [null, { _adt: "Option", _tag: "Some", value: undefined }])
     expect(() => toReasonerFacts(evaluate(invalid))).toThrow(TypeError)
+  expect(() => evaluate(Infinity)).toThrow(RangeError)
+  // Callers may also supply an external trace that bypassed the live evaluator.
+  expect(() => toReasonerFacts({ ...trace, facts: { receipt: Infinity } })).toThrow(TypeError)
   const ok = evaluate({ _adt: "Result", _tag: "Ok", value: "paid" })
   expect(toReasonerFacts(ok)[0]).toMatchObject({
     predicateName: "fact_receipt",
