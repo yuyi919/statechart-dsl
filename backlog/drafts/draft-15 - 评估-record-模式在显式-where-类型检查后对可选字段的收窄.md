@@ -4,7 +4,7 @@ title: 评估 record 模式在显式 where 类型检查后对可选字段的收�
 status: Draft
 assignee: []
 created_date: '2026-12-24T15:55:35Z'
-updated_date: '2026-12-24T16:09:33Z'
+updated_date: '2026-12-24T16:36:58Z'
 labels:
   - dsl
   - patterns
@@ -24,8 +24,16 @@ dependencies: []
 待裁定。建议先只认可确定为真的局部类型证明，区分字段存在、显式 undefined、联合成员和可选嵌套，避免通过 or、否定或同名遮蔽扩大范围。对照规则、match、choice 的 where 和生成 TS 类型后再决定是否扩展。
 <!-- SECTION:DESCRIPTION:END -->
 
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+与 DRAFT-14 共用 ADR 0016。先核对 Q16 与实际生成代码。待兼容性边界确定、DRAFT-14 独立验收提交后再立项，覆盖三类 where、遮蔽与短路反例，保持外部接口，以严格 TS 和真实双入口 Actor 验收。
+<!-- SECTION:PLAN:END -->
+
 ## Implementation Notes
 
 <!-- SECTION:NOTES:BEGIN -->
 TASK-71 加测 Q16。10 份首稿都在 memo 处被拒。修复后 5 份显式 memo is string 仍失败，2 份直接读取 event.offer.memo 也失败。通过六组 JSON 的 3 份用了 any 或改了对外类型，另给自有 memo: undefined 时三者在双入口都把 undefined 交给 show。补验 offer-exact 保持 Offer、incoming -> Offer 和 show 签名。先由内部 VERIFY(cents: number, memo: string | undefined) 接收本次绑定值，再用 checked -> Option<string> 检查并消费 Some。双入口严格编译及各 10 组输入均通过。incoming 只在 FILE 上求值，仍有缺 _ 告警。若可放宽返回类型，offer-typed 用 Offer | null 和 _ => null 也通过，零诊断。修复需兼顾生成 TS 中 where 条件的作用域与类型证明。详见 docs/discussions/2026-12-24-syntax-blind-trial.md。
+
+ADR 0016（Draft），基线 60e6bb1。按本轮接口用 Offer = { cents: number, memo?: string } 和 show(text: string) 重跑 Q16。CLI 和浏览器都在 Reviewing(cents, memo) 拒绝已用 memo is string 检查的绑定。临时用 VERIFY 和 checked -> Option<string> 保持外部签名，strict 通过。Pure / Effect 各验六组，缺键、自有 undefined、零和负金额均不显示，正金额空串和普通字符串只显示一次，REFRESH 保持 Reviewing，确认后 Recorded。两版 incoming 都保留缺兜底警告。当前仅验证绕法，正式回归和 where 实现待 DRAFT-14 兼容性裁定与交付后推进。
 <!-- SECTION:NOTES:END -->
