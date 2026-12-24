@@ -564,7 +564,7 @@ const $rulesFogHarbor = /*#__PURE__*/ (() => {
 
     if ($new$Option.isSome($field(context, "message"))) {
       const $result: Result<Option<string>, RadioError> = /*#__PURE__*/ $new$Result.Ok(
-        $numericResult($new$Option.None, "line 60, offset 1931 (decode#0)"),
+        $new$Option.None,
       )
       return {
         ...$base,

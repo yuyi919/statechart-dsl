@@ -2,37 +2,77 @@ import type { ModuleIR, StateIR, ValueIR } from "../ir/model.js"
 import { numericLocation } from "../language/numeric.js"
 
 type Operation = Extract<ValueIR, { kind: "arithmetic" | "negated" }>
+export type NumericHelper = "$finite" | "$numericResult" | "$divisor"
 
-// The IR is a serializable tree. Arithmetic can occur in any nested runtime
-// slot, including machines with no rules, slots or explicit events.
-function hasArithmetic(ir: ModuleIR) {
-  function visit(node: unknown): boolean {
-    if (!node || typeof node !== "object") return false
+export interface ScalarScope {
+  at: string
+  numeric?: Set<NumericHelper>
+  checkedFacts?: ReadonlySet<string>
+}
+
+// A declaration cannot guarantee the runtime type of a host read. Only an
+// already checked scalar, a frozen singleton or a stable fact can skip it.
+function dynamicScalar(
+  expr: ValueIR,
+  bindings?: ReadonlyMap<string, string>,
+  checkedFacts?: ReadonlySet<string>,
+) {
+  if (expr.kind !== "path" || expr.numericGroup) return false
+  if (expr.path === "Option.None" && !bindings?.has("Option")) return false
+  return bindings?.has("facts") || !checkedFacts?.has(expr.path)
+}
+
+export function checkedScalar(
+  expr: ValueIR,
+  code: string,
+  scope: ScalarScope,
+  bindings?: ReadonlyMap<string, string>,
+) {
+  if (!dynamicScalar(expr, bindings, scope.checkedFacts)) return code
+  scope.numeric?.add("$numericResult")
+  return `$numericResult(${code}, "${scope.at}")`
+}
+
+// Only these calls cross the private core/entry boundary. Rules and facts
+// register their own helpers as their reachable expressions are emitted.
+export function machineNumeric(ir: ModuleIR) {
+  const used = new Set<NumericHelper>()
+  function arithmetic(node: unknown) {
+    if (!node || typeof node !== "object") return
     if (
       "kind" in node &&
       (node.kind === "arithmetic" || node.kind === "negated" || "numericGroup" in node)
-    )
-      return true
-    return Object.values(node).some(visit)
+    ) {
+      used.add("$finite")
+      if ("op" in node && node.op === "/") used.add("$divisor")
+    }
+    for (const child of Object.values(node)) arithmetic(child)
   }
-  return visit(ir.machines)
+  function output(expr: ValueIR, scalar = true) {
+    if (scalar && dynamicScalar(expr)) used.add("$numericResult")
+    if (expr.kind === "call") expr.args.forEach((arg) => output(arg))
+    if (expr.kind === "negated") output(expr.operand, false)
+    if (expr.kind === "arithmetic") {
+      output(expr.left, false)
+      output(expr.right, false)
+    }
+  }
+  function visit(state: StateIR) {
+    if (state.output) output(state.output)
+    state.children.forEach(visit)
+  }
+  for (const machine of ir.machines) {
+    arithmetic(machine.states)
+    arithmetic(machine.initialArgs)
+    arithmetic(machine.context)
+    machine.states.forEach(visit)
+  }
+  return used
 }
 
-function hasDynamicOutput(state: StateIR): boolean {
-  return (
-    state.output?.kind === "path" ||
-    state.output?.kind === "call" ||
-    state.children.some(hasDynamicOutput)
-  )
-}
-
-export function numericHelpers(ir: ModuleIR) {
-  const arithmetic = hasArithmetic(ir)
-  // Rules expose scalar paths, constructed payloads and pattern bindings.
-  const output = ir.machines.some((m) => m.states.some(hasDynamicOutput))
-  const scalar = output || ir.machines.some((m) => m.facts.length || m.rulesets.length)
+export function numericHelpers(used: ReadonlySet<NumericHelper>) {
   const helpers = []
-  if (scalar || arithmetic)
+  if (used.size)
     helpers.push(`
 function $finite<T extends number>(value: T, at: string): T
 function $finite(value: unknown, at: string): number
@@ -42,14 +82,14 @@ function $finite(value: unknown, at: string): number {
   return value === 0 ? 0 : value
 }
 `)
-  if (scalar)
+  if (used.has("$numericResult"))
     helpers.push(`
 function $numericResult<T>(value: T, at: string): T
 function $numericResult(value: unknown, at: string): unknown {
   return typeof value === "number" ? $finite(value, at) : value
 }
 `)
-  if (arithmetic)
+  if (used.has("$divisor"))
     helpers.push(`
 function $divisor(value: unknown, at: string): number {
   const n = $finite(value, at)
@@ -57,7 +97,7 @@ function $divisor(value: unknown, at: string): number {
   return n
 }
 `)
-  return { arithmetic, output, source: helpers.join("") }
+  return helpers.join("")
 }
 
 // Keep the left check inside the binary expression. A helper receiving both
@@ -70,7 +110,11 @@ export function emitArithmetic(
   const at = JSON.stringify(numericLocation(expr.source, ruleId))
   function operand(arg: ValueIR) {
     const code = render(arg)
-    return arg.kind === "arithmetic" || arg.kind === "negated" ? code : `$finite(${code}, ${at})`
+    return arg.kind === "arithmetic" ||
+      arg.kind === "negated" ||
+      (arg.kind === "path" && arg.numericGroup)
+      ? code
+      : `$finite(${code}, ${at})`
   }
   if (expr.kind === "negated") return `$finite(-${operand(expr.operand)}, ${at})`
   const left = operand(expr.left)

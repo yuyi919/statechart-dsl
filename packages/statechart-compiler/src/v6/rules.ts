@@ -1,4 +1,4 @@
-import { numericHelpers } from "./numeric.js"
+import { checkedScalar, machineNumeric, numericHelpers, type NumericHelper } from "./numeric.js"
 import { numericLocation } from "../language/numeric.js"
 import { emitErrorGuards } from "./error-guards.js"
 import { builtinVariant } from "../language/builtin-adt.js"
@@ -508,7 +508,7 @@ const aggregateValue = {
   max: "$aggregate",
 }
 
-function emitMachineRules(machine: MachineIR, types: TypeDeclIR[]) {
+function emitMachineRules(machine: MachineIR, types: TypeDeclIR[], numeric: Set<NumericHelper>) {
   const { name } = machine
   const context = `$${name}Context`
   const publicInput = `$${name}RuleInput`
@@ -536,15 +536,22 @@ function emitMachineRules(machine: MachineIR, types: TypeDeclIR[]) {
 
   const visibleTypes = [...machine.types, ...types]
   const empty = new Map<string, string>()
+  const checkedFacts = new Set<string>()
   const facts = machine.facts.map((f) => {
-    const at = numericLocation(f.source)
-    const fact = ruleExpressions(machine, types, { kind: "fact", at })
+    const scope: RuleScope = { kind: "fact", at: numericLocation(f.source), numeric, checkedFacts }
+    const fact = ruleExpressions(machine, types, scope)
     const rhs =
       f.expr.kind === "value" ? fact.read(f.expr.subject, empty) : fact.condition(f.expr, empty)
-    const result =
-      f.expr.kind === "value" && f.expr.subject.kind === "path"
-        ? `$numericResult(${rhs}, "${at}")`
-        : rhs
+    const result = f.expr.kind === "value" ? checkedScalar(f.expr.subject, rhs, scope) : rhs
+    // Only an exact snapshot read is stable. A host can still replace a
+    // mutable data variant factory or expose a getter on a stored object.
+    if (
+      f.expr.kind !== "value" ||
+      f.expr.subject.kind !== "call" ||
+      !f.expr.subject.path.includes(".") ||
+      builtinVariant(f.expr.subject.path)
+    )
+      checkedFacts.add("facts." + f.name)
     // Preserve constant types through aliases and the returned facts object.
     const literal =
       f.expr.kind === "value" && f.expr.subject.kind === "literal" && f.expr.subject.value !== null
@@ -570,13 +577,18 @@ return { ${factObject} }
     function arm(i: number) {
       const { condition: when, result, source } = arms[i]!
       const ruleId = rule.name + "#" + i
-      const at = JSON.stringify(numericLocation(source, ruleId))
-      const { read, match, simpleTest, condition } = ruleExpressions(machine, types, {
+      const scope: RuleScope = {
         kind: "rule",
         ruleId,
         at: numericLocation(source, ruleId),
-      })
+        numeric,
+        checkedFacts,
+      }
+      const at = JSON.stringify(scope.at)
+      const { read, match, simpleTest, condition } = ruleExpressions(machine, types, scope)
       function hit(b: Bindings) {
+        if (b.size) numeric.add("$numericResult")
+        if (aggregate) numeric.add("$finite")
         const bound = Array.from(
           b,
           ([k, v]) => `${k === "__proto__" ? '["__proto__"]' : k}: $numericResult(${v}, ${at})`,
@@ -585,9 +597,7 @@ return { ${factObject} }
         const expression = read(result, b, itemType)
         const checked = aggregate
           ? `$finite(${expression}, ${at})`
-          : result.kind === "path"
-            ? `$numericResult(${expression}, ${at})`
-            : expression
+          : checkedScalar(result, expression, scope, b)
         // Stop on the first failed contribution before a later condition or
         // getter runs. The trace retains individual values, never subtotals.
         const lines = [`const $result: ${item} = ${checked}`]
@@ -652,11 +662,13 @@ export const rules${name}: {
 export function emitRules(
   ir: ModuleIR,
   hasChildren: boolean,
-  numeric = numericHelpers(ir),
+  entry = machineNumeric(ir),
   sharedReads = hasPatternReads(ir),
 ) {
+  const numeric = new Set(entry)
+  const machines = ir.machines.map((m) => emitMachineRules(m, ir.types, numeric))
   const required =
-    numeric.arithmetic ||
+    entry.has("$finite") ||
     hasChildren ||
     ir.machines.some(
       (m) =>
@@ -689,12 +701,12 @@ type $Arm<T> = { armIndex: number, ruleId: string, wildcard: boolean, bindings: 
 `
     : ""
   return [
-    required + numeric.source,
+    required + numericHelpers(numeric),
     helpers,
     ...(ir.builtins ?? []).map(builtinDeclaration),
     ...emitErrorGuards(ir, sharedReads),
     ...ir.types.map((t) => declaration(t)),
-    ...ir.machines.map((m) => emitMachineRules(m, ir.types)),
+    ...machines,
   ].join("\n")
 }
 
@@ -747,9 +759,8 @@ export function emitPackageRules(ir: ModuleIR) {
   const hasChildren = ir.machines.some((machine) => machine.states.some(invokesChild))
   internal.push("$eventNormalizer", "type $Enqueue")
   if (hasChildren) internal.push("$childCheck")
-  const numeric = numericHelpers(ir)
-  if (numeric.arithmetic) internal.push("$finite", "$divisor")
-  if (numeric.output) internal.push("$numericResult")
+  const numeric = machineNumeric(ir)
+  internal.push(...numeric)
   const add = (type: TypeDeclIR, machine?: MachineIR) => {
     const name = typeName(type.name, machine)
     const list = machine ? internal : visible

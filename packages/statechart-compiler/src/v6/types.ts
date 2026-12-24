@@ -1,4 +1,4 @@
-import { emitArithmetic } from "./numeric.js"
+import { checkedScalar, emitArithmetic, type ScalarScope } from "./numeric.js"
 import { numericLocation } from "../language/numeric.js"
 import { builtinArities, builtinVariant, variants, type Variant } from "../language/builtin-adt.js"
 import type { MachineIR, TypeDeclIR, ParamIR, SourceSpan, TypeIR, ValueIR } from "../ir/model.js"
@@ -201,9 +201,8 @@ function fieldAccess(
   if (base) return keys.reduce((ref, key) => `$field(${ref}, "${key}")`, base)
 }
 
-export interface RuleScope {
+export interface RuleScope extends ScalarScope {
   kind: "fact" | "rule" | "output"
-  at: string
   ruleId?: string
 }
 
@@ -223,6 +222,7 @@ export function value(
 ): string {
   if (expr.kind === "literal") return JSON.stringify(expr.value)
   if (expr.kind === "path" && expr.numericGroup) {
+    options.scope?.numeric?.add("$finite")
     const raw = value({ kind: "path", path: expr.path }, owner, machine, bindings, {
       ...options,
       operand: true,
@@ -231,6 +231,8 @@ export function value(
     return `$finite(${raw}, ${at})`
   }
   if (expr.kind === "arithmetic" || expr.kind === "negated") {
+    options.scope?.numeric?.add("$finite")
+    if (expr.kind === "arithmetic" && expr.op === "/") options.scope?.numeric?.add("$divisor")
     const operand = { ...options, operand: true }
     return emitArithmetic(
       expr,
@@ -245,9 +247,7 @@ export function value(
     const args = expr.args.map((arg, i) => {
       const rendered =
         options.renderArgument?.(arg, i) ?? value(arg, owner, machine, bindings, options)
-      return options.scope && arg.kind === "path"
-        ? `$numericResult(${rendered}, "${options.scope.at}")`
-        : rendered
+      return options.scope ? checkedScalar(arg, rendered, options.scope, bindings) : rendered
     })
     return `/*#__PURE__*/ ${constructorName(root, machine)}${suffix}(${args.join(", ")})`
   }

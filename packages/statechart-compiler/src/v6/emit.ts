@@ -15,6 +15,7 @@ import {
   eventPayload,
 } from "./invoke.js"
 import { machineHelpers, emitRules, emitMatch, emitChoice, guardUsage } from "./rules.js"
+import { checkedScalar } from "./numeric.js"
 import { numericLocation } from "../language/numeric.js"
 import type {
   CallIR,
@@ -266,12 +267,9 @@ function stateConfig(
   if (state.tags) sections.push(`tags: ${JSON.stringify(state.tags)} satisfies string[]`)
   if (state.output) {
     if (!machine.output) unsupported(state, "final output without machine output type")
-    const at = numericLocation(state.source)
-    const expr = value(state.output, state, machine, undefined, { scope: { kind: "output", at } })
-    const result =
-      state.output.kind === "path" && !state.output.numericGroup
-        ? `$numericResult(${expr}, "${at}")`
-        : expr
+    const scope = { kind: "output" as const, at: numericLocation(state.source) }
+    const expr = value(state.output, state, machine, undefined, { scope })
+    const result = checkedScalar(state.output, expr, scope)
     sections.push(
       `output: ({ context }: { context: $${machine.name}Context }): ${emitType(machine.output, machine, machine)} => ${result}`,
     )

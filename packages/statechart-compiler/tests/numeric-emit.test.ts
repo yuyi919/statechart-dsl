@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs"
 import { createRequire } from "node:module"
 import { join } from "node:path"
 import { EmptyFileSystem } from "langium"
@@ -84,6 +85,21 @@ test("facts keep declaration locations and grouped matches can shadow ctx", asyn
   expect(() => run(NaN)).toThrow(
     new RangeError(`Expected a finite number at line 3, offset ${source.indexOf("copied =")}`),
   )
+})
+
+test("a local shadow of facts or Option never inherits a snapshot's scalar proof", async () => {
+  const source = `machine Shadow {
+    events { GO(item: Option<{ n: number, None: number }>) }
+    facts { n = 1 }
+    ruleset local -> number { event.item is Option.Some(facts) => facts.n _ => 0 }
+    ruleset other -> number { event.item is Option.Some(Option) => Option.None _ => 0 }
+  }`
+  const rules = await compileFixture<Rules>(source, "rules")
+  for (const name of ["local", "other"]) {
+    const value = { n: Infinity, None: Infinity }
+    const event = { type: "GO", item: { _adt: "Option", _tag: "Some", value } }
+    expect(() => rules["evalRule_" + name]!({ context: {}, event })).toThrow(`(${name}#0)`)
+  }
 })
 
 test("IR retains arithmetic grouping, spans and bindings and canonicalizes negative zero", async () => {
@@ -209,6 +225,78 @@ test("compiled Pure and Effect rules share live traces and located arithmetic fa
       )
     }
   }
+}, 40000)
+
+test("live, Pure and Effect check dynamic scalars even on paths declared nonnumeric", async ({
+  onTestFinished,
+}) => {
+  const lookup = readFileSync(
+    join(import.meta.dirname, "../../../examples/models/effect-checkout/lookup.sc"),
+    "utf8",
+  )
+  const dynamic = `type Amount = number | string
+    machine Dynamic {
+      events { GO(raw: unknown, amount: Amount, loose: any, note: string) }
+      facts { copied = event.raw }
+      ruleset copy -> unknown { _ => facts.copied }
+      ruleset alias -> Amount { _ => event.amount }
+      ruleset packed -> Option<any> { _ => Option.Some(event.loose) }
+      ruleset capture -> boolean { event is { note } => true _ => false }
+    }`
+  async function check(source: string, cases: Record<string, [field: string, marker: string]>) {
+    const live = await loadLiveRules(source)
+    assert(live.ok, JSON.stringify(live.diagnostics))
+    const { bundle } = live
+    const dest = await compileDualFixture(source, onTestFinished)
+    const load = createRequire(import.meta.url)
+    const targets = ["index", "effect"].map(
+      (entry) => load(join(dest, "src", entry + ".js"))["rules" + bundle.machineName] as Rules,
+    )
+    for (const [name, [field, marker]] of Object.entries(cases)) {
+      const offset = source.indexOf(marker)
+      const line = source.slice(0, offset).split("\n").length
+      const ruleId = name + "#0"
+      const where = `line ${line}, offset ${offset}` + (name === "copy" ? "" : ` (${ruleId})`)
+      for (const run of [
+        (input: LiveEvalInput) => bundle.evaluateRuleset(name, input),
+        ...targets.map((rules) => rules[`evalRule_${name}WithTrace`]!),
+      ]) {
+        for (const n of [NaN, Infinity, -Infinity, -0, 2.5]) {
+          let reads = 0
+          const host = {
+            type: "GO",
+            get [field]() {
+              reads++
+              return n
+            },
+          }
+          const input =
+            name === "lookup" ? { context: host, event: {} } : { context: {}, event: host }
+          if (!Number.isFinite(n)) {
+            expect(() => run(input)).toThrow(new RangeError("Expected a finite number at " + where))
+          } else {
+            const scalar = n === 0 ? 0 : n
+            const value = name === "packed" ? { value: scalar } : name === "capture" ? true : scalar
+            expect(run(input)).toMatchObject({
+              value,
+              facts: name === "copy" ? { copied: scalar } : {},
+              matchedArms: [
+                { ruleId, result: value, bindings: name === "capture" ? { note: scalar } : {} },
+              ],
+            })
+          }
+          expect(reads).toBe(1)
+        }
+      }
+    }
+  }
+  await check(lookup, { lookup: ["result", "| _ => ctx.result"] })
+  await check(dynamic, {
+    copy: ["raw", "copied ="],
+    alias: ["amount", "_ => event.amount"],
+    packed: ["loose", "_ => Option.Some"],
+    capture: ["note", "event is { note }"],
+  })
 }, 40000)
 
 test("constructed values and recorded scalar bindings cannot publish invalid numbers", async () => {
