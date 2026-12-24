@@ -1,6 +1,5 @@
 import { execFileSync } from "node:child_process"
-import { mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect } from "vite-plus/test"
 import { loadDocuments } from "../src/cli/cli-util.js"
@@ -14,7 +13,11 @@ export async function compileDualFixture(
   cleanup: (fn: () => void) => void,
   consumer?: string,
 ) {
-  const stage = mkdtempSync(join(tmpdir(), "stateclause-dual-"))
+  // Resolve peers and @types/node exactly as the host does, without a
+  // node_modules junction from a potentially different Windows drive.
+  const stage = mkdtempSync(
+    join(import.meta.dirname, "../../../examples/packages/effect-consumer/.dual-"),
+  )
   cleanup(() => rmSync(stage, { recursive: true, force: true }))
   const file = join(stage, "model.sc")
   writeFileSync(file, source)
@@ -22,11 +25,6 @@ export async function compileDualFixture(
   expect(doc!.diagnostics?.filter((d) => d.severity === 1)).toEqual([])
   const dest = join(stage, "model")
   writePackage(compileModuleIR(doc!.parseResult.value), dest, "test-model", stage)
-  symlinkSync(
-    join(import.meta.dirname, "../../../examples/packages/effect-consumer/node_modules"),
-    join(dest, "node_modules"),
-    "junction",
-  )
   if (consumer) writeFileSync(join(dest, "consumer.mts"), consumer)
   execFileSync(
     process.execPath,

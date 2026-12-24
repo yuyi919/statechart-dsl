@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from "node:fs"
-import { dirname, join, resolve, sep, win32 } from "node:path"
+import { dirname, join, relative, resolve, sep, win32 } from "node:path"
 import { expect, test } from "vite-plus/test"
 import { parse } from "yaml"
 import { evalStatechartSource, validateStatechartSource } from "../src/browser.js"
@@ -79,7 +79,7 @@ test("all bundled .sc files link with only the documented peak warning", async (
   const models = files.filter((file) => file.endsWith(".sc"))
   expect(models.length).toBeGreaterThan(0)
   for (const doc of await loadDocuments(models)) {
-    if (doc.uri.fsPath === triage) {
+    if (relative(triage, doc.uri.fsPath) === "") {
       expect(doc.diagnostics).toMatchObject([
         { severity: 2, code: "max-without-fallback", message: expect.stringContaining("'peak'") },
       ])
