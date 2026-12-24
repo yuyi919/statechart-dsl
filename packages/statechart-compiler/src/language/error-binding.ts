@@ -4,6 +4,7 @@ import {
   DocumentState,
   GrammarUtils,
   TextDocument,
+  UriUtils,
   type LangiumDocument,
   type ValidationAcceptor,
 } from "langium"
@@ -140,12 +141,15 @@ export class ErrorBindingCodeActions implements CodeActionProvider {
     const { value, parserErrors, lexerErrors } = doc.parseResult
     const root = value.$cstNode
     const text = doc.textDocument
+    // Langium normalizes open documents (e.g. D: becomes d%3A) while
+    // CodeActionParams and the client's edit keys use the original URI.
+    const { uri } = textDocument
     if (
       !root ||
       parserErrors.length ||
       lexerErrors.length ||
       doc.state !== DocumentState.Validated ||
-      textDocument.uri !== text.uri ||
+      UriUtils.normalize(uri) !== UriUtils.normalize(text.uri) ||
       root.root.fullText !== text.getText() ||
       (context.only && !context.only.includes("quickfix"))
     )
@@ -177,11 +181,9 @@ export class ErrorBindingCodeActions implements CodeActionProvider {
           diagnostics: [diagnostic],
           edit: this.versioned
             ? {
-                documentChanges: [
-                  { textDocument: { uri: text.uri, version: text.version }, edits },
-                ],
+                documentChanges: [{ textDocument: { uri, version: text.version }, edits }],
               }
-            : { changes: { [text.uri]: edits } },
+            : { changes: { [uri]: edits } },
         })
       }
       if (!reads.length) {

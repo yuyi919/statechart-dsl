@@ -10,7 +10,7 @@ import { createStatechartServices, type Model } from "../src/index.js"
 
 const code = "ambiguous-error-binding"
 
-async function parse(source: string, documentChanges = true) {
+async function parse(source: string, documentChanges = true, documentUri?: string) {
   const { Statechart, shared } = createStatechartServices(EmptyFileSystem)
   const server = await shared.lsp.LanguageServer.initialize({
     processId: null,
@@ -18,11 +18,14 @@ async function parse(source: string, documentChanges = true) {
     capabilities: { workspace: { workspaceEdit: { documentChanges } } },
   })
   expect(server.capabilities.codeActionProvider).toBe(true)
-  const doc = await parseHelper<Model>(Statechart)(source, { validation: true })
+  const doc = await parseHelper<Model>(Statechart)(source, {
+    validation: true,
+    ...(documentUri && { documentUri }),
+  })
   expect(doc.parseResult.parserErrors.map((e) => e.message)).toEqual([])
-  async function fixes(diagnostic: Diagnostic, only?: string[]) {
+  async function fixes(diagnostic: Diagnostic, only?: string[], uri = doc.uri.toString()) {
     const result = await Statechart.lsp.CodeActionProvider!.getCodeActions(doc, {
-      textDocument: { uri: doc.uri.toString() },
+      textDocument: { uri },
       range: diagnostic.range,
       context: { diagnostics: [diagnostic], ...(only ? { only } : {}) },
     })
@@ -122,6 +125,39 @@ test("clients without versioned edits can apply a quick fix", async () => {
     source.replace("Err(Timeout)", "Err(Timeout())"),
   )
 })
+
+test.each([true, false])(
+  "quick fixes target the client's file URI (documentChanges = %s)",
+  async (versioned) => {
+    const uri = "file:///D:/work%20tree/order.sc"
+    const source = declarations + "facts { a = event.reply is Result.Err(Timeout) } }"
+    const { doc, fixes } = await parse(source, versioned, uri)
+    // Langium normalizes the drive letter and encodes its colon on every platform.
+    expect(doc.textDocument.uri).toBe("file:///d%3A/work%20tree/order.sc")
+    const diagnostic = issues(doc)[0]!
+    for (const other of [
+      uri.replace("D:", "E:"),
+      uri.replace("order.sc", "other.sc"),
+      uri + "?view=2",
+    ]) {
+      expect(await fixes(diagnostic, ["quickfix"], other)).toEqual([])
+    }
+    const actions = await fixes(diagnostic, ["quickfix"], uri)
+    const replacements = actions.map(({ edit }) => {
+      if (!versioned) {
+        expect(Object.keys(edit!.changes!)).toEqual([uri])
+        return edit!.changes![uri]![0]!.newText
+      }
+      const change = edit!.documentChanges![0]!
+      assert("edits" in change)
+      expect(change.textDocument).toEqual({ uri, version: doc.textDocument.version })
+      const first = change.edits[0]!
+      assert("newText" in first)
+      return first.newText
+    })
+    expect(replacements.sort()).toEqual(["Timeout()", "_"])
+  },
+)
 
 test("only reads of the visible binding count in conditions and results", async () => {
   const { doc } = await parse(

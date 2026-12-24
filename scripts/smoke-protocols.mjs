@@ -187,7 +187,9 @@ export async function checkLsp(cwd, bin, consumer, order, legacyOrder) {
         } else if (step === 3) {
           assert.deepEqual(errors, [])
           // Keep the unsaved order out of the module refreshed by closing types.sc.
-          uri = pathToFileURL(join(cwd, "editor", "order.sc")).href
+          // Node leaves '+' intact and Langium encodes it. Exercise differing
+          // client and server URI spellings even on hosts without drive letters.
+          uri = pathToFileURL(join(cwd, "editor", "order+fees.sc")).href
           send(
             message("textDocument/didOpen", {
               textDocument: { uri, languageId: "statechart", version: 1, text: order },
