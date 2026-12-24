@@ -15,21 +15,14 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Command } from "commander"
 import { expect, test, vi } from "vite-plus/test"
-import { generateFromModel } from "../src/cli/generator.js"
+import { compileMachineToXState, generateFromModel } from "../src/cli/generator.js"
 import { packageLayout } from "../src/cli/package-layout.js"
 import { writePackage } from "../src/cli/write-package.js"
 import { loadDocuments } from "../src/cli/cli-util.js"
 import { compileModuleIR } from "../src/ir/lower.js"
 import { emitSource } from "../src/v6/emit.js"
 
-vi.mock("../src/cli/generator.js", () => ({
-  generateFromModel: vi.fn(() => {
-    throw new Error("unexpected v5 generator")
-  }),
-  compileMachineToXState: vi.fn(() => {
-    throw new Error("unexpected v5 compiler")
-  }),
-}))
+vi.mock("../src/cli/generator.js", { spy: true })
 
 function fixture(cleanup: (fn: () => void) => void) {
   const root = mkdtempSync(join(tmpdir(), "emit-pkg-"))
@@ -57,7 +50,7 @@ type Enqueue = number`,
   return { root, source, dest }
 }
 
-test("emit-pkg command uses the serializable module IR without v5 generation", async ({
+test("emit-pkg command uses the serializable module IR without single-machine generation", async ({
   onTestFinished,
 }) => {
   const { root, source, dest } = fixture(onTestFinished)
@@ -70,6 +63,7 @@ test("emit-pkg command uses the serializable module IR without v5 generation", a
     await cli.parseAsync(["emit-pkg", root, "-d", dest], { from: "user" })
     expect(lower).toHaveBeenCalledOnce()
     expect(generateFromModel).not.toHaveBeenCalled()
+    expect(compileMachineToXState).not.toHaveBeenCalled()
     const emitted = readFileSync(join(dest, "src/index.ts"), "utf8")
     expect(emitted).toBe(
       packageLayout(emitSource(JSON.parse(JSON.stringify(lower.mock.results[0]!.value)))),
@@ -191,7 +185,7 @@ test("the Web example modules emit all machines with rules and actors", async ()
   }
 }, 15000)
 
-test("timer guards and hooks observe v5 event names with a context type alias", async ({
+test("timer guards and hooks observe qualified xstate.after event names with a context type alias", async ({
   onTestFinished,
 }) => {
   const { source } = fixture(onTestFinished)

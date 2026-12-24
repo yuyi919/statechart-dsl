@@ -1,15 +1,16 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Command } from "commander"
 import { EmptyFileSystem } from "langium"
 import { parseHelper } from "langium/test"
-import { expect, test, vi } from "vite-plus/test"
+import { expect, expectTypeOf, test, vi } from "vite-plus/test"
 import {
   compileMachineToXState,
   createStatechartServices,
   generateFromModel,
   generateImplStub,
+  type GenerateTarget,
   type Model,
 } from "../src/index.js"
 
@@ -35,14 +36,13 @@ test("single-machine v6 exposes its constructors and transitively referenced sib
   expect(code).toContain("export const Outcome")
   expect(code).toContain("export const Local")
   expect(code).not.toMatch(/Neighbor|Other|mainMachine/)
-  expect(compileMachineToXState(machine, undefined, "v5")).toContain("export const mainMachine")
 })
 
-test("switching targets leaves host files intact and reports the signature change", async () => {
+test("explicit v6 regenerates the same code and diagram while preserving the host implementation", async () => {
   const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
   const doc = await parse("machine FooBar { actions { report(n: number) } }", { validation: true })
   const model = doc.parseResult.value
-  const destination = mkdtempSync(join(tmpdir(), "sc-switch-"))
+  const destination = mkdtempSync(join(tmpdir(), "sc-regenerate-"))
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {})
   try {
     const options = { destination, emitImplStub: true, emitMermaid: true }
@@ -50,13 +50,17 @@ test("switching targets leaves host files intact and reports the signature chang
     const code = join(destination, "foo-bar.machine.ts")
     const diagram = join(destination, "foo-bar.mmd")
     expect(generateFromModel(model, options)).toEqual([code, stub, diagram])
-    expect(readFileSync(code, "utf8")).toContain("implementFooBar")
-    expect(readFileSync(stub, "utf8")).toContain("export const fooBarImplementations")
+    const generated = readFileSync(code, "utf8")
+    expect(generated).toContain("implementFooBar")
+    const generatedStub = readFileSync(stub, "utf8")
+    expect(generatedStub).toContain("export const fooBarImplementations")
+    expect(generateImplStub(model.machines[0]!, "v6")).toBe(generatedStub)
     const before = readFileSync(diagram, "utf8")
     writeFileSync(stub, "// host")
-    expect(generateFromModel(model, { ...options, target: "v5" })).toEqual([code, diagram])
-    expect(readFileSync(code, "utf8")).toContain("fooBarMachine")
-    expect(generateImplStub(model.machines[0]!, "v5")).toContain("fooBarMachine.provide")
+    writeFileSync(code, "// stale code")
+    writeFileSync(diagram, "stale diagram")
+    expect(generateFromModel(model, { ...options, target: "v6" })).toEqual([code, diagram])
+    expect(readFileSync(code, "utf8")).toBe(generated)
     expect(readFileSync(stub, "utf8")).toBe("// host")
     expect(readFileSync(diagram, "utf8")).toBe(before)
     expect(warn).toHaveBeenCalledWith(expect.stringMatching(/foo-bar.impl.ts.*signature/))
@@ -66,7 +70,28 @@ test("switching targets leaves host files intact and reports the signature chang
   }
 })
 
-test("unsupported v6 context defaults fail without falling back to v5", async () => {
+test("single-machine APIs reject unknown targets before creating output", async ({
+  onTestFinished,
+}) => {
+  expectTypeOf<GenerateTarget>().toEqualTypeOf<"v6">()
+  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+  const doc = await parse("machine Gate { initial idle final idle }", { validation: true })
+  expect(doc.diagnostics).toEqual([])
+  const model = doc.parseResult.value
+  const machine = model.machines[0]!
+  const dir = mkdtempSync(join(tmpdir(), "sc-target-"))
+  onTestFinished(() => rmSync(dir, { recursive: true, force: true }))
+  const destination = join(dir, "out")
+  // JavaScript callers can bypass the public TypeScript restriction.
+  const target = "unsupported" as GenerateTarget
+  const error = "Unknown XState target: unsupported"
+  expect(() => compileMachineToXState(machine, model, target)).toThrow(error)
+  expect(() => generateImplStub(machine, target)).toThrow(error)
+  expect(() => generateFromModel(model, { target, destination })).toThrow(error)
+  expect(existsSync(destination)).toBe(false)
+})
+
+test("generation diagnoses missing context defaults", async () => {
   const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
   const doc = await parse("machine Counter { context { values: number[] } }", { validation: true })
   expect(() => compileMachineToXState(doc.parseResult.value.machines[0]!)).toThrow(
@@ -128,5 +153,4 @@ test("named delay stubs receive a scope even without declared context", async ()
   expect(generateImplStub(timer)).toContain(
     'retry: (_scope) => { throw new Error("Implement delays.retry") }',
   )
-  expect(() => generateImplStub(timer, "v5")).toThrow(/named delays/)
 })

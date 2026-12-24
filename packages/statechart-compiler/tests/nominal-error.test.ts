@@ -27,7 +27,7 @@ error Timeout
 error Declined(reason: string, code: number)
 type Failure = Declined | Timeout
 `
-test("errors have their own module and machine IR, keep contextual identifiers and require v6", async () => {
+test("errors have their own module and machine IR and keep contextual identifiers", async () => {
   const { model, errors } = await parse(
     declarations +
       `machine M {
@@ -49,7 +49,6 @@ test("errors have their own module and machine IR, keep contextual identifiers a
   })
   const machine = model.machines[0]!
   expect(compileMachineToXState(machine)).not.toContain("export const Local")
-  expect(() => compileMachineToXState(machine, undefined, "v5")).toThrow(/error.*--target v6/)
 })
 
 test.each(["_tag: string", "_adt: number", "x: string, x: number"])(

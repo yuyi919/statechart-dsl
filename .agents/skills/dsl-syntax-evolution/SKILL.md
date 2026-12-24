@@ -1,6 +1,6 @@
 ---
 name: dsl-syntax-evolution
-description: 提议、评审或实施 StateClause .sc 语法、保留字、上下文关键字、类型系统或运行时语义变更时使用。核对既有决策、多目标行为、兼容性与文档验收。
+description: 提议、评审或实施 StateClause .sc 语法、保留字、上下文关键字、类型系统或运行时语义变更时使用。核对既有决策、跨端行为、兼容性与文档验收。
 ---
 
 # StateClause 语法与语义变更
@@ -17,7 +17,7 @@ description: 提议、评审或实施 StateClause .sc 语法、保留字、上�
 
 - **解析**。修改 [statechart.langium](../../../packages/statechart-compiler/src/language/statechart.langium) 前记录旧模型的语法树、引用目标与诊断。覆盖关键字作名称、路径首尾、无分隔符槽位的首项和后续项。以 `actions { log fails Declined }` 为例，在同目录增删 `error Declined`，对比换行、插入注释和拆块后的解析与诊断。
 - **类型与迁移**。检查模块与机内作用域、跨文件引用、内建类型重定义和参数个数。确认旧写法继续兼容，或在准确位置给出预期级别和迁移提示。验证替换后的模型，防止旧输入悄悄改变含义。
-- **运行时**。给定相同上下文和事件，比较 CLI 规则求值、浏览器零 `eval` 解释器和编译后规则的结果、命中分支及错误。用真实 Actor 比较 Pure 与 Effect 的状态、动作、失败和取消。记录目标特有差异，规则求值不执行转移。
+- **运行时**。给定相同上下文和事件，比较 CLI 规则求值、浏览器零 `eval` 解释器和编译后规则的结果、命中分支及错误。用真实 Actor 比较 Pure 与 Effect 的状态、动作、失败和取消。记录绑定差异，规则求值不执行转移。按 [ADR 0015](../../../docs/adr/0015-single-target.md) 只生成 XState v6。保留计时事件名，进入时立即分流用 `choice`，`always` 无事件转移是非目标。
 
 ## 3. 逐项同步
 

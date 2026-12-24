@@ -97,7 +97,7 @@ node scripts/smoke-effect-pkg.mjs
 | DSL 诊断        | `verify` 检查 Langium 解析、引用和语义诊断，覆盖 CLI、LSP、MCP 与浏览器入口。可用 [CLI 示例](README.md#从仓库根目录运行-cli)单独检查脚本。                                                                                                                                                                                       |
 | 纯数据与 JSON   | [实验探针](experiments/xstate-v6/probes/cli.test.ts)用 XState CLI 对纯数据转移执行 `validate` 和 `simulate`，得到 idle → paid。函数转移需要求值器。[独立包测试](scripts/compare-emitted-actors.mjs)将生成的 CheckoutFlow 经 `machineToJSON` 导出，即使绑定为空也含 `@code`，预期 `validate` 退出 1 并返回 `EVALUATOR_REQUIRED`。 |
 | TypeScript 契约 | `verify` 检查生成源码与调用签名。[独立包脚本](scripts/smoke-emit-pkg.mjs)真正构建、打包和安装 tarball，在外部消费者对安装后的声明和默认单机输出运行类型正负例。                                                                                                                                                                  |
-| 真实 Actor      | [模拟测试](packages/statechart-compiler/tests/simulate.test.ts)用受控时钟核对 DoorLock 的 30 秒边界和旧定时器取消。[调用测试](packages/statechart-compiler/tests/invoke.test.ts)覆盖完成、失败与中止。独立包脚本把两种 v6 输出分别与隔离的 v5 对照，比较状态、上下文、动作与时序。                                               |
+| 真实 Actor      | [模拟测试](packages/statechart-compiler/tests/simulate.test.ts)用受控时钟核对 DoorLock 的 30 秒边界和旧定时器取消。[调用测试](packages/statechart-compiler/tests/invoke.test.ts)覆盖完成、失败与中止。独立包脚本用已知轨迹核对安装包和单机输出的状态、上下文、动作与时序。                                                       |
 
 更新基线时同步[能力表](docs/XSTATE-COVERAGE.md)。`check-generated.mjs` 检查 `packages`、`apps/web/src/generated`、`examples/packages/npm-example`、`examples/packages/effect-example` 及 Effect 宿主和消费者清单的 Git 状态，未提交的指南改动也会触发它。
 

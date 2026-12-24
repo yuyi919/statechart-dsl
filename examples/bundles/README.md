@@ -31,4 +31,4 @@ pnpm run example:bundles
 - `dist/*.mjs` 和 `dist/report.json` 保留最近一次的产物与读数，由 Git 忽略。检查差异时可搜索其中的类型标签或规则名。需要确认安装包也能消除无用代码时，运行 `node scripts/smoke-effect-pkg.mjs`。
 - 正常测量不会改写基线。确认要更新时，将 `dist/report.json` 的内容复制到本目录的 `baseline.json`，在同一提交中记录原因。新增用例时，在 `entries/` 添加一个具名导出的文件，并在 `measure.mjs` 的 `cases` 中补上对应的行为检查。
 
-另见[编译器回归测试](../../packages/statechart-compiler/tests/tree-shaking.test.ts)。它使用小型 DSL 模型，检查只导入 `Keep` 时能消除无用的 v5 和 v6 初始化，并验证打包后动作仍执行、错误绑定仍报错。
+另见[编译器回归测试](../../packages/statechart-compiler/tests/tree-shaking.test.ts)。它使用小型 DSL 模型，检查只导入 `Keep` 时能消除未引用机器的初始化，并验证打包后动作仍执行、错误绑定仍报错。

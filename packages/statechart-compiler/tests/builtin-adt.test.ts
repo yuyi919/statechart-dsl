@@ -142,14 +142,14 @@ test("built-in types do not reserve field, event, or slot names", async () => {
   ).toEqual([])
 })
 
-test("v5 rejects a transitive reference and points to v6", async () => {
+test("single-machine output includes the built-in dependency of a referenced alias", async () => {
   const doc = await parse(
-    "type Answer = Option<string> machine M { context { answer: Answer = Option.None } }",
+    "type Answer = Option<string> machine M { context { answer: Answer | undefined } }",
   )
   expect(doc.diagnostics).toEqual([])
-  expect(() => compileMachineToXState(doc.parseResult.value.machines[0]!, undefined, "v5")).toThrow(
-    /Option.*--target v6/,
-  )
+  const code = compileMachineToXState(doc.parseResult.value.machines[0]!)
+  expect(code).toContain("export type Answer = Option<string>")
+  expect(code).toContain("export type Option<T>")
 })
 
 test("a machine alias cannot shadow a module alias's built-in dependency", async () => {

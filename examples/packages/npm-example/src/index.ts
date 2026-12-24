@@ -1,6 +1,6 @@
 import { setup as $setup, types as $types, createAsyncLogic as $createAsyncLogic } from "xstate"
 
-// The DSL exposes the v5 timer name to guards, transitions and state hooks.
+// Guards, transitions and state hooks see the DSL timer event name.
 function $event(event: { type: string }) {
   if (event.type === "xstate.after" && "delay" in event && "stateId" in event) {
     return { type: "xstate.after." + event.delay + "." + event.stateId }

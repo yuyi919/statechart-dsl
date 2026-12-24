@@ -546,7 +546,7 @@ function $childCheck<Brand extends object>(bindings: globalThis.WeakSet<object>)
   }
   return event
 }`
-  return `// The DSL exposes the v5 timer name to guards, transitions and state hooks.
+  return `// Guards, transitions and state hooks see the DSL timer event name.
 ${
   shared
     ? `function $eventNormalizer(timer: string) {

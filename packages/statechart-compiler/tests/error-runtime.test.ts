@@ -151,7 +151,7 @@ test("live and v6 distinguish Timeout() from a binding in nested error unions", 
   assert(live.ok, JSON.stringify(live.diagnostics))
   const { bundle } = live
   type Trace = { value: unknown; matchedArms: readonly { bindings: unknown }[] }
-  const aot = await compileFixture<Record<string, (input: LiveEvalInput) => Trace>>(source, "v6")
+  const aot = await compileFixture<Record<string, (input: LiveEvalInput) => Trace>>(source, "rules")
   const timeout = { _tag: "Timeout" }
   const declined = { _tag: "PaymentDeclined", reason: "limit", code: 403 }
   const err = (error: unknown) => ({ _adt: "Result", _tag: "Err", error })
@@ -211,7 +211,7 @@ test("error patterns bind the verified value once per arm in live and v6", async
   assert(live.ok, JSON.stringify(live.diagnostics))
   const aot = await compileFixture<{
     evalRule_okWithTrace(input: LiveEvalInput): { value: unknown }
-  }>(getterSource, "v6")
+  }>(getterSource, "rules")
   for (const run of [
     (input: LiveEvalInput) => live.bundle.evaluateRuleset("ok", input),
     (input: LiveEvalInput) => aot.evalRule_okWithTrace(input),
@@ -270,7 +270,7 @@ test("live and v6 cache array indices across unions and stop at invalid entries"
   assert(live.ok, JSON.stringify(live.diagnostics))
   const aot = await compileFixture<{
     evalRule_okWithTrace(input: LiveEvalInput): { value: unknown }
-  }>(getterSource, "v6")
+  }>(getterSource, "rules")
   for (const run of [
     (input: LiveEvalInput) => live.bundle.evaluateRuleset("ok", input),
     (input: LiveEvalInput) => aot.evalRule_okWithTrace(input),

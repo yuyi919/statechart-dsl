@@ -1,10 +1,33 @@
 import { EmptyFileSystem } from "langium"
 import { parseHelper } from "langium/test"
 import { expect, test } from "vite-plus/test"
-import { compileMachineToXState, createStatechartServices, type Model } from "../src/index.js"
+import type { AnyStateMachine } from "xstate"
+import { simulate } from "../evals/simulate.js"
+import { createStatechartServices, type Model } from "../src/index.js"
 import { compileMachineIR } from "../src/ir/lower.js"
+import { compileFixture } from "./compile-fixture.js"
 
 const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
+
+test("always is a name, not an eventless edge, and after 0ms waits for the clock", async () => {
+  const source = `machine Clock {
+    actions { trace(name: string) }
+    initial always
+    state always { after 0ms -> done / trace(event.type) }
+    final done
+  }`
+  const invalid = await parse(source.replace("after 0ms", "always"))
+  expect(invalid.parseResult.parserErrors.length).toBeGreaterThan(0)
+  const { implementClock } = await compileFixture<{
+    implementClock: (impl: { actions: { trace(name: string): void } }) => AnyStateMachine
+  }>(source)
+  const result = simulate(
+    (trace) => implementClock({ actions: { trace } }),
+    { state: "always", calls: [] },
+    [{ advanceMs: 0, expected: { state: "done", calls: ["xstate.after.0.Clock.always"] } }],
+  )
+  expect(result.divergence).toBeUndefined()
+})
 
 test("control flow preserves timed edges, absent targets and canonical history paths", async () => {
   const doc = await parse(`machine Clock {
@@ -43,19 +66,4 @@ test("control flow preserves timed edges, absent targets and canonical history p
   ])
   expect(edges[0]).not.toHaveProperty("target")
   expect(edges[2]).not.toHaveProperty("target")
-})
-
-test.each([
-  'tags "busy"',
-  "timeout 1m -> B",
-  "on T / log",
-  "on T -> A reenter",
-  "initial X state X history shallow h -> X",
-])("v5 rejects %s before rendering an incomplete chart", async (body) => {
-  const doc = await parse(
-    `machine Clock { events { T } actions { log } initial A state A { ${body} } final B }`,
-  )
-  expect(doc.parseResult.parserErrors).toEqual([])
-  const model = doc.parseResult.value
-  expect(() => compileMachineToXState(model.machines[0]!, model, "v5")).toThrow(/--target v6/)
 })

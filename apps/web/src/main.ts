@@ -193,7 +193,7 @@ function mountDemo(key: DemoKey) {
   if (key === "order") {
     titleEl.textContent = "OrderFlow (异步 Invoke + 取消 + 超时)"
     descEl.textContent =
-      "高额订单 (>= 1000) 进入审批，15 秒后超时。扣款失败时，自转移与 v5 一样不会重新进入 charging。可取消或重置后再试。"
+      "高额订单 (>= 1000) 进入审批，15 秒后超时。扣款失败时，自转移不会重新进入 charging。可取消或重置后再试。"
     dslEl.textContent = orderSc
     showMermaid(orderMmd)
 

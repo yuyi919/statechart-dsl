@@ -26,7 +26,7 @@ actor.send(event) // page 80
 console.log(actor.getSnapshot().value) // Alerted
 ```
 
-Use `rulesTriage.evalRule_points(input)` for the weighted result and `rulesTriage.evalRule_countWithTrace(input)` to inspect the same hits with one unit each. The event match uses `route` and does not automatically store `points`. Regeneration replaces the machine and diagram files. Review signatures in existing `.impl.ts` files because the CLI preserves them. Prefer v6 for all examples. The legacy `--target v5` rejects features including state inputs, assignment, choice, invocation output matching, arm conditions, built-in Option and Result, nominal errors and named delays.
+Use `rulesTriage.evalRule_points(input)` for the weighted result and `rulesTriage.evalRule_countWithTrace(input)` to inspect the same hits with one unit each. The event match uses `route` and does not automatically store `points`. Regeneration replaces the machine and diagram files. Review signatures in existing `.impl.ts` files because the CLI preserves them. XState v6 is the only generation target. The `generate` command accepts `--target v6` explicitly or by default.
 
 ## Compose a module
 

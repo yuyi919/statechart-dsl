@@ -415,9 +415,6 @@ importers:
       xstate:
         specifier: 'catalog:'
         version: 6.0.0-beta.14
-      xstate-v5:
-        specifier: npm:xstate@5.19.2
-        version: xstate@5.19.2
       yaml:
         specifier: 'catalog:'
         version: 2.9.1
@@ -2529,9 +2526,6 @@ packages:
     resolution: {integrity: sha512-fDlsI/kFEx7gLvbecc0/ohLG50fugQp8ryHzMTuW9vSa1GJ0XYWKnhsUx7oie3G98+r56aTQIUB4kht42R3JvA==}
     engines: {node: '>=4.0'}
 
-  xstate@5.19.2:
-    resolution: {integrity: sha512-B8fL2aP0ogn5aviAXFzI5oZseAMqN00fg/TeDa3ZtatyDcViYLIfuQl4y8qmHCiKZgGEzmnTyNtNQL9oeJE2gw==}
-
   xstate@6.0.0-beta.14:
     resolution: {integrity: sha512-HrnIZ9nrvwQDJsWwIg3sZ7Twu3keNvVTk3Jnz4mYlpsB1ATkiyc5H+XBcg04+M+kwK7u1ZGCrE64iF2eOvHw1g==}
     hasBin: true
@@ -4303,8 +4297,6 @@ snapshots:
       xmlbuilder: 11.0.1
 
   xmlbuilder@11.0.1: {}
-
-  xstate@5.19.2: {}
 
   xstate@6.0.0-beta.14: {}
 

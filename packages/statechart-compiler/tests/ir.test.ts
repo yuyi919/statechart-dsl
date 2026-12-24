@@ -163,14 +163,13 @@ test.each([
   )
 })
 
-test("a compound state defaults to its only child as in v5", async () => {
+test("a compound state defaults to its only child", async () => {
   const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
   const doc = await parse("machine A { initial a state a { final f } }", {
     validation: { categories: ["built-in", "fast"] },
   })
   const model = doc.parseResult.value
   expect(compileMachineToXState(model.machines[0]!)).toContain('initial: "f"')
-  expect(compileMachineToXState(model.machines[0]!, undefined, "v5")).toContain("initial: 'f'")
   expect(compileModuleIR(model).machines[0]!.states[0]!.initial).toBe("f")
 })
 
@@ -259,18 +258,4 @@ test("choice arms and container completions have distinct edges and canonical ta
     { target: "End", assignments: [{ name: "choice", value: { value: 2 } }] },
   ])
   expect(end).not.toHaveProperty("onDone")
-})
-
-test.each([
-  "choice Start { match pick { | _ => Done } }",
-  "state Start { final Child onDone -> Done }",
-])("v5 rejects %s", async (state) => {
-  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
-  const doc = await parse(
-    `machine A { ruleset pick -> boolean { _ => true } initial Start ${state} final Done }`,
-  )
-  expect(doc.parseResult.parserErrors).toEqual([])
-  expect(() => compileMachineToXState(doc.parseResult.value.machines[0]!, undefined, "v5")).toThrow(
-    /--target v6/,
-  )
 })

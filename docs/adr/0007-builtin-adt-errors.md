@@ -83,10 +83,10 @@ ruleset pay strategy first -> string fails PaymentError {
 
 基线的 [module.test.ts](../../packages/statechart-compiler/tests/module.test.ts) 已有自定义 Result 用例（后来按 ADR 0008 改名为 Outcome），[seed-export.test.ts](../../packages/statechart-compiler/tests/seed-export.test.ts) 已覆盖标量展开和非法事实参数。以下为后续验收要求，尚未在本决策中验证新功能。
 
-1. 在 Linux、Node 26、pnpm 12 干净检出运行 `pnpm install --frozen-lockfile`、`pnpm run verify` 和 `node scripts/check-generated.mjs`。用上述正反例核对 CLI、LSP、outline 的诊断与类型，v5 回归旧语法并明确诊断不支持的特性。
+1. 在 Linux、Node 26、pnpm 12 干净检出运行 `pnpm install --frozen-lockfile`、`pnpm run verify` 和 `node scripts/check-generated.mjs`。用上述正反例核对 CLI、LSP、outline 的诊断与类型。
 2. 在 [规则差分测试](../../packages/statechart-compiler/tests/rule-differential.test.ts) 对照浏览器解释器与 AOT 的绑定、值、追踪、缺值和预算错误。向 `toReasonerFacts` 导出 `Result.Err(Timeout())` 时载荷是嵌套对象，整个导出须抛 `TypeError`，原始轨迹仍可读，禁止自动扁平化。
 3. 依次运行 `node scripts/smoke-emit-pkg.mjs` 和 `node scripts/smoke-effect-pkg.mjs`。用两份独立安装包验证结构兼容和品牌拒绝，检查根入口及 `./rules` 的 JS 和声明均隔离 Effect 与宿主服务，`./rules` 另隔离 XState。用真实 Pure、Effect Actor 对照成功、拒付、拒绝与 Cause 轨迹，核对 match、choice 的单次求值。
 
 ## 回滚与复查条件
 
-旧名称解析或品牌改变、跨端结果分歧、求值异常被包装、私有类型或宿主依赖泄漏时停止切换。保存最小模型、输入和两端轨迹，恢复此前兼容的编译器、模型与生成包，重新生成并复测旧用例。仅旧语法模型可按 ADR 0005 回退 v5。引入用户泛型、Effect 互转、嵌套事实协议或升级宿主依赖时复查名称、表示及边界测试。
+旧名称解析或品牌改变、跨端结果分歧、求值异常被包装、私有类型或宿主依赖泄漏时停止切换。保存最小模型、输入和两端轨迹，恢复此前兼容的编译器、模型与生成包，重新生成并复测旧用例。引入用户泛型、Effect 互转、嵌套事实协议或升级宿主依赖时复查名称、表示及边界测试。

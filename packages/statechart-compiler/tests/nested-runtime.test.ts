@@ -32,7 +32,7 @@ machine Probe {
     evalRule_inspectWithTrace(input: LiveEvalInput): {
       matchedArms: readonly { bindings: unknown }[]
     }
-  }>(source, "v6")
+  }>(source, "rules")
   function pick(value: string, priority: number) {
     return { _adt: "Decision", _tag: "Pick", ticket: { _tag: "Ticket", value }, priority }
   }

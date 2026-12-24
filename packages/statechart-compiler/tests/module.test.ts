@@ -41,10 +41,6 @@ test("module links shared types transitively and keeps machine internals private
   expect(code).toContain("implementMain")
   expect(code).not.toMatch(/Unused|Local|Other|implementChild/)
   expect(compileMachineToXState(model.machines[0]!)).toBe(code)
-  const rollback = compileMachineToXState(model.machines[0]!, model, "v5")
-  expect(rollback).toContain("__KeyBrand")
-  expect(rollback).toContain("__OutcomeBrand")
-  expect(rollback).not.toMatch(/Unused|Local|Other|childMachine/)
   const bad = await parse("type A = Local | Other | Child", {
     documentUri: "file:///a/bad.sc",
     validation: true,

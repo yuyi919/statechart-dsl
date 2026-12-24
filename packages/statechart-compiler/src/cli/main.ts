@@ -72,7 +72,7 @@ program
   .command("generate")
   .argument("<target>", "Source .sc file or directory containing .sc files")
   .option("-d, --destination <dir>", "Output directory", "generated")
-  .addOption(new Option("--target <version>", "XState version").choices(["v6", "v5"]).default("v6"))
+  .addOption(new Option("--target <version>", "XState version").choices(["v6"]).default("v6"))
   .option("--impl", "Also generate an editable .impl.ts skeleton if it does not exist", false)
   .option("--mermaid", "Also export a Mermaid stateDiagram-v2 (.mmd) file", false)
   .description("Compile .sc statechart file(s) into XState v6 TypeScript")

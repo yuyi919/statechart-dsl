@@ -34,12 +34,12 @@ export {
   type GrammarConstructName,
   type GrammarCoverageReport,
 } from "./runtime/grammar-coverage.js"
+export { parseDurationToMs } from "./language/duration.js"
 export { compileMachineToMermaid } from "./language/mermaid.js"
 export {
   compileMachineToXState,
   generateFromModel,
   generateImplStub,
-  parseDurationToMs,
   type GenerateOptions,
   type GenerateTarget,
 } from "./cli/generator.js"

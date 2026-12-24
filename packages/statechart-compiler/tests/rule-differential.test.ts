@@ -5,11 +5,9 @@ import { createActor, type AnyStateMachine } from "xstate"
 import { loadLiveRules, type LiveEvalInput, type LiveRuleEvaluation } from "../src/browser.js"
 import { compileFixture } from "./compile-fixture.js"
 
-const ruleTest = test.each(["v5", "v6"] as const)
-
 type RuleModule = Record<string, (input: LiveEvalInput) => unknown>
 
-ruleTest("%s distinguishes strategy keywords from names and field paths", async (target) => {
+test("distinguishes strategy keywords from names and field paths", async () => {
   const src = `machine Stats {
     context { first: number = 1 }
     events { GO(max: number) }
@@ -24,7 +22,7 @@ ruleTest("%s distinguishes strategy keywords from names and field paths", async 
   }`
   const live = await loadLiveRules(src)
   assert(live.ok, JSON.stringify(live.diagnostics))
-  const aot = await compileFixture<RuleModule>(src, target)
+  const aot = await compileFixture<RuleModule>(src, "rules")
   const input = { context: { first: 3 }, event: { type: "GO", max: 7 } }
   const expected = { strategy: 3, collect: [3, 7], sum: 10, max: 7 }
   for (const [name, value] of Object.entries(expected)) {
@@ -33,7 +31,7 @@ ruleTest("%s distinguishes strategy keywords from names and field paths", async 
   }
 })
 
-test.each(["v5", "v6", "browser"] as const)(
+test.each(["browser", "v6"] as const)(
   "%s reads string lengths in conditions and required results",
   async (target) => {
     const src = `machine Lengths {
@@ -51,7 +49,7 @@ test.each(["v5", "v6", "browser"] as const)(
     const live = await loadLiveRules(src)
     assert(live.ok)
     const { bundle } = live
-    const aot = target === "browser" ? undefined : await compileFixture<RuleModule>(src, target)
+    const aot = target === "browser" ? undefined : await compileFixture<RuleModule>(src, "rules")
     function measure(prefix: string, event: Record<string, unknown>) {
       const input = { context: { prefix }, event }
       return aot ? aot.evalRule_measure!(input) : bundle.evaluateRuleset("measure", input).value
@@ -113,8 +111,8 @@ function comparable({ ruleset, strategy, value, facts, matchedArms }: LiveRuleEv
   }
 }
 
-ruleTest("%s ADR 0004 results and fallback traces agree with live rules", async (target) => {
-  const aot = await compileFixture<RuleModule>(source, target)
+test("ADR 0004 results and fallback traces agree with live rules", async () => {
+  const aot = await compileFixture<RuleModule>(source, "rules")
   const live = await loadLiveRules(source)
   assert(live.ok)
   const check = (
@@ -183,12 +181,12 @@ function generator(seed: number) {
   }
 }
 
-async function sample(target: "v5" | "v6", name: "emotion-intake" | "risk-order") {
+async function sample(name: "emotion-intake" | "risk-order") {
   const text = readFileSync(
     join(import.meta.dirname, "../../../examples/models/basics", name + ".sc"),
     "utf8",
   )
-  const aot = await compileFixture<RuleModule>(text, target)
+  const aot = await compileFixture<RuleModule>(text, "rules")
   const live = await loadLiveRules(text)
   assert(live.ok)
   return (input: LiveEvalInput, ruleset: string, seed: number, expected?: unknown) => {
@@ -211,8 +209,8 @@ function arm(ruleset: string, armIndex: number, result: unknown, bindings = {}, 
   return { armIndex, ruleId: `${ruleset}#${armIndex}`, wildcard, bindings, result }
 }
 
-ruleTest("%s emotion-intake.sc facts, ordered matches and tone override", async (target) => {
-  const compare = await sample(target, "emotion-intake")
+test("emotion-intake.sc facts, ordered matches and tone override", async () => {
+  const compare = await sample("emotion-intake")
   const stimulus = (
     kind: string,
     intensity: number,
@@ -280,8 +278,8 @@ ruleTest("%s emotion-intake.sc facts, ordered matches and tone override", async 
   }
 })
 
-ruleTest("%s risk-order.sc ADT, strict score threshold and fallback", async (target) => {
-  const compare = await sample(target, "risk-order")
+test("risk-order.sc ADT, strict score threshold and fallback", async () => {
+  const compare = await sample("risk-order")
   const order = (risk: unknown, amount: number, isVip = false, blacklisted = false) => ({
     context: { risk, isVip, blacklisted },
     event: { type: "SUBMIT", money: { amount, currency: "CNY" } },
@@ -325,7 +323,7 @@ ruleTest("%s risk-order.sc ADT, strict score threshold and fallback", async (tar
   }
 })
 
-ruleTest("%s event fields shared across different payloads", async (target) => {
+test("event fields shared across different payloads", async () => {
   const src = `machine Payload {
     events { A(n: number) B }
     facts { large = event.n >= 10 }
@@ -336,7 +334,7 @@ ruleTest("%s event fields shared across different payloads", async (target) => {
   }`
   const live = await loadLiveRules(src)
   assert(live.ok)
-  const aot = await compileFixture<RuleModule>(src, target)
+  const aot = await compileFixture<RuleModule>(src, "rules")
   for (const event of [{ type: "A", n: 12 }, { type: "B" }]) {
     const input = { context: {}, event }
     for (const rule of ["guarded", "conditional"]) {
@@ -379,13 +377,13 @@ machine PayloadRules {
   state idle { on A -> idle on B -> idle }
 }`
 
-test.each(["v5", "v6", "browser"] as const)(
+test.each(["browser", "v6"] as const)(
   "%s checks required values only on a selected arm",
   async (target) => {
     const live = await loadLiveRules(payloadRules)
     assert(live.ok)
     const aot =
-      target === "browser" ? undefined : await compileFixture<RuleModule>(payloadRules, target)
+      target === "browser" ? undefined : await compileFixture<RuleModule>(payloadRules, "rules")
     const { bundle } = live
     function run(name: string, event: Record<string, unknown>) {
       const input = { context: {}, event }
@@ -445,12 +443,12 @@ test("v6 diagnoses rule names that would overwrite another trace function", asyn
     initial idle
     final idle
   }`
-  await expect(compileFixture(text, "v6")).rejects.toThrow(
+  await expect(compileFixture(text)).rejects.toThrow(
     /:3: .*conflicting rule export evalRule_checkWithTrace/,
   )
 })
 
-test.each(["browser", "v6", "v5"] as const)(
+test.each(["browser", "v6"] as const)(
   "%s distinguishes nominal tags, named primitive guards and own constructor fields",
   async (target) => {
     const src = `newtype Ticket = string
@@ -470,7 +468,7 @@ test.each(["browser", "v6", "v5"] as const)(
       }`
     const live = await loadLiveRules(src)
     assert(live.ok)
-    const aot = target === "browser" ? undefined : await compileFixture<RuleModule>(src, target)
+    const aot = target === "browser" ? undefined : await compileFixture<RuleModule>(src, "rules")
     const { bundle } = live
     function classify(fields: Record<string, unknown>) {
       const input = { context: {}, event: { type: "GO", packet: { _adt: "Envelope", ...fields } } }
@@ -484,7 +482,7 @@ test.each(["browser", "v6", "v5"] as const)(
   },
 )
 
-test.each(["browser", "v6", "v5"] as const)(
+test.each(["browser", "v6"] as const)(
   "%s requires own fields for nested records and explicit constructor arguments",
   async (target) => {
     const src = `newtype Id = string
@@ -503,7 +501,7 @@ test.each(["browser", "v6", "v5"] as const)(
       }`
     const live = await loadLiveRules(src)
     assert(live.ok, JSON.stringify(live))
-    const aot = target === "browser" ? undefined : await compileFixture<RuleModule>(src, target)
+    const aot = target === "browser" ? undefined : await compileFixture<RuleModule>(src, "rules")
     const { bundle } = live
     function read(packet: unknown) {
       const input = { context: {}, event: { type: "GO", packet } }

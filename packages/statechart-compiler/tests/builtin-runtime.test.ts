@@ -17,7 +17,7 @@ async function evaluators(source: string) {
   const live = await loadLiveRules(source)
   assert(live.ok, JSON.stringify(live.diagnostics))
   const { bundle } = live
-  const aot = await compileFixture<Record<string, (input: LiveEvalInput) => Trace>>(source, "v6")
+  const aot = await compileFixture<Record<string, (input: LiveEvalInput) => Trace>>(source, "rules")
   return [
     (rule: string, input: LiveEvalInput) => bundle.evaluateRuleset(rule, input),
     (rule: string, input: LiveEvalInput) => aot[`evalRule_${rule}WithTrace`]!(input),

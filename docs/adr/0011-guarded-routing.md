@@ -14,6 +14,6 @@ TASK-64 承接 DRAFT-10。以 `375bb0a` 为基线，查询成功后即使只用�
 
 ## 兼容与验证
 
-`match`、`where` 都是 [现有保留字](0008-reserved-names.md)，`event.output` 沿用路径。`=>` 明确终止条件。无分隔符声明、内建名保护和既有选择器均不变。选择器越界、绑定越界和不穷尽在相应位置报 Error。v5 回退生成拒绝新写法。若旧模型的执行次数、快照或取消行为改变，回退新增路由，保留显式赋值再选择的写法。
+`match`、`where` 都是 [现有保留字](0008-reserved-names.md)，`event.output` 沿用路径。`=>` 明确终止条件。无分隔符声明、内建名保护和既有选择器均不变。选择器越界、绑定越界和不穷尽在相应位置报 Error。若旧模型的执行次数、快照或取消行为改变，回退新增路由，保留显式赋值再选择的写法。
 
 用真实 Pure / Effect Actor 比较输出分支、调用次数与动作顺序。CLI 及浏览器零 `eval` 校验并对照选择规则和绑定，不模拟状态执行。同步 IR、结构图、LSP、TextMate 和 VS Code 产物，复核手册、描述符、提示词、示例和独立 Skill。运行 `pnpm run build:packages`、专项测试、`pnpm run verify` 和 `node scripts/check-generated.mjs`，证据见 TASK-64。

@@ -109,7 +109,7 @@ export function childSignatures(model: Model) {
   return roots
 }
 
-// Preserve v5 file exports. Copy only reachable sibling declarations, including
+// Preserve file exports. Copy only reachable sibling declarations, including
 // constructors used as values and nested references in the declarations themselves.
 export function machineTypes(machine: Machine, model: Model = machine.$container): TopLevelDecl[] {
   return [...model.declarations, ...machine.typeDecls, ...importedTypes(model, machine).keys()]

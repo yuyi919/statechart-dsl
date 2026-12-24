@@ -21,7 +21,6 @@ const store = execFileSync(pnpm, ["store", "path"], { cwd: root, encoding: "utf8
 const stage = mkdtempSync(join(realpathSync(tmpdir()), "stateclause emit-pkg-"))
 const source = join(stage, "module")
 const standaloneSource = join(stage, "standalone-module")
-const legacySource = join(stage, "legacy-module")
 const output = join(stage, "lights")
 const consumer = join(stage, "consumer")
 const name = "@example/lights"
@@ -114,7 +113,7 @@ machine Session {
           entry trace("enter left")
           exit trace("exit left")
           on MOVE -> moved / trace("left")
-          after 10ms -> moved / trace("timeout")
+          after 10ms -> moved / trace(event.type)
         }
         state moved { entry trace("moved left") on RESET -> waiting }
       }
@@ -133,11 +132,6 @@ machine Session {
 }
 `,
   )
-  // Freeze the seven comparable fixtures before adding v6-only syntax.
-  cpSync(source, legacySource, {
-    recursive: true,
-    filter: (path) => path !== join(source, "fog-harbor.sc"),
-  })
   for (const file of ["payment-receipt.sc", "payment-status.sc", "payment-routing.sc"]) {
     copyFileSync(join(root, "examples/models/features", file), join(source, file))
   }
@@ -575,18 +569,6 @@ for (const [amount, decision] of [[0], [100], [101, "APPROVE"], [101, "DECLINE"]
 }
 
 function checkTrajectories() {
-  // Keep the v5 oracle and its dependency outside the packed v6 consumer.
-  const legacy = join(stage, "legacy")
-  execFileSync(process.execPath, [cli, "generate", legacySource, "--target", "v5", "-d", legacy], {
-    cwd: stage,
-    stdio: "inherit",
-  })
-  cpSync(
-    realpathSync(join(root, "packages/statechart-compiler/node_modules/xstate-v5")),
-    join(legacy, "node_modules/xstate"),
-    { recursive: true },
-  )
-  writeFileSync(join(legacy, "runtime.mjs"), 'export { createActor, SimulatedClock } from "xstate"')
   const script = "compare-emitted-actors.mjs"
   copyFileSync(join(import.meta.dirname, script), join(consumer, script))
   const generated = join(consumer, "generated")
@@ -610,8 +592,8 @@ function checkTrajectories() {
   writePaymentProbe()
   for (const entry of [name, entrypoint]) {
     execFileSync(process.execPath, ["payment.mjs", entry], { cwd: consumer, stdio: "inherit" })
-    execFileSync(process.execPath, [script, entry], { cwd: consumer, stdio: "inherit" })
   }
+  execFileSync(process.execPath, [script, name, entrypoint], { cwd: consumer, stdio: "inherit" })
 }
 
 try {

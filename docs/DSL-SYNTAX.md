@@ -126,8 +126,6 @@ machine Stats {
 
 ### 查询结果与名义错误
 
-内建 `Option`、`Result`、名义 `error` 和规则集的 `fails` 子句需要 v6。使用 CLI 时选择默认目标或显式传入 `--target v6`。
-
 - `Option<T>` 用 `Option.Some(x)` 表示查到值，`Option.None` 表示查无记录。`Option.Some(0)` 仍是命中。可省字段 `note?: string`、必填可空字段 `note: string | null` 和 `Option<string>` 含义不同，不能自动互转。
 - `Result<T, E>` 用 `Result.Ok(value)` 或 `Result.Err(error)` 返回业务结果。可嵌套为 `Promise<Result<Option<number>, PaymentError>>`。内建构造器需写全名。旧模型需将自定义的 `data Result` 改为 `data PaymentResult` 等，同步更新对应的类型引用、构造器、匹配模式和宿主导入。
 - `error PaymentDeclined(reason: string)` 声明名义错误。`PaymentDeclined("limit")` 产生 `{ _tag: "PaymentDeclined", reason: "limit" }`，没有 `_adt`。可用 `type PaymentError = PaymentDeclined | Timeout` 合并多个错误。机内声明仅供内部使用，公开的 Actor 失败类型和机器输出所涉及的错误都应放在文件顶层，包括经别名或容器引用的错误。
@@ -181,7 +179,7 @@ machine PaymentReceipt {
 
 同一补丁重复写键会报错（Error）。如果将示例中的动作改为 `audit(ctx.receipt)`，校验器会在读取处发出旧值警告（Warning）。此时传入的是旧凭据，示例中为 `null`，也不符合 `audit` 的 `string` 参数类型。需要新凭据时直接传 `event.output`。若目标为普通状态，也可将动作移到它的 `entry`，并确保动作接受该字段的类型。`final` 没有 `entry`，普通自转移也不会重跑 `entry`。
 
-`input`、`output`、`assign` 和 `choice` 仍可作为普通标识符。`ctx.input` 读取名为 `input` 的上下文字段，`invoke` 的 `onDone` 中的 `event.output` 是本次调用的完成值。显式 `--target v5` 会拒绝生成使用机器输入、输出或转移赋值的新语法。
+`input`、`output`、`assign` 和 `choice` 仍可作为普通标识符。`ctx.input` 读取名为 `input` 的上下文字段，`invoke` 的 `onDone` 中的 `event.output` 是本次调用的完成值。
 
 ### 状态输入与 Typestate 约束
 
@@ -333,7 +331,7 @@ machine Signals {
 }
 ```
 
-至少写一条条件。第一臂可省略 `|`，从第二臂起必须用 `|` 分隔，换行和注释不能代替它。`ctx.a | (ctx.b)` 是两个条件，`ctx.a (ctx.b)` 会按一次构造器调用解析。可以使用 `is` 和 `where`，例如[雾港](../examples/models/fog-harbor/fog-harbor.sc)用 `ctx.chart is Option.Some(_)` 判断是否找到海图。`_` 可在模式里忽略载荷。计数臂不接受顶层兜底、`=>` 右值或 `fails`。需要权重或自定义空值时用 `sum`。v5 生成前也需改用上面的 `sum` 写法。
+至少写一条条件。第一臂可省略 `|`，从第二臂起必须用 `|` 分隔，换行和注释不能代替它。`ctx.a | (ctx.b)` 是两个条件，`ctx.a (ctx.b)` 会按一次构造器调用解析。可以使用 `is` 和 `where`，例如[雾港](../examples/models/fog-harbor/fog-harbor.sc)用 `ctx.chart is Option.Some(_)` 判断是否找到海图。`_` 可在模式里忽略载荷。计数臂不接受顶层兜底、`=>` 右值或 `fails`。需要权重或自定义空值时用 `sum`。
 
 重复的条件分别计数。上例两项都命中时，`matchedArms` 依次记录 `count#0` 和 `count#1`，每条的 `result` 和导出的 `rule_contribution` 值都是 `1`。无命中时保留主结果 `0`，`matchedArms` 为空，不产生贡献。见 [ADR 0013](adr/0013-count-strategy.md)。
 
@@ -411,7 +409,7 @@ machine ExpenseReview {
 - **独立规则守卫**。`[ruleset needsReview]` 每次尝试本条转移时求值一次，不跨转移缓存。只允许本机默认或显式 `first`、返回 `boolean` 且无 `fails` 的规则集。即使能证明所有输入都已覆盖，规则本身也必须显式写 `_`，否则引用处报 Error。不能取反、加括号、传参或与宿主守卫混写。右侧不能读取该规则内部的 `facts` 和模式绑定。
 - **输入边界**。规则读取此次转移前的上下文。`on EVENT` 传入本次公开或内部事件。定时器、容器完成和调用分支只传 `event.type`，以免把系统的 `output`、`error` 等当成同名业务字段。规则声明处的 `missing-event-field` 是警告。若本次触发必然读到缺失的必填值，守卫引用处会报错 `missing-guard-event-field`。要检查调用结果，可用宿主守卫 `onDone [valid(event.output)]` 或下节的直接匹配。
 
-两种新写法均要求 v6。采用后各条转移的实参按实际触发器校验，相邻分支也不能借用其他事件的字段。若动态输入让组合中的某个调用或规则守卫实际返回字符串 `"false"` 等非布尔值，生成代码会抛出 `TypeError`。原有单个 `[ready]` 保持宿主布尔签名和 v5 兼容性。详见 [ADR 0012](adr/0012-guard-composition.md)。
+使用组合或规则守卫时，各条转移的实参按实际触发器校验，相邻分支也不能借用其他事件的字段。若动态输入让组合中的某个调用或规则守卫实际返回字符串 `"false"` 等非布尔值，生成代码会抛出 `TypeError`。原有单个 `[ready]` 保持宿主布尔签名。详见 [ADR 0012](adr/0012-guard-composition.md)。
 
 ### 调用结果与分支条件
 
@@ -466,9 +464,11 @@ machine StockReservation {
 - **选择值**。`on ACCEPT -> match offer` 选择规则集，`choice` 可选规则集或 `ctx.*`。`invoke` 的 `onDone` 只允许直接匹配 `event.output`，类型取 Actor 成功值或子机声明的输出。可在箭头前加[转移守卫](#转移守卫)，如 `onDone [ready and !locked] -> match event.output`。先判守卫，再读一次选择值。`onError`、无输出的子机和容器完成不提供这种匹配。
 - **分支条件**。三处都可以写 `模式 where 条件 => 目标`。先匹配，再用本臂绑定计算条件。条件为假便继续尝试下一臂。外层模式绑定可在本臂条件和右侧读取。条件内部 `is` 新引入的绑定只供它自己的 `where` 使用。分支条件不会改写上下文，也不替代状态进入约束。
 - **覆盖与执行**。带条件的分支不计入穷尽性证明，连 `_ where ...` 也要有后备分支。删掉第二个 `Result.Ok(n)` 或 `Availability` 中的无条件 `_` 都会报错。传参、赋值和动作实参读取本次决策前的快照，进入目标后才读到更新。两种转移 `match` 允许动作，`choice` 禁止动作和重入。
-- **验证**。CLI `eval` 和浏览器规则求值可核对 `offer` 与 `facts.positive`。例如库存为 2 时，接受 3 件仍得 `Option.Some(3)`，实际 Actor 因 `n <= ctx.available` 不成立而留在 `Partial`。转移由 v6 Actor 执行。显式 v5 生成拒绝调用结果匹配和分支 `where`。
+- **验证**。CLI `eval` 和浏览器规则求值可核对 `offer` 与 `facts.positive`。例如库存为 2 时，接受 3 件仍得 `Option.Some(3)`，实际 Actor 因 `n <= ctx.available` 不成立而留在 `Partial`。转移由 v6 Actor 执行。
 
 ### 纯路由与容器完成
+
+进入时立即分流用 `choice`。普通状态的 `always` 无事件转移是[非目标（Non-Goal）](adr/0015-single-target.md)。`always` 仍可作标识符。`after 0ms` 会安排定时器，退出状态时仍可取消。
 
 `choice` 可作初态或转移目标。进入后立即按顺序匹配，选中第一条命中分支，无需等待事件或启动定时器。[支付路由](../examples/models/features/payment-routing.sc)先决定是否需要审核，审核通过或免审后再按金额分流。
 
@@ -640,12 +640,11 @@ machine DocumentEditor {
 | 从 `Paused` 发送 `RESUME_STEP` | 深历史恢复到暂停前的 `Draft.Check`，再次运行 `review`               |
 
 - **计时**。普通 `state` 最多声明一次 `timeout`，可与多条 `after` 共存。两者都在进入时开始计时，离开时取消，重新进入时重新计时。写法如 `timeout 30s [expired] -> Paused`。守卫只在到期时判断一次。此处是状态超时，不能写在 `invoke` 内。
+- **计时事件**。XState v6 生成代码向守卫、转移动作和状态钩子提供的 `after` 事件名为 `xstate.after.<延迟>.<状态路径>`。延迟取毫秒数或声明的名称，路径包含机器名，例如 `xstate.after.5.Clock.top.a`。
 - **无目标转移**。省去整个 `-> 目标`，直接写 `assign`、`/ 动作` 或两者。直连事件、`after`、`timeout`、容器完成和调用分支均可使用。命中后不退出当前活动状态，赋值仍要满足它们的 `where`。普通无参复合态指向自身时，子态可能回到初态。若只想执行动作并保留活动子态，用无目标转移。所有 `match` 和 `choice` 的分支必须有目标。
 - **显式重入**。在目标和实参之后、赋值与动作之前写 `reenter`。例如把 `on RESTART -> Check reenter` 改为普通自转移 `on RESTART -> Check`，就不会重新执行 `review`。重入参数化状态必须传全参数。不能用 `reenter` 指向 `choice` 或 `history`，也不能在纯路由分支上使用。
 - **历史与回退**。在复合 `state` 或 `region` 内声明历史，必须指定同层的非历史回退目标。可用 `initial step` 或转移进入历史，尚无记录时按示例回退到 `Draft`。beta.14 只恢复节点，不回滚上下文，也不保存状态参数。浅历史要求可恢复的直接子态无参数，更深层可由 `initial` 传参。深历史要求可恢复的后代都无参数。进入历史不能跳过祖先的必填参数，并须满足所有可能恢复状态的 `where`。
 - **标签与图示**。`state` 和 `parallel` 可用 `tags` 声明逗号分隔的字符串。宿主用 `actor.getSnapshot().hasTag("open")` 查询，编辑期间为真，暂停时为假。Mermaid 把标签和无目标效果（`targetless`）写在状态说明中，箭头标出 `timeout`、`reenter` 和历史回退（`fallback`）。
-
-本节新增语法仅支持 v6，显式 `--target v5` 会拒绝生成。
 
 ### 公开事件、内部事件与对外通知
 
@@ -686,7 +685,7 @@ actor.send({ type: "PAY", id: "42" })
 - **处理顺序**。当前转移完成后，机器按入队顺序处理 `raise` 的内部事件，再处理下一条外部事件。示例中的 `CONFIRM` 由新状态 `Checking` 处理。`emit` 不触发本机转移。避免无条件地再次触发同一内部事件，这类循环可能让当前处理无法结束。
 - **调用位置**。可在 `entry`、`exit` 和允许动作的转移中混写宿主动作、`raise` 和 `emit`，用逗号分隔。纯 `choice` 分支禁止动作。无载荷时直接写 `raise NEXT` 或 `emit Saved`。单独写 `emit(id)` 表示调用名为 `emit` 的宿主动作。
 - **载荷**。同一机器的三类事件不能重名。字段名不可重复，`type` 留给事件名。按声明顺序传入数量、类型匹配的实参。在 `on` 中可直接读取当前事件的字段。钩子里的业务字段可能为 `undefined`，定时和容器完成转移不能读取业务事件载荷。转移动作读取赋值前的上下文。
-- **边界**。生成的 TypeScript 类型拒绝从外部发送 `CONFIRM` 或 `Paid`。宿主仍需校验来自网络等外部来源的数据。Mermaid 用 `internal` 标出内部触发器，并区分 `raise`、`emit` 和宿主动作。显式 `--target v5` 不支持内部事件与对外通知。
+- **边界**。生成的 TypeScript 类型拒绝从外部发送 `CONFIRM` 或 `Paid`。宿主仍需校验来自网络等外部来源的数据。Mermaid 用 `internal` 标出内部触发器，并区分 `raise`、`emit` 和宿主动作。
 
 ### 操作契约与命名延迟
 
@@ -766,7 +765,7 @@ machine PaymentCheck {
 - **调用结果**。即使省略 `fails`，仍可写 `onError`。普通宿主的最后一个参数为 `AbortSignal`，返回的 Promise 被拒绝时，`event.error` 为 `unknown`。Effect 的业务失败、缺陷和自中断经 `EffectFailure<E>` 进入 `onError`，原始 Cause 保留在包装中。父机取消调用时执行清理，不补发 `onDone` 或 `onError`。成功交付 `Result.Err(...)` 走 `onDone`。
 - **Action**。`record` 在普通宿主中同步返回 `void`。Effect 动作须自行处理业务失败。需要让状态机决定如何恢复时，用 Actor 和 `onError`。
 - **权限**。Actor 在可选的 `fails` 之后、Action 在名称或参数列表之后写 `requires`。多个服务用逗号分隔，不可重复。它限制每个 Effect 实现可用的业务服务，省略时不允许额外服务。若 `lookup` 只使用 Billing，它就只需 Billing。机器还需合并其他实现（如 `record`）和各子机别名实际使用的服务。
-- **Guard 和 Delay**。两者都是同步纯函数，不声明 `requires` 或 `fails`。守卫返回布尔值。命名延迟接收 `{ context, event }`，返回毫秒数，例如 `delays: { retry: ({ context }) => context.waitMs, deadline: () => 4000 }`。进入状态时计算计时长度。写 `after retry` 或 `timeout deadline`，不带括号。固定时长仍可直接写 `after 500ms`。v5 不支持命名延迟。
+- **Guard 和 Delay**。两者都是同步纯函数，不声明 `requires` 或 `fails`。守卫返回布尔值。命名延迟接收 `{ context, event }`，返回毫秒数，例如 `delays: { retry: ({ context }) => context.waitMs, deadline: () => 4000 }`。进入状态时计算计时长度。写 `after retry` 或 `timeout deadline`，不带括号。固定时长仍可直接写 `after 500ms`。
 - **旧名称**。换行不能分隔声明。`actions { log requires Audit }` 只声明一个动作。若原有无参动作名为 `requires`，把它放在区块首尾。守卫和延迟中的 `requires` 也应放在区块首尾。动作、守卫或延迟列表中间的无参 `fails` 仅在后接一个与可见类型（内建、模块或机内类型）同名的裸名称时会被判为误写的子句。若后一个声明带参数或服务要求，仍把 `fails` 作为名称。`failure` 无此限制。遇到歧义可拆成 `actions { log } actions { fails } actions { Declined }`，守卫和延迟同理。
 
 仅 `emit-pkg --effect` 需要为 `requires` 提及的服务提供宿主映射。在模块目录的 `stateclause.module.json` 中指定宿主包、导出的服务值和版本。下例使用示意包名。多个服务引用同一包时版本必须一致。生成的绑定复用该包导出的值，避免重新创建服务身份。普通 `generate` 和 `emit-pkg` 不需要此文件。

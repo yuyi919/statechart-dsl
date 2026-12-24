@@ -1,27 +1,27 @@
 # StateClause 与 XState v6 能力对照表
 
-基线包含双目标包、静态结构检查与 TASK-37 的恢复实验。[工作区版本配置](../pnpm-workspace.yaml)和[锁文件](../pnpm-lock.yaml)固定 **xstate@6.0.0-beta.14**。`generate`、Web 与 [`emit-pkg`](EMIT-PKG.md) 共用 [v6 生成器](../packages/statechart-compiler/src/v6/emit.ts)。[显式 v5 回退](../README.md#从-v5-迁移与回退)和 [Phase 0 手写 IR 实验](adr/0006-checkout-generation.md)另行验证。
+基线包含双目标包、静态结构检查与 TASK-37 的恢复实验。[工作区版本配置](../pnpm-workspace.yaml)和[锁文件](../pnpm-lock.yaml)固定 **xstate@6.0.0-beta.14**。`generate`、Web 与 [`emit-pkg`](EMIT-PKG.md) 共用 [v6 生成器](../packages/statechart-compiler/src/v6/emit.ts)。生成目标与分流边界见 [ADR 0015](adr/0015-single-target.md)。
 
-本表从 [`.sc` 语法](DSL-SYNTAX.md)出发。**支持**表示语法和生成器均有实现，**部分**只覆盖列出的形式，**缺口**表示缺少专用声明，**宿主**表示由消费项目负责。表中的缺口仅描述 StateClause，不能据此判断上游 beta 的支持范围。
+本表从 [`.sc` 语法](DSL-SYNTAX.md)出发。**支持**表示语法和生成器均有实现，**部分**只覆盖列出的形式，**缺口**表示缺少专用声明，**非目标（Non-Goal）**表示明确不纳入语言，**宿主**表示由消费项目负责。表中的缺口仅描述 StateClause，不能据此判断上游 beta 的支持范围。
 
 ## 状态与转移
 
-| 能力                     | 状态 | 当前映射和限制                                                                                             | 核对入口                                                                                                                     |
-| ------------------------ | ---- | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
-| 原子态、复合态、初始态   | 支持 | 嵌套 `state` 生成 `states` 和 `initial`。只有一个子态的普通复合态可补初始态                                | [IR 转换](../packages/statechart-compiler/src/ir/lower.ts)                                                                   |
-| 并行态                   | 支持 | `parallel` 生成 `type: "parallel"`，每个 region 对应一个含初始态的子节点                                   | [并行结账](../examples/models/basics/checkout-parallel.sc)                                                                   |
-| 终态                     | 支持 | `final` 生成 `type: "final"`，不能声明出边或钩子                                                           | [结账产物](../apps/web/src/generated/checkout-flow.machine.ts)                                                               |
-| 容器完成                 | 支持 | 复合态在直接子态进入终态时触发 `onDone`，并行态等全部区域完成。嵌套终态不能声明输出                        | [支付路由](../examples/models/features/payment-routing.sc)                                                                   |
-| 容器行为                 | 部分 | 普通 state 可声明 entry、exit、on、after、timeout、invoke。机器根、parallel 和 region 不能直接声明这些行为 | `stateConfig`                                                                                                                |
-| 事件转移与守卫           | 支持 | 同事件按源码顺序尝试。守卫通过才将动作入队并返回目标，全部拒绝时事件可继续冒泡                             | [轨迹对照](../scripts/compare-emitted-actors.mjs)                                                                            |
-| 事件描述符               | 部分 | 引用已声明事件，缺少通配和显式禁止转移                                                                     | `EventTransition`                                                                                                            |
-| 目标寻址                 | 部分 | 支持同级、直接子态及限定路径。无自定义节点 ID 或多目标数组                                                 | `renderEdge`                                                                                                                 |
-| 自转移、重入与无目标转移 | 支持 | 无目标转移保留活动子态。普通自转移不重跑本态生命周期，参数化自转移保留输入。显式 reenter 需传全目标参数    | [控制流测试](../packages/statechart-compiler/tests/control-consumer.mts.txt)                                                 |
-| 延迟转移                 | 部分 | after 支持 ms、s、m、h 和本机命名延迟，按毫秒或名称分组。宿主同步计算毫秒数                                | [交通灯](../examples/models/basics/traffic-light.sc)、[计时事件测试](../packages/statechart-compiler/tests/emit-pkg.test.ts) |
-| 状态超时                 | 支持 | 每个普通 state 最多一条固定或命名 timeout，生成 timeout 和 onTimeout。可与 after 共存，退出时取消          | [文档编辑器](../examples/models/features/document-editor.sc)                                                                 |
-| 纯路由                   | 支持 | `choice` 每次进入只求值一次规则集或上下文路径。分支必须确定目标，可传参和赋值，禁止动作                    | [路由测试](../packages/statechart-compiler/tests/choice-actor.test.ts)                                                       |
-| 无事件转移               | 缺口 | 普通状态无 `always`。`after 0ms` 仍走定时器                                                                | `Transition`                                                                                                                 |
-| 历史状态                 | 支持 | 复合态和 region 可声明浅深历史与同层回退。仅恢复节点，不能跳过状态输入与 where                             | [控制流测试](../packages/statechart-compiler/tests/control-consumer.mts.txt)                                                 |
+| 能力                     | 状态   | 当前映射和限制                                                                                             | 核对入口                                                                                                                     |
+| ------------------------ | ------ | ---------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 原子态、复合态、初始态   | 支持   | 嵌套 `state` 生成 `states` 和 `initial`。只有一个子态的普通复合态可补初始态                                | [IR 转换](../packages/statechart-compiler/src/ir/lower.ts)                                                                   |
+| 并行态                   | 支持   | `parallel` 生成 `type: "parallel"`，每个 region 对应一个含初始态的子节点                                   | [并行结账](../examples/models/basics/checkout-parallel.sc)                                                                   |
+| 终态                     | 支持   | `final` 生成 `type: "final"`，不能声明出边或钩子                                                           | [结账产物](../apps/web/src/generated/checkout-flow.machine.ts)                                                               |
+| 容器完成                 | 支持   | 复合态在直接子态进入终态时触发 `onDone`，并行态等全部区域完成。嵌套终态不能声明输出                        | [支付路由](../examples/models/features/payment-routing.sc)                                                                   |
+| 容器行为                 | 部分   | 普通 state 可声明 entry、exit、on、after、timeout、invoke。机器根、parallel 和 region 不能直接声明这些行为 | `stateConfig`                                                                                                                |
+| 事件转移与守卫           | 支持   | 同事件按源码顺序尝试。守卫通过才将动作入队并返回目标，全部拒绝时事件可继续冒泡                             | [轨迹对照](../scripts/compare-emitted-actors.mjs)                                                                            |
+| 事件描述符               | 部分   | 引用已声明事件，缺少通配和显式禁止转移                                                                     | `EventTransition`                                                                                                            |
+| 目标寻址                 | 部分   | 支持同级、直接子态及限定路径。无自定义节点 ID 或多目标数组                                                 | `renderEdge`                                                                                                                 |
+| 自转移、重入与无目标转移 | 支持   | 无目标转移保留活动子态。普通自转移不重跑本态生命周期，参数化自转移保留输入。显式 reenter 需传全目标参数    | [控制流测试](../packages/statechart-compiler/tests/control-consumer.mts.txt)                                                 |
+| 延迟转移                 | 部分   | after 支持 ms、s、m、h 和本机命名延迟，按毫秒或名称分组。宿主同步计算毫秒数                                | [交通灯](../examples/models/basics/traffic-light.sc)、[计时事件测试](../packages/statechart-compiler/tests/emit-pkg.test.ts) |
+| 状态超时                 | 支持   | 每个普通 state 最多一条固定或命名 timeout，生成 timeout 和 onTimeout。可与 after 共存，退出时取消          | [文档编辑器](../examples/models/features/document-editor.sc)                                                                 |
+| 纯路由                   | 支持   | `choice` 每次进入只求值一次规则集或上下文路径。分支必须确定目标，可传参和赋值，禁止动作                    | [路由测试](../packages/statechart-compiler/tests/choice-actor.test.ts)                                                       |
+| 无事件转移               | 非目标 | 不支持 `always`。进入时立即分流用 `choice`，`after 0ms` 仍走定时器                                         | `Transition`                                                                                                                 |
+| 历史状态                 | 支持   | 复合态和 region 可声明浅深历史与同层回退。仅恢复节点，不能跳过状态输入与 where                             | [控制流测试](../packages/statechart-compiler/tests/control-consumer.mts.txt)                                                 |
 
 ## 数据、守卫与动作
 
@@ -61,8 +61,8 @@
 ## StateClause 扩展与验证边界
 
 - `outline` 与 MCP 的 `outline_sc` 共享[结构检查](../CONTRIBUTING.md#读取结构投影)。只为可用纯数据表达的简单扁平机器提供 JSON 定义，`dataOnly` 不代表已验证宿主行为。需要实现槽时，诊断指出名称与源码位置。见[真实 Actor 对照](../packages/statechart-compiler/tests/structure.test.ts)。
-- [订单风控](../examples/models/basics/risk-order.sc)和[情绪输入](../examples/models/basics/emotion-intake.sc)使用 facts、ruleset 及模式匹配。[规则生成器](../packages/statechart-compiler/src/v6/rules.ts)支持 first、collect、sum、max 和 [count](../examples/models/fog-harbor/fog-harbor.sc)。v5 拒绝 count，需要回退时将每个条件改为 `sum` 的 `条件 => 1`。每次进入 `match` 决策只求值一次，分支判断和动作绑定复用同一结果。不同决策各自求值。
-- [订单校验](../examples/models/features/order-check.sc)用 `choice` 解构嵌套的查询结果与业务错误。内建泛型、名义 `error` 和 first 的 `fails` 签名要求 v6。v5 也拒绝生成调用结果匹配和分支 `where`。两种目标都禁止覆盖内建类型。
-- [静态诊断](../packages/statechart-compiler/tests/machine-values.test.ts)检查机器输入、赋值与终态结果，重复写键报错，转移动作读取同一补丁写入的字段时警告。显式 v5 拒绝这些新增语法以及[状态输入与约束](DSL-SYNTAX.md#状态输入与-typestate-约束)、[纯路由与容器完成](DSL-SYNTAX.md#纯路由与容器完成)、[声明式控制流](DSL-SYNTAX.md#超时无目标转移重入与历史)、[内部事件与对外通知](DSL-SYNTAX.md#公开事件内部事件与对外通知)及[命名延迟](DSL-SYNTAX.md#操作契约与命名延迟)。
+- [订单风控](../examples/models/basics/risk-order.sc)和[情绪输入](../examples/models/basics/emotion-intake.sc)使用 facts、ruleset 及模式匹配。[规则生成器](../packages/statechart-compiler/src/v6/rules.ts)支持 first、collect、sum、max 和 [count](../examples/models/fog-harbor/fog-harbor.sc)。每次进入 `match` 决策只求值一次，分支判断和动作绑定复用同一结果。不同决策各自求值。
+- [订单校验](../examples/models/features/order-check.sc)用 `choice` 解构嵌套的查询结果与业务错误。模块与机器都禁止覆盖内建类型。
+- [静态诊断](../packages/statechart-compiler/tests/machine-values.test.ts)检查机器输入、赋值与终态结果，重复写键报错，转移动作读取同一补丁写入的字段时警告。另见[状态输入与约束](DSL-SYNTAX.md#状态输入与-typestate-约束)、[纯路由与容器完成](DSL-SYNTAX.md#纯路由与容器完成)、[声明式控制流](DSL-SYNTAX.md#超时无目标转移重入与历史)、[内部事件与对外通知](DSL-SYNTAX.md#公开事件内部事件与对外通知)及[命名延迟](DSL-SYNTAX.md#操作契约与命名延迟)。
 - [规则差分测试](../packages/statechart-compiler/tests/rule-differential.test.ts)对照 AOT 与[浏览器解释器](../packages/statechart-compiler/src/runtime/live-rules.ts)。函数式机器导出含 `@code` 的 JSON 后，XState CLI 返回 `EVALUATOR_REQUIRED`。复现纯数据对照、类型正负例与 Actor 轨迹见[四层验证](../CONTRIBUTING.md#xstate-v6-四层验证)。
 - 升级 XState 或修改[语法](../packages/statechart-compiler/src/language/statechart.langium)、[校验器](../packages/statechart-compiler/src/language/statechart-validator.ts)或生成器时同步复核基线。新增支持附可编译样例或产物，涉及时序、退出和取消时附运行断言。

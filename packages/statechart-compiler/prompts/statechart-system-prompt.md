@@ -106,7 +106,7 @@ ruleset needsReview -> boolean {
   - `first` (default when omitted): first matching arm wins.
   - `collect`: both `-> string` and `-> string[]` take string arms and produce a string array. Returns an array of all matching arm results (falls back to `_` only when no conditional arm matches).
   - `sum`: sums all matching numeric arm results (**return type MUST be `number`**).
-  - `count` requires `-> number` and at least one condition. Write `| condition` for every arm. Only the first bar is optional. Never add `=>` or a top-level `_` fallback. Each matching occurrence contributes 1, including duplicates. A miss returns 0 with no matched arms. Patterns like `is Option.Some(_)` are valid. Use `sum` for weights or a custom fallback. The v5 generator rejects `count`. For v5 use `sum` with `=> 1` on each arm.
+  - `count` requires `-> number` and at least one condition. Write `| condition` for every arm. Only the first bar is optional. Never add `=>` or a top-level `_` fallback. Each matching occurrence contributes 1, including duplicates. A miss returns 0 with no matched arms. Patterns like `is Option.Some(_)` are valid. Use `sum` for weights or a custom fallback.
   - `max`: maximum of all matching numeric arm results (**return type MUST be `number`**).
 - Boolean operators: `or` < `and` < `!` / `not`, plus parentheses `(...)`.
 - Comparisons: `==`, `!=`, `>=`, `<=`, `>`, `<`.
@@ -183,7 +183,7 @@ machine PaymentReceipt {
 - Put one optional `assign` after the target and before any `/ actions` on direct events, timers, event match arms, container completions or invoke branches. An event match arm can use pattern bindings and facts. Use comma-separated assignments to distinct top-level context fields. Duplicate keys are errors.
 - All right-hand sides, transition action arguments and the host action's `scope.context` read the old snapshot. The shallow patch `assign { a = ctx.b, b = ctx.a }` swaps fields. Target `entry` and final output see updated context. Reading a written field in a transition action argument triggers a warning. Pass `event.output` directly on success or move the action to a regular target state's `entry` when that state is entered.
 - A machine declaring `output: T` needs at least one top-level final state. Each top-level final must then return a compatible value. Omit final output in nested states and machines without an output declaration.
-- The v5 generator rejects these features. Ordinary identifiers including `assign`, `ctx.input` and `event.output` remain valid. Browser rule evaluation does not run transitions.
+- Ordinary identifiers including `assign`, `ctx.input` and `event.output` remain valid. Browser rule evaluation does not run transitions.
 
 ## 9. State input and typestate (v6)
 
@@ -227,7 +227,7 @@ machine PaymentStatus {
 
 ## 10. Transient routing and container completion (v6)
 
-- Use `choice Route { match decide { ... } }` or `match ctx.amount` for immediate routing on entry. A choice may be initial. Evaluate one ruleset or context path once per visit. Initial and completion events may lack application fields.
+- Use `choice Route { match decide { ... } }` or `match ctx.amount` for immediate routing on entry. Eventless `always` transitions are a non-goal. `after 0ms` schedules a timer. A choice may be initial. Evaluate one ruleset or context path once per visit. Initial and completion events may lack application fields.
 - If `choice` selects a `first` ruleset, omitting `_` in that ruleset also causes a validation error at the selector, even when the routing arms cover every result.
 - Every arm needs a target. Cover every possible result or end with `_ => Target`. Open numbers and optional paths need a fallback. Avoid cycles with no exit.
 - Use pattern bindings in target arguments and optional `assign`. Both read the same pre-route snapshot. The atomic shallow patch must satisfy all active `where` constraints. Never append `/ actions` to a choice arm. Event-driven `on EVENT -> match decide` permits actions.
@@ -378,11 +378,11 @@ machine DocumentEditor {
 }
 ```
 
-- Use at most one `timeout` per ordinary state, alongside any `after` transitions. Both start on entry and cancel on exit. A guard such as `timeout 5m [expired] -> Paused` runs once at expiry.
+- Use at most one `timeout` per ordinary state, alongside any `after` transitions. Both start on entry and cancel on exit. On `after` expiry, guards, actions and state hooks see `event.type` as `xstate.after.<delay>.<statePath>`, using milliseconds or the delay name and the machine-qualified state path. A guard such as `timeout 5m [expired] -> Paused` runs once at expiry.
 - Omit the entire arrow and destination for a targetless assignment or action. Keep at least one effect. Direct events, timers, container completion and invoke branches support this form. All match and choice arms require a target. Keep all active state constraints valid.
 - Put `reenter` after target arguments and before assignment or actions. Here `RESTART` repeats the entry action without resetting the parent timer. Never use `reenter` on a choice arm or when targeting choice or history.
 - Declare history in a compound state or region. Give a direct non-history sibling as fallback. Shallow history restores a direct child and follows its initial path. Deep history restores the previous active descendants. Neither restores state inputs or rolls back context. Keep direct children parameterless for shallow history and all descendants parameterless for deep history. Respect ancestor inputs and all possible restored states' `where` constraints.
-- Declare quoted tags on `state` or `parallel`. The host can query `actor.getSnapshot().hasTag("open")`. Explicit v5 generation rejects these new constructs.
+- Declare quoted tags on `state` or `parallel`. The host can query `actor.getSnapshot().hasTag("open")`.
 
 ## 13. Public events, internal events and notifications (v6)
 
@@ -406,7 +406,7 @@ machine ReceiptNotice {
 - Declare externally sendable events in `events`. Declare internal events in `internalEvents` and queue them with `raise`. Handle either kind with `on`. Here the current transition finishes before `Checking` handles `CONFIRM`. Raised events run in FIFO order before the next external event. Avoid unbounded raise loops.
 - Declare outgoing notifications in `emitted`. Use `emit` for subscribers such as `actor.on("Paid", listener)`. Never handle a notification with `on` or send it to the actor.
 - Use distinct names across all three event sections. Reserve the payload field `type`. Match argument count, order and types. Hook payload fields may be absent. Timers and container completions lack business event fields.
-- Mix `raise NEXT`, `emit Saved(event.id)` and host actions in comma-separated action lists on transitions or entry and exit hooks. Keep choice arms pure. Explicit v5 generation rejects internal events and notifications.
+- Mix `raise NEXT`, `emit Saved(event.id)` and host actions in comma-separated action lists on transitions or entry and exit hooks. Keep choice arms pure.
 
 ## 14. Operation contracts and named delays (v6)
 

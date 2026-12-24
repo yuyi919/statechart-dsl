@@ -111,7 +111,7 @@ test("guard IR keeps single calls and separate same-name rule references with ex
     expect(source.slice(guard.source.start, guard.source.end)).toBe(expression)
     if (expression === "first") {
       expect(guard).toStrictEqual({ name: "first", args: [], source: guard.source })
-      expect(compileMachineToXState(model.machines[0]!, model, "v5")).toContain("guard: 'first'")
+      expect(compileMachineToXState(model.machines[0]!, model)).toContain("impl.guards.first(")
     } else if (expression === "ruleset first") {
       expect(guard).toStrictEqual({ kind: "ruleset", name: "first", source: guard.source })
     } else {
@@ -130,16 +130,6 @@ test("guard IR keeps single calls and separate same-name rule references with ex
     }
   }
 })
-
-test.each(["first and blocked", "(first)", "!first", "ruleset first"])(
-  "v5 rejects %s without dropping the guard",
-  async (expression) => {
-    const model = await parse(gate(expression))
-    expect(() => compileMachineToXState(model.machines[0]!, model, "v5")).toThrow(
-      /v5.*guard.*--target v6/i,
-    )
-  },
-)
 
 test("browser tools keep host and rule guards distinct without executing the machine", async () => {
   expect((await validateStatechartSource(expense)).diagnostics).toEqual([])

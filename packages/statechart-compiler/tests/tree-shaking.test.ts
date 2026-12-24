@@ -30,7 +30,7 @@ async function bundle(root: string, consumer: string) {
   }
 }
 
-test("v5 drops unused machines, actor stubs and nested default constructors", async ({
+test("single-machine output drops unused factories, actor stubs and nested default constructors", async ({
   onTestFinished,
 }) => {
   const { root, model } = await fixture(
@@ -39,21 +39,27 @@ test("v5 drops unused machines, actor stubs and nested default constructors", as
     newtype Keep = string
     newtype UnusedId = number
     machine Gate {
-      context { id: UnusedId = UnusedId(2) }
+      context { key: Keep = Keep("key") id: UnusedId = UnusedId(2) }
       actors { load: number }
       initial Idle
       state Idle { invoke load {} }
     }`,
   )
   const machine = model.machines[0]!
-  writeFileSync(join(root, "gate.machine.ts"), compileMachineToXState(machine, model, "v5"))
-  writeFileSync(join(root, "gate.impl.ts"), generateImplStub(machine, "v5"))
+  const source = compileMachineToXState(machine, model)
+  const stub = generateImplStub(machine)
+  expect(source).toContain("UnusedId(2)")
+  expect(stub).toContain("Implement actors.load")
+  writeFileSync(join(root, "gate.machine.ts"), source)
+  writeFileSync(join(root, "gate.impl.ts"), stub)
   const code = await bundle(
     root,
     'import "./gate.impl.ts"; export { Keep } from "./gate.machine.ts"',
   )
-  expect(code).toContain("Keep")
-  expect(code).not.toMatch(/UnusedId|setup\(|createMachine\(|provide\(|fromPromise/)
+  expect(code).toMatch(/export \{ Keep \}/)
+  expect(code).not.toMatch(
+    /UnusedId|implementGate|gateImplementations|Implement actors\.load|createMachine\(|fromPromise/,
+  )
 })
 
 const moduleSource = `newtype Keep = string

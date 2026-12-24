@@ -1,4 +1,4 @@
-import { parseDurationToMs } from "../src/cli/generator.js"
+import { parseDurationToMs } from "../src/language/duration.js"
 import { AstUtils } from "langium"
 import {
   isCompoundState,

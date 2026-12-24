@@ -76,7 +76,7 @@ test.each([`-> ${reply}`, sugar, `strategy first ${sugar}`])(
     )
     const aot = await compileFixture<Record<string, (input: LiveEvalInput) => unknown>>(
       source,
-      "v6",
+      "rules",
     )
     const input = { context: { reply: expired, selected: "" }, event: { type: "CHECK" } }
     for (const [armIndex, [value, bindings]] of cases.entries()) {

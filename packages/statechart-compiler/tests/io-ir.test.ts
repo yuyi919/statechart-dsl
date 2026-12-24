@@ -1,6 +1,3 @@
-import { mkdtempSync, readdirSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
 import { EmptyFileSystem } from "langium"
 import { parseHelper } from "langium/test"
 import { expect, test } from "vite-plus/test"
@@ -8,8 +5,6 @@ import {
   compileMachineToXState,
   compileModuleIR,
   createStatechartServices,
-  generateFromModel,
-  generateImplStub,
   type Model,
 } from "../src/index.js"
 
@@ -106,31 +101,9 @@ test("legacy names remain identifiers and add no optional IR properties", async 
   expect(machine).not.toHaveProperty("output")
   expect(machine.states[1]).not.toHaveProperty("output")
   expect(machine.states[0]!.transitions[0]).not.toHaveProperty("assignments")
-  expect(compileMachineToXState(model.machines[0]!, model, "v5")).toContain("inputMachine")
-})
-
-test.each([
-  'initial outer state outer { initial a("start") state a(id: string) }',
-  'context { id: string | null = "x" } initial a state a where { id: string }',
-  "input { id: string }",
-  'output: string initial done final done output "ok"',
-  'context { id: string = "" } initial outer state outer { initial a state a { after 1s -> b assign { id = "x" } } final b }',
-])("v5 rejects unsupported declarations and nested patches before emitting %s", async (body) => {
-  const model = await parse(`machine Example { ${body} }`)
-  const machine = model.machines[0]!
-  expect(() => compileMachineToXState(machine, model, "v5")).toThrow(/v5.*v6/)
-  expect(() => generateImplStub(machine, "v5")).toThrow(/v5.*v6/)
-})
-
-test("v5 checks the entire model before writing the first machine", async () => {
-  const model = await parse("machine Legacy {} machine Modern { input { id: string } }")
-  const destination = mkdtempSync(join(tmpdir(), "sc-v5-"))
-  try {
-    expect(() => generateFromModel(model, { destination, target: "v5" })).toThrow(/v5.*Modern.*v6/)
-    expect(readdirSync(destination)).toEqual([])
-  } finally {
-    rmSync(destination, { recursive: true, force: true })
-  }
+  expect(compileMachineToXState(model.machines[0]!, model)).toContain(
+    "export function implementinput",
+  )
 })
 
 test.each([

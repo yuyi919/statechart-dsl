@@ -138,15 +138,6 @@ function checkOrder(run, cli, stage) {
     lookup.matchedArms.map((arm) => arm.ruleId),
     ["lookup#0"],
   )
-  assert.throws(
-    () => run([cli, "generate", "order.sc", "--target", "v5", "-d", "unsupported"]),
-    (err) => {
-      assert.equal(err.status, 1)
-      assert.match(err.stderr, /v5.*PaymentDeclined.*--target v6/)
-      return true
-    },
-  )
-  assert.ok(!existsSync(join(stage, "unsupported/order.machine.ts")))
   return { source: order, legacyOrder, input: rejected, lookup, mermaid }
 }
 
@@ -325,8 +316,17 @@ export async function checkCommands(stage, dest, runtime) {
   assert.match(generated, /export const rulesSample/)
   assert.match(generated, /type Score = number/)
   assert.match(read(join(stage, "generated/sample.mmd")), /stateDiagram-v2/)
-  assert.throws(() => run([bin("cli"), "generate", "sample.sc", "--target", "v4"]))
-  assert.equal(read(join(stage, "generated/sample.machine.ts")), generated)
+  run([bin("cli"), "generate", "sample.sc", "--target", "v6", "-d", "explicit"])
+  assert.equal(read(join(stage, "explicit/sample.machine.ts")), generated)
+  assert.throws(
+    () => run([bin("cli"), "generate", "sample.sc", "--target", "v4", "-d", "unsupported"]),
+    (err) => {
+      assert.equal(err.status, 1)
+      assert.match(err.stderr, /--target.*v4.*v6/)
+      return true
+    },
+  )
+  assert.ok(!existsSync(join(stage, "unsupported")))
   const report = JSON.parse(
     run([bin("cli"), "eval", "sample.sc", "--input", JSON.stringify(input), "--json"]),
   )
@@ -349,10 +349,6 @@ export async function checkCommands(stage, dest, runtime) {
   const outlineReport = JSON.parse(run([bin("cli"), "outline", "sample.sc", "--json"]))
   assert.equal(outlineReport.ok, true)
   assert.equal(outlineReport.files[0].machines[0].structure.definition, null)
-  run([bin("cli"), "generate", "sample.sc", "--target", "v5", "-d", "legacy"])
-  const legacy = read(join(stage, "legacy/sample.machine.ts"))
-  assert.ok(legacy.includes("const $builder = /*#__PURE__*/ setup("))
-  assert.ok(legacy.includes("export const sampleMachine = /*#__PURE__*/ $builder.createMachine("))
   const scenario = checkOrder(run, bin("cli"), stage)
   writeFileSync(join(stage, "binding.sc"), ambiguous)
   assert.throws(

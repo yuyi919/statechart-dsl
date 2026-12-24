@@ -163,14 +163,16 @@ node packages/statechart-compiler/dist/cli/main.mjs coverage examples/models/bas
 - `eval -i` 接受 JSON 或 `@input.json`。顶层仅允许 `context`、`event` 两个可选对象。脚本里的 `ctx.trust` 对应输入的 `context.trust`。省略 `-r` 会求值全部规则集。
 - `coverage` 分别统计规则条件与宿主守卫中的取反。`!` 对应 `RuleUnaryBang` 或 `GuardUnaryBang`，`not` 对应 `RuleUnaryNot` 或 `GuardUnaryNot`。
 
-## 从 v5 迁移与回退
+## 迁移到 XState v6
 
-`generate`、编译器生成 API 和 Web 默认使用 `xstate@6.0.0-beta.14`。宿主将 `trafficLightMachine.provide(...)` 改为 `implementTrafficLight(...)`，把 `(_, { note }) => ...` 改为位置参数 `(note) => ...`。工厂返回机器逻辑，由宿主创建 Actor。没有槽位时传 `{}`。更多[绑定和上下文默认值](docs/EMIT-PKG.md)也适用于单文件生成。
+按 [ADR 0015](docs/adr/0015-single-target.md)，`generate`、`emit-pkg`、编译器生成 API 和 Web 只生成 XState v6，工作区锁定 `xstate@6.0.0-beta.14`。`generate` 默认使用 v6，也可显式传入 `--target v6`。TypeScript 可写 `generateFromModel(model, { destination, target: "v6" })`。其他目标在写文件前报错。
+
+宿主将 `trafficLightMachine.provide(...)` 改为 `implementTrafficLight(...)`，把 `(_, { note }) => ...` 改为位置参数 `(note) => ...`。工厂返回机器逻辑，由宿主创建 Actor。没有槽位时传 `{}`。更多[绑定和上下文默认值](docs/EMIT-PKG.md)也适用于单文件生成。
 
 <details>
-<summary>展开 v6 迁移与 v5 回退脚本及兼容性说明</summary>
+<summary>展开迁移示例和兼容性说明</summary>
 
-完成构建后，以下 Bash 示例在工作区外分别安装两个版本。两次运行都应打印 `red -> green`。
+完成构建后，以下 Bash 示例在工作区外安装运行依赖，预期打印 `red -> green`。
 
 ```bash
 stage=$(mktemp -d)
@@ -192,28 +194,9 @@ JS
 )
 ```
 
-机器输入、终态输出、转移赋值、状态参数、状态约束、`choice`、容器 `onDone`、调用结果匹配、分支 `where`、[组合与规则守卫](docs/DSL-SYNTAX.md#转移守卫)、[超时、无目标转移、重入、历史与标签](docs/DSL-SYNTAX.md#超时无目标转移重入与历史)、[内部事件与对外通知](docs/DSL-SYNTAX.md#公开事件内部事件与对外通知)及[命名延迟](docs/DSL-SYNTAX.md#操作契约与命名延迟)只支持 v6。显式选择 v5 会拒绝生成含这些语法的机器。内建 `Option`、`Result`、名义 `error` 和规则集的 `fails` 也要求 `--target v6`。顶层与机内声明都不能覆盖[内建类型](docs/adr/0008-reserved-names.md)。旧模型需将自定义的 `data Result` 改名为 `data PaymentResult` 等，并同步更新引用。原有的 `ctx.input` 和 `event.output` 等字段访问仍可使用。
+顶层与机内声明都不能覆盖[内建类型](docs/adr/0008-reserved-names.md)。旧模型需将自定义的 `data Result` 改名为 `data PaymentResult` 等，并同步更新引用。原有的 `ctx.input` 和 `event.output` 等字段访问仍可使用。
 
-需要继续使用旧绑定时，在同一终端用 `--target v5` 重新生成，并在外部消费项目安装 `xstate@5.19.2`。两个目标都导入 `xstate`，仓内的 `xstate-v5` 开发别名仅供测试。
-
-```bash
-node "$cli" generate "$model" --target v5 -d "$stage/legacy" --impl
-(
-  cd "$stage/legacy" || exit 1
-  echo '{"private":true,"type":"module"}' > package.json
-  pnpm add --save-exact xstate@5.19.2
-  node --input-type=module <<'JS'
-import { createActor } from "xstate"
-import { trafficLightMachine } from "./traffic-light.machine.ts"
-const logic = trafficLightMachine.provide({ actions: { logTransition: (_, { note }) => console.log(note) } })
-const actor = createActor(logic).start()
-actor.send({ type: "NEXT" })
-actor.stop()
-JS
-)
-```
-
-切换目标会重写同名 `.machine.ts`。`--impl` 保留已有的 `.impl.ts` 并提示检查签名。请在新目录生成骨架，对照迁移或恢复原实现。API 回退可用 `generateFromModel(model, { destination, target: "v5" })`、`compileMachineToXState(machine, model, "v5")` 和 `generateImplStub(machine, "v5")`。`emit-pkg` 仅生成 v6。
+重新生成会覆盖同名 `.machine.ts`。`--impl` 保留已有的 `.impl.ts`，请在新目录生成骨架并对照检查签名。需要恢复旧绑定时，整体回退编译器、运行依赖和生成物。
 
 </details>
 

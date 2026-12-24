@@ -48,6 +48,8 @@ Write `where { owner: string }` after optional state parameters to narrow an exi
 
 Evaluate the selector once per decision. After a pattern matches, check its optional `where` condition. A false condition continues to the next arm. The first passing arm wins. Its pattern binds names in the condition and right side. An inner `is` binds names only in its own `where`. Read `facts` only with a ruleset selector.
 
+Use `choice` for immediate routing on entry. Eventless `always` transitions are a non-goal. `after 0ms` still schedules a timer.
+
 Cover the whole result, including partial payloads, with unconditional arms. A guarded wildcard such as `_ where ctx.ready` cannot prove coverage. Use a last `_` for open domains. A choice using a `first` ruleset additionally requires a fallback on the rule itself. Ensure choice chains have an exit and can reach it. Initial choices and completion routes may have no business event payload.
 
 [RouteResult](../examples/route-result.sc) uses the reply only to pick a branch. Write exactly `event.output` after `match`. A leading `onDone [allowed]` checks the guard before matching. This form is unavailable on `onError`, on container completion or when the invoked child has no output.
@@ -73,6 +75,8 @@ Successful delivery, including **Result.Err**, selects `onDone`. Promise rejecti
 ## Time, nesting and history
 
 An ordinary state may have several `after` transitions and at most one `timeout`. Both start on entry, cancel on exit and reset on reentry. Use `after 500ms / warn`, `timeout 4m [expired] -> Paused` or `delays { retry deadline }` with `after retry -> Request` and `timeout deadline -> Expired`. Duration units are `ms s m h` attached to unsigned digits. A named delay is a synchronous host calculation on entry, referenced without parentheses. Its guard runs once at expiry. Put timeouts on the state outside the invocation.
+
+On `after` expiry, guards, actions and state hooks see an event type of `xstate.after.<delay>.<statePath>`. The delay is in milliseconds or uses the declared delay name. The path starts with the machine name, as in `xstate.after.5.Clock.top.a`.
 
 A compound state completes at its own direct final. A parallel node contains one or more named regions and completes when all regions finish. Use `onDone [ready] -> Next / notify` on either container, with an unguarded fallback last. Atomic states cannot declare container completion. This trigger carries no invocation output. On ordinary or parallel states `tags "busy", "visible"` enables snapshot queries such as `hasTag("busy")`.
 

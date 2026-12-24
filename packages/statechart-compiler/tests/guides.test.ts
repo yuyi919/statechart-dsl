@@ -128,7 +128,7 @@ test("MCP manual complete program and contextual fragments validate", async () =
     const source = full!.replace("collect -> string[]", `collect -> ${type}`)
     const rules = await compileFixture<{ evalRule_moodTags(input: unknown): string[] }>(
       source,
-      "v6",
+      "rules",
     )
     const context = { trust: 50 }
     const event = { type: "MSG", kind: "insult", intensity: 80 }
@@ -139,7 +139,7 @@ test("MCP manual complete program and contextual fragments validate", async () =
   const rules = await compileFixture<{
     evalRule_count(input: unknown): number
     evalRule_equivalent(input: unknown): number
-  }>(signals!, "v6")
+  }>(signals!, "rules")
   for (const score of [69, 70]) {
     for (const repeat of [true, false]) {
       const input = { context: {}, event: { type: "REPORT", score, repeat } }

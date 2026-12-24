@@ -1,4 +1,4 @@
-// The DSL exposes the v5 timer name to guards, transitions and state hooks.
+// Guards, transitions and state hooks see the DSL timer event name.
 function $eventNormalizer(timer: string) {
   return function $event(event: { type: string }) {
     if (event.type === timer && "delay" in event && "stateId" in event) {

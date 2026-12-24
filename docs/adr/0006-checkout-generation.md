@@ -2,7 +2,7 @@
 
 状态 `Accepted`
 
-TASK-21 的手写 IR 优先使用共享配置工厂，保留双 emit 作为备选。实验时 `.sc` 编译器生成 XState 5.19.2。当前默认目标及已交付范围见 [ADR 0005](0005-module-binding.md)。
+TASK-21 的手写 IR 优先使用共享配置工厂，保留双 emit 作为备选。实验时 `.sc` 编译器生成 XState 5.19.2。当前生成目标见 [ADR 0015](0015-single-target.md)，绑定方式见 [ADR 0005](0005-module-binding.md)。
 
 ## 背景与约束
 
@@ -40,7 +40,7 @@ pnpm run check
 
 ## 回滚与复查条件
 
-共享策略若丢失推导、需要不安全断言或泄漏依赖，复验双 emit。两者均失败则保留 v5 并停止切换。迁移前仍需对现有样例做差分验证。升级依赖时重跑[上游探针](../../experiments/xstate-v6/probes/README.md)。
+共享策略若丢失推导、需要不安全断言或泄漏依赖，复验双 emit。当时为两者均失败预留的旧版本回退选项已由 [ADR 0015](0015-single-target.md) 撤销。升级依赖时重跑[上游探针](../../experiments/xstate-v6/probes/README.md)。
 
 - 内联 `invoke.src` 链计入末次调用 Effect 逻辑的边。10 条边仍推导出 Gateway，11 条边推导为 `never`，运行时仍调用服务。正式生成器仅对 Effect 目标拒绝此类超过 10 条边的链，状态嵌套深度不受此限。
 - CLI 的 `validate`、`simulate` 对数据转移通过，对函数转移均报 `EVALUATOR_REQUIRED`，继续用真实 Actor 验证行为。

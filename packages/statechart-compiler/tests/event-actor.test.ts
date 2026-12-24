@@ -3,7 +3,6 @@ import { copyFileSync, mkdtempSync, rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, test } from "vite-plus/test"
 import { loadDocuments } from "../src/cli/cli-util.js"
-import { compileMachineToXState } from "../src/cli/generator.js"
 import { compileModuleIR } from "../src/ir/lower.js"
 import { emitSource } from "../src/v6/emit.js"
 
@@ -88,6 +87,4 @@ machine Notify {
     { cwd: stage, stdio: "inherit" },
   )
   execFileSync(process.execPath, ["consumer.mjs"], { cwd: stage, stdio: "inherit", timeout: 5000 })
-  for (const machine of model.machines)
-    expect(() => compileMachineToXState(machine, model, "v5")).toThrow(/internalEvents|emitted/)
 }, 20000)

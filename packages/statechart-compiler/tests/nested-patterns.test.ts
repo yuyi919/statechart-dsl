@@ -192,7 +192,10 @@ test.each([
     }`
     const live = await loadLiveRules(source)
     assert(live.ok, JSON.stringify(live.diagnostics))
-    const aot = await compileFixture<{ evalRule_read(input: LiveEvalInput): number }>(source, "v6")
+    const aot = await compileFixture<{ evalRule_read(input: LiveEvalInput): number }>(
+      source,
+      "rules",
+    )
     for (const run of [
       (input: LiveEvalInput) => live.bundle.evaluateRuleset("read", input).value,
       (input: LiveEvalInput) => aot.evalRule_read(input),

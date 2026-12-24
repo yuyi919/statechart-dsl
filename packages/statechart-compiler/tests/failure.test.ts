@@ -87,16 +87,14 @@ test.each(["type Result = string machine M {", "machine M { type Result = string
   },
 )
 
-test("implicit Result alone is recorded as a builtin and requires v6", async () => {
+test("implicit Result alone is recorded and exported as a builtin", async () => {
   const doc = await parse(
     "machine M { events { GO(reply: any) } ruleset pay -> string fails string { _ => event.reply } }",
   )
   expect(doc.diagnostics).toEqual([])
   const model = doc.parseResult.value
   expect(compileModuleIR(model).builtins).toEqual(["Result"])
-  expect(() => compileMachineToXState(model.machines[0]!, undefined, "v5")).toThrow(
-    /Result.*--target v6/,
-  )
+  expect(compileMachineToXState(model.machines[0]!)).toContain("export type Result<")
 })
 
 test.each(["choice Route { match pay", "state Route { on GO -> match pay"])(

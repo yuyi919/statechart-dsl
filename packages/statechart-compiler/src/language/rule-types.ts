@@ -7,13 +7,11 @@ import {
   isCallOrPathValue,
   type Machine,
   type TopLevelDecl,
-  type TypeExpr,
   type ValueExpr,
 } from "./generated/ast.js"
 
 export interface TypeRegistry {
   readonly constructors: ReadonlyMap<string, { owner: string; params: readonly { name: string }[] }>
-  readonly collectArrays: ReadonlySet<TypeExpr>
   readonly requiredPaths: ReadonlyMap<ValueExpr, string>
 }
 
@@ -50,7 +48,6 @@ export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): Type
     })
   }
 
-  const collectArrays = new Set<TypeExpr>()
   for (const rule of machine.rulesets) {
     let expected = types.resolve(rulesetReturnType(rule))
     const [item] = expected
@@ -61,12 +58,11 @@ export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): Type
       typeof item !== "string" &&
       "element" in item
     ) {
-      collectArrays.add(rule.returnType)
       expected = item.element
     }
     rule.arms.forEach((arm, index) => {
       if (arm.result) visit(arm.result, `${rule.name}#${index}`, expected)
     })
   }
-  return { constructors: runtime, collectArrays, requiredPaths }
+  return { constructors: runtime, requiredPaths }
 }

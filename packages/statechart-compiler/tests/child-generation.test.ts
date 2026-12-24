@@ -96,12 +96,12 @@ test("single-machine APIs reject composition before creating output", async ({
   const destination = join(dir, "out")
   const model = await parse(child + "\n" + parent)
   const checkout = model.machines[1]!
-  for (const target of ["v6", "v5"] as const) {
-    expect(() => compileMachineToXState(checkout, model, target)).toThrow(/Checkout.*emit-pkg/)
-    expect(() => generateImplStub(checkout, target)).toThrow(/Checkout.*emit-pkg/)
-    expect(() => generateFromModel(model, { destination, target })).toThrow(/Checkout.*emit-pkg/)
-    expect(existsSync(destination)).toBe(false)
-  }
+  expect(() => compileMachineToXState(checkout, model)).toThrow(/Checkout.*emit-pkg/)
+  expect(() => generateImplStub(checkout)).toThrow(/Checkout.*emit-pkg/)
+  expect(() => generateFromModel(model, { destination, target: "v6" })).toThrow(
+    /Checkout.*emit-pkg/,
+  )
+  expect(existsSync(destination)).toBe(false)
   expect(compileMachineToXState(model.machines[0]!, model)).toContain("implementPaymentFlow")
 })
 
@@ -136,19 +136,13 @@ test("generate preflights only selected files before writing machines, stubs or 
       throw new Error("unexpected process.exit")
     })
     try {
-      for (const [input, target] of [
-        [parentFile, "v6"],
-        [dir, "v5"],
-      ] as const) {
+      for (const input of [parentFile, dir]) {
         errors.mockClear()
         writeErr.mockClear()
         await expect(
-          cli.parseAsync(
-            ["generate", input, "-d", out, "--target", target, "--impl", "--mermaid"],
-            {
-              from: "user",
-            },
-          ),
+          cli.parseAsync(["generate", input, "-d", out, "--target", "v6", "--impl", "--mermaid"], {
+            from: "user",
+          }),
         ).rejects.toMatchObject({ exitCode: 1 })
         expect(errors).toHaveBeenCalledWith(
           expect.stringContaining("Unknown child machine 'MissingFlow'"),

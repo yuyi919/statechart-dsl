@@ -59,12 +59,14 @@ try {
     import { parseGreetingResponse, type GreetingResponse } from ${contract}
     import { normalizeLabel } from ${shared}
     import {createReasonerEngine,pred,type QueryResult} from "@stateclause/reasoner"
-    import {compileMachineToXState,type Machine} from "@stateclause/compiler"
+    import {compileMachineToXState,type GenerateTarget,type Machine} from "@stateclause/compiler"
     import {evalStatechartSource,type EvalSourceReport} from "@stateclause/compiler/browser"
     const query:QueryResult=createReasonerEngine([]).query(pred("active"))
     declare const machine:Machine
     const code:string=compileMachineToXState(machine)
-    const rollback:string=compileMachineToXState(machine,undefined,"v5")
+    declare const target:GenerateTarget
+    const soleTarget:"v6"=target
+    const explicit:string=compileMachineToXState(machine,undefined,"v6")
     // @ts-expect-error unsupported generation target
     compileMachineToXState(machine,undefined,"v4")
     const report:EvalSourceReport=await evalStatechartSource("",{context:{},event:{type:"GO"}})

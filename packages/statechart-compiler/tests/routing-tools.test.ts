@@ -9,7 +9,6 @@ import {
 } from "../src/browser.js"
 import { loadDocuments } from "../src/cli/cli-util.js"
 import { compileModuleIR } from "../src/ir/lower.js"
-import { compileFixture } from "./compile-fixture.js"
 
 const file = join(import.meta.dirname, "../../../examples/models/features/stock-reservation.sc")
 const stock = readFileSync(file, "utf8")
@@ -95,13 +94,4 @@ test("Mermaid retains invocation guards and nested conditions without copying co
     "A --> B : onDone [ready] [event.output => _ where not (event.output is Option.Some(n) where n > 2)]",
   )
   expect(mermaid).not.toContain("hidden")
-})
-
-test.each([
-  "actors { fetch: number } initial A state A { invoke fetch { onDone -> match event.output { _ => B } } }",
-  'events { E } ruleset flag -> boolean { _ => true } initial A state A { on E -> match flag { true where event.type == "E" => A _ => B } }',
-])("v5 rejects new routing before it can drop a condition or target", async (body) => {
-  await expect(compileFixture(`machine M { ${body} final B }`, "v5")).rejects.toThrow(
-    /v5.*onDone match.*where.*--target v6/,
-  )
 })

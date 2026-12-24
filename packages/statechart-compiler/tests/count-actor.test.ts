@@ -1,17 +1,10 @@
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
-import { tmpdir } from "node:os"
+import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { EmptyFileSystem } from "langium"
 import { parseHelper } from "langium/test"
 import { expect, test } from "vite-plus/test"
-import {
-  compileModuleIR,
-  compileMachineToXState,
-  createStatechartServices,
-  generateFromModel,
-  type Model,
-} from "../src/index.js"
+import { compileModuleIR, createStatechartServices, type Model } from "../src/index.js"
 import { compileDualFixture } from "./dual-fixture.js"
 
 const conditions = ["facts.repeat", "facts.repeat", "event is { value } where value > 0"]
@@ -47,23 +40,6 @@ test("count lowers to unit contributions with the original condition spans", asy
     conditions.map(() => ({ kind: "literal", value: 1 })),
   )
   expect(ir).toStrictEqual(JSON.parse(JSON.stringify(ir)))
-})
-
-test("v5 accepts a rule named count but rejects the strategy before writing any machine", async ({
-  onTestFinished,
-}) => {
-  const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
-  const doc = await parse(source, { validation: true })
-  expect(doc.diagnostics).toEqual([])
-  const model = doc.parseResult.value
-  const root = mkdtempSync(join(tmpdir(), "stateclause-count-"))
-  onTestFinished(() => rmSync(root, { recursive: true, force: true }))
-  const destination = join(root, "out")
-  expect(compileMachineToXState(model.machines[0]!, model, "v5")).toContain("evalRule_count")
-  expect(() => generateFromModel(model, { target: "v5", destination })).toThrow(
-    /v5.*strategy count.*--target v6/,
-  )
-  expect(existsSync(destination)).toBe(false)
 })
 
 test("Pure and Effect route on count and expose the same evidence as unit-weight sum", async ({
