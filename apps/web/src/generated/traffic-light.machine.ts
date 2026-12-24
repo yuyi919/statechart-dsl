@@ -43,17 +43,14 @@ function $configTrafficLight<$R0>(impl: $TrafficLightImplementations<$R0>) {
       red: {
         on: {
           NEXT: (
-            { context, event }: { context: $TrafficLightContext; event: { type: "NEXT" } & {} },
+            { context, event }: { context: $TrafficLightContext; event: { type: "NEXT" } },
             enqueue: $Enqueue,
           ) => {
             enqueue(impl.actions.logTransition, "red -> green")
             return { target: "#TrafficLight.green" }
           },
           EMERGENCY: (
-            {
-              context,
-              event,
-            }: { context: $TrafficLightContext; event: { type: "EMERGENCY" } & {} },
+            { context, event }: { context: $TrafficLightContext; event: { type: "EMERGENCY" } },
             enqueue: $Enqueue,
           ) => {
             return { target: "#TrafficLight.flashing" }
@@ -73,17 +70,14 @@ function $configTrafficLight<$R0>(impl: $TrafficLightImplementations<$R0>) {
       green: {
         on: {
           NEXT: (
-            { context, event }: { context: $TrafficLightContext; event: { type: "NEXT" } & {} },
+            { context, event }: { context: $TrafficLightContext; event: { type: "NEXT" } },
             enqueue: $Enqueue,
           ) => {
             enqueue(impl.actions.logTransition, "green -> yellow")
             return { target: "#TrafficLight.yellow" }
           },
           EMERGENCY: (
-            {
-              context,
-              event,
-            }: { context: $TrafficLightContext; event: { type: "EMERGENCY" } & {} },
+            { context, event }: { context: $TrafficLightContext; event: { type: "EMERGENCY" } },
             enqueue: $Enqueue,
           ) => {
             return { target: "#TrafficLight.flashing" }
@@ -103,17 +97,14 @@ function $configTrafficLight<$R0>(impl: $TrafficLightImplementations<$R0>) {
       yellow: {
         on: {
           NEXT: (
-            { context, event }: { context: $TrafficLightContext; event: { type: "NEXT" } & {} },
+            { context, event }: { context: $TrafficLightContext; event: { type: "NEXT" } },
             enqueue: $Enqueue,
           ) => {
             enqueue(impl.actions.logTransition, "yellow -> red")
             return { target: "#TrafficLight.red" }
           },
           EMERGENCY: (
-            {
-              context,
-              event,
-            }: { context: $TrafficLightContext; event: { type: "EMERGENCY" } & {} },
+            { context, event }: { context: $TrafficLightContext; event: { type: "EMERGENCY" } },
             enqueue: $Enqueue,
           ) => {
             return { target: "#TrafficLight.flashing" }
@@ -133,7 +124,7 @@ function $configTrafficLight<$R0>(impl: $TrafficLightImplementations<$R0>) {
       flashing: {
         on: {
           RESUME: (
-            { context, event }: { context: $TrafficLightContext; event: { type: "RESUME" } & {} },
+            { context, event }: { context: $TrafficLightContext; event: { type: "RESUME" } },
             enqueue: $Enqueue,
           ) => {
             enqueue(impl.actions.logTransition, "resumed from emergency")

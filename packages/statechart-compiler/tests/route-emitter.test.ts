@@ -25,6 +25,35 @@ function probe(code: string, cleanup: (fn: () => void) => void) {
   return createRequire(import.meta.url)(file).$configProbe
 }
 
+test("simple rule tests and empty declarations need no generated scaffolding", async () => {
+  const ir = await model(`error Timeout
+    data Mark { Ready Busy(label: string) }
+    machine Probe {
+      events { GO ADD(n: number) }
+      context { option: Option<string> = Option.None mark: Mark = Mark.Ready }
+      ruleset score strategy count -> number {
+        | ctx.option is Option.None and ctx.mark is Mark.Ready
+        | ctx.option is Option.Some(_) or event.n is number
+      }
+      initial Start
+      state Start { on GO -> Done on ADD -> Done }
+      final Done
+    }`)
+  const shared = emitPackageRules(ir)
+  for (const code of [emitSource(ir), shared.core]) {
+    expect(code).not.toMatch(/_tag: "\w+",\s*}/)
+    expect(code).not.toMatch(/globalThis\.Omit<\s*\$Trace</)
+    expect(code).toContain('$new$Option.isNone($field(context, "option"))')
+    expect(code).toContain('$new$Mark.isReady($field(context, "mark"))')
+    expect(code).toContain('typeof $field(event, "n") === "number"')
+  }
+  for (const code of [shared.core, emitSource(ir, { core: shared.imports })]) {
+    expect(code).toContain('{ type: "GO" }')
+    expect(code).toContain('{ type: "ADD" } & { n: number }')
+    expect(code).not.toContain('{ type: "GO" } & {}')
+  }
+})
+
 // The adapter produces a plain completion event. Call the generated callback
 // directly to make reads of its output observable, including declined branches.
 test("a pre-guard runs before selection and all successful arm reads share the output", async ({

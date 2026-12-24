@@ -41,9 +41,9 @@ function $numericResult(value: unknown, at: string): unknown {
   return typeof value === "number" ? $finite(value, at) : value
 }
 
-type $Trace<T, A, F> = {
+type $Trace<T, A, F, S extends string = "first" | "sum" | "max" | "collect"> = {
   ruleset: string
-  strategy: "first" | "sum" | "max" | "collect"
+  strategy: S
   facts: F
   value: T
   matchedArms: readonly $Arm<A>[]
@@ -217,7 +217,7 @@ type $EmotionIntakeEngineContext = {
 }
 type $EmotionIntakeEngineRuleInput = {
   context: $EmotionIntakeEngineContext
-  event: ({ type: "STIMULUS" } & { kind: string; intensity: number }) | ({ type: "COOL_DOWN" } & {})
+  event: ({ type: "STIMULUS" } & { kind: string; intensity: number }) | { type: "COOL_DOWN" }
 }
 const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
   function computeFacts<$E extends $EmotionIntakeEngineRuleInput["event"]>({
@@ -776,7 +776,7 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
             {
               context,
               event,
-            }: { context: $EmotionIntakeEngineContext; event: { type: "COOL_DOWN" } & {} },
+            }: { context: $EmotionIntakeEngineContext; event: { type: "COOL_DOWN" } },
             enqueue: $Enqueue,
           ) => {
             return { target: "#EmotionIntakeEngine.baseline" }
@@ -832,7 +832,7 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
             {
               context,
               event,
-            }: { context: $EmotionIntakeEngineContext; event: { type: "COOL_DOWN" } & {} },
+            }: { context: $EmotionIntakeEngineContext; event: { type: "COOL_DOWN" } },
             enqueue: $Enqueue,
           ) => {
             return { target: "#EmotionIntakeEngine.baseline" }
@@ -845,7 +845,7 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
             {
               context,
               event,
-            }: { context: $EmotionIntakeEngineContext; event: { type: "COOL_DOWN" } & {} },
+            }: { context: $EmotionIntakeEngineContext; event: { type: "COOL_DOWN" } },
             enqueue: $Enqueue,
           ) => {
             return { target: "#EmotionIntakeEngine.baseline" }
@@ -901,7 +901,7 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
             {
               context,
               event,
-            }: { context: $EmotionIntakeEngineContext; event: { type: "COOL_DOWN" } & {} },
+            }: { context: $EmotionIntakeEngineContext; event: { type: "COOL_DOWN" } },
             enqueue: $Enqueue,
           ) => {
             return { target: "#EmotionIntakeEngine.baseline" }

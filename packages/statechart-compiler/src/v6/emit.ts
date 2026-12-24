@@ -30,6 +30,7 @@ import {
   type Bindings,
   emitType,
   enqueueType,
+  eventType,
   eventUnion,
   fields,
   schema,
@@ -207,9 +208,7 @@ function params(machine: MachineIR, scope: ReturnType<typeof stateScope>, key?: 
   const event =
     machine.events.find((e) => e.name === key) ??
     machine.internalEvents?.find((e) => e.name === key)
-  const type = event
-    ? `{ type: "${event.name}" } & ${fields(event.params, machine)}`
-    : "{ type: string }"
+  const type = event ? eventType(event, machine) : "{ type: string }"
   return scope.params(type, !event, true) + ", enqueue: " + enqueueType(machine)
 }
 

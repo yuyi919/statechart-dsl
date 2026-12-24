@@ -242,7 +242,7 @@ function $configCheckout<
           PAY: (
             { context, event, actions: $actions, self: $self }: {
               context: $CheckoutContext,
-              event: { type: "PAY" } & {},
+              event: { type: "PAY" },
               actions: $CheckoutActions,
               self: $Self
             },
@@ -279,7 +279,7 @@ function $configCheckout<
           SWITCH: (
             { context, event, actions: $actions, self: $self }: {
               context: $CheckoutContext,
-              event: { type: "SWITCH" } & {},
+              event: { type: "SWITCH" },
               actions: $CheckoutActions,
               self: $Self
             },
@@ -290,7 +290,7 @@ function $configCheckout<
           CANCEL: (
             { context, event, actions: $actions, self: $self }: {
               context: $CheckoutContext,
-              event: { type: "CANCEL" } & {},
+              event: { type: "CANCEL" },
               actions: $CheckoutActions,
               self: $Self
             },
@@ -326,7 +326,7 @@ function $configCheckout<
           CANCEL: (
             { context, event, actions: $actions, self: $self }: {
               context: $CheckoutContext,
-              event: { type: "CANCEL" } & {},
+              event: { type: "CANCEL" },
               actions: $CheckoutActions,
               self: $Self
             },

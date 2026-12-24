@@ -45,9 +45,9 @@ function $numericResult(value: unknown, at: string): unknown {
   return typeof value === "number" ? $finite(value, at) : value
 }
 
-type $Trace<T,A,F> = {
+type $Trace<T,A,F,S extends string = "first"|"sum"|"max"|"collect"> = {
   ruleset: string,
-  strategy: "first"|"sum"|"max"|"collect",
+  strategy: S,
   facts: F,
   value: T,
   matchedArms: readonly $Arm<A>[]
@@ -63,8 +63,8 @@ type $Arm<T> = {
 type $CheckoutContext = { orderId: string, amount: number, receipt: string | null, channel: string }
 type $CheckoutRuleInput = {
   context: $CheckoutContext,
-  event: ({ type: "APPROVE" } & {}) | ({ type: "DECLINE" } & {}) |
-    ({ type: "SWITCH" } & {}) | ({ type: "CLOSE" } & {})
+  event: { type: "APPROVE" } | { type: "DECLINE" } | { type: "SWITCH" } |
+    { type: "CLOSE" }
 }
 type $CheckoutRouterInput = {
   context: $CheckoutContext,
@@ -187,7 +187,7 @@ function $configCheckout(impl: $CheckoutImplementations) {
           APPROVE: (
             { context, event, input }: {
               context: $CheckoutContext,
-              event: { type: "APPROVE" } & {},
+              event: { type: "APPROVE" },
               input: { amount: number }
             },
             enqueue: $Enqueue
@@ -197,7 +197,7 @@ function $configCheckout(impl: $CheckoutImplementations) {
           DECLINE: (
             { context, event, input }: {
               context: $CheckoutContext,
-              event: { type: "DECLINE" } & {},
+              event: { type: "DECLINE" },
               input: { amount: number }
             },
             enqueue: $Enqueue
@@ -229,7 +229,7 @@ function $configCheckout(impl: $CheckoutImplementations) {
         }],
         on: {
           SWITCH: (
-            { context, event }: { context: $CheckoutContext, event: { type: "SWITCH" } & {} },
+            { context, event }: { context: $CheckoutContext, event: { type: "SWITCH" } },
             enqueue: $Enqueue
           ) => {
             return { target: "#Checkout.Backup" as const }
@@ -259,10 +259,7 @@ function $configCheckout(impl: $CheckoutImplementations) {
       Settled: {
         on: {
           CLOSE: (
-            { context, event }: {
-              context: $CheckoutContext & { receipt: string },
-              event: { type: "CLOSE" } & {}
-            },
+            { context, event }: { context: $CheckoutContext & { receipt: string }, event: { type: "CLOSE" } },
             enqueue: $Enqueue
           ) => {
             return { target: "#Checkout.Complete" as const }

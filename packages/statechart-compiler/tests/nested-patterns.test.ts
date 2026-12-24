@@ -170,6 +170,79 @@ test("repeated record fields cannot establish exhaustive coverage", async () => 
   )
 })
 
+test("live and v6 check each built-in payload once per match and read only needed values", async () => {
+  const source = `type Maybe = Option<number | undefined>
+    machine Probe {
+      events { GO(reply: Result<Maybe, string>, opt: Maybe) }
+      ruleset nested -> boolean { event.reply is Result.Ok(Option.Some(_)) => true _ => false }
+      ruleset read -> number | undefined { event.opt is Option.Some(n) => n _ => -1 }
+      ruleset simple -> boolean { event.opt is Option.None or event.reply is Result.Err(_) => true _ => false }
+    }`
+  const live = await loadLiveRules(source)
+  assert(live.ok, JSON.stringify(live.diagnostics))
+  type Trace = { value: unknown; matchedArms: readonly { ruleId: string; bindings: unknown }[] }
+  const rules = await compileFixture<Record<string, (input: LiveEvalInput) => Trace>>(
+    source,
+    "rules",
+  )
+  const { bundle } = live
+  for (const run of [
+    (name: string, input: LiveEvalInput) => bundle.evaluateRuleset(name, input),
+    (name: string, input: LiveEvalInput) => rules[`evalRule_${name}WithTrace`]!(input),
+  ]) {
+    const some = { _adt: "Option", _tag: "Some" }
+    const ok = { _adt: "Result", _tag: "Ok" }
+    const log: string[] = []
+    function watch(shape: typeof some, value: unknown) {
+      const field = shape._tag === "Err" ? "error" : "value"
+      const obj = {
+        ...shape,
+        get [field]() {
+          log.push("read " + shape._tag)
+          return value
+        },
+      }
+      return new Proxy(obj, {
+        getOwnPropertyDescriptor(target, key) {
+          if (key === field) log.push(shape._tag + "." + field)
+          return Reflect.getOwnPropertyDescriptor(target, key)
+        },
+      })
+    }
+    for (const opt of [some, Object.assign(Object.create({ value: 7 }), some)]) {
+      const input = { context: {}, event: { type: "GO", opt, reply: { ...ok, value: opt } } }
+      expect(run("nested", input).value).toBe(false)
+      expect(run("read", input).value).toBe(-1)
+    }
+    const opt = watch(some, undefined)
+    const reply = watch(ok, opt)
+    const input = { context: {}, event: { type: "GO", opt, reply } }
+    expect(run("nested", input)).toMatchObject({
+      value: true,
+      matchedArms: [{ ruleId: "nested#0" }],
+    })
+    expect.soft(log.splice(0)).toEqual(["Ok.value", "read Ok", "Some.value"])
+    const trace = run("read", input)
+    expect(trace.value).toBeUndefined()
+    expect(trace.matchedArms[0]?.bindings).toStrictEqual({ n: undefined })
+    expect.soft(log.splice(0)).toEqual(["Some.value", "read Some"])
+
+    const err = watch({ _adt: "Result", _tag: "Err" }, "denied")
+    const event = {
+      type: "GO",
+      opt,
+      get reply() {
+        log.push("reply")
+        return err
+      },
+    }
+    expect(run("simple", { context: {}, event }).value).toBe(true)
+    event.opt = { _adt: "Option", _tag: "None" }
+    expect(run("simple", { context: {}, event }).value).toBe(true)
+    expect(log).toEqual(["reply", "Err.error"])
+  }
+})
+
 test.each([
   ["", "Option<Option<number>>", "Option.Some(Option.Some(x))", "Option", "Some", "Option"],
   [

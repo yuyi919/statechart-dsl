@@ -300,7 +300,7 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
         },
         on: {
           CANCEL: (
-            { context, event }: { context: $PaymentCheckContext; event: { type: "CANCEL" } & {} },
+            { context, event }: { context: $PaymentCheckContext; event: { type: "CANCEL" } },
             enqueue: $Enqueue,
           ) => {
             return { target: "#PaymentCheck.Cancelled" }
@@ -329,13 +329,11 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
                 const $read = /*#__PURE__*/ $patternReads()
                 if (
                   $matchTag($decision, $new$Result.isOk, $read, "Ok", "Result") &&
-                  globalThis.Object.hasOwn($decision, "value") &&
                   globalThis.Object.hasOwn($decision, "value")
                 ) {
                   const $child0 = $read($decision, "value")
                   if (
                     $matchTag($child0, $new$Option.isSome, $read, "Some", "Option") &&
-                    globalThis.Object.hasOwn($child0, "value") &&
                     globalThis.Object.hasOwn($child0, "value")
                   ) {
                     const $child1 = $read($child0, "value")
@@ -355,7 +353,6 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
                 const $read = /*#__PURE__*/ $patternReads()
                 if (
                   $matchTag($decision, $new$Result.isOk, $read, "Ok", "Result") &&
-                  globalThis.Object.hasOwn($decision, "value") &&
                   globalThis.Object.hasOwn($decision, "value")
                 ) {
                   const $child0 = $read($decision, "value")
@@ -368,7 +365,6 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
                 const $read = /*#__PURE__*/ $patternReads()
                 if (
                   $matchTag($decision, $new$Result.isErr, $read, "Err", "Result") &&
-                  globalThis.Object.hasOwn($decision, "error") &&
                   globalThis.Object.hasOwn($decision, "error")
                 ) {
                   const $child0 = $read($decision, "error")
@@ -428,7 +424,7 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
       Waiting: {
         on: {
           CANCEL: (
-            { context, event }: { context: $PaymentCheckContext; event: { type: "CANCEL" } & {} },
+            { context, event }: { context: $PaymentCheckContext; event: { type: "CANCEL" } },
             enqueue: $Enqueue,
           ) => {
             return { target: "#PaymentCheck.Cancelled" }

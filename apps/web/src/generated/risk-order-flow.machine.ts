@@ -41,9 +41,9 @@ function $numericResult(value: unknown, at: string): unknown {
   return typeof value === "number" ? $finite(value, at) : value
 }
 
-type $Trace<T, A, F> = {
+type $Trace<T, A, F, S extends string = "first" | "sum" | "max" | "collect"> = {
   ruleset: string
-  strategy: "first" | "sum" | "max" | "collect"
+  strategy: S
   facts: F
   value: T
   matchedArms: readonly $Arm<A>[]
@@ -184,10 +184,7 @@ type $RiskOrderFlowContext = {
 }
 type $RiskOrderFlowRuleInput = {
   context: $RiskOrderFlowContext
-  event:
-    | ({ type: "SUBMIT" } & { money: Money })
-    | ({ type: "APPROVE" } & {})
-    | ({ type: "CANCEL" } & {})
+  event: ({ type: "SUBMIT" } & { money: Money }) | { type: "APPROVE" } | { type: "CANCEL" }
 }
 export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
   function computeFacts({ context, event }: $RiskOrderFlowRuleInput) {
@@ -220,26 +217,23 @@ export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
         ],
       }
     }
-    {
-      const $subject = $field(context, "risk")
-      if (($subject as unknown) === "bypass") {
-        const $result: Decision = $numericResult(
-          $new$Decision.Approve,
-          "line 41, offset 933 (evaluateOrder#1)",
-        )
-        return {
-          ...$base,
-          value: $result,
-          matchedArms: [
-            {
-              armIndex: 1,
-              ruleId: "evaluateOrder#1",
-              wildcard: false,
-              bindings: {},
-              result: $result,
-            },
-          ],
-        }
+    if (($field(context, "risk") as unknown) === "bypass") {
+      const $result: Decision = $numericResult(
+        $new$Decision.Approve,
+        "line 41, offset 933 (evaluateOrder#1)",
+      )
+      return {
+        ...$base,
+        value: $result,
+        matchedArms: [
+          {
+            armIndex: 1,
+            ruleId: "evaluateOrder#1",
+            wildcard: false,
+            bindings: {},
+            result: $result,
+          },
+        ],
       }
     }
     {
@@ -437,13 +431,13 @@ function $configRiskOrderFlow<$R0, $R1>(impl: $RiskOrderFlowImplementations<$R0,
       awaitingApproval: {
         on: {
           APPROVE: (
-            { context, event }: { context: $RiskOrderFlowContext; event: { type: "APPROVE" } & {} },
+            { context, event }: { context: $RiskOrderFlowContext; event: { type: "APPROVE" } },
             enqueue: $Enqueue,
           ) => {
             return { target: "#RiskOrderFlow.charging" }
           },
           CANCEL: (
-            { context, event }: { context: $RiskOrderFlowContext; event: { type: "CANCEL" } & {} },
+            { context, event }: { context: $RiskOrderFlowContext; event: { type: "CANCEL" } },
             enqueue: $Enqueue,
           ) => {
             return { target: "#RiskOrderFlow.rejected" }
@@ -453,7 +447,7 @@ function $configRiskOrderFlow<$R0, $R1>(impl: $RiskOrderFlowImplementations<$R0,
       charging: {
         on: {
           CANCEL: (
-            { context, event }: { context: $RiskOrderFlowContext; event: { type: "CANCEL" } & {} },
+            { context, event }: { context: $RiskOrderFlowContext; event: { type: "CANCEL" } },
             enqueue: $Enqueue,
           ) => {
             return { target: "#RiskOrderFlow.rejected" }

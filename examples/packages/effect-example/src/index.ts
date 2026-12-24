@@ -150,13 +150,11 @@ function $configCheckout<$R0>(impl: $CheckoutImplementations<$R0>) {
     states: {
       ready: {
         on: {
-          PAY: (
-            { context, event }: { context: $CheckoutContext, event: { type: "PAY" } & {} },
-            enqueue: $Enqueue
-          ) => {
-            enqueue(impl.actions.log, { context, event })
-            return { target: "#Checkout.charging" }
-          }
+          PAY: ({ context, event }: { context: $CheckoutContext, event: { type: "PAY" } }, enqueue: $Enqueue) =>
+            {
+              enqueue(impl.actions.log, { context, event })
+              return { target: "#Checkout.charging" }
+            }
         }
       },
       charging: {
@@ -178,13 +176,13 @@ function $configCheckout<$R0>(impl: $CheckoutImplementations<$R0>) {
         }],
         on: {
           SWITCH: (
-            { context, event }: { context: $CheckoutContext, event: { type: "SWITCH" } & {} },
+            { context, event }: { context: $CheckoutContext, event: { type: "SWITCH" } },
             enqueue: $Enqueue
           ) => {
             return { target: "#Checkout.retry" }
           },
           CANCEL: (
-            { context, event }: { context: $CheckoutContext, event: { type: "CANCEL" } & {} },
+            { context, event }: { context: $CheckoutContext, event: { type: "CANCEL" } },
             enqueue: $Enqueue
           ) => {
             return { target: "#Checkout.cancelled" }
@@ -210,7 +208,7 @@ function $configCheckout<$R0>(impl: $CheckoutImplementations<$R0>) {
         }],
         on: {
           CANCEL: (
-            { context, event }: { context: $CheckoutContext, event: { type: "CANCEL" } & {} },
+            { context, event }: { context: $CheckoutContext, event: { type: "CANCEL" } },
             enqueue: $Enqueue
           ) => {
             return { target: "#Checkout.cancelled" }

@@ -163,7 +163,10 @@ const ${id} = ${read}(${ref}, "${key}")`)
                   ? decl.params[i]?.name
                   : "value")
           if (!key) unsupported(machine, "pattern argument " + p.name)
-          checks.push(`globalThis.Object.hasOwn(${ref}, "${key}")`)
+          // Builtins check their payload in isSome/isOk/isErr or beside
+          // $matchTag above. Other tags alone do not guarantee an own field.
+          if (!builtin || builtin.payload?.field !== key)
+            checks.push(`globalThis.Object.hasOwn(${ref}, "${key}")`)
           child(arg.pattern, ref, key)
         })
       }
@@ -291,6 +294,28 @@ function ruleExpressions(machine: MachineIR, types: TypeDeclIR[], scope?: RuleSc
     return `(${expression} as unknown)`
   }
 
+  // A single predicate needs neither an arm scope nor a temporary subject.
+  // A builtin tag also checks its payload, so a wildcard needs no read.
+  function simpleTest(expr: Extract<RuleExprIR, { kind: "is" }>, b: Bindings) {
+    if (expr.where) return
+    const p = expr.pattern
+    if (p.kind === "literal")
+      return `(${comparisonOperand(read(expr.subject, b))} === ${JSON.stringify(p.value)})`
+    if (p.kind !== "constructor") return
+    // Preserve the visible typeof proof for stable facts in later conjuncts.
+    if (["string", "number", "boolean"].includes(p.name))
+      return `typeof ${read(expr.subject, b)} === "${p.name}"`
+    const [name, tag] = p.name.split(".")
+    if (!name || !tag) return
+    if (
+      p.args.length &&
+      (!builtinVariant(p.name) || p.args.some((a) => a.pattern.kind !== "wildcard"))
+    )
+      return
+    const subject = read(expr.subject, b)
+    return `${constructorName(name, machine)}.is${tag}(${subject})`
+  }
+
   function match(
     expr: Extract<RuleExprIR, { kind: "is" }>,
     bindings: Bindings,
@@ -319,18 +344,10 @@ ${check}
       case "value":
         return `globalThis.Boolean(${read(expr.subject, b)})`
       case "is":
-        // A fact is captured once. Keep typeof visible to the TS checker
-        // when the next term uses the very same value in a constructor.
-        if (
-          !expr.where &&
-          expr.subject.kind === "path" &&
-          /^facts\.[^.]+$/.test(expr.subject.path) &&
-          !b.has("facts") &&
-          expr.pattern.kind === "constructor" &&
-          ["string", "number", "boolean"].includes(expr.pattern.name)
+        return (
+          simpleTest(expr, b) ??
+          `(() => { ${match(expr, b, () => "return true")} ${alwaysMatches(expr) ? "" : "return false"} })()`
         )
-          return `typeof ${read(expr.subject, b)} === "${expr.pattern.name}"`
-        return `(() => { ${match(expr, b, () => "return true")} ${alwaysMatches(expr) ? "" : "return false"} })()`
       case "compare": {
         const left = read(expr.subject, b),
           right = read(expr.right, b),
@@ -341,7 +358,7 @@ ${check}
     }
   }
 
-  return { read, condition, match, guardedPattern }
+  return { read, condition, match, simpleTest, guardedPattern }
 }
 
 type RenderEdge = (edge: EdgeIR, bindings: Bindings) => string
@@ -547,7 +564,7 @@ return { ${factObject} }
       const { condition: when, result, source } = arms[i]!
       const ruleId = rule.name + "#" + i
       const at = JSON.stringify(numericLocation(source, ruleId))
-      const { read, match, condition } = ruleExpressions(machine, types, {
+      const { read, match, simpleTest, condition } = ruleExpressions(machine, types, {
         kind: "rule",
         ruleId,
         at: numericLocation(source, ruleId),
@@ -577,7 +594,10 @@ return { ${factObject} }
         )
         return lines.join("\n")
       }
-      if (when?.kind === "is") return match(when, empty, hit)
+      if (when?.kind === "is") {
+        const test = simpleTest(when, empty)
+        return test ? `if (${test}) { ${hit(empty)} }` : match(when, empty, hit)
+      }
       if (!when) return `${first ? "" : "if (!$matched.length) "}{ ${hit(empty)} }`
       return `if (${condition(when, empty)}) { ${hit(empty)} }`
     }
@@ -589,9 +609,8 @@ return { ${factObject} }
     if (first && stop < 0)
       checks.push(`throw new globalThis.Error("Non-exhaustive ruleset: ${rule.name}")`)
     // A new count rule must not widen the strategy union on other public rules.
-    const trace = `$Trace<${resultType}, ${item}, globalThis.ReturnType<typeof computeFacts${project ? "<$E>" : ""}>>`
-    const traceType =
-      strategy === "count" ? `globalThis.Omit<${trace}, "strategy"> & { strategy: "count" }` : trace
+    const factType = `globalThis.ReturnType<typeof computeFacts${project ? "<$E>" : ""}>`
+    const traceType = `$Trace<${resultType}, ${item}, ${factType}${strategy === "count" ? ', "count"' : ""}>`
     return `function ${fn}WithTrace${generic}({context,event}: ${parameter}): ${traceType} {
 const facts = computeFacts({context,event})
 const $base = { ruleset: "${rule.name}", strategy: "${strategy}", facts } as const
@@ -653,7 +672,7 @@ function $required(value:unknown,label:string):unknown {
       : ""
   const helpers = ir.machines.some((m) => m.rulesets.length || m.facts.length)
     ? `
-type $Trace<T,A,F> = { ruleset: string, strategy: "first"|"sum"|"max"|"collect", facts: F, value: T, matchedArms: readonly $Arm<A>[] }
+type $Trace<T,A,F,S extends string = "first"|"sum"|"max"|"collect"> = { ruleset: string, strategy: S, facts: F, value: T, matchedArms: readonly $Arm<A>[] }
 type $Arm<T> = { armIndex: number, ruleId: string, wildcard: boolean, bindings: globalThis.Record<string, unknown>, result: T }
 `
     : ""

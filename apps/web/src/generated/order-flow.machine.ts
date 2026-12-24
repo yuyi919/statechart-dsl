@@ -101,13 +101,13 @@ function $configOrderFlow<$R0, $R1, $R2, $R3>(impl: $OrderFlowImplementations<$R
       awaitingApproval: {
         on: {
           APPROVE: (
-            { context, event }: { context: $OrderFlowContext; event: { type: "APPROVE" } & {} },
+            { context, event }: { context: $OrderFlowContext; event: { type: "APPROVE" } },
             enqueue: $Enqueue,
           ) => {
             return { target: "#OrderFlow.charging" }
           },
           CANCEL: (
-            { context, event }: { context: $OrderFlowContext; event: { type: "CANCEL" } & {} },
+            { context, event }: { context: $OrderFlowContext; event: { type: "CANCEL" } },
             enqueue: $Enqueue,
           ) => {
             return { target: "#OrderFlow.cancelled" }
@@ -172,7 +172,7 @@ function $configOrderFlow<$R0, $R1, $R2, $R3>(impl: $OrderFlowImplementations<$R
         },
         on: {
           CANCEL: (
-            { context, event }: { context: $OrderFlowContext; event: { type: "CANCEL" } & {} },
+            { context, event }: { context: $OrderFlowContext; event: { type: "CANCEL" } },
             enqueue: $Enqueue,
           ) => {
             return { target: "#OrderFlow.cancelled" }

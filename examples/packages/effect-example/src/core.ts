@@ -45,9 +45,9 @@ function $numericResult(value: unknown, at: string): unknown {
   return typeof value === "number" ? $finite(value, at) : value
 }
 
-type $Trace<T,A,F> = {
+type $Trace<T,A,F,S extends string = "first"|"sum"|"max"|"collect"> = {
   ruleset: string,
-  strategy: "first"|"sum"|"max"|"collect",
+  strategy: S,
   facts: F,
   value: T,
   matchedArms: readonly $Arm<A>[]
@@ -164,7 +164,7 @@ function $match$PaymentDeclined(v: unknown, read: globalThis.ReturnType<typeof $
 declare const $brand$Timeout: unique symbol
 export type Timeout = { readonly [$brand$Timeout]: true; readonly _tag: "Timeout" }
 export const Timeout = /*#__PURE__*/ globalThis.Object.assign(
-  (): Timeout => ({ _tag: "Timeout",  } as Timeout),
+  (): Timeout => ({ _tag: "Timeout" } as Timeout),
   {
     is: (v: unknown): v is Timeout => $is$Timeout(v)
   }
@@ -177,8 +177,7 @@ type $PaymentFlowContext = { receipt: string }
 type $CheckoutContext = { result: string }
 type $CheckoutRuleInput = {
   context: $CheckoutContext,
-  event: ({ type: "PAY" } & {}) | ({ type: "SWITCH" } & {}) |
-    ({ type: "CANCEL" } & {})
+  event: { type: "PAY" } | { type: "SWITCH" } | { type: "CANCEL" }
 }
 export const rulesCheckout = /*#__PURE__*/ (
   () => {

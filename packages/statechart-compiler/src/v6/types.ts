@@ -69,12 +69,14 @@ export function declaration(t: TypeDeclIR, machine?: MachineIR) {
   if (t.kind === "type") return `${prefix}type ${name} = ${type(t.type)}`
   const brand = `$brand$${name}`
   const base = `readonly [${brand}]: true`
+  function payload(params: ParamIR[]) {
+    return params.map((p, i) => `, [${JSON.stringify(p.name)}]: $arg${i}`).join("")
+  }
   let shape: string, factory: string
   if (t.kind === "error") {
     shape = `{ ${base}; readonly _tag: "${t.name}"${t.params.map((p) => `; readonly ${p.name}: ${type(p.type)}`).join("")} }`
     const args = t.params.map((p, i) => `$arg${i}: ${type(p.type)}`)
-    const values = t.params.map((p, i) => `[${JSON.stringify(p.name)}]: $arg${i}`)
-    factory = `/*#__PURE__*/ globalThis.Object.assign((${args.join(", ")}): ${name} => ({ _tag: "${t.name}", ${values.join(", ")} } as ${name}), {
+    factory = `/*#__PURE__*/ globalThis.Object.assign((${args.join(", ")}): ${name} => ({ _tag: "${t.name}"${payload(t.params)} } as ${name}), {
    is: (v: unknown): v is ${name} => $is$${name}(v)
  })`
   } else if (t.kind !== "data") {
@@ -94,9 +96,8 @@ export function declaration(t: TypeDeclIR, machine?: MachineIR) {
       const tag = `"${v.name}"`
       const variant = `globalThis.Extract<${name}, { _tag: ${tag} }>`
       const args = v.params.map((p, i) => `$arg${i}: ${type(p.type)}`)
-      const values = v.params.map((p, i) => `[${JSON.stringify(p.name)}]: $arg${i}`)
       const fn = args.length ? `(${args.join(", ")}) => ` : ""
-      return `[${tag}]: ${fn}({ _adt: "${t.name}", _tag: ${tag}, ${values.join(", ")} } as ${variant}),
+      return `[${tag}]: ${fn}({ _adt: "${t.name}", _tag: ${tag}${payload(v.params)} } as ${variant}),
  is${v.name}: (v: unknown): v is ${variant} => typeof v === "object" && v !== null && "_adt" in v && v._adt === "${t.name}" && "_tag" in v && v._tag === ${tag}`
     })
     factory = `{\n${variants.join(",\n")}\n} as const`
@@ -331,8 +332,13 @@ export function typedValue(
   return value(expr, machine, machine, bindings, options)
 }
 
+export function eventType(event: MachineIR["events"][number], machine: MachineIR) {
+  const tag = `{ type: "${event.name}" }`
+  return event.params.length ? `${tag} & ${fields(event.params, machine)}` : tag
+}
+
 export function eventUnion(events: MachineIR["events"], machine: MachineIR) {
-  return events.map((e) => `({ type: "${e.name}" } & ${fields(e.params, machine)})`).join(" | ")
+  return events.map((event) => eventType(event, machine)).join(" | ")
 }
 
 export function enqueueType(machine: MachineIR) {

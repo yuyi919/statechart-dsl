@@ -34,7 +34,7 @@ function $configCheckoutFlow(impl: $CheckoutFlowImplementations) {
                     {
                       context,
                       event,
-                    }: { context: $CheckoutFlowContext; event: { type: "PAY_OK" } & {} },
+                    }: { context: $CheckoutFlowContext; event: { type: "PAY_OK" } },
                     enqueue: $Enqueue,
                   ) => {
                     return { target: "#CheckoutFlow.active.payment.paid" }
@@ -55,7 +55,7 @@ function $configCheckoutFlow(impl: $CheckoutFlowImplementations) {
                     {
                       context,
                       event,
-                    }: { context: $CheckoutFlowContext; event: { type: "SHIP_OK" } & {} },
+                    }: { context: $CheckoutFlowContext; event: { type: "SHIP_OK" } },
                     enqueue: $Enqueue,
                   ) => {
                     return { target: "#CheckoutFlow.active.shipping.shipped" }
