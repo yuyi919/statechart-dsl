@@ -3,6 +3,7 @@ import { compileFixture } from "./compile-fixture.js"
 import { EmptyFileSystem } from "langium"
 import { parseHelper } from "langium/test"
 import { expect, test } from "vite-plus/test"
+import { emitPackageRules } from "../src/v6/rules.js"
 import {
   compileMachineToXState,
   compileModuleIR,
@@ -27,6 +28,50 @@ error Timeout
 error Declined(reason: string, code: number)
 type Failure = Declined | Timeout
 `
+
+test("flat nominal guards validate own fields in order without a cycle or read cache", async () => {
+  const source = `type Reason = string
+    error Timeout
+    error Declined(reason: Reason, code: number)
+    machine Gate {
+      events { CHECK(err: unknown) }
+      ruleset late -> boolean { event.err is Timeout() => true _ => false }
+    }`
+  const { model, errors } = await parse(source)
+  expect(errors).toEqual([])
+  const { core, imports } = emitPackageRules(compileModuleIR(model))
+  type Guard = { is: (value: unknown) => boolean }
+  const { Timeout, Declined } = await compileFixture<{ Timeout: Guard; Declined: Guard }>(source)
+  const timeout = { _tag: "Timeout" }
+  expect(Timeout.is(timeout)).toBe(true)
+  expect(Timeout.is(Object.create(timeout))).toBe(false)
+  expect(Timeout.is(Object.assign(Object.create({ _adt: undefined }), timeout))).toBe(false)
+  expect(Timeout.is({ ...timeout, _adt: undefined })).toBe(false)
+  const reads: string[] = []
+  const error = {
+    get _tag() {
+      reads.push("tag")
+      return "Declined"
+    },
+    get reason(): unknown {
+      reads.push("reason")
+      return "limit"
+    },
+    get code() {
+      reads.push("code")
+      return 403
+    },
+  }
+  expect(Declined.is(error)).toBe(true)
+  expect(reads.splice(0)).toEqual(["tag", "reason", "code"])
+  Object.defineProperty(error, "reason", { value: 42 })
+  expect(Declined.is(error)).toBe(false)
+  expect(reads).toEqual(["tag"])
+  expect(core + imports).not.toMatch(
+    /new globalThis\.(?:Map|WeakMap|Set)\b|\$patternReads|\$field: unknown/,
+  )
+})
+
 test("errors have their own module and machine IR and keep contextual identifiers", async () => {
   const { model, errors } = await parse(
     declarations +

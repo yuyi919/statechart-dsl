@@ -138,41 +138,29 @@ function $patternReads() {
 }
 function $is$MissingClue(
   v: unknown,
-  read = /*#__PURE__*/ $patternReads(),
-  active = /*#__PURE__*/ new globalThis.Map<string, globalThis.Set<unknown>>(),
-): boolean {
-  const path = active.get("MissingClue") ?? /*#__PURE__*/ new globalThis.Set<unknown>()
-  if (path.has(v)) return true
-  active.set("MissingClue", path)
-  path.add(v)
-  const result =
+  read: (obj: object, key: string) => unknown = globalThis.Reflect.get,
+): v is MissingClue {
+  return (
     typeof v === "object" &&
     v !== null &&
     !("_adt" in v) &&
     globalThis.Object.hasOwn(v, "_tag") &&
-    (($field: unknown) => $field === "MissingClue")(read(v, "_tag")) &&
+    read(v, "_tag") === "MissingClue" &&
     globalThis.Object.hasOwn(v, "instruction") &&
-    (($field: unknown) => typeof $field === "string")(read(v, "instruction"))
-  path.delete(v)
-  return result
+    typeof read(v, "instruction") === "string"
+  )
 }
 function $is$StaticNoise(
   v: unknown,
-  read = /*#__PURE__*/ $patternReads(),
-  active = /*#__PURE__*/ new globalThis.Map<string, globalThis.Set<unknown>>(),
-): boolean {
-  const path = active.get("StaticNoise") ?? /*#__PURE__*/ new globalThis.Set<unknown>()
-  if (path.has(v)) return true
-  active.set("StaticNoise", path)
-  path.add(v)
-  const result =
+  read: (obj: object, key: string) => unknown = globalThis.Reflect.get,
+): v is StaticNoise {
+  return (
     typeof v === "object" &&
     v !== null &&
     !("_adt" in v) &&
     globalThis.Object.hasOwn(v, "_tag") &&
-    (($field: unknown) => $field === "StaticNoise")(read(v, "_tag"))
-  path.delete(v)
-  return result
+    read(v, "_tag") === "StaticNoise"
+  )
 }
 declare const $brand$MissingClue: unique symbol
 export type MissingClue = {
@@ -187,12 +175,6 @@ export const MissingClue = /*#__PURE__*/ globalThis.Object.assign(
   },
 )
 const $new$MissingClue = MissingClue
-function $match$MissingClue(
-  v: unknown,
-  read: globalThis.ReturnType<typeof $patternReads>,
-): v is MissingClue {
-  return $is$MissingClue(v, read)
-}
 declare const $brand$StaticNoise: unique symbol
 export type StaticNoise = { readonly [$brand$StaticNoise]: true; readonly _tag: "StaticNoise" }
 export const StaticNoise = /*#__PURE__*/ globalThis.Object.assign(
@@ -202,12 +184,6 @@ export const StaticNoise = /*#__PURE__*/ globalThis.Object.assign(
   },
 )
 const $new$StaticNoise = StaticNoise
-function $match$StaticNoise(
-  v: unknown,
-  read: globalThis.ReturnType<typeof $patternReads>,
-): v is StaticNoise {
-  return $is$StaticNoise(v, read)
-}
 export type RadioError = MissingClue | StaticNoise
 declare const $brand$Discovery: unique symbol
 export type Discovery =
@@ -1061,7 +1037,7 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
                 ) {
                   const $child0 = $read($decision, "error")
                   if (
-                    $match$MissingClue($child0, $read) &&
+                    $is$MissingClue($child0, $read) &&
                     globalThis.Object.hasOwn($child0, "instruction")
                   ) {
                     const $child1 = $read($child0, "instruction")
@@ -1084,7 +1060,7 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
                   globalThis.Object.hasOwn($decision, "error")
                 ) {
                   const $child0 = $read($decision, "error")
-                  if ($match$StaticNoise($child0, $read)) {
+                  if ($is$StaticNoise($child0, $read)) {
                     return {
                       target: "#FogHarbor.Radio",
                       context: {

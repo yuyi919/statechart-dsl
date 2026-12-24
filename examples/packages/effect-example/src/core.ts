@@ -90,60 +90,18 @@ export const Option = /*#__PURE__*/ globalThis.Object.freeze(
   } as const
 )
 const $new$Option = Option
-function $matchTag<T>(
-  v: unknown,
-  _guard: (v: unknown) => v is T,
-  read: globalThis.ReturnType<typeof $patternReads>,
-  tag: string,
-  owner?: string
-): v is T {
-  return typeof v === "object" && v !== null && "_tag" in v &&
-    read(v,"_tag") === tag &&
-    (owner === undefined ? !("_adt" in v) : "_adt" in v && read(v,"_adt") === owner)
-}
-function $patternReads() {
-  const cache = /*#__PURE__*/ new globalThis.WeakMap<object, globalThis.Map<string, unknown>>()
-  return function read<T extends object,K extends string>(obj:T,key:K): K extends keyof T ? T[K] : unknown {
-    let fields = cache.get(obj)
-    if (!fields) cache.set(obj, (fields = /*#__PURE__*/ new globalThis.Map<string, unknown>()))
-    if (!fields.has(key)) fields.set(key, globalThis.Reflect.get(obj,key))
-    return fields.get(key) as K extends keyof T ? T[K] : unknown
-  }
-}
-function $is$PaymentDeclined(
-  v: unknown,
-  read = /*#__PURE__*/ $patternReads(),
-  active = /*#__PURE__*/ new globalThis.Map<string, globalThis.Set<unknown>>()
-): boolean {
-  const path = active.get("PaymentDeclined") ?? /*#__PURE__*/ new globalThis.Set<unknown>()
-  if (path.has(v)) return true
-  active.set("PaymentDeclined", path)
-  path.add(v)
-  const result = (
+function $is$PaymentDeclined(v: unknown, read: (obj: object, key: string) => unknown = globalThis.Reflect.get): v is PaymentDeclined {
+  return (
     typeof v === "object" && v !== null && !("_adt" in v) && globalThis.Object.hasOwn(v, "_tag") &&
-      (($field: unknown) => $field === "PaymentDeclined")(read(v, "_tag")) &&
-      globalThis.Object.hasOwn(v, "reason") && (($field: unknown) => typeof $field === "string")(
-        read(v, "reason")
-      )
+      read(v, "_tag") === "PaymentDeclined" && globalThis.Object.hasOwn(v, "reason") &&
+      typeof read(v, "reason") === "string"
   )
-  path.delete(v)
-  return result
 }
-function $is$Timeout(
-  v: unknown,
-  read = /*#__PURE__*/ $patternReads(),
-  active = /*#__PURE__*/ new globalThis.Map<string, globalThis.Set<unknown>>()
-): boolean {
-  const path = active.get("Timeout") ?? /*#__PURE__*/ new globalThis.Set<unknown>()
-  if (path.has(v)) return true
-  active.set("Timeout", path)
-  path.add(v)
-  const result = (
+function $is$Timeout(v: unknown, read: (obj: object, key: string) => unknown = globalThis.Reflect.get): v is Timeout {
+  return (
     typeof v === "object" && v !== null && !("_adt" in v) && globalThis.Object.hasOwn(v, "_tag") &&
-      (($field: unknown) => $field === "Timeout")(read(v, "_tag"))
+      read(v, "_tag") === "Timeout"
   )
-  path.delete(v)
-  return result
 }
 declare const $brand$PaymentDeclined: unique symbol
 export type PaymentDeclined = {
@@ -158,9 +116,6 @@ export const PaymentDeclined = /*#__PURE__*/ globalThis.Object.assign(
   }
 )
 const $new$PaymentDeclined = PaymentDeclined
-function $match$PaymentDeclined(v: unknown, read: globalThis.ReturnType<typeof $patternReads>): v is PaymentDeclined {
-  return $is$PaymentDeclined(v, read)
-}
 declare const $brand$Timeout: unique symbol
 export type Timeout = { readonly [$brand$Timeout]: true; readonly _tag: "Timeout" }
 export const Timeout = /*#__PURE__*/ globalThis.Object.assign(
@@ -170,9 +125,6 @@ export const Timeout = /*#__PURE__*/ globalThis.Object.assign(
   }
 )
 const $new$Timeout = Timeout
-function $match$Timeout(v: unknown, read: globalThis.ReturnType<typeof $patternReads>): v is Timeout {
-  return $is$Timeout(v, read)
-}
 type $PaymentFlowContext = { receipt: string }
 type $CheckoutContext = { result: string }
 type $CheckoutRuleInput = {
@@ -258,10 +210,8 @@ export {
   type $PaymentFlowContext,
   type $CheckoutContext,
   type $LookupContext,
-  $patternReads,
-  $matchTag,
-  $match$PaymentDeclined,
+  $is$PaymentDeclined,
   $new$PaymentDeclined,
-  $match$Timeout,
+  $is$Timeout,
   $new$Timeout
 }

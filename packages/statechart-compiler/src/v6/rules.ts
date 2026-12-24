@@ -35,9 +35,18 @@ import {
 
 // A nested shape can inspect a payload before binding it. Share the
 // per-arm read cache even when there is no nominal error guard.
-function nestedPattern(p: PatternIR): boolean {
+function sharesReads(p: PatternIR, machine: MachineIR, types: TypeDeclIR[]): boolean {
   const children = p.kind === "record" ? p.fields : p.kind === "constructor" ? p.args : []
-  return children.some(({ pattern }) => pattern.kind === "constructor" || pattern.kind === "record")
+  if (children.some(({ pattern }) => pattern.kind === "constructor" || pattern.kind === "record"))
+    return true
+  // An error checks its fields before matching literals or binding payloads.
+  // Wildcards need no second read, so the guard can manage its own cache.
+  return (
+    p.kind === "constructor" &&
+    p.args.some((a) => a.pattern.kind !== "wildcard") &&
+    (machine.types.find((t) => t.name === p.name) ?? types.find((t) => t.name === p.name))?.kind ===
+      "error"
+  )
 }
 
 function someRouteArm(state: StateIR, test: (arm: MatchArmIR) => boolean): boolean {
@@ -49,28 +58,30 @@ function someRouteArm(state: StateIR, test: (arm: MatchArmIR) => boolean): boole
   )
 }
 
-function hasNestedPatterns(ir: ModuleIR): boolean {
-  function condition(expr: RuleExprIR): boolean {
-    switch (expr.kind) {
-      case "is":
-        return nestedPattern(expr.pattern) || !!(expr.where && condition(expr.where))
-      case "not":
-        return condition(expr.operand)
-      case "and":
-      case "or":
-        return condition(expr.left) || condition(expr.right)
-      default:
-        return false
+function hasPatternReads(ir: ModuleIR): boolean {
+  return ir.machines.some((m) => {
+    function arm({ pattern, where }: Pick<MatchArmIR, "pattern" | "where">): boolean {
+      return sharesReads(pattern, m, ir.types) || !!(where && condition(where))
     }
-  }
-  const nestedArm = (arm: MatchArmIR) =>
-    nestedPattern(arm.pattern) || !!(arm.where && condition(arm.where))
-  return ir.machines.some(
-    (m) =>
+    function condition(expr: RuleExprIR): boolean {
+      switch (expr.kind) {
+        case "is":
+          return arm(expr)
+        case "not":
+          return condition(expr.operand)
+        case "and":
+        case "or":
+          return condition(expr.left) || condition(expr.right)
+        default:
+          return false
+      }
+    }
+    return (
       m.facts.some((f) => condition(f.expr)) ||
       m.rulesets.some((r) => r.arms.some((a) => a.condition && condition(a.condition))) ||
-      m.states.some((state) => someRouteArm(state, nestedArm)),
-  )
+      m.states.some((state) => someRouteArm(state, arm))
+    )
+  })
 }
 
 // Both rule conditions and transition arms use this matcher. Bind only after
@@ -88,11 +99,7 @@ function pattern(
   const bindings = new Map<string, string>()
   const locals: string[] = []
   const read = prefix + "read"
-  const needsReads =
-    nestedPattern(pat) ||
-    (pat.kind === "constructor" &&
-      (machine.types.find((t) => t.name === pat.name) ?? types.find((t) => t.name === pat.name))
-        ?.kind === "error")
+  const needsReads = sharesReads(pat, machine, types)
   const steps: string[] = []
   function child(p: PatternIR, ref: string, key: string): void {
     if (p.kind === "wildcard") return
@@ -139,7 +146,7 @@ const ${id} = ${read}(${ref}, "${key}")`)
         if (!builtin && !variant && decl?.kind !== "newtype" && decl?.kind !== "error")
           unsupported(machine, "pattern " + p.name)
         if (decl?.kind === "error") {
-          checks.push(`$match$${typeName(name, machine)}(${ref}, ${read})`)
+          checks.push(`$is$${typeName(name, machine)}(${ref}${needsReads ? ", " + read : ""})`)
         } else {
           const guard = `${constructorName(name, machine)}.is${tag ?? ""}`
           // Preserve the generated predicate's narrowing while reusing any
@@ -642,7 +649,12 @@ export const rules${name}: {
   }`
 }
 
-export function emitRules(ir: ModuleIR, hasChildren: boolean, numeric = numericHelpers(ir)) {
+export function emitRules(
+  ir: ModuleIR,
+  hasChildren: boolean,
+  numeric = numericHelpers(ir),
+  sharedReads = hasPatternReads(ir),
+) {
   const required =
     numeric.arithmetic ||
     hasChildren ||
@@ -680,7 +692,7 @@ type $Arm<T> = { armIndex: number, ruleId: string, wildcard: boolean, bindings: 
     required + numeric.source,
     helpers,
     ...(ir.builtins ?? []).map(builtinDeclaration),
-    ...emitErrorGuards(ir, hasNestedPatterns(ir)),
+    ...emitErrorGuards(ir, sharedReads),
     ...ir.types.map((t) => declaration(t)),
     ...ir.machines.map((m) => emitMachineRules(m, ir.types)),
   ].join("\n")
@@ -742,10 +754,7 @@ export function emitPackageRules(ir: ModuleIR) {
     const name = typeName(type.name, machine)
     const list = machine ? internal : visible
     list.push(type.kind === "type" ? "type " + name : name)
-    if (type.kind === "error") {
-      if (!internal.includes("$patternReads")) internal.push("$patternReads", "$matchTag")
-      internal.push("$match$" + name)
-    }
+    if (type.kind === "error") internal.push("$is$" + name)
     if (type.kind !== "type") internal.push(constructorName(type.name, machine))
   }
   const factories = new Set<string>()
@@ -770,12 +779,12 @@ export function emitPackageRules(ir: ModuleIR) {
       aliases.push(type.name)
     } else add(type)
   }
-  if (!internal.includes("$patternReads") && hasNestedPatterns(ir))
-    internal.push("$patternReads", "$matchTag")
+  const sharedReads = hasPatternReads(ir)
+  if (sharedReads) internal.push("$patternReads", "$matchTag")
   return {
     core:
       machineHelpers(hasChildren, true) +
-      emitRules(ir, true, numeric) +
+      emitRules(ir, true, numeric, sharedReads) +
       "\nexport { " +
       internal.join(", ") +
       " }\n",

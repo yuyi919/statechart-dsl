@@ -110,41 +110,29 @@ function $patternReads() {
 }
 function $is$LookupError(
   v: unknown,
-  read = /*#__PURE__*/ $patternReads(),
-  active = /*#__PURE__*/ new globalThis.Map<string, globalThis.Set<unknown>>(),
-): boolean {
-  const path = active.get("LookupError") ?? /*#__PURE__*/ new globalThis.Set<unknown>()
-  if (path.has(v)) return true
-  active.set("LookupError", path)
-  path.add(v)
-  const result =
+  read: (obj: object, key: string) => unknown = globalThis.Reflect.get,
+): v is LookupError {
+  return (
     typeof v === "object" &&
     v !== null &&
     !("_adt" in v) &&
     globalThis.Object.hasOwn(v, "_tag") &&
-    (($field: unknown) => $field === "LookupError")(read(v, "_tag"))
-  path.delete(v)
-  return result
+    read(v, "_tag") === "LookupError"
+  )
 }
 function $is$Declined(
   v: unknown,
-  read = /*#__PURE__*/ $patternReads(),
-  active = /*#__PURE__*/ new globalThis.Map<string, globalThis.Set<unknown>>(),
-): boolean {
-  const path = active.get("Declined") ?? /*#__PURE__*/ new globalThis.Set<unknown>()
-  if (path.has(v)) return true
-  active.set("Declined", path)
-  path.add(v)
-  const result =
+  read: (obj: object, key: string) => unknown = globalThis.Reflect.get,
+): v is Declined {
+  return (
     typeof v === "object" &&
     v !== null &&
     !("_adt" in v) &&
     globalThis.Object.hasOwn(v, "_tag") &&
-    (($field: unknown) => $field === "Declined")(read(v, "_tag")) &&
+    read(v, "_tag") === "Declined" &&
     globalThis.Object.hasOwn(v, "reason") &&
-    (($field: unknown) => typeof $field === "string")(read(v, "reason"))
-  path.delete(v)
-  return result
+    typeof read(v, "reason") === "string"
+  )
 }
 declare const $brand$LookupError: unique symbol
 export type LookupError = { readonly [$brand$LookupError]: true; readonly _tag: "LookupError" }
@@ -155,12 +143,6 @@ export const LookupError = /*#__PURE__*/ globalThis.Object.assign(
   },
 )
 const $new$LookupError = LookupError
-function $match$LookupError(
-  v: unknown,
-  read: globalThis.ReturnType<typeof $patternReads>,
-): v is LookupError {
-  return $is$LookupError(v, read)
-}
 declare const $brand$Declined: unique symbol
 export type Declined = {
   readonly [$brand$Declined]: true
@@ -174,12 +156,6 @@ export const Declined = /*#__PURE__*/ globalThis.Object.assign(
   },
 )
 const $new$Declined = Declined
-function $match$Declined(
-  v: unknown,
-  read: globalThis.ReturnType<typeof $patternReads>,
-): v is Declined {
-  return $is$Declined(v, read)
-}
 export type Reply = Result<Option<string>, Declined>
 type $PaymentCheckContext = {
   orderId: string
@@ -368,10 +344,7 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
                   globalThis.Object.hasOwn($decision, "error")
                 ) {
                   const $child0 = $read($decision, "error")
-                  if (
-                    $match$Declined($child0, $read) &&
-                    globalThis.Object.hasOwn($child0, "reason")
-                  ) {
+                  if ($is$Declined($child0, $read) && globalThis.Object.hasOwn($child0, "reason")) {
                     const $child1 = $read($child0, "reason")
                     {
                       const $binding$why = $child1

@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { createRequire } from "node:module"
 import { join } from "node:path"
 import { assert, expect, test } from "vite-plus/test"
 import { RuleStepLimitError, loadLiveRules, type LiveEvalInput } from "../src/browser.js"
@@ -7,6 +8,7 @@ import { loadDocuments } from "../src/cli/cli-util.js"
 import { compileModuleIR } from "../src/ir/lower.js"
 import { emitSource } from "../src/v6/emit.js"
 import { compileFixture } from "./compile-fixture.js"
+import { compileDualFixture } from "./dual-fixture.js"
 
 const collections = `
 error Mixed(xs: number[] | string[])
@@ -244,6 +246,59 @@ test("error patterns bind the verified value once per arm in live and v6", async
     }
   }
 })
+
+test("live, Pure and Effect share leaf reads and check fields after a mutual cycle", async ({
+  onTestFinished,
+}) => {
+  const model = `error Leaf(code: number)
+    error Head(next: Tail, leaf: Leaf)
+    error Tail(back: Head | null, details: Leaf[])
+    machine Probe {
+      events { GO(error: unknown) }
+      ruleset inspect -> number { event.error is Head(leaf: Leaf(n)) => n _ => -1 }
+    }`
+  const live = await loadLiveRules(model)
+  assert(live.ok, JSON.stringify(live.diagnostics))
+  const dest = await compileDualFixture(model, onTestFinished)
+  const generated = ["index", "effect"].map(
+    (name) =>
+      createRequire(import.meta.url)(join(dest, "src", name + ".js")).rulesProbe
+        .evalRule_inspectWithTrace as (input: LiveEvalInput) => unknown,
+  )
+  for (const run of [
+    (input: LiveEvalInput) => live.bundle.evaluateRuleset("inspect", input),
+    ...generated,
+  ]) {
+    let reads = 0
+    const leaf = {
+      _tag: "Leaf",
+      get code() {
+        reads++
+        return 7
+      },
+    }
+    const tail: { _tag: string; back: unknown; details: unknown[] } = {
+      _tag: "Tail",
+      back: null,
+      details: [leaf],
+    }
+    const error = { _tag: "Head", next: tail, leaf }
+    tail.back = error
+    const input = { context: {}, event: { type: "GO", error } }
+    expect(run(input)).toMatchObject({
+      value: 7,
+      matchedArms: [{ ruleId: "inspect#0", bindings: { n: 7 }, result: 7 }],
+    })
+    expect(reads).toBe(1)
+    const miss = { value: -1, matchedArms: [{ ruleId: "inspect#1", bindings: {}, result: -1 }] }
+    tail.details.push({ _tag: "Leaf", code: "bad" })
+    expect(run(input)).toMatchObject(miss)
+    expect(reads).toBe(2)
+    tail.details = []
+    tail.back = tail
+    expect(run(input)).toMatchObject(miss)
+  }
+}, 30000)
 
 test("live error guards stop reading payload elements at the step limit", async () => {
   const live = await loadLiveRules(getterSource, { maxSteps: 30 })
