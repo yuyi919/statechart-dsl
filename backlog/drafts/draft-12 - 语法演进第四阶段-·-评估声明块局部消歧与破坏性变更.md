@@ -4,6 +4,7 @@ title: 语法演进第四阶段 · 评估声明块局部消歧与破坏性变更
 status: Draft
 assignee: []
 created_date: '2026-12-23T10:07:17Z'
+updated_date: '2026-12-24T16:09:32Z'
 labels:
   - dsl
   - syntax
@@ -34,3 +35,9 @@ dependencies: []
 
 用旧语料对照语法树、引用、诊断和迁移后的可读性，覆盖跨文件类型增删。以 CLI、LSP、浏览器零 `eval`、Pure / Effect 的结果、依赖、规则证据及 Actor 生命周期为准。无法保留合法名称、出现漏报或静默改义时，保留现状并记录最小反例。采纳前各写短 ADR，明确迁移期、定位诊断和回滚方式，按影响同步手册、TextMate、VS Code、示例、提示词与独立 Skill。
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+TASK-71（640ff2c → 588040f）。Q12 有可见类型时 20/20 份终稿均采用三块 actions，实际调用顺序正确。固定对照复现可见类型改变 fails 的解析，以及 log requires Audit, record 被读成单动作请求两个服务。拆块后两版的 IR 都是两个动作。Q04 旧提示词首稿 5/5 在 query 声明和 invoke 两处加了空括号，两版均拒绝，仅去掉这两对括号即通过。新版提示词已有贴近的例子，宜先补局部诊断。Q02 两版均有意保留 max 空命中，增加 _ => 0 会新增一条命中记录。暂无证据支持扩大保留字或强制兜底。详见 docs/discussions/2026-12-24-syntax-blind-trial.md。
+<!-- SECTION:NOTES:END -->
