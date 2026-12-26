@@ -4,7 +4,7 @@ title: 在 outline 展示逐槽位契约并明确 Pure 与 Effect 的接线边�
 status: Done
 assignee: []
 created_date: '2026-12-23T09:33:48Z'
-updated_date: '2026-12-26T17:00:08Z'
+updated_date: '2026-12-26T18:36:33Z'
 labels:
   - dsl
   - cli
@@ -61,6 +61,8 @@ TypeScript 严格检查 Pure 拒绝值不受约束、成功值受约束，Effect
 pnpm run build:packages、verify（34/34，111 个文件 1134 项，格式、lint 和类型无告警）通过。配置版 CLI、浏览器零 eval 与 AOT 共 12 组证据一致。固定、配置两版四种 Actor 实测 237 个场景、各 732 步结果相同。
 
 复核 3d2c164 后，验收第 1 项在 Readonly<Promise<string>> 上仍有反例。DRAFT-25 记录摘要与生成签名差异、TS2322 和正确接线实测，尚未修复。
+
+DRAFT-25 已转 TASK-90。5b42dd3 在 outline 中为可能隐藏 thenable 的泛型保留 Awaited，Readonly<Promise<string>> 的成功值与真实 Pure、Effect 接线一致。
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-22T07:34:42Z'
-updated_date: '2026-12-26T17:00:07Z'
+updated_date: '2026-12-26T18:36:31Z'
 labels:
   - xstate-v6
   - phase-4
@@ -43,6 +43,8 @@ ordinal: 51000
 交叉审查备忘：扩展 write-package.ts 生成 ./effect 时，同步拆出 ./rules 子路径并更新 packedExports 校验。以隔离消费验证 ./rules 的 JS 和声明均无 XState 和 Effect 依赖。
 
 复核 3d2c164 时发现顶层启动器配错可被 onError 转成普通业务结果。DRAFT-23 保留 Lookup 与 Checkout 双入口对照及待裁定范围。原有父子机组合检查不覆盖顶层启动器。
+
+DRAFT-23 已转 TASK-89。8380f02、839b208 与 ADR 0018 补齐已知的根机误接防线。实测 Lookup 和 Checkout 的错误启动进入 Actor 错误通道，正常 Effect 子机、恢复与取消保留。上游类型仍允许混用启动器。
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

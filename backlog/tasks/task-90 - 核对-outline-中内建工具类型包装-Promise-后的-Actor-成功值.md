@@ -1,10 +1,10 @@
 ---
 id: TASK-90
 title: 核对 outline 中内建工具类型包装 Promise 后的 Actor 成功值
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-26T16:59:36Z'
-updated_date: '2026-12-26T18:08:14Z'
+updated_date: '2026-12-26T18:38:26Z'
 labels:
   - tooling
   - contracts
@@ -33,9 +33,9 @@ TASK-87 验收第 1 项的边界反例，基线 `3d2c164`。[手册](../../docs/
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 保留 returnType 声明，工具类型遮蔽的 thenable 成功值按生成的 Awaited 语义展示。
-- [ ] #2 核对直接与嵌套 Promise、别名、联合、普通值与数组等边界，CLI、浏览器和 MCP 报告一致。
-- [ ] #3 真实双入口执行与严格类型正反例验证，更新绑定手册。
+- [x] #1 保留 returnType 声明，工具类型遮蔽的 thenable 成功值按生成的 Awaited 语义展示。
+- [x] #2 核对直接与嵌套 Promise、别名、联合、普通值与数组等边界，CLI、浏览器和 MCP 报告一致。
+- [x] #3 真实双入口执行与严格类型正反例验证，更新绑定手册。
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -43,3 +43,17 @@ TASK-87 验收第 1 项的边界反例，基线 `3d2c164`。[手册](../../docs/
 <!-- SECTION:PLAN:BEGIN -->
 承接 DRAFT-25。先锁定 Readonly 反例，对照 v6 输出和内建类型表实现保守的展示逻辑。不改变模型值语义，验证用户能按成功槽正确绑定。
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+5b42dd3。对照 Readonly<Promise<string>>，旧报告的 success 未等待。新报告保留 returnType，以 Awaited<Readonly<Promise<string>>> 标注成功值。矩阵覆盖 PromiseLike、嵌套 Promise、别名、联合、工具类型、容器与 Newtype。CLI、禁动态代码生成的浏览器包和 stdio MCP 读取同一个 scripts/effect-pkg/awaited.sc。隔离安装的 Pure 和 Effect 严格类型正反例通过，两台真实 Actor 均输出 ok。
+
+839b208 通过 pnpm run build:packages、pnpm run verify（115 文件、1187 测试）和 node scripts/check-generated.mjs。[Ubuntu 与 Windows CI](https://github.com/yuyi919/statechart-dsl/actions/runs/51990788575) 均通过。
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+工具摘要与生成签名对齐。数组和 ADT 不递归等待内部成员，现有安全简写保留。
+<!-- SECTION:FINAL_SUMMARY:END -->

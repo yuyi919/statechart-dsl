@@ -1,10 +1,10 @@
 ---
 id: TASK-91
 title: 区分纯声明文件的静态校验与规则求值所需的机器
-status: In Progress
+status: Done
 assignee: []
 created_date: '2026-12-26T16:59:37Z'
-updated_date: '2026-12-26T18:08:14Z'
+updated_date: '2026-12-26T18:38:27Z'
 labels:
   - validation
   - mcp
@@ -33,9 +33,9 @@ TASK-4.3、TASK-22、TASK-77，基线 `3d2c164`。[文法](../../packages/statec
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 浏览器和 MCP 的静态校验与 CLI 对齐，纯类型、服务文件无机器时返回 machineName: null，明确空白与注释的行为。
-- [ ] #2 仍报告实际错误，保留首个机器名称、告警、诊断范围和只读结果。求值与绘图继续要求机器。
-- [ ] #3 用真实样例、stdio MCP 和禁用动态字符串代码执行的隔离入口验收，更新用户说明。
+- [x] #1 浏览器和 MCP 的静态校验与 CLI 对齐，纯类型、服务文件无机器时返回 machineName: null，明确空白与注释的行为。
+- [x] #2 仍报告实际错误，保留首个机器名称、告警、诊断范围和只读结果。求值与绘图继续要求机器。
+- [x] #3 用真实样例、stdio MCP 和禁用动态字符串代码执行的隔离入口验收，更新用户说明。
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -43,3 +43,17 @@ TASK-4.3、TASK-22、TASK-77，基线 `3d2c164`。[文法](../../packages/statec
 <!-- SECTION:PLAN:BEGIN -->
 承接 DRAFT-26。对照 CLI、outline 与加载器建立失败用例，静态校验复用纯解析校验路径，检查调用方及文档。
 <!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+94065eb。CLI、浏览器及 MCP 的校验复用 validationReport。对照类型、服务、空白与注释，均允许 machineName 为 null。真实 examples/models/werewolf/types.sc 通过隔离浏览器包和 stdio MCP，后者与 CLI 报告逐项一致。type Bad = Typo 仍在 1:12–1:16 报 unknown-type，告警计数、首机名称和只读结果保留。绘图与规则求值仍拒绝无机器输入。
+
+839b208 通过 pnpm run build:packages、pnpm run verify（115 文件、1187 测试）和 node scripts/check-generated.mjs。[Ubuntu 与 Windows CI](https://github.com/yuyi919/statechart-dsl/actions/runs/51990788575) 均通过。
+<!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+静态校验不再装载规则运行时。浏览器与 MCP 仍以传入的自包含文本为边界，同目录文件由 CLI 解析。
+<!-- SECTION:FINAL_SUMMARY:END -->

@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-24T17:34:53Z'
-updated_date: '2026-12-26T17:00:09Z'
+updated_date: '2026-12-26T18:36:34Z'
 labels:
   - compiler
   - runtime
@@ -48,6 +48,8 @@ ordinal: 84000
 09d615d 拆分前先固定加载和并发行为。构建抛错、语法错误与成功各路径均从同一服务释放临时文档，四次加载目录互异。更新队列失败后可继续，maxHistory=1 会淘汰旧项，回滚保持版本计数，排队更新拿到下一版。真实包禁动态执行重放 FogHarbor 32 种线索组合，固定时间的轨迹、推理事实、顺序和步数预算与基线一致。browser 的公开 JS 与类型转出清单保持一致，运行时子图没有新增环，外部导入仍为 langium 和 langium/lsp。
 
 3d2c164 的跨入口复核见 DRAFT-26。仅有类型或服务的独立源码通过 CLI 及 outline，浏览器和 MCP 的 validate 仍沿用求值加载器的机器要求。源自既有边界，未归因于拆分。
+
+DRAFT-26 已转 TASK-91。94065eb 将浏览器和 MCP 静态校验从求值加载器分出，与 CLI 共用报告。独立声明的 machineName 为 null，规则求值仍需要机器。
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
