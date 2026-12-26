@@ -5,6 +5,7 @@ import { AstUtils, EmptyFileSystem } from "langium"
 import { loadWASM } from "vscode-textmate/wasm"
 import { afterAll, assert, expect, test } from "vite-plus/test"
 import { createStatechartServices } from "../src/index.js"
+import { isVariantDecl } from "../src/language/generated/ast.js"
 import { tokens } from "../src/language/symbol-links.js"
 
 const root = resolve(import.meta.dirname, "../../..")
@@ -49,6 +50,7 @@ test("TextMate colors names across the example corpus independently of semantic 
     ["ErrorDecl", "entity.name.type"],
     ["DataDecl", "entity.name.type.enum"],
     ["VariantDecl", "entity.name.type.variant"],
+    ["NullValue", "variable.other.constant.ts"],
     ["EventDecl", "variable.other.event"],
     ["FieldDecl", "variable.object.property"],
     ["RecordField", "variable.other.constant.ts"],
@@ -68,12 +70,11 @@ test("TextMate colors names across the example corpus independently of semantic 
     expect(parserErrors, file).toEqual([])
     const ranges = tokenize(source)
     for (const node of AstUtils.streamAllContents(value)) {
-      const role =
-        node.$containerProperty === "refinements"
-          ? "variable.object.property"
-          : roles.get(node.$type)
+      let role = roles.get(node.$type)
+      if (node.$containerProperty === "refinements") role = "variable.object.property"
+      if (isVariantDecl(node) && !node.params.length) role = "variable.other.constant.ts"
       if (!role) continue
-      const [leaf] = tokens(node, "name")
+      const [leaf] = tokens(node, node.$type === "NullValue" ? "isNull" : "name")
       assert(leaf)
       const { line, character } = leaf.range.start
       const key = `${line}:${character}:${leaf.text}`
@@ -108,7 +109,7 @@ Desk {
     ["3:34:Declined", "entity.name.type"],
     ["5:0:Stage", "entity.name.type.enum"],
     ["6:2:open", "entity.name.type.variant"],
-    ["7:2:done", "entity.name.type.variant"],
+    ["7:2:done", "variable.other.constant.ts"],
     ["10:0:Desk", "entity.name.type.class"],
     ["11:2:output", "keyword.control"],
     ["12:16:output", "variable.parameter"],
@@ -120,13 +121,13 @@ Desk {
 
 test("TextMate separates roots, fields, type patterns and value constructors without the LSP", () => {
   const source = `data Stage { Empty Ready(item: Item) }
-type Item = { price: number }
+type Item = { price: number, memo?: string | null }
 machine Desk {
   input { seed: Item }
   context { row: Item = input.seed status: Stage = Stage.Empty }
   events { SHOW(item: Item) }
   delays { pause }
-  facts { flag = ctx.row.price > 0 }
+  facts { flag = ctx.row.price > 0 blank = ctx.row.memo is null reset = Option.None }
   ruleset next -> Stage {
     ctx.status is Stage.Ready(x) where facts.flag => Stage.Ready(x)
     | _ => Stage.Empty
@@ -156,7 +157,7 @@ machine Desk {
   has("SHOW(^item", "variable.parameter")
   has("= ^input.seed", "keyword.control")
   has("= input.^seed", "variable.parameter")
-  has("= ^ctx.row", "keyword.control")
+  has("= ^ctx.row.price", "keyword.control")
   has("ctx.^row.price", "variable.object.property")
   has("ctx.row.^price", "variable.other.constant.ts")
   has("where ^facts.flag", "keyword.control")
@@ -164,8 +165,12 @@ machine Desk {
   has("after ^pause", "variable.other.constant.ts")
   has("is Stage.^Ready", "entity.name.type.variant")
   has("=> Stage.^Ready", "entity.name.function")
-  has("= Stage.^Empty", "entity.name.function")
-  has("| Stage.^Empty", "entity.name.type.variant")
+  has("Stage { ^Empty", "variable.other.constant.ts")
+  has("= Stage.^Empty", "variable.other.constant.ts")
+  has("| Stage.^Empty", "variable.other.constant.ts")
+  has("string | ^null", "variable.other.constant.ts")
+  has("is ^null", "variable.other.constant.ts")
+  has("Option.^None", "variable.other.constant.ts")
   has("| Stage.^Ready", "entity.name.type.variant")
   has("=> Flow.^Pending", "entity.name.namespace")
   has("assign { ^status", "variable.object.property")
@@ -238,7 +243,7 @@ data Status { complete }`)
   expect(ranges.get("1:8:Next")).toBe("entity.name.type.class.statechart")
   expect(ranges.get("2:18:log")).not.toBe("entity.name.type.statechart")
   expect(ranges.get("3:12:error")).toBe("variable.object.property.statechart")
-  expect(ranges.get("5:14:complete")).toBe("entity.name.type.variant.statechart")
+  expect(ranges.get("5:14:complete")).toBe("variable.other.constant.ts.statechart")
 })
 
 test("nested payloads, strings and comments do not leak variant scopes", () => {
@@ -252,9 +257,9 @@ machine Desk {
 }`)
   expect(ranges.get("0:5:stage")).toBe("entity.name.type.enum.statechart")
   expect(ranges.get("1:2:ready")).toBe("entity.name.type.variant.statechart")
-  expect(ranges.get("3:11:count")).toBe("entity.name.type.variant.statechart")
+  expect(ranges.get("3:11:count")).toBe("variable.other.constant.ts.statechart")
   expect(ranges.get("5:8:Desk")).toBe("entity.name.type.class.statechart")
   expect(
     [...ranges.values()].filter((scope) => scope === "entity.name.type.variant.statechart"),
-  ).toHaveLength(2)
+  ).toHaveLength(1)
 })

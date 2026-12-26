@@ -85,8 +85,11 @@ export type RiskLevel =
       readonly _tag: "High"
       readonly score: number
     }
-export const RiskLevel = {
-  ["Low"]: { _adt: "RiskLevel", _tag: "Low" } as globalThis.Extract<RiskLevel, { _tag: "Low" }>,
+export const RiskLevel = /*#__PURE__*/ globalThis.Object.freeze({
+  ["Low"]: /*#__PURE__*/ globalThis.Object.freeze({
+    _adt: "RiskLevel",
+    _tag: "Low",
+  } as globalThis.Extract<RiskLevel, { _tag: "Low" }>),
   isLow: (v: unknown): v is globalThis.Extract<RiskLevel, { _tag: "Low" }> =>
     typeof v === "object" &&
     v !== null &&
@@ -118,7 +121,7 @@ export const RiskLevel = {
     v._adt === "RiskLevel" &&
     "_tag" in v &&
     v._tag === "High",
-} as const
+} as const)
 const $new$RiskLevel = RiskLevel
 declare const $brand$Decision: unique symbol
 export type Decision =
@@ -135,11 +138,11 @@ export type Decision =
       readonly _tag: "Reject"
       readonly reason: string
     }
-export const Decision = {
-  ["Approve"]: { _adt: "Decision", _tag: "Approve" } as globalThis.Extract<
-    Decision,
-    { _tag: "Approve" }
-  >,
+export const Decision = /*#__PURE__*/ globalThis.Object.freeze({
+  ["Approve"]: /*#__PURE__*/ globalThis.Object.freeze({
+    _adt: "Decision",
+    _tag: "Approve",
+  } as globalThis.Extract<Decision, { _tag: "Approve" }>),
   isApprove: (v: unknown): v is globalThis.Extract<Decision, { _tag: "Approve" }> =>
     typeof v === "object" &&
     v !== null &&
@@ -171,7 +174,7 @@ export const Decision = {
     v._adt === "Decision" &&
     "_tag" in v &&
     v._tag === "Reject",
-} as const
+} as const)
 const $new$Decision = Decision
 export type Currency = "CNY" | "USD" | "JPY"
 export type Money = { amount: number; currency: Currency }

@@ -142,6 +142,7 @@ machine Stats {
 
 ### 查询结果与名义错误
 
+- 无参变体写作 `Mood.Calm`、`Option.None`，不加括号。同一生成模块或同一规则包里，每次读取都是同一个冻结常量，`==` 按引用比较。对宿主传入、JSON 还原或其他模块创建的值，用 `ctx.mood is Mood.Calm` 检查变体。带参变体和 `Timeout()` 等错误构造器每次调用都创建新值。
 - `Option<T>` 用 `Option.Some(x)` 表示查到值，`Option.None` 表示查无记录。`Option.Some(0)` 仍是命中。可省字段 `note?: string`、必填可空字段 `note: string | null` 和 `Option<string>` 含义不同，不能自动互转。
 - `Result<T, E>` 用 `Result.Ok(value)` 或 `Result.Err(error)` 返回业务结果。可嵌套为 `Promise<Result<Option<number>, PaymentError>>`。内建构造器需写全名。旧模型需将自定义的 `data Result` 改为 `data PaymentResult` 等，同步更新对应的类型引用、构造器、匹配模式和宿主导入。
 - `error PaymentDeclined(reason: string)` 声明名义错误。`PaymentDeclined("limit")` 产生 `{ _tag: "PaymentDeclined", reason: "limit" }`，没有 `_adt`。可用 `type PaymentError = PaymentDeclined | Timeout` 合并多个错误。机内声明仅供内部使用，公开的 Actor 失败类型和机器输出所涉及的错误都应放在文件顶层，包括经别名或容器引用的错误。

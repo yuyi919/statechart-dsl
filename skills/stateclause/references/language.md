@@ -32,6 +32,7 @@ Put shared declarations before the first machine. Use `services { Shipping Audit
 `type` gives a type expression an alias. For example, `type TicketId = string` accepts an ordinary string. Struct and Union describe the shape of the expression on the right. Use `type` for both in source.
 
 - **ADT** (algebraic data type). `data Route { Queue Escalate(score: number) }` declares a nonempty set of unique variants. Write `Route.Queue` or `Route.Escalate(80)`. Values carry `_adt`, `_tag` and named payload fields.
+  A nullary variant such as `Route.Queue` or `Option.None` is a frozen constant within one module or rule bundle. Test host or deserialized values with `is Route.Queue`. A JSON copy has a different identity under `==`.
 - **Newtype**. `newtype UserId = string` wraps a value with a distinct identity. Construct `UserId("u1")` and match `UserId(id)`. Its runtime fields are `_tag` and `value`.
 - **Struct** (record). `type Row = { id: UserId, note?: string, }` groups comma-separated fields with an optional trailing comma. Keep field names unique and avoid `_adt` and `_tag` in Structs and error payloads.
 - **Union**. Separate alternatives with `|` as in `type Problem = Denied | Timeout` or `type Priority = "high" | "low" | 0 | false | null`. The leading `|` is optional. Use parentheses to group the element Union before array suffixes, as in `type Batch = (string | number)[][]`.

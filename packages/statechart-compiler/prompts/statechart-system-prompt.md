@@ -577,6 +577,7 @@ machine OrderCheck {
 
 - In a Struct, `note?: string` may be absent, `note: string | null` must be present but may be null, and `note: Option<string>` requires `Option.Some(x)` or `Option.None`. There is no implicit conversion between these forms.
 - `Option.Some(0)` is a hit. `Option.None` is a miss. A missing required payload throws. Use `Option<number | undefined>` if `Option.Some` must carry a possibly missing number.
+- Nullary ADT variants such as `Option.None` are constants within one module or rule bundle. Omit parentheses. For host or JSON values use `is Option.None` instead of testing reference identity with `==`. A zero-argument error still needs `Timeout()`.
 - Only `first` (including the default) permits `-> T fails E`. It means `-> Result<T, E>`. Return a complete Result on every arm. There is no implicit wrapping. A plain `first` signature `-> T` returns `T` directly. Use explicit Result for `collect`. A returned `Result.Err` is a normal match. A successful actor returning it goes to `onDone`.
 - Declare nominal `error` types at module scope if public signatures use them, even indirectly through aliases or containers. Their values have `_tag` and the declared fields, with no `_adt`.
 - Qualify built-in constructors. Match all cases, including nested payloads. With `error Timeout` in scope, `Result.Err(Timeout)` binds any error. An unused binding is an Error. Write `Result.Err(Timeout())` to match only timeout or `Result.Err(_)` to ignore the payload. A read binding warns. Rename it and its uses, e.g. `Result.Err(problem)`.

@@ -93,11 +93,11 @@ export type StimulusTone =
       readonly _tag: "Harsh"
       readonly severity: number
     }
-export const StimulusTone = {
-  ["Neutral"]: { _adt: "StimulusTone", _tag: "Neutral" } as globalThis.Extract<
-    StimulusTone,
-    { _tag: "Neutral" }
-  >,
+export const StimulusTone = /*#__PURE__*/ globalThis.Object.freeze({
+  ["Neutral"]: /*#__PURE__*/ globalThis.Object.freeze({
+    _adt: "StimulusTone",
+    _tag: "Neutral",
+  } as globalThis.Extract<StimulusTone, { _tag: "Neutral" }>),
   isNeutral: (v: unknown): v is globalThis.Extract<StimulusTone, { _tag: "Neutral" }> =>
     typeof v === "object" &&
     v !== null &&
@@ -129,7 +129,7 @@ export const StimulusTone = {
     v._adt === "StimulusTone" &&
     "_tag" in v &&
     v._tag === "Harsh",
-} as const
+} as const)
 const $new$StimulusTone = StimulusTone
 declare const $brand$EmotionTrigger: unique symbol
 export type EmotionTrigger =
@@ -157,11 +157,11 @@ export type EmotionTrigger =
       readonly _tag: "Hostility"
       readonly reason: string
     }
-export const EmotionTrigger = {
-  ["Calm"]: { _adt: "EmotionTrigger", _tag: "Calm" } as globalThis.Extract<
-    EmotionTrigger,
-    { _tag: "Calm" }
-  >,
+export const EmotionTrigger = /*#__PURE__*/ globalThis.Object.freeze({
+  ["Calm"]: /*#__PURE__*/ globalThis.Object.freeze({
+    _adt: "EmotionTrigger",
+    _tag: "Calm",
+  } as globalThis.Extract<EmotionTrigger, { _tag: "Calm" }>),
   isCalm: (v: unknown): v is globalThis.Extract<EmotionTrigger, { _tag: "Calm" }> =>
     typeof v === "object" &&
     v !== null &&
@@ -207,7 +207,7 @@ export const EmotionTrigger = {
     v._adt === "EmotionTrigger" &&
     "_tag" in v &&
     v._tag === "Hostility",
-} as const
+} as const)
 const $new$EmotionTrigger = EmotionTrigger
 type $EmotionIntakeEngineContext = {
   speaker: SpeakerId

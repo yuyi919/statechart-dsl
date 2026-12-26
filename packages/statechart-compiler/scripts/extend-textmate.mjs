@@ -121,7 +121,7 @@ grammar.repository.pattern = {
       end: `\\)|${recover}`,
       patterns: bindings,
     },
-    { match: qualified, captures: { 1: owner, 2: member } },
+    { match: qualified, captures: { 1: owner, 2: constant } },
     { begin: "\\{", end: endBlock, patterns: bindings },
     { ...type, match: "\\b(?:string|number|boolean)\\b" },
   ],
@@ -129,10 +129,12 @@ grammar.repository.pattern = {
 const stop = "(?=\\b(?:where|and|or|machine)\\b|=>|[|)}]|\\b\\w+\\s*=(?![=>]))"
 grammar.repository.names = {
   patterns: [
+    { ...constant, match: "\\bnull\\b" },
     block("data", "entity.name.type.enum", [
       comments,
       parens,
-      { ...member, match: `\\b${word}\\b` },
+      { ...member, match: `\\b${word}(?=\\s*\\()` },
+      { ...constant, match: `\\b${word}\\b` },
     ]),
     block("machine", "entity.name.type.class", [
       { ...keyword, match: "\\boutput(?=\\s*:)" },
@@ -214,7 +216,7 @@ grammar.repository.names = {
     root("event|facts", constant),
     {
       match: `\\b([A-Z][A-Za-z_0-9]*)\\s*\\.\\s*(${word})\\b`,
-      captures: { 1: owner, 2: call },
+      captures: { 1: owner, 2: constant },
     },
     { ...call, match: `\\b(?!(?:and|or|not|where|output)\\b)${word}(?=\\s*\\()` },
     { match: `\\.\\s*(${word})\\b`, captures: { 1: constant } },

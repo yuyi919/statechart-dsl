@@ -87,11 +87,14 @@ export function declaration(t: TypeDeclIR, machine?: MachineIR) {
       const tag = `"${v.name}"`
       const variant = `globalThis.Extract<${name}, { _tag: ${tag} }>`
       const args = v.params.map((p, i) => `$arg${i}: ${type(p.type)}`)
-      const fn = args.length ? `(${args.join(", ")}) => ` : ""
+      const fn = args.length ? `(${args.join(", ")}) => ` : "/*#__PURE__*/ globalThis.Object.freeze"
       return `[${tag}]: ${fn}({ _adt: "${t.name}", _tag: ${tag}${payload(v.params)} } as ${variant}),
  is${v.name}: (v: unknown): v is ${variant} => typeof v === "object" && v !== null && "_adt" in v && v._adt === "${t.name}" && "_tag" in v && v._tag === ${tag}`
     })
     factory = `{\n${variants.join(",\n")}\n} as const`
+    // Protect both the shared value and its slot, just like Option.None.
+    if (t.variants.some((v) => !v.params.length))
+      factory = `/*#__PURE__*/ globalThis.Object.freeze(${factory})`
   }
   return `declare const ${brand}: unique symbol
 ${prefix}type ${name} = ${shape}

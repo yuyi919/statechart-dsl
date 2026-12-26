@@ -162,7 +162,7 @@
               "name": "entity.name.type.enum.statechart"
             },
             "2": {
-              "name": "entity.name.type.variant.statechart"
+              "name": "variable.other.constant.ts.statechart"
             }
           }
         },
@@ -202,6 +202,10 @@
     "names": {
       "patterns": [
         {
+          "name": "variable.other.constant.ts.statechart",
+          "match": "\\bnull\\b"
+        },
+        {
           "begin": "\\bdata\\b",
           "beginCaptures": {
             "0": {
@@ -225,6 +229,10 @@
                 },
                 {
                   "name": "entity.name.type.variant.statechart",
+                  "match": "\\b[A-Za-z_][A-Za-z_0-9]*(?=\\s*\\()"
+                },
+                {
+                  "name": "variable.other.constant.ts.statechart",
                   "match": "\\b[A-Za-z_][A-Za-z_0-9]*\\b"
                 }
               ]
@@ -794,7 +802,7 @@
               "name": "entity.name.type.enum.statechart"
             },
             "2": {
-              "name": "entity.name.function.statechart"
+              "name": "variable.other.constant.ts.statechart"
             }
           }
         },

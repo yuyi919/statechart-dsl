@@ -174,7 +174,7 @@ machine count {
   has("machine ^count", "count", "class", "declaration")
   has("context { ^sum", "sum", "property", "declaration")
   has("sum: ^Tone", "Tone", "enum")
-  has("Tone.^max", "max", "function")
+  has("Tone.^max", "max", "enumMember", "readonly")
   has("guards { ^failure", "failure", "function", "declaration")
   has("[^failure]", "failure", "function")
   has("string> ^failure", "failure", "keyword", "deprecated")
@@ -219,9 +219,9 @@ test("payload parameters become readonly fields when read or destructured", asyn
   has("^memo?:", "memo", "property", "declaration", "readonly")
   has("Refused(^reason", "reason", "parameter", "declaration")
   has("data ^Stage", "Stage", "enum", "declaration")
-  has("{ ^empty", "empty", "type", "declaration")
+  has("{ ^empty", "empty", "enumMember", "declaration", "readonly")
   has("^Ready(item: Item)", "Ready", "type", "declaration")
-  has("Item) ^count", "count", "type", "declaration")
+  has("Item) ^count", "count", "enumMember", "declaration", "readonly")
   has("Ready(^item: Item)", "item", "parameter", "declaration")
   has("machine ^Desk", "Desk", "class", "declaration")
   has("SHOW(^pick", "pick", "parameter", "declaration")
@@ -229,7 +229,7 @@ test("payload parameters become readonly fields when read or destructured", asyn
   has("event.^pick", "pick", "property", "readonly")
   has("Stage.Ready(^item", "item", "property", "readonly")
   has("row.^price", "price", "property", "readonly")
-  has("Stage.^count", "count", "function")
+  has("Stage.^count", "count", "enumMember", "readonly")
 })
 
 test("groups, path tails and parameter fields use exact UTF-16 ranges", async () => {
@@ -385,9 +385,9 @@ machine Bot {
   has("where ^ctx", "ctx", "variable", "readonly")
   has("=> stage.^ready", "ready", "function")
   has("=> stage.ready(^Id", "Id", "function")
-  has("=> stage.^open", "open", "function")
-  has("Option.^None is", "None", "function", "defaultLibrary")
-  has("is Option.^None", "None", "type", "defaultLibrary")
+  has("=> stage.^open", "open", "enumMember", "readonly")
+  has("Option.^None is", "None", "enumMember", "readonly", "defaultLibrary")
+  has("is Option.^None", "None", "enumMember", "readonly", "defaultLibrary")
   has("^Timeout() is", "Timeout", "function")
   has("is ^Timeout()", "Timeout", "type")
 })
@@ -409,10 +409,36 @@ machine Demo {
   has("Item = ^input.item", "input", "keyword")
   has("ctx.^input.seed", "input", "property")
   has("=> ^input.Empty", "input", "enum")
-  has("=> input.^Empty", "Empty", "function")
+  has("=> input.^Empty", "Empty", "enumMember", "readonly")
   has("=> ^input.ready(input", "input", "enum")
   has("ready(^input.seed", "input", "variable", "readonly")
   has("ready(input.^seed", "seed", "property", "readonly")
+})
+
+test("null and linked nullary variants are constants across files, patterns and values", async () => {
+  const { highlight } = await open(
+    `machine Desk {
+    context { empty: stage | null = null }
+    facts { missing = ctx.empty is null }
+    ruleset pick -> stage {
+      ctx.empty is stage. /* tag */ empty => stage.empty
+      | ctx.empty is stage.Ready(x) => stage.Ready(x)
+      | _ => stage.
+         empty
+    }
+  }`,
+    "data stage { empty Ready(x: number) }",
+  )
+  const { has } = await highlight()
+  for (const marker of ["stage | ^null", "= ^null", "is ^null"]) {
+    has(marker, "null", "variable", "readonly", "defaultLibrary")
+  }
+  has("ctx.^empty is null", "empty", "property")
+  has("/* tag */ ^empty", "empty", "enumMember", "readonly")
+  has("=> stage.^empty", "empty", "enumMember", "readonly")
+  has("stage.\n         ^empty", "empty", "enumMember", "readonly")
+  has("is stage.^Ready", "Ready", "type")
+  has("=> stage.^Ready", "Ready", "function")
 })
 
 test("hover fences quoted type literals, including long sequences of backticks", async () => {

@@ -23,7 +23,7 @@ import {
 import { builtinVariant } from "./builtin-adt.js"
 import { bindingName } from "./constructors.js"
 import { symbolsFor } from "./editor-symbols.js"
-import { isDataDecl, type StatechartAstType } from "./generated/ast.js"
+import { isDataDecl, isVariantDecl, type StatechartAstType } from "./generated/ast.js"
 import { resolvePatternBinding } from "./module-symbols.js"
 import { segments, tokens } from "./symbol-links.js"
 import { builtinTypeArity } from "./value-types.js"
@@ -126,7 +126,12 @@ export class StatechartSemanticTokenProvider extends AbstractSemanticTokenProvid
       case "DataDecl":
         return name(T.enum)
       case "VariantDecl":
-        return name(T.type)
+        return node.params.length ? name(T.type) : name(T.enumMember, M.readonly)
+      case "LiteralType":
+      case "LiteralPattern":
+      case "NullValue":
+        if (node.isNull) mark(tokens(node, "isNull")[0], T.variable, M.readonly, M.defaultLibrary)
+        return
       case "NewtypeDecl":
       case "ErrorDecl":
       case "TypeAliasDecl":
@@ -230,13 +235,14 @@ export class StatechartSemanticTokenProvider extends AbstractSemanticTokenProvid
         type: builtin ? T.type : T.enum,
         modifier: builtin ? [M.defaultLibrary] : [],
       })
-      accept({
-        cst: tag,
-        // A pattern tests a type. In value position even a nullary
-        // variant (e.g. Option.None) constructs a value.
-        type: role,
-        modifier: builtinVariant(path) ? [M.defaultLibrary] : [],
-      })
+      // A nullary case names the same constant in declarations, tests and
+      // expressions. Resolve the tag, never guess arity from parentheses.
+      const variant = builtinVariant(path)
+      const target = !variant && symbolsFor(tag.astNode)?.targets.get(tag)
+      const constant = variant ? !variant.payload : isVariantDecl(target) && !target.params.length
+      const modifier: M[] = variant ? [M.defaultLibrary] : []
+      if (constant) modifier.push(M.readonly)
+      accept({ cst: tag, type: constant ? T.enumMember : role, modifier })
     } else if (builtin) accept({ cst: head, type: T.type, modifier: M.defaultLibrary })
     else accept({ cst: head, type: role })
   }

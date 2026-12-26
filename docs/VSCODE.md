@@ -6,14 +6,15 @@
 
 同一个名字会随用途改变颜色。以 `Stage.Ready(item)` 为例，读到 `is Stage.Ready(item)` 是在检查类型，读到 `=> Stage.Ready(item)`（规则集右值）是在构造值。
 
-| 用途               | 示例中着色的名字                                                                | 语义标记                                 |
-| ------------------ | ------------------------------------------------------------------------------- | ---------------------------------------- |
-| 路径根             | `ctx`、`input`、`event`、`facts`                                                | `keyword`                                |
-| 类型与变体         | `data Stage` 的 `Stage`、声明和模式中的 `Ready`                                 | `enum`、`type`                           |
-| 构造值             | `Stage.Ready(x)` 的 `Ready`、`Stage.Empty` 的 `Empty`、`Timeout()` 的 `Timeout` | `function`                               |
-| 参数               | `Ready(item: Item)` 的 `item`、`input.seed` 的 `seed`、子机输入名               | `parameter`                              |
-| 可赋值的上下文字段 | `ctx.row.price` 的 `row`、`assign { row = ... }` 的左侧                         | `property`                               |
-| 只读成员与绑定     | 上例的 `price`、`event.item` 的 `item`、事实、命名延迟、模式绑定                | `property.readonly`、`variable.readonly` |
+| 用途               | 示例中着色的名字                                                  | 语义标记                                   |
+| ------------------ | ----------------------------------------------------------------- | ------------------------------------------ |
+| 路径根             | `ctx`、`input`、`event`、`facts`                                  | `keyword`                                  |
+| 类型与带参变体     | `data Stage` 的 `Stage`、声明和模式中的 `Ready`                   | `enum`、`type`                             |
+| 常量               | 无参变体 `Stage.Empty`、`Option.None` 的声明与引用，以及 `null`   | `enumMember.readonly`、`variable.readonly` |
+| 构造调用           | `Stage.Ready(x)` 的 `Ready`、`Timeout()` 的 `Timeout`             | `function`                                 |
+| 参数               | `Ready(item: Item)` 的 `item`、`input.seed` 的 `seed`、子机输入名 | `parameter`                                |
+| 可赋值的上下文字段 | `ctx.row.price` 的 `row`、`assign { row = ... }` 的左侧           | `property`                                 |
+| 只读成员与绑定     | 上例的 `price`、`event.item` 的 `item`、事实、命名延迟、模式绑定  | `property.readonly`、`variable.readonly`   |
 
 只读按模型内的写入能力区分。变量名使用 TypeScript 常量的样式，事实仍会随输入重新求值，宿主对象也不会因此被冻结。状态的 `where { row: Item }` 引用已有字段，沿用上下文字段的样式。
 

@@ -1,7 +1,7 @@
 {
   "name": "stateclause",
   "displayName": "StateClause",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "private": true,
   "description": "StateClause 状态图的语法高亮、诊断和代码导航",
   "categories": [
@@ -51,6 +51,9 @@
             "variable.other.constant.ts.statechart"
           ],
           "variable.readonly": [
+            "variable.other.constant.ts.statechart"
+          ],
+          "enumMember.readonly": [
             "variable.other.constant.ts.statechart"
           ],
           "function.defaultLibrary": [

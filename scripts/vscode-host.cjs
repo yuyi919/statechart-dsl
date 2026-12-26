@@ -46,7 +46,7 @@ async function run() {
     (entry) => entry.language === "statechart",
   )
   assert.equal(mapping?.scopes.property[0], "variable.object.property.statechart")
-  for (const selector of ["property.readonly", "variable.readonly"])
+  for (const selector of ["property.readonly", "variable.readonly", "enumMember.readonly"])
     assert.equal(mapping?.scopes[selector][0], "variable.other.constant.ts.statechart")
   assert.equal(
     ext.extensionPath.startsWith(path.join(__dirname, "..", "installed", "extensions") + path.sep),
@@ -322,14 +322,15 @@ async function checkSemanticTokens(doc, expected) {
     const start = doc.offsetAt(new vscode.Position(line, character))
     const type = legend.tokenTypes[data[i + 3]]
     const modifiers = legend.tokenModifiers.filter((_, bit) => data[i + 4] & (1 << bit))
-    tokens.set(start, [data[i + 2], type, ...modifiers])
+    // Modifiers form a bit set. Their legend order is not part of a token's meaning.
+    tokens.set(start, [data[i + 2], type, ...modifiers.sort()])
   }
   for (const [marker, type, ...modifiers] of expected) {
     const { range } = at(doc, marker)
     const actual = tokens.get(doc.offsetAt(range.start))
     assert.deepEqual(
       actual,
-      type ? [doc.getText(range).length, type, ...modifiers] : undefined,
+      type ? [doc.getText(range).length, type, ...modifiers.sort()] : undefined,
       marker,
     )
   }
@@ -424,9 +425,11 @@ async function checkNameHighlighting(types, desk) {
   const member = expectScope(declarations, "Ready", "entity.name.type.variant")
   const field = expectScope(declarations, "memo", "variable.other.constant.ts")
   const machine = expectScope(uses, "Desk", "entity.name.type.class")
-  for (const tag of ["idle", "count"]) expectScope(declarations, tag, "entity.name.type.variant")
-  for (const tag of ["Paid", "Denied"])
-    expectScope(declarations, tag, "entity.name.type.variant", 2)
+  for (const tag of ["idle", "count", "null"])
+    expectScope(declarations, tag, "variable.other.constant.ts")
+  expectScope(declarations, "Paid", "entity.name.type.variant", 2)
+  expectScope(declarations, "Denied", "variable.other.constant.ts", 2)
+  const constant = expectScope(uses, "Denied", "variable.other.constant.ts")
   for (const key of ["item", "reason"]) expectScope(declarations, key, "variable.parameter")
   for (const key of ["n", "note"]) expectScope(declarations, key, "variable.other.constant.ts")
   assert.ok(
@@ -440,7 +443,7 @@ async function checkNameHighlighting(types, desk) {
   expectScope(uses, "price", "variable.other.constant.ts", 4)
   expectScope(uses, "event", "keyword.control", 3)
   for (const theme of ["2026-dark", "2026-light", "dark_plus", "light_plus"]) {
-    for (const token of [alias, adt, member, field, machine, call]) {
+    for (const token of [alias, adt, member, field, machine, call, constant]) {
       assert.ok(token.r[theme] && !token.r[theme].startsWith("default:"), theme + " " + token.c)
     }
   }
@@ -468,10 +471,11 @@ async function checkSymbols() {
     ["type ^Ticket", "type", "declaration"],
     ["^memo?:", "property", "declaration", "readonly"],
     ["data ^Stage", "enum", "declaration"],
-    ["  ^idle", "type", "declaration"],
+    ["  ^idle", "enumMember", "declaration", "readonly"],
     ["^Ready(item:", "type", "declaration"],
     ["Ready(^item:", "parameter", "declaration"],
-    ["*/ ^count", "type", "declaration"],
+    ["*/ ^count", "enumMember", "declaration", "readonly"],
+    ["number | ^null", "variable", "readonly", "defaultLibrary"],
   ])
   await checkSemanticTokens(desk, [
     ["machine ^Desk", "class", "declaration"],
@@ -484,6 +488,7 @@ async function checkSymbols() {
     ["=> Flow.^Pending", "namespace"],
     ["=> ^Payment.Paid", "enum"],
     ["=> Payment.^Paid", "function"],
+    ["=> Payment.^Denied", "enumMember", "readonly"],
     ["Payment.^Paid(ticket:", "type"],
     ["where ^t.price", "variable", "readonly"],
     ["where t.^price", "property", "readonly"],

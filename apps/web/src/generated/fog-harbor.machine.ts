@@ -200,7 +200,7 @@ export type Discovery =
       readonly note: string
     }
   | { readonly [$brand$Discovery]: true; readonly _adt: "Discovery"; readonly _tag: "Revisit" }
-export const Discovery = {
+export const Discovery = /*#__PURE__*/ globalThis.Object.freeze({
   ["Register"]: ($arg0: string) =>
     ({ _adt: "Discovery", _tag: "Register", ["note"]: $arg0 }) as globalThis.Extract<
       Discovery,
@@ -225,10 +225,10 @@ export const Discovery = {
     v._adt === "Discovery" &&
     "_tag" in v &&
     v._tag === "Echo",
-  ["Revisit"]: { _adt: "Discovery", _tag: "Revisit" } as globalThis.Extract<
-    Discovery,
-    { _tag: "Revisit" }
-  >,
+  ["Revisit"]: /*#__PURE__*/ globalThis.Object.freeze({
+    _adt: "Discovery",
+    _tag: "Revisit",
+  } as globalThis.Extract<Discovery, { _tag: "Revisit" }>),
   isRevisit: (v: unknown): v is globalThis.Extract<Discovery, { _tag: "Revisit" }> =>
     typeof v === "object" &&
     v !== null &&
@@ -236,7 +236,7 @@ export const Discovery = {
     v._adt === "Discovery" &&
     "_tag" in v &&
     v._tag === "Revisit",
-} as const
+} as const)
 const $new$Discovery = Discovery
 declare const $brand$JournalEntry: unique symbol
 export type JournalEntry =

@@ -7,7 +7,7 @@ langiumConfig: ./langium-config.json
 languages:
   - name: statechart
     description: >-
-      StateClause (.sc) is a typed statechart language with nominal ADTs (data), newtypes, structural TS type aliases,
+      StateClause (.sc) is a typed statechart language with nominal ADTs (data) and constant nullary variants, newtypes, structural TS type aliases,
       built-in Option and Result types, nominal errors and first rulesets with a `fails` clause,
       finite decimal numbers, unary minus and numeric +, -, *, / with grouping,
       acyclic derived facts that preserve optional field types, checked comparison operands, rulesets (first / collect / sum / max / count), pattern matching with where guards,

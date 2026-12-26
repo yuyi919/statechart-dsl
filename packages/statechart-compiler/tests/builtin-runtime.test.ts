@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process"
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs"
+import { createRequire } from "node:module"
 import { join } from "node:path"
 import { assert, expect, test } from "vite-plus/test"
 import { loadLiveRules, type LiveEvalInput } from "../src/browser.js"
@@ -7,6 +8,7 @@ import { loadDocuments } from "../src/cli/cli-util.js"
 import { compileModuleIR } from "../src/ir/lower.js"
 import { emitSource } from "../src/v6/emit.js"
 import { compileFixture } from "./compile-fixture.js"
+import { compileDualFixture } from "./dual-fixture.js"
 
 type Trace = {
   value: unknown
@@ -220,6 +222,50 @@ actor.stop()
   )
   execFileSync(process.execPath, ["consumer.mjs"], { cwd: stage, stdio: "inherit" })
 }, 20000)
+
+test("nullary variants are frozen constants, while serialized values match by tag", async ({
+  onTestFinished,
+}) => {
+  const source = `data Mood { Calm Loud(n: number) }
+  error Timeout
+  machine M {
+    context { mood: Mood = Mood.Calm }
+    facts { same = Mood.Calm == Mood.Calm }
+    ruleset calm -> Mood { _ => Mood.Calm }
+    ruleset loud -> Mood { _ => Mood.Loud(1) }
+    ruleset timeoutValue -> Timeout { _ => Timeout() }
+    ruleset byRef -> boolean { _ => facts.same }
+    ruleset pinned -> boolean { ctx.mood == Mood.Calm => true | _ => false }
+    ruleset tagged -> boolean { ctx.mood is Mood.Calm => true | _ => false }
+    initial Open
+    final Open
+  }`
+  const dest = await compileDualFixture(source, onTestFinished)
+  const load = (entry: string) => createRequire(import.meta.url)(join(dest, "src", entry + ".js"))
+  const shared = load("rules")
+  const input = { context: {}, event: {} }
+  for (const entry of ["index", "effect"]) {
+    const target = load(entry)
+    expect(target.Mood.Calm).toBe(shared.Mood.Calm)
+    expect(target.rulesM.evalRule_calm(input)).toBe(shared.Mood.Calm)
+    expect(Object.isFrozen(target.Mood.Calm)).toBe(true)
+    expect(Reflect.set(target.Mood, "Calm", {})).toBe(false)
+  }
+  for (const run of await evaluators(source)) {
+    const calm = run("calm", input).value
+    expect(run("calm", input).value).toBe(calm)
+    expect(run("calm", input).matchedArms[0]?.result).toBe(calm)
+    expect(Object.isFrozen(calm)).toBe(true)
+    expect(run("byRef", input).value).toBe(true)
+    for (const mood of [calm, JSON.parse(JSON.stringify(calm))]) {
+      const testInput = { context: { mood }, event: {} }
+      expect(run("pinned", testInput).value).toBe(mood === calm)
+      expect(run("tagged", testInput).value).toBe(true)
+    }
+    for (const rule of ["loud", "timeoutValue"])
+      expect(run(rule, input).value).not.toBe(run(rule, input).value)
+  }
+}, 30000)
 
 test("None is a frozen singleton in comparisons and rule results", async () => {
   const source = `machine M {
