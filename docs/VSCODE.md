@@ -2,6 +2,13 @@
 
 [安装和 F5 调试](../apps/vscode/README.md)使用本地、未签名的 VSIX。扩展只启动自带的语言服务，不会执行模型、工作区脚本或自动生成代码。首次打开本地 StateClause 文件时激活。浏览器、远程宿主和无路径缓冲区不在本版范围内。
 
+## 高亮、悬停与补全
+
+- TextMate 处理注释、字面量、标点和语法关键字。语义高亮按符号角色覆盖名称。比如 `strategy count` 中的 `count` 是策略词，`guards { count }` 中则是函数声明。具体颜色由主题决定，必要时启用 `editor.semanticHighlighting.enabled`。
+- 悬停可查看声明签名和已有文档注释。`Flow.Pending`、`ctx.order.amount`、`Payment.Paid` 按光标所在段解析。同目录子机可直接查看输入和输出。未解析或有歧义的引用可能没有提示。
+- 输入 `ctx.`、`event.`、`facts.` 或 `input.` 获取当前槽位可用的首层成员。多事件转移只建议共同字段和 `type`。规则中则列出可能的事件字段，仍需按触发事件检查可用性。`context` 是声明关键字，读上下文字段用 `ctx.`。
+- 在类型、子机、`requires` 或命名延迟位置按 Ctrl+Space 获取可见名称。写模式时先输入类型前缀，例如 `Option.` 可选 `Some` 或 `None`。暂未推断无前缀的分支变体，也未提供任意深度的路径补全或文档格式化。
+
 ## 定义、引用与安全重命名
 
 在声明或用法上按 F12 跳转到定义，Shift+F12 查找引用，F2 重命名。服务按同目录模块解析当前编辑内容，包括尚未保存的修改。
@@ -12,13 +19,15 @@
 
 F2 会先在内存中重新校验模块并核对引用目标。若字段可能对应多个声明、改名会遮蔽其他引用，或有语法错误的同目录文件可能漏改，先消除歧义再试。字符串和注释不会被批量替换，涉及 `Pick` / `Omit` 等静态字符串键的字段可能无法自动更名。请另行核对宿主代码、配置及外部数据。详见[符号测试](../packages/statechart-compiler/tests/symbol-editor.test.ts)。
 
-## 模式绑定的快速修复
+## 快速修复
+
+在问题处按 Ctrl+. 查看当前可用的修复。旧 Actor 或 `first` 规则子句出现 `legacy-failure` 时，可把 `failure` 改为 `fails`。普通标识符、字符串和注释中的同名文本保持原样。
 
 当 `error Timeout` 在当前作用域可见时，选中 `Result.Err(Timeout)` 中的 `Timeout`，使用「快速修复」查看建议。未读取该绑定时，可选 `_` 忽略任意载荷。编辑器还会用当前模块预检 `Timeout()`，若只匹配超时会造成类型冲突或遗漏其他分支，就不提供此选项。已读取时仅提供重命名，连同这一绑定的引用一起修改。
 
 ## 数值与规则分臂
 
-升级旧规则时，遇到 `missing-rule-arm-separator`，先确认下一条件的起点，再补 `|`。例如 `ctx.n > 0 => ctx.n | -1 == ctx.n => 2 _ => 0` 把 `-1` 留给下一条件。首臂和兜底 `_` 前可省略竖线。详见[分臂迁移](DSL-SYNTAX.md#带值规则的分臂迁移)。
+升级旧规则时，遇到 `missing-rule-arm-separator`，在边界唯一且补齐后可完整解析时，可逐处使用快速修复插入 `|`。有歧义时请先确认下一条件的起点，再手动补 `|`。例如 `ctx.n > 0 => ctx.n | -1 == ctx.n => 2 _ => 0` 把 `-1` 留给下一条件。首臂和兜底 `_` 前可省略竖线。详见[分臂迁移](DSL-SYNTAX.md#带值规则的分臂迁移)。
 
 `division-by-zero` 表示除数可静态确定为零。对依赖输入的除数，用条件或分支 `where` 先排除零，再在命中后计算。运行时错误见[有限数与求值错误](SEMANTICS.md#有限数与求值错误)。
 
@@ -55,18 +64,18 @@ ls "$tmp/package/templates/packages/extension"
 
 核对 [generator-langium 4.5.0 模板](https://github.com/eclipse-langium/langium/tree/dc0cf2be7698ee6ad3e5c6f80c74886c212687ac/packages/generator-langium/templates/packages/extension)的清单、语言配置、两个 main.ts 和 esbuild.mjs。另见 VS Code 官方[语言服务指南](https://code.visualstudio.com/api/language-extensions/language-server-extension-guide)、[打包指南](https://code.visualstudio.com/api/working-with-extensions/bundling-extension)和[扩展测试指南](https://code.visualstudio.com/api/working-with-extensions/testing-extension)。
 
-| 事项 | 模板                                            | 本仓实现与实证                                                                                                                                                                                                                                      |
-| ---- | ----------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 宿主 | VS Code ^1.123.0，vscode-languageclient ~12.0.0 | 清单声明 ^1.150.0，类型使用 1.150.0，vscode-languageclient 12.0.0，vscode-languageserver 11.0.2。实测 Linux x64 VS Code 1.151.1，宿主 Node 24.22.3，满足 Langium 4.5.0 的 ^22.22.2、^24.15.0 或 >=26。没有实测 1.150.0。仓库开发使用 Node 26.15.0。 |
-| 启动 | run/debug 均用 IPC，等待 start，停用时 stop     | 用扩展绝对路径定位服务，单客户端启动和释放。保留 CLI 的 stdio 隔离验证。服务端沿用编译器公开 ./lsp 入口，不另建语言实现。                                                                                                                           |
-| 打包 | esbuild 双 CJS 入口，外置 vscode                | Vite+ 与 Rolldown 将客户端打为 CJS，服务为 ESM。沿用 esbuild 安装脚本禁用策略。仅客户端可外置 vscode，另允许 Node 内建模块。直接复制未合并的编译器入口会遗漏相对模块。                                                                              |
-| 资源 | 复制 TextMate，提供括号与注释                   | 使用编译器清单定位同次生成的 TextMate。VSIX 八项含两个入口、语法、语言配置、清单、说明和两项 VSIX 元数据，无 node_modules、源码映射或工作区链接。                                                                                                   |
-| 关联 | 按语言 ID 和任意 scheme 匹配                    | 只匹配 statechart 和 file。用户指定 foreign.sc 为 plaintext 时不显示 StateClause 诊断。同目录索引仍按扩展名读取，混用语言请分目录。                                                                                                                 |
+| 事项 | 模板                                            | 本仓实现与实证                                                                                                                                                                                                                               |
+| ---- | ----------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 宿主 | VS Code ^1.123.0，vscode-languageclient ~12.0.0 | 清单声明 ^1.150.0，类型使用 1.150.0，vscode-languageclient 12.0.0，vscode-languageserver 11.0.2。实测 Linux x64 VS Code 1.150.0 和 1.151.1，宿主 Node 24.22.3，满足 Langium 4.5.0 的 ^22.22.2、^24.15.0 或 >=26。仓库开发使用 Node 26.15.0。 |
+| 启动 | run/debug 均用 IPC，等待 start，停用时 stop     | 用扩展绝对路径定位服务，单客户端启动和释放。保留 CLI 的 stdio 隔离验证。服务端沿用编译器公开 ./lsp 入口，不另建语言实现。                                                                                                                    |
+| 打包 | esbuild 双 CJS 入口，外置 vscode                | Vite+ 与 Rolldown 将客户端打为 CJS，服务为 ESM。沿用 esbuild 安装脚本禁用策略。仅客户端可外置 vscode，另允许 Node 内建模块。直接复制未合并的编译器入口会遗漏相对模块。                                                                       |
+| 资源 | 复制 TextMate，提供括号与注释                   | 使用编译器清单定位同次生成的 TextMate。VSIX 八项含两个入口、语法、语言配置、清单、说明和两项 VSIX 元数据，无 node_modules、源码映射或工作区链接。                                                                                            |
+| 关联 | 按语言 ID 和任意 scheme 匹配                    | 只匹配 statechart 和 file。用户指定 foreign.sc 为 plaintext 时不显示 StateClause 诊断。同目录索引仍按扩展名读取，混用语言请分目录。                                                                                                          |
 
 配置文件最初使用 .ts，按 CJS 加载后无法使用 import.meta.resolve，改用 .mts。只指定客户端包名曾使 vscode-languageclient/node 留在产物中，改为明确打包子路径并在构建时检查外部导入和额外分块。
 
 ## 宿主行为
 
-- 在包含旧子句的文件中，TextMate 将 `fails` 标为关键字。迁移诊断精确覆盖 `failure`，未保存改为 `fails` 后清除。测试调用 VS Code 内部的 `_workbench.captureSyntaxTokens`，升级宿主时应核对该命令。
-- 对探针中的 `on GO`，跳转返回事件声明，引用两处、重命名两处、文档符号两项、补全一项。该位置悬停为空。另核对 `PaymentFlow` 的两处调用、子机输入、跨文件类型、同名变体与字段。在未保存的缓冲区中应用重命名后，分别核对 `Flow.Accepted` 和根状态 `Accepted` 的定义。
+- 在包含旧子句的文件中，TextMate 将 `fails` 标为关键字。语义高亮将同名 Actor 标为函数声明，将旧子句 `failure` 标为弃用关键字。实测在未保存文本中分别应用两种迁移修复，确认诊断消失、磁盘文件不变。测试调用 VS Code 内部的 `_workbench.captureSyntaxTokens`，升级宿主时应核对该命令。
+- 对探针中的 `on GO`，跳转返回事件声明，引用两处、重命名两处、文档符号两项、补全一项。悬停显示 `event GO`，范围只覆盖 `GO`。另核对子机和上下文字段的补全，以及 `PaymentFlow` 的两处调用、子机输入、跨文件类型、同名变体与字段。在未保存的缓冲区中应用重命名后，分别核对 `Flow.Accepted` 和根状态 `Accepted` 的定义。
 - 同时打开 checkout.sc 和 payment.sc，等待符号返回，再在未保存的 payment.sc 中改名 PaymentFlow，验证 checkout.sc 报错并在撤销后清除。第二个根目录包含空格和中文，测试新增类型、未保存改名、撤销并关闭、移至其他根、移回和删除。切换为纯文本会触发文档关闭并清理诊断。关闭标签页时编辑器可能暂时保留缓冲区。

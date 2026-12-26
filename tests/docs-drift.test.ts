@@ -16,6 +16,7 @@ const DOC_FILES = [
   ".agents/skills/README.md",
   ".agents/skills/write-statechart/SKILL.md",
   ".agents/skills/dsl-syntax-evolution/SKILL.md",
+  ".agents/skills/langium-dsl-engineering/SKILL.md",
 ]
 
 test("multi-harness entry files forward cleanly to AGENTS.md", () => {

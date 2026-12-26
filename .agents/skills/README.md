@@ -18,7 +18,7 @@
 ## 项目专用 Skill
 
 - **提议、评审或实施 `.sc` 语法、保留字、上下文关键字、类型或运行时语义变更**时，先用 [dsl-syntax-evolution](dsl-syntax-evolution/SKILL.md) 核对提案、影响和验收范围。
-- **本仓 StateClause 工程约定**（语法架构、ScopeProvider、Validator、XState 代码生成、LSP、Fuzzing/Lanzer）：先读 [langium-dsl-engineering](langium-dsl-engineering/SKILL.md)。
+- **StateClause 的 Langium 工程约定**涵盖文法、作用域、校验、跨文件符号、LSP 与 VS Code 验收，先读 [langium-dsl-engineering](langium-dsl-engineering/SKILL.md)。
 - **编写 `.sc` 模型**时使用可独立复制的 [StateClause 语言 Skill](../../skills/stateclause/SKILL.md)。修改仓内示例或测试语料时，另读 [write-statechart](write-statechart/SKILL.md) 的工作区约定。
 
 ## 上游 Langium AI Skill（`eclipse-langium/langium-ai`）

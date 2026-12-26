@@ -1,53 +1,95 @@
 ---
 name: langium-dsl-engineering
-description: Engineering guide for building, evolving, validating, and testing Langium-based DSLs, LSP servers, and TypeScript code generators in this workspace.
+description: 开发或审查 StateClause 的 Langium 文法、链接与作用域、校验器、语言服务器或 VS Code 编辑体验时使用。
 ---
 
-# Langium DSL Engineering Skill
+# StateClause 的 Langium 工程约定
 
-Use this skill whenever editing `.langium` grammars, `ScopeProvider`, `Validator`, `langium/generate` code generators, LSP entrypoints, or Langium fuzz/evaluation setups.
+## 先确定改动边界
 
-## 1. Grammar Design & Chevrotain LL(k) Rules
+- Langium 4.x API、依赖注入和测试工具查 [Langium 指南](../langium/SKILL.md)。
+- 改变合法模型、关键字或执行语义前，走[语法与语义提案](../dsl-syntax-evolution/SKILL.md)。
+- 纯编辑器改进保持 CLI 与浏览器接受的语言不变。先用最小 `.sc` 复现，再写回归。
+- 下文源码均相对 [compiler 的语言目录](../../../packages/statechart-compiler/src/language/)，命令在仓库根执行。
 
-1. **Terminal ordering matters**: Chevrotain lexes in declaration order. Always place more specific terminals before general ones:
-   - `terminal Duration: /[0-9]+(ms|s|m|h)/;` MUST appear before `terminal INT returns number: /[0-9]+/;`.
-2. **Expression precedence without AST bloat**: Use `infers` + left-factored actions instead of wrapping every precedence level in its own `left=` property:
-   ```langium
-   RuleExpr infers RuleExpr: RuleOrExpr;
-   RuleOrExpr infers RuleExpr:
-     RuleAndExpr ({infer RuleBinaryExpr.left=current} op='or' right=RuleAndExpr)*;
-   RuleAndExpr infers RuleExpr:
-     RuleNotExpr ({infer RuleBinaryExpr.left=current} op='and' right=RuleNotExpr)*;
-   ```
-3. **Avoid LL(k > 2) ambiguity on shared prefixes**: When two rules share a prefix (e.g. `on EV -> target` vs `on EV -> match ruleset { ... }`), factor the common prefix (`EventTransition: 'on' event=[EventDecl:ID] body=EventTransitionBody;`) so Chevrotain only needs lookahead 1–2.
-4. **Typed literals**: Langium strips quotes from `STRING` terminals in its default value converter. Split `Literal` into `StringLiteral | NumberLiteral | BooleanLiteral` so code generators can call `JSON.stringify(lit.value)` safely without guessing types.
-5. **Single-assignment properties inside loops**: Never put `prop=Rule` (single `=`) inside a `(...)*` repetition loop; place it outside the loop or use `+=` and validate cardinality in `Validator`.
+## 文法与 LL(k)
 
-## 2. Scoping (`DefaultScopeProvider`)
+- 在 `statechart.langium` 按匹配优先级排列 terminal。`Duration` 先于 `NUM`，`LEGACY_FAILURE` 先于 `ID`。
+- 同测 `500ms`、`0.5`、`failure` 和 `failureCount`，核对词边界、注释、除号和动作分隔符。
+- 依 [ADR 0008](../../../docs/adr/0008-reserved-names.md) 保持上下文词可作名称。逐槽位核对
+  `Identifier`、`ActionName`、`PathSegment`、`PathTail`，特别是 `requires`、`facts`、`event.type`。
+- 同一拼写既要测关键字也要测声明和引用。无分隔符块覆盖开头、中间、末尾与后一名称恰为可见类型。
+- 先提取共享前缀再分支，如 `EventTransition` 共用事件列表，再进入 `EventTransitionBody`。
+- 为相邻规则臂、括号和负号写最小反例，断言 AST 归属。避免靠调大 lookahead 掩盖消歧问题。
+- 重复槽位用 `+=`，优先级与结合性按既有 `infers` 和 `left=current` 分层。
+- 改完文法或 Langium 配置，运行 `pnpm exec vp run '@stateclause/compiler#langium:generate'`。
+- 核对包内 `src/language/generated/*` 和 `syntaxes/statechart.tmLanguage.json`，两者均禁止手改。
+  TextMate 的额外规则由 `scripts/extend-textmate.mjs` 在同一任务中生成。
 
-- Always isolate machine-local or module-local symbols (`events`, `actions`, `guards`, `actors`, `rulesets`) to their enclosing container via `AstUtils.getContainerOfType(container, isMachine)`.
-- For hierarchical state targets, build a layered `MapScope` in priority order:
-  1. Sibling states in the same parent container;
-  2. Direct child states (for local transitions);
-  3. Qualified paths (`parent.child` / `parallel.region.state`) from the root.
+## 作用域与模块
 
-## 3. Static Validation (`ValidationChecks`)
+- 新增符号关系先评估 Langium Cross-Reference。`StatechartScopeProvider` 在本机限定
+  守卫、动作、Actor 和规则集，不能让另一台机器的同名符号成为候选。
+- `on` 的各个触发器可引用公开与内部事件。`raise` 只查 `internalEvents`，`emit` 只查 `emitted`。
+- `initial` 只查直接子状态。`target` 按兄弟、当前直接子状态、从根起的限定路径和顶层名解析。
+  平行状态的路径保留区域段。补全与导航必须遵守同一优先级。
+- `collectExportedSymbols` 和 `collectLocalSymbols` 中禁止解引用，包括间接读取 `.ref`。
+  此时索引尚未建立，只能读取语法结构和名称。
+- `module-symbols.ts` 的 `ModuleDocumentBuilder` 在 `IndexedReferences` 按 URI 父目录建模块。
+  同目录变更触发重链接，词法或解析出错的缓冲区单独建索引，不向健康文件导出恢复节点。
+- 没有工作区文件夹时也要加载同目录 `.sc`。覆盖新建、删除、跨目录移动和同名冲突。
+- `statechart-module.ts` 的 `onDidClose` 在写锁内复查是否重开，再按磁盘重载或移除文档。
+  验证关闭未保存缓冲区会撤销临时导出，且不会抹掉刚重开的版本。
 
-Keep Langium validators focused on high-leverage structural & domain invariants while letting downstream `tsc --strict` handle full structural subtyping:
-- **Graph invariants**: missing `initial`, duplicate state names, unreachable states (BFS from `initial`), dead-end non-`final` leaf states, duplicate unguarded transitions for the same event.
-- **Type & rule invariants**: reject reserved nominal discriminator fields (`_tag`, `_adt`) in structural record types; warn on unreachable arms after `_`; enforce exhaustiveness on `match` over nominal `data` ADTs and literal unions.
-- **Signature checks**: verify argument counts on `ActionCall`, `GuardCall`, and `Invoke`.
+## 符号与编辑安全
 
-## 4. Code Generation (`langium/generate`)
+- 字符串路径等自定义关系接入 `editor-symbols.ts`。用 `symbol-links.ts` 的 CST 叶节点建立
+  声明身份与使用点映射，沿 `value-symbols.ts` 处理字段、模式绑定和遮蔽。
+- 每种新引用同步维护定义、引用和重命名。按段验证 `Flow.Pending`、`Option.Some` 和嵌套字段。
+- `symbol-rename.ts` 在独立工作区重解析当前模块的内存文本。`preservesBindings` 必须核对改名
+  及未改名的引用。冲突、歧义、跨文件漏改或无法证明绑定不变时拒绝重命名。
+- Hover 与高亮复用符号身份。文档重建后不要用旧 AST、缓存位置或全局同名搜索猜测声明。
 
-- Use `expandToNode`, `joinToNode`, and `toString` from `langium/generate` for clean indentation.
-- **Nominal ADT (`data`)**: Emit a `declare const __NameBrand: unique symbol`, discriminated union with `_adt` + `_tag` fields (prevents collisions when two ADTs are unioned), constructor namespace, and `is<Variant>` type guards.
-- **Nominal `newtype`**: Emit a single-tagged wrapper (`{ readonly [__Brand]: true; readonly _tag: 'Name'; readonly value: T }`) + callable factory + `.is()` guard so it stays runtime-distinguishable inside unions with primitives.
-- **Target paths**: Resolve sibling targets as `'name'`, child targets as `'.child'`, and cross-hierarchy targets as `'#MachineId.qualified.path'`.
+## 诊断与 Quick Fix
 
-## 5. Testing, Fuzzing & AI Evals
+- 业务校验在 `StatechartValidator` 及其委托中注册。新增或修改的每处 `accept(...)` 都要有
+  稳定的 kebab-case `code`，精确指定节点、属性和必要的索引，测试级别、代码与范围。
+- 检查 `lexerErrors` / `parserErrors`，为 partial AST 的缺失子节点和未链接引用留退路。
+  仅对证据充分的局部结构给提示，避免将级联恢复错误当作业务错误。
+- 解析恢复增强放入 `StatechartDocumentValidator`。参照 `missing-rule-arm-separator`，
+  先验证修复后的解析结果，再抑制对应级联。必须保留无关错误。
+- `StatechartCodeActions` 按诊断码分发，核对当前文本、版本、范围和服务端诊断。
+  不凭客户端传回的 `data` 或消息生成编辑。异步预检后再次确认快照。
+- 测试 `ambiguous-error-binding`、`legacy-failure` 与缺分臂符的正反例。
+  实际应用编辑再校验，歧义、过期诊断与同名普通标识符不能触发误改。
 
-- **Fast parser/codegen fuzzing**: Use deterministic seeded generators (or `fast-check`) against `parseHelper(services)` + `compileMachineToXState` to test hundreds of valid/mutated programs in <1s.
-- **Semantic & agent-driven corpus generation**:
-  - Use the workspace `fuzz/runner.mjs` (OpenAI / MiniMax / any OpenAI-compatible model) for validate → fix-loop corpus generation with `tsc --strict` grading.
-  - For ACP-based benchmarks and campaign specs, integrate [TypeFox/lanzer](https://github.com/TypeFox/lanzer) using `lanzer/campaigns/*.lanzer` and the [standalone StateClause skill](../../../skills/stateclause/SKILL.md), or measure grammar rule coverage with [langium-ai-tools](https://ai.langium.org/langium-ai-tools/).
+## LSP 注册与后续扩展
+
+- 在 `statechart-module.ts` 的 `StatechartModule.lsp` 注册服务。定义与重命名分别使用
+  `DefinitionProvider`、`RenameProvider`。`References` 和 `ScopeProvider` 在 `references` 下。
+- `SemanticTokenProvider` 继承 `AbstractSemanticTokenProvider`。只用标准类型与修饰符，
+  按 CST 叶节点逐段标记。注释、标点、真正的关键字交给 TextMate，旧子句单独标记弃用。
+- 全量和范围高亮隔离每次请求的缓冲区。测试跨文档并发、取消再试、UTF-16 偏移和不重叠。
+- `HoverProvider` 沿 F12 目标显示声明签名与注释，范围只含命中段。服务入口 `main.ts`
+  对依赖跨文件索引的定义、补全、高亮和悬停等待 `IndexedReferences`。
+- `CompletionProvider` 的名称候选见 `completion-names.ts`。覆盖路径首层、显式类型的变体、
+  子机、类型、服务和延迟。继续扩展深层字段及根据选择值推断的 `match` 候选时，先测歧义和遮蔽。
+- `CodeActionProvider` 随稳定诊断码增量扩展。对会改变模型含义的修复只给可选、可验证的建议。
+- 暂无 `lsp.Formatter`。引入 `AbstractFormatter` 前先约定注释、无分隔符块与规则臂的排版，
+  再验证重复格式化幂等、重解析结构等价和恢复态不误改。
+
+## 验收
+
+每项 Provider 改动配 `langium/test` 单测，通过实际注入的服务检查结果和范围。
+至少覆盖合法输入、编辑中的截断输入和错误输入。涉及模块时增加同目录与异目录对照。
+
+```sh
+pnpm run build:packages
+pnpm exec vp test run packages/statechart-compiler/tests/{editor-feedback,symbol-editor,completion,code-actions,skill}.test.ts tests/docs-drift.test.ts
+pnpm run verify
+node scripts/check-generated.mjs
+```
+
+涉及高亮、未保存编辑或客户端接线时，按[桌面验收](../../../docs/VSCODE.md)验证 `apps/vscode`。
+运行 `pnpm --dir apps/vscode run vsix`，再用 `node scripts/smoke-vscode.mjs /path/to/code`
+检查开发宿主与独立安装包，记录实际版本、平台和未覆盖项。
