@@ -1,0 +1,179 @@
+import { EmptyFileSystem, TextDocument } from "langium"
+import { parseHelper } from "langium/test"
+import { assert, expect, test } from "vite-plus/test"
+import { createStatechartServices, type Model } from "../src/index.js"
+
+const { Statechart } = createStatechartServices(EmptyFileSystem)
+const parse = parseHelper<Model>(Statechart)
+let moduleId = 0
+
+async function complete(fragment: string, siblings: Record<string, string> = {}) {
+  const dir = `file:///completion-${++moduleId}/`
+  for (const [file, source] of Object.entries(siblings))
+    await parse(source, { documentUri: dir + file })
+  const marked = `machine Other {
+      type Secret = string
+      context { foreign: number }
+      events { GO(foreign: number) }
+      facts { foreign = true }
+      delays { foreign }
+    }
+    machine M {
+      data Tone { Bright Dark }
+      input { seed: number }
+      context { level: number input: number }
+      events { GO(n: number, id: string) STOP }
+      internalEvents { NEXT(id: string, ok: boolean) }
+      emitted { SENT(hidden: string) }
+      actions { log(value: unknown) }
+      actors { load: Tone }
+      guards { check(x: unknown) }
+      delays { retry }
+      facts { ready = true high = ctx.level > 5 }
+      ruleset route -> Tone { _ => Tone.Bright }
+      ${fragment}
+    }`
+  const doc = await parse(marked.replace("^", ""), { documentUri: dir + "model.sc" })
+  const list = await Statechart.lsp.CompletionProvider!.getCompletion(doc, {
+    textDocument: { uri: doc.uri.toString() },
+    position: doc.textDocument.positionAt(marked.indexOf("^")),
+  })
+  return list!.items
+    .map(({ label, textEdit }) => {
+      assert(textEdit && "range" in textEdit)
+      expect(TextDocument.applyEdits(doc.textDocument, [textEdit])).toBe(
+        marked.replace(/\w*\^/, label),
+      )
+      return label
+    })
+    .sort()
+}
+
+test("member edits replace only the segment and keep contextual names", async () => {
+  expect(await complete("facts { x = ctx. /* note */ ^ }")).toEqual(["input", "level"])
+  expect(await complete("facts { x = ctx.^ }")).toEqual(["input", "level"])
+  expect(await complete("facts { x = ctx /* note */ .le^ }")).toEqual(["level"])
+  expect(await complete("state A { on GO / log(ctx.^")).toEqual(["input", "level"])
+  expect(await complete("choice Pick { match ctx.^ { _ => End } }")).toEqual(["input", "level"])
+  expect(await complete("facts { x = ctx.level.^ }")).toEqual([])
+  expect(await complete("facts { x = ctx.level.deep ^ }")).toContain("and")
+  expect(await complete('facts { x = "ctx.^" }')).toEqual([])
+  expect(await complete("facts { x = ctx. /* ^ */ }")).toEqual([])
+})
+
+test("input, context and facts observe static, state and rule boundaries", async () => {
+  expect(await complete("context { other: number = input.^ }")).toEqual(["seed"])
+  expect(await complete("context { other: number = ctx.^ }")).toEqual([])
+  expect(await complete("initial A(ctx.^) state A(n: number)")).toEqual([])
+  expect(await complete("state A(n: number) { entry log(input.^) }")).toEqual(["n"])
+  expect(await complete("state A(n: number) { state B { entry log(input.^) } }")).toEqual([])
+  expect(await complete("facts { twice = facts.x x = facts.^ }")).toEqual(["high", "ready"])
+  expect(await complete("ruleset r -> boolean { _ => facts.^ }")).toEqual(["high", "ready"])
+  expect(await complete("state A { on GO / log(facts.^) }")).toEqual([])
+  expect(await complete("state A { on GO -> match route { _ => B / log(facts.^) } }")).toEqual([
+    "high",
+    "ready",
+  ])
+})
+
+test("event payloads follow the trigger including internal and multiple events", async () => {
+  expect(await complete("state A { on GO / log(event.^) }")).toEqual(["id", "n", "type"])
+  expect(await complete("state A { on GO | NEXT [check(event.^)] -> B }")).toEqual(["id", "type"])
+  expect(
+    await complete("state A { on GO | STOP -> match route { _ => B / log(event.^) } }"),
+  ).toEqual(["type"])
+  expect(await complete("state A { on GO | UNKNOWN / log(event.^) }")).toEqual(["type"])
+  expect(await complete("state A { on GO | / log(event.^) }")).toEqual(["type"])
+  expect(await complete("facts { x = event.^ }")).toEqual(["id", "n", "ok", "type"])
+  expect(await complete("state A { entry log(event.^) }")).toEqual(["type"])
+  expect(await complete("state A { after 1s / log(event.^) }")).toEqual(["type"])
+  expect(await complete("state A { onDone / log(event.^) }")).toEqual(["type"])
+  expect(await complete("state A { invoke load { onDone / log(event.^) } }")).toEqual([
+    "output",
+    "type",
+  ])
+  expect(await complete("state A { invoke load { onError / log(event.^) } }")).toEqual([
+    "error",
+    "type",
+  ])
+  expect(await complete("state A { invoke x: Other { onDone / log(event.^) } }")).toEqual(["type"])
+  expect(await complete("final End output event.^")).toEqual([])
+})
+
+test("shadowed roots and protected paths do not leak machine members", async () => {
+  expect(await complete("ruleset r -> number { ctx.input is Option.Some(ctx) => ctx.^ }")).toEqual(
+    [],
+  )
+  expect(
+    await complete("state A { on GO -> match route { Option.Some(event) => B / log(event.^) } }"),
+  ).toEqual([])
+  expect(await complete("context { prototype: number } facts { x = ctx.^ }")).toEqual([
+    "input",
+    "level",
+  ])
+})
+
+test("named delays and explicit constructor paths use the current machine", async () => {
+  expect(await complete("state A { after ^ -> B }")).toEqual(["retry"])
+  expect(await complete("state A { timeout ret^ -> B }")).toEqual(["retry"])
+  expect(await complete("state A { on GO -> match route { Tone.^ => B } }")).toEqual([
+    "Bright",
+    "Dark",
+  ])
+  expect(await complete("facts { x = Option.S^ }")).toEqual(["Some"])
+})
+
+test("type, service, child and variant completions respect directory boundaries during recovery", async () => {
+  const siblings = {
+    "types.sc":
+      "data Ticket { Open Closed } services { Store Audit } machine Child { output: string }",
+    "nested/hidden.sc": "type Trouble = number services { Missing } machine Lost {}",
+    "broken.sc": "type Truncated = string machine Broken {",
+  }
+  expect(await complete("type T = Ti^", siblings)).toEqual(["Ticket"])
+  const types = await complete("type T = ^", siblings)
+  expect(types).toEqual(expect.arrayContaining(["string", "Option", "Ticket", "Tone", "null"]))
+  for (const name of ["Secret", "Trouble", "Truncated", "Child", "Audit", "input"])
+    expect(types).not.toContain(name)
+  expect(await complete("actions { save requires ^ }", siblings)).toEqual(["Audit", "Store"])
+  expect(await complete("actors { save: number requires Audit, ^ }", siblings)).toEqual(["Store"])
+  expect(await complete("state A { invoke job: ^ {} }", siblings)).toEqual(["Child", "Other"])
+  expect(await complete("state A { invoke job: Ch^ {} }", siblings)).toEqual(["Child"])
+  expect(
+    await complete("state A { invoke job: Child { onDone / log(event.^) } }", siblings),
+  ).toEqual(["output", "type"])
+  expect(await complete("facts { x = Ticket.^ }", siblings)).toEqual(["Closed", "Open"])
+  expect(await complete("state A { invoke job: Child { onDone -> match ^ } }", siblings)).toEqual([
+    "event.output",
+  ])
+  expect(
+    await complete("state A { invoke job: ^ {} }", {
+      ...siblings,
+      "duplicate.sc": "machine Child {}",
+    }),
+  ).toEqual(["Other"])
+})
+
+test("advertises the dot trigger and keeps insert/replace edits inside the member", async () => {
+  const { Statechart, shared } = createStatechartServices(EmptyFileSystem)
+  const server = await shared.lsp.LanguageServer.initialize({
+    processId: null,
+    rootUri: null,
+    capabilities: {
+      textDocument: { completion: { completionItem: { insertReplaceSupport: true } } },
+    },
+  })
+  expect(server.capabilities.completionProvider?.triggerCharacters).toContain(".")
+  const source = "machine M { context { level: number } facts { x = ctx.letypo } }"
+  const doc = await parseHelper<Model>(Statechart)(source)
+  const start = source.indexOf("letypo")
+  const list = await Statechart.lsp.CompletionProvider!.getCompletion(doc, {
+    textDocument: { uri: doc.uri.toString() },
+    position: doc.textDocument.positionAt(start + 2),
+  })
+  const edit = list?.items.find((item) => item.label === "level")?.textEdit
+  assert(edit && "insert" in edit)
+  expect(doc.textDocument.getText(edit.insert)).toBe("le")
+  expect(doc.textDocument.getText(edit.replace)).toBe("letypo")
+  expect(edit.newText).toBe("level")
+})
