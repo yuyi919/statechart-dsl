@@ -1,11 +1,11 @@
 ---
 id: TASK-82
 title: 用七人狼人杀验证五机协作、事件溯源与隔离读模型
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-26T09:38:44Z'
-updated_date: '2026-12-26T10:09:45Z'
+updated_date: '2026-12-26T10:16:41Z'
 labels:
   - examples
   - statechart
@@ -31,7 +31,7 @@ ordinal: 89000
 - [x] #2 按座号轮麦，跳过死人。发言、过麦及宿主超时均可回放。拒绝插话、无效内容和死人发言，不切麦，写侧不保留发言文本。
 - [x] #3 增量计票覆盖反超、平票、全弃票、重复投票与自投拒绝。拒绝回执不写事实流。
 - [x] #4 完整领域事件、单调追加和任意前缀重放。公屏、七个隔离座位视图和含规则证据的裁判复盘均只读事件。逐序号校验隐私与终态。
-- [ ] #5 跨文件 LSP 定义、引用、安全改名与冲突回归，文档入口、工作区构建、全量验证与双平台 CI 通过。
+- [x] #5 跨文件 LSP 定义、引用、安全改名与冲突回归，文档入口、工作区构建、全量验证与双平台 CI 通过。
 - [x] #6 量化各机行数及五类样板，回写 DRAFT-17/18/19/21 并记录三层 Collection 草稿。
 <!-- AC:END -->
 
@@ -57,4 +57,15 @@ ordinal: 89000
 ### 观测
 
 五台 224 / 64 / 54 / 120 / 111 行，共 573 行，另有共享类型 43 行。座位展开、下一麦、计票、ADT 重建、跨机传递分别涉及 126 / 16 / 75 / 23 / 82 行，重叠去重后 240 行。可用 `node examples/packages/werewolf/measure.mjs` 复测。DRAFT-17/18/19 已补正反例，DRAFT-21 保留其余示例，DRAFT-22 分层评估数据集合、一阶聚合和子状态机集合。
+
+### 最终验收
+
+- 实现提交 `171cd1d` 从 `master` 的 `d0e62f3` 分出。运行 `pnpm run build:packages`、`pnpm run example:werewolf`、`pnpm run verify`、`node scripts/check-generated.mjs` 通过。107 个文件共 1,112 项测试，格式、Lint、类型检查零告警，生产冒烟通过。GitHub [Verify 51932914581](https://github.com/yuyi919/statechart-dsl/actions/runs/51932914581) 的 Ubuntu 和 Windows 均通过 verify 与生成物检查。
+- 用最终六文件模块再跑 128 组存活名单，得到与分开验证相同的子机结果。另以猎人被刀、狼 A 被毒、猎人先射已死的狼 A 再改射狼 B 为固定路径，对七个角色槽位的 5,040 种排列全部核对。每局双入口各 8 条事实，加空前缀合计 90,720 个截断点、635,040 个玩家视图，公屏和法官证据同时校验。已在 `e9650a1` 保留此项并实跑通过。示例构建后可按需运行 `node --disallow-code-generation-from-strings examples/packages/werewolf/test/game.test.mjs --all-deals`，常规测试不遍历全部发牌。
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+五台 .sc 机器以具名 ADT 和状态参数完成七人预女猎裁决。主机只发布事实和独立回执，宿主通过单局日志生成公屏、分席私有视图及带规则证据的法官复盘。双入口、逐序号隐私、跨文件 LSP、全量和双平台验收通过。已更新 DRAFT-17/18/19/21 并建立 DRAFT-22，建议先验证有序数据集合与聚合。网络鉴权、持久化与写侧恢复不在本示例范围内。未改编译器语义或 Web。
+<!-- SECTION:FINAL_SUMMARY:END -->
