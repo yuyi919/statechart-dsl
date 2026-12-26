@@ -100,7 +100,7 @@ function snapshot() {
 function buildCheckout() {
   const source = join(stage, "module")
   mkdirSync(source)
-  for (const file of ["checkout.sc", "lookup.sc"])
+  for (const file of ["checkout.sc", "lookup.sc", "awaited.sc"])
     copyFileSync(join(fixtures, file), join(source, file))
   const services = Object.fromEntries(
     ["PaymentGateway", "Standby", "Audit", "NotUsed"].map((key) => [

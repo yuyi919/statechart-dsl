@@ -78,9 +78,11 @@ pnpm exec vp test packages/statechart-compiler/tests/emit-pkg.test.ts -t 'layout
 运行 `statechart-cli outline examples/models/effect-checkout --json`。先确认 `ok`，再查看 `files[].machines[].contracts`。浏览器的 `outlineStatechartSource` 和 MCP 的 `outline_sc` 在 `machines[]` 上给出相同信息。源文件报错时省略 `contracts`，避免按残缺签名接线。原有名称数组和 [`structure`](../CONTRIBUTING.md#读取结构投影) 保持原义。
 
 - `input` 列出机器输入字段，`output` 是输出类型，未声明时为 JSON `null`。`events`、`internalEvents` 和 `emitted` 分别列出外部可发送事件、内部事件和对外通知，各项的 `input` 按声明顺序保留字段名和类型。
-- `slots` 按 `kind` 和 `name` 区分操作。只列出模型形参，宿主按目标补充作用域或取消信号。`actor` 保留 `returnType` 和等待后的 `success`，可能隐藏 Promise 的别名和联合用 `Awaited<…>` 表示。`failure` 是声明的业务失败类型，默认 `never`。`requirements` 是 Actor 或 Action 的逻辑服务上限。Guard 返回布尔值，Delay 返回毫秒数。
+- `slots` 按 `kind` 和 `name` 区分操作。只列出模型形参，宿主按目标补充作用域或取消信号。`actor` 保留 `returnType` 和等待后的 `success`，可能隐藏 Promise 的别名、联合和工具类型用 `Awaited<…>` 表示。`failure` 是声明的业务失败类型，默认 `never`。`requirements` 是 Actor 或 Action 的逻辑服务上限。Guard 返回布尔值，Delay 返回毫秒数。
 - `child` 每个调用别名一项。`name` 是 `children` 下的绑定键，`machine` 是目标，`input` 和 `success` 取自子机声明。通过目标机器自己的 `contracts` 查它的槽位。同一机器的 `primary` 和 `backup` 可以分别绑定，重复使用同一个别名只绑定一次。
 - 规则继续查看 `rulesets[].returnType`。例如 `-> Option<string> fails Timeout` 在两个入口都返回 `Result<Option<string>, Timeout>`。成功交付的 `Result.Err` 走 `onDone`。
+
+例如 `load: Readonly<Promise<string>>` 的 `returnType` 保留原声明，`success` 是 `Awaited<Readonly<Promise<string>>>`，即 `string`。根入口绑定 `async () => "ok"`，Effect 入口绑定 `() => Effect.succeed("ok")`。容器本身不会等待每个成员，`Promise<string>[]` 的成功类型仍是 `Promise<string>[]`。
 
 [支付通道](../examples/models/effect-checkout/checkout.sc)的 `PaymentFlow.charge` 在报告中为
 

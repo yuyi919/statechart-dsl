@@ -16,6 +16,7 @@ import { build } from "vite-plus"
 import { ambiguous, checkLsp, checkMcp, checkMigration, routing } from "./smoke-protocols.mjs"
 
 const read = (path) => readFileSync(path, "utf8")
+const wrappedQuery = read(join(import.meta.dirname, "effect-pkg/awaited.sc"))
 const manifest = (dir) => JSON.parse(read(join(dir, "package.json")))
 
 // Copy the installed production closure without linking back to the checkout.
@@ -183,7 +184,8 @@ export async function checkBrowser(stage) {
   writeFileSync(
     entry,
     `
-    import {evalStatechartSource, validateStatechartSource} from "@stateclause/compiler/browser"
+    import {evalStatechartSource, outlineStatechartSource, validateStatechartSource} from "@stateclause/compiler/browser"
+    export const wrapped = outlineStatechartSource(${JSON.stringify(wrappedQuery)})
     export const migration = validateStatechartSource(${JSON.stringify(legacyOrder)})
     export const binding = validateStatechartSource(${JSON.stringify(ambiguous)})
     export const route = validateStatechartSource(${JSON.stringify(routing)})
@@ -200,7 +202,7 @@ export async function checkBrowser(stage) {
     build: { write: false, minify: false, lib: { entry, formats: ["iife"], name: "Smoke" } },
   })
   const [{ output }] = bundle
-  const { result, migration, binding, route, resume, triage } = runInNewContext(
+  const { result, migration, binding, route, resume, triage, wrapped } = runInNewContext(
     output[0].code + "\nSmoke",
     {
       TextEncoder,
@@ -214,6 +216,10 @@ export async function checkBrowser(stage) {
     { codeGeneration: { strings: false, wasm: false } },
   )
   assert.equal((await result).results.score.value, 7)
+  assert.equal(
+    (await wrapped).machines[0].contracts.slots[0].success,
+    "Awaited<Readonly<Promise<string>>>",
+  )
   checkResume(await resume)
   assert.equal((await binding).ok, false)
   assert.equal((await binding).diagnostics[0].code, "ambiguous-error-binding")
@@ -349,7 +355,7 @@ export async function checkCommands(stage, dest, runtime) {
   const outlineReport = JSON.parse(run([bin("cli"), "outline", "sample.sc", "--json"]))
   assert.equal(outlineReport.ok, true)
   assert.equal(outlineReport.files[0].machines[0].structure.definition, null)
-  const scenario = checkOrder(run, bin("cli"), stage)
+  const scenario = { ...checkOrder(run, bin("cli"), stage), wrappedQuery }
   writeFileSync(join(stage, "binding.sc"), ambiguous)
   assert.throws(
     () => run([bin("cli"), "check", "binding.sc"]),

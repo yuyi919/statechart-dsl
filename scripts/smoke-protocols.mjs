@@ -71,6 +71,11 @@ export function checkMcp(run, bin, guides, missing, scenario) {
             message("tools/call", { name: "validate_sc", arguments: { source } }, "validate"),
             message(
               "tools/call",
+              { name: "outline_sc", arguments: { source: scenario.wrappedQuery } },
+              "wrapped",
+            ),
+            message(
+              "tools/call",
               { name: "eval_sc_ruleset", arguments: { source, input, ruleset: "lookup" } },
               "eval",
             ),
@@ -108,6 +113,9 @@ export function checkMcp(run, bin, guides, missing, scenario) {
   }
   checkMigration(report("legacy", false))
   assert.equal(report("validate").machineName, "Order")
+  const slot = report("wrapped").machines[0].contracts.slots[0]
+  assert.equal(slot.returnType, "Readonly<Promise<string>>")
+  assert.equal(slot.success, "Awaited<Readonly<Promise<string>>>")
   assert.deepEqual(report("eval").results.lookup, lookup)
   assert.equal(report("diagram").mermaid, mermaid)
 }

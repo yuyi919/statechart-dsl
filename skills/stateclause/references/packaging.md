@@ -126,7 +126,7 @@ console.log(output) // R-42
 
 ### Host contracts
 
-Read `files[].machines[].contracts` from a successful `statechart-cli outline examples/delivery --json`. Review machine `input` and `output`, then `events`, `internalEvents` and `emitted` with their payloads. Match `slots` by `kind` and `name`. Each actor shows ordered `input`, declared `returnType`, awaited `success`, business `failure` and the `requirements` upper bound. Bind each `child` by its alias in `name` and look up the target in `machine`. Rules keep `rulesets[].returnType`, including `Result<T, E>` for `-> T fails E`. A file with errors omits contracts.
+Read `files[].machines[].contracts` from a successful `statechart-cli outline examples/delivery --json`. Review machine `input` and `output`, then `events`, `internalEvents` and `emitted` with their payloads. Match `slots` by `kind` and `name`. Each actor shows ordered `input`, declared `returnType`, awaited `success`, business `failure` and the `requirements` upper bound. For `Readonly<Promise<string>>`, `success` is `Awaited<Readonly<Promise<string>>>` (`string`). Use `async () => "ok"` or `() => Effect.succeed("ok")` in the respective entry. Bind each `child` by its alias in `name` and look up the target in `machine`. Rules keep `rulesets[].returnType`, including `Result<T, E>` for `-> T fails E`. A file with errors omits contracts.
 
 For a bound XState logic value `logic`, use `type Logic = typeof logic` and import `InputFrom`, `OutputFrom`, `EmittedFrom` and `SendableEventFromLogic` from `xstate`. Use `SendableEventFromLogic<Logic>` for `actor.send`. The broader `EventFrom<Logic>` can include internal events. Apply your own authorization to external commands.
 

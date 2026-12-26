@@ -1,11 +1,17 @@
 import assert from "node:assert/strict"
 import { createActor, toPromise } from "xstate"
-import { implementCheckout, implementPaymentFlow, PaymentDeclined, implementLookup, Option, Result, Timeout } from "@example/checkout"
+import { implementCheckout, implementPaymentFlow, PaymentDeclined, implementLookup, implementWrappedQuery, Option, Result, Timeout } from "@example/checkout"
 import { rulesCheckout, rulesLookup } from "@example/checkout/rules"
 
 for (const name of ["effect", "@xstate/effect", "@example/services"]) {
   assert.throws(() => import.meta.resolve(name), { code: "ERR_MODULE_NOT_FOUND" })
 }
+const wrapped = implementWrappedQuery({ actors: { load: async () => "ok" } })
+const text: string = await toPromise(createActor(wrapped).start())
+assert.equal(text, "ok")
+// @ts-expect-error the plain binding returns Promise<string>
+implementWrappedQuery({ actors: { load: async () => 1 } })
+
 const declined: PaymentDeclined = PaymentDeclined("limit")
 assert.deepEqual(declined, { _tag: "PaymentDeclined", reason: "limit" })
 assert.ok(PaymentDeclined.is(declined))

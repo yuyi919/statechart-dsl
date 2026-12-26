@@ -13,11 +13,19 @@ import {
   implementLookupEffect,
   implementPaymentFlowEffect,
   implementLocalEffect,
+  implementWrappedQueryEffect,
 } from "@example/checkout/effect"
 
 assert.equal(PaymentGateway, Gateway)
 assert.equal(BoundAudit, Audit)
 assert.equal(BoundStandby, Standby)
+
+const wrapped = implementWrappedQueryEffect({ actors: { load: () => Effect.succeed("ok") } })
+const text: string = await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+  const actor = yield* createEffectActor(wrapped)
+  return yield* join(actor)
+})))
+assert.equal(text, "ok")
 
 const declined = PaymentDeclined("rejected")
 const asPaymentDeclined = Effect.mapError((error: { reason: string }) =>
@@ -98,6 +106,8 @@ export type Proof = [
 
 // Compile negative calls without starting actors in the runtime test.
 export function invalidBindings() {
+  // @ts-expect-error an Effect must succeed with the awaited value, not a Promise
+  implementWrappedQueryEffect({ actors: { load: () => Effect.succeed(Promise.resolve("ok")) } })
   // @ts-expect-error omitting fails forbids typed failures, even the error carried by Result
   implementLookupEffect({ actions, actors: { query: () => Effect.fail(Timeout()) } })
   const scoped = Effect.scoped(createEffectActor(checkout))

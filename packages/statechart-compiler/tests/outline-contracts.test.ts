@@ -5,14 +5,14 @@ import { expect, test } from "vite-plus/test"
 import { outlineStatechartSource, type MachineOutline } from "../src/browser.js"
 
 const root = resolve(import.meta.dirname, "../../..")
-function outline(dir: string) {
+function outline(path: string) {
   const stdout = execFileSync(
     process.execPath,
     [
       "--disallow-code-generation-from-strings",
       "packages/statechart-compiler/dist/cli/main.mjs",
       "outline",
-      "examples/models/" + dir,
+      path,
       "--json",
     ],
     { cwd: root, encoding: "utf8" },
@@ -23,7 +23,7 @@ function outline(dir: string) {
 }
 
 test("slot contracts survive directory CLI and browser outline without replacing the structure or name lists", async () => {
-  const cli = outline("effect-checkout")
+  const cli = outline("examples/models/effect-checkout")
   const source = readFileSync(resolve(root, "examples/models/effect-checkout/checkout.sc"), "utf8")
   const browser = await outlineStatechartSource(source)
   expect(browser.diagnostics).toEqual([])
@@ -139,8 +139,53 @@ test("contracts preserve declaration order, nested types, default failure and se
   expect(m.delays).toEqual(["wait"])
 })
 
+test("the browser and the CLI agree with the installed host's awaited success type", async () => {
+  const path = "scripts/effect-pkg/awaited.sc"
+  const source = readFileSync(resolve(root, path), "utf8")
+  const report = await outlineStatechartSource(source)
+  expect(report.diagnostics).toEqual([])
+  expect(outline(path)).toEqual(report.machines)
+  expect(report.machines[0]?.contracts?.slots).toMatchObject([
+    {
+      name: "load",
+      returnType: "Readonly<Promise<string>>",
+      success: "Awaited<Readonly<Promise<string>>>",
+    },
+  ])
+})
+
+test("unwrap promises at the top level only and defer potentially thenable types to TypeScript", async () => {
+  const cases = [
+    ["string", "string"],
+    ["PromiseLike<Promise<number>>", "number"],
+    ["Promise<string> | number", "Awaited<Promise<string> | number>"],
+    ["Promise<Alias>", "Awaited<Alias>"],
+    ["Promise<Readonly<Alias>>", "Awaited<Readonly<Alias>>"],
+    ["NonNullable<Alias | null>", "Awaited<NonNullable<Alias | null>>"],
+    ['Pick<Alias, "then">', 'Awaited<Pick<Alias, "then">>'],
+    ["Required<Partial<Alias>>", "Awaited<Required<Partial<Alias>>>"],
+    ["Extract<Alias | string, Alias>", "Awaited<Extract<Alias | string, Alias>>"],
+    ["Awaited<Alias>", "Awaited<Alias>"],
+    ["ReadonlyArray<Alias>", "ReadonlyArray<Alias>"],
+    ["Promise<Alias>[]", "Promise<Alias>[]"],
+    ["Option<Alias>", "Option<Alias>"],
+    ["Box", "Box"],
+  ]
+  const report = await outlineStatechartSource(`
+    type Alias = Promise<string>
+    newtype Box = Alias
+    machine M {
+      actors { ${cases.map(([type], i) => `load${i}: ${type}`).join("\n")} }
+      initial S final S
+    }`)
+  expect(report.diagnostics).toEqual([])
+  expect(report.machines[0]?.contracts?.slots).toMatchObject(
+    cases.map(([returnType, success]) => ({ kind: "actor", returnType, success })),
+  )
+})
+
 test("one child slot per alias even when used twice across files", () => {
-  const game = outline("werewolf").find((m) => m.name === "WerewolfGame")!
+  const game = outline("examples/models/werewolf").find((m) => m.name === "WerewolfGame")!
   expect(game.contracts?.slots.filter((s) => s.kind === "child")).toHaveLength(4)
   expect(game.contracts?.slots.filter((s) => s.name === "speech")).toMatchObject([
     {

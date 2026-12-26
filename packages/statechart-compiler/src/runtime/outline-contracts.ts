@@ -11,6 +11,7 @@ import {
   type StateNode,
   type TypeExpr,
 } from "../language/generated/ast.js"
+import { builtinArities } from "../language/builtin-adt.js"
 import { getModuleSymbols, typeDeclaration } from "../language/module-symbols.js"
 import { renderTypeExpr } from "../language/render-type.js"
 
@@ -69,8 +70,19 @@ function output(machine: Machine) {
   return section ? renderTypeExpr(section.type) : null
 }
 
-// Keep opaque aliases in their original scope. Like the generated TS signature,
-// defer unwrapping a union or an alias that could hide a promise to Awaited.
+// These containers never forward a payload's "then". Mapped types like
+// Readonly<T> can preserve it, so leave them, aliases and unions to Awaited.
+const directResults = new Set([
+  ...builtinArities.keys(),
+  "Array",
+  "ReadonlyArray",
+  "Set",
+  "ReadonlySet",
+  "Map",
+  "ReadonlyMap",
+  "Awaited",
+])
+
 function actorSuccess(type: TypeExpr): string {
   const [member] = type.members
   if (member && type.members.length === 1) {
@@ -80,7 +92,11 @@ function actorSuccess(type: TypeExpr): string {
     if (!isNamedTypeRef(base)) return renderTypeExpr(type)
     if ((base.name === "Promise" || base.name === "PromiseLike") && base.typeArgs[0])
       return actorSuccess(base.typeArgs[0])
-    if (!isTypeAliasDecl(typeDeclaration(base))) return renderTypeExpr(type)
+    const direct =
+      base.typeArgs.length > 0
+        ? directResults.has(base.name)
+        : !isTypeAliasDecl(typeDeclaration(base))
+    if (direct) return renderTypeExpr(type)
   }
   return `Awaited<${renderTypeExpr(type)}>`
 }
