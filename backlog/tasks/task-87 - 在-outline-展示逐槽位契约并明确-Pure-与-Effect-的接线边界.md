@@ -4,7 +4,7 @@ title: 在 outline 展示逐槽位契约并明确 Pure 与 Effect 的接线边�
 status: Done
 assignee: []
 created_date: '2026-12-23T09:33:48Z'
-updated_date: '2026-12-26T15:20:11Z'
+updated_date: '2026-12-26T17:00:08Z'
 labels:
   - dsl
   - cli
@@ -59,6 +59,8 @@ TASK-62 交付独立语言 Skill 后的讨论，基线 `333941f`。相关决策�
 新增回归先复现 CLI 和浏览器未列契约的三处失败。新报告按 kind/name 列操作、服务上限、输入输出、三种事件载荷和子机别名，遇到错误的文件省略 contracts。effect-checkout 的 charge 对应 PaymentDeclined 与 PaymentGateway、Standby，log 对应 Audit，record 无服务。Lookup.query 默认 never，规则仍返回 Result<Option<string>, Timeout>。专项用例覆盖显式 unknown、普通值、带括号的 Promise 类型、隐藏 Promise 的别名、不同子机别名和同一别名多次使用。MCP 对齐。
 TypeScript 严格检查 Pure 拒绝值不受约束、成功值受约束，Effect 业务失败和未满足服务受限，内部提供 Audit 可以消除依赖。EventFrom 包含内部事件，改用 SendableEventFromLogic 与 actor.send 对齐，补 InputFrom、OutputFrom 与 EmittedFrom 正反例。
 pnpm run build:packages、verify（34/34，111 个文件 1134 项，格式、lint 和类型无告警）通过。配置版 CLI、浏览器零 eval 与 AOT 共 12 组证据一致。固定、配置两版四种 Actor 实测 237 个场景、各 732 步结果相同。
+
+复核 3d2c164 后，验收第 1 项在 Readonly<Promise<string>> 上仍有反例。DRAFT-25 记录摘要与生成签名差异、TS2322 和正确接线实测，尚未修复。
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

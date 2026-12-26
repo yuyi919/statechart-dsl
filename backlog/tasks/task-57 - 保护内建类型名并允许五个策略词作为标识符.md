@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-23T04:51:23Z'
-updated_date: '2026-12-23T07:37:10Z'
+updated_date: '2026-12-26T17:00:11Z'
 labels:
   - dsl
   - review
@@ -74,6 +74,8 @@ machine M { type unknown = string actors { load: number fails unknown } initial 
 补充验收涉及 DRAFT-7《长期观察并逐步收敛 DSL 保留字，跟踪 type 与 facts 的冲突》。type 会覆盖事件判别标签，暂用 kind 等载荷名。facts 与事实根冲突，暂用 Status.Ready 等业务类型名。后续按实际需求评估限位开放以及 after、match、actions。
 
 旧语法下 3 个新增正例失败，更新后 4 个针对性用例通过。五个词各 16 类位置共 80 例通过，21 个模型的 AST、引用文本和诊断（含范围）与原版一致。v5/v6 生成代码通过 TypeScript 严格检查，Actor 均按同一顺序执行六个动作。同名事件与动作的定义、引用和重命名在编译器与扩展服务端 IPC 测试中彼此独立。新手册示例纳入 MCP 测试，打包后的两份指南与 ADR 清单一致。
+
+此前记下的 full-syntax-tour.sc 终态不可达警告，已在 DRAFT-21 补 3d2c164 的覆盖对照。保留告警示例或接通终态仍待决定。
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

@@ -4,7 +4,7 @@ title: 用同一份狼人杀控制模型回放不同人数、阵营与技能配�
 status: Done
 assignee: []
 created_date: '2026-12-26T14:57:03Z'
-updated_date: '2026-12-26T15:10:41Z'
+updated_date: '2026-12-26T17:00:10Z'
 labels:
   - examples
   - cqrs
@@ -43,6 +43,8 @@ ordinal: 92000
 <!-- SECTION:NOTES:BEGIN -->
 双入口示例共 12 项，覆盖 4 席跳号、7 / 9 / 12 席、技能兼任、独立库存、同夜行动、连锁枪权与跨日封票。每个日志前缀检查公屏、私有信息白名单及判胜证据。node --disallow-code-generation-from-strings scripts/compare-werewolf.mjs --all-nights 对照固定七人版全部 234 种合法首夜和 3 组主场景，四套 Actor 各 732 步，身份字段对齐后每次命令的视图、回执和结果相同。配置版引用 5 个只读宿主守卫，按两种请求回传死亡名单和人数。模型及类型 616 → 176 行，TS 482 → 571，合计 1098 → 747。保留固定版的子机专项审计作为对照。
 ca844e1 的 Ubuntu 工作流 51964474137 中六文件重命名首次运行 5056ms 超过默认 5000ms，Windows 通过。本次仅为同组 3 个完整验证和重命名预览测试设置 15 秒，不变更断言。pnpm run example:werewolf-configurable、build:packages、verify 通过，110 个文件 1130 项，34/34 步，检查无告警。
+
+3d2c164 复核中，宿主直接构造的稀疏 powers 会越过校验。DRAFT-27 记录 Pure 与 Effect 的发牌事实和玩家视图对照，普通 JSON 不含这种数组空槽。
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

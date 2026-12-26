@@ -4,7 +4,7 @@ title: 翻新订单基础示例，评估 PatrolBot 巡检、强类型子机与�
 status: Draft
 assignee: []
 created_date: '2026-12-26T07:09:41Z'
-updated_date: '2026-12-26T10:07:49Z'
+updated_date: '2026-12-26T17:00:10Z'
 labels:
   - examples
   - web
@@ -47,4 +47,10 @@ TASK-80 和 TASK-58 完成后选定双点巡检。下面保留立项时的路线
 - 用 `strategy count` 数已完成的点。回放 A(0)、A(0)、B(5)、返航，能量应为 4 → 3 → 2 → 1 → 0，进度为 0 → 1 → 1 → 2 → 2。对照把 B 换成缺读数，预期只完成 1 点且可安全返航。比较每步新增的 `ruleId` 和进度差，避免重复奖励。
 
 记录这次建模是否真有完全相同的事件分支（DRAFT-17，目标参数不同不能直接合并）、提取 `facts` 后是否仍需重复规则（DRAFT-18）、读数及能量边界校验重复在哪些写入点（DRAFT-19）。DRAFT-16 只评估稳定观测、动作掩码与可回放性，训练、桥接和实验选型另议。
+
+### 现有示例复核（3d2c164）
+
+[支付凭据](../../examples/models/features/payment-status.sc) 的状态契约反例已在 [语法手册](../../docs/DSL-SYNTAX.md) 给出。实测省略入口赋值或写入 `null` 均拒绝，原例通过。即时分流与 Web 保留回包已有各自用途。另见 DRAFT-27 的可配置狼人杀输入边界。
+
+TASK-57 和 TASK-78 记录的[覆盖夹具](../../examples/models/features/full-syntax-tour.sc) 仍有 `closed` 不可达警告。若保留它作为告警演示，需要说明意图。若希望样例零诊断，已用临时副本增加 `CLOSE` 事件和 `idle` 中的 `on CLOSE -> closed`，CLI、浏览器零诊断，单文件覆盖仍有 52 项。直接删除终态仅余 51 项。此项独立于 `triage.sc` 为保留空命中证据而刻意保留的 `max` 警告。
 <!-- SECTION:NOTES:END -->

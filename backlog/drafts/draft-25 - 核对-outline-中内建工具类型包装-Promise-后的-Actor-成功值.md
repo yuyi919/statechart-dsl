@@ -1,0 +1,32 @@
+---
+id: DRAFT-25
+title: 核对 outline 中内建工具类型包装 Promise 后的 Actor 成功值
+status: Draft
+assignee: []
+created_date: '2026-12-26T16:59:36Z'
+updated_date: '2026-12-26T16:59:36Z'
+labels:
+  - tooling
+  - contracts
+  - interop
+dependencies: []
+priority: medium
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+### 来源与影响
+
+TASK-87 验收第 1 项的边界反例，基线 `3d2c164`。[手册](../../docs/EMIT-PKG.md#读取绑定契约) 约定 `returnType` 保留声明、`success` 指等待后的值。[actorSuccess](../../packages/statechart-compiler/src/runtime/outline-contracts.ts) 对部分内建工具类型直接返回原类型，可能与[生成签名](../../packages/statechart-compiler/src/v6/invoke.ts) 不一致。
+
+### 复现与临时用法
+
+`machine M { actors { load: Readonly<Promise<string>> } initial S final S }` 在 CLI 与浏览器零诊断，报告中 `returnType` 和 `success` 均为 `Readonly<Promise<string>>`。加上实际 `invoke load` 并将 `event.output` 存入字符串后，双入口生成的是 `Awaited<Readonly<Promise<string>>>`，即 `string`。按摘要接入 `Effect.succeed(Promise.resolve("ok"))` 会报 TS2322。
+
+以生成签名为准。Pure 用 `async () => "ok"`，Effect 用 `() => Effect.succeed("ok")`。TS 7.1.2 严格检查通过，两个真实 Actor 都输出 `"ok"`。无须包装时可直接声明 `Promise<string>`。
+
+### 待裁定
+
+保留 `returnType` 原文，是否对可能保留 thenable 结构的工具类型统一显示 `Awaited<…>`，哪些安全情况可以简化。需对照普通值、嵌套 Promise、别名与联合，保持 CLI、浏览器、MCP 报告一致。此处只记录偏差，不能据此视为验收缺口已修复。
+<!-- SECTION:DESCRIPTION:END -->

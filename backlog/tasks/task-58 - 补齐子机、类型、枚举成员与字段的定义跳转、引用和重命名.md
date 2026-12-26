@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-23T05:04:05Z'
-updated_date: '2026-12-26T07:57:41Z'
+updated_date: '2026-12-26T17:00:08Z'
 labels:
   - vscode
   - lsp
@@ -58,6 +58,8 @@ type: enhancement
 独立扫描 examples/models 和 skills/stateclause/examples 的 8 个模块共 30 个模型文件。核对 1,718 个有定义的位置、3,436 次引用查询、679 个声明的改名。674 个通过，5 个因事件判别字符串拒绝。按模块应用 1,706 处编辑并重建，引用目标均未变化，0 Error，保留原有 2 处 Warning。最终隔离检出 build:packages、verify（105 个文件，共 1,103 项，含符号专项 27 项）、check-generated 通过。
 
 手写模型的默认值构造、判别键、Pick / Omit 和 v6 生成名等诊断时机另见 DRAFT-12。已用实际类型及字段名、避开生成名并严格编译生成物验证绕法。未改变 DSL 接受边界。
+
+3d2c164 的 VSIX 实装复验见 DRAFT-24。关联为 plaintext 的同目录 .sc 仍参与重命名预检，可能阻止操作或进入编辑预览。分目录可隔离。 在 Linux x64 VS Code 1.150.0 和 1.151.1 的隔离配置中均通过开发宿主、安装重载、跨文件符号、混合守卫和多事件实测。
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

@@ -4,7 +4,7 @@ title: 语法演进第四阶段 · 评估声明块局部消歧与破坏性变更
 status: Draft
 assignee: []
 created_date: '2026-12-23T10:07:17Z'
-updated_date: '2026-12-26T07:47:44Z'
+updated_date: '2026-12-26T17:00:10Z'
 labels:
   - dsl
   - syntax
@@ -81,4 +81,10 @@ TASK-78 盘点见 docs/discussions/2026-12-24-validation-boundaries.md。9aec833
 - 机器 M 旁的 `data implementM` 与生成出口重名、`type import` 和状态 `constructor` 均到 v6 生成阶段才拒绝。实测换为 `Status`、`Info`、`Pending` 后生成和严格编译通过。
 
 TASK-58 只保护编辑器自动更名，不替手改源码决定语言边界。暂用上述局部命名和生成后严格编译规避。后续分别裁定默认值中的构造器检查、判别键与生成名冲突、工具类型键不匹配是否前移到 DSL 诊断，以及按目标提示还是统一报错。无需为 F2 扩大全局保留字。
+
+### TASK-78 复验（3d2c164）
+
+[旧校验回归](../../packages/statechart-compiler/tests/legacy-validation.test.ts) 的同一台机器，`[ok]`、`[(ok)]` 和原模型前加 `error Timeout` 分别产生 0、2、4 条错误。第一版直接生成，TypeScript 7.1.2 严格检查在 Pure / Effect 各报 4 处类型错配。改用字符串初值、字符串常量和 `show(event.text)` 后，两端均通过。可以优先裁定确定错配，分别看待动态缺值和生命周期投影。
+
+[Numeric](../../packages/statechart-compiler/tests/optional-values.test.ts) 的 `EMPTY` 事件变量多带 `row.n = "oops"` 时严格 TS 通过，真实双入口的 `observe` 仍收到字符串。宿主按分支重建，`EMPTY` 仅发 `{ type: "EMPTY" }`，两端均收到 `undefined`。此问题独立于确定错配，不能只用严格编译防护。
 <!-- SECTION:NOTES:END -->
