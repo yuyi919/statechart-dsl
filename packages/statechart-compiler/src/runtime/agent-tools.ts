@@ -255,22 +255,22 @@ function summarizeMachine(machine: Machine, error?: LiveDiagnostic): MachineOutl
 }
 
 export async function validateStatechartSource(source: string): Promise<ValidateSourceReport> {
-  const res = await loadLiveRules(source)
-  if (res.ok) {
-    return Object.freeze({
-      ok: true,
-      machineName: res.bundle.machineName,
-      errorCount: 0,
-      warningCount: res.warnings.length,
-      diagnostics: res.diagnostics,
-    })
-  }
+  const { model, diagnostics } = await parseAndValidateDocument(source)
+  return validationReport(model, diagnostics)
+}
+
+// Static validation also accepts module fragments with no executable machine.
+export function validationReport(
+  model: Model | undefined,
+  diagnostics: readonly LiveDiagnostic[],
+): ValidateSourceReport {
+  const errorCount = diagnostics.filter((d) => d.severity === "error").length
   return Object.freeze({
-    ok: false,
-    machineName: res.machineName,
-    errorCount: res.errors.length,
-    warningCount: res.warnings.length,
-    diagnostics: res.diagnostics,
+    ok: errorCount === 0,
+    machineName: model?.machines[0]?.name ?? null,
+    errorCount,
+    warningCount: diagnostics.filter((d) => d.severity === "warning").length,
+    diagnostics,
   })
 }
 

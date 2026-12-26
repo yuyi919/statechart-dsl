@@ -7,7 +7,7 @@ import { checkedDocuments, loadDocuments, readJsonInput } from "./cli-util.js"
 import { compileModuleIR } from "../ir/lower.js"
 import { writePackage } from "./write-package.js"
 import { assertGenerateCompatible, generateFromModel, type GenerateTarget } from "./generator.js"
-import { evaluateLoadedRules, outlineModel } from "../runtime/agent-tools.js"
+import { evaluateLoadedRules, outlineModel, validationReport } from "../runtime/agent-tools.js"
 import { summarizeCoverage } from "../runtime/grammar-coverage.js"
 import { normalizeDiagnostics } from "../runtime/diagnostics.js"
 import { loadLiveDocument } from "../runtime/live-rules.js"
@@ -137,15 +137,7 @@ program
     let hasErrors = false
     for (const doc of await loadDocuments(inputs)) {
       const file = doc.uri.fsPath
-      const diagnostics = normalizeDiagnostics(doc)
-      const errorCount = diagnostics.filter((d) => d.severity === "error").length
-      const report = {
-        ok: errorCount === 0,
-        machineName: doc.parseResult.value.machines[0]?.name ?? null,
-        errorCount,
-        warningCount: diagnostics.filter((d) => d.severity === "warning").length,
-        diagnostics,
-      }
+      const report = validationReport(doc.parseResult.value, normalizeDiagnostics(doc))
       if (!report.ok) hasErrors = true
       results.push({ file, ...report })
     }

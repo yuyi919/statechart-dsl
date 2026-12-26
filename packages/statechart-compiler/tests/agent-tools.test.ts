@@ -86,6 +86,66 @@ describe("Agent deterministic tools (validate / outline / eval / mermaid / cover
     expect(syntaxErr.errorCount).toBeGreaterThan(0)
   })
 
+  test("validates declarations independently of the machine required for evaluation and diagrams", async () => {
+    const types = fs.readFileSync(
+      path.resolve(PKG_ROOT, "../../examples/models/werewolf/types.sc"),
+      "utf8",
+    )
+    for (const source of [
+      "",
+      "  \n",
+      "// shared types",
+      "type Id = string",
+      "services { Mail }",
+      types,
+    ]) {
+      const report = await validateStatechartSource(source)
+      expect(report).toEqual({
+        ok: true,
+        machineName: null,
+        errorCount: 0,
+        warningCount: 0,
+        diagnostics: [],
+      })
+      expect(Object.isFrozen(report)).toBe(true)
+      expect(Object.isFrozen(report.diagnostics)).toBe(true)
+      expect(await outlineStatechartSource(source)).toMatchObject({ ok: true, machines: [] })
+      expect(await evalStatechartSource(source, { context: {}, event: {} })).toMatchObject({
+        ok: false,
+        machineName: null,
+        diagnostics: [{ message: expect.stringMatching(/machine/) }],
+      })
+      expect(await compileStatechartSourceToMermaid(source)).toMatchObject({
+        ok: false,
+        machineName: null,
+        mermaid: null,
+        error: expect.stringMatching(/machine/),
+      })
+    }
+  })
+
+  test("preserves actual declaration errors, warning counts and the first machine name", async () => {
+    const bad = await validateStatechartSource("type Bad = Typo")
+    expect(bad).toMatchObject({
+      ok: false,
+      machineName: null,
+      errorCount: 1,
+      warningCount: 0,
+      diagnostics: [{ code: "unknown-type", line: 1, column: 12, endLine: 1, endColumn: 16 }],
+    })
+    expect(Object.isFrozen(bad.diagnostics[0])).toBe(true)
+    const warning = await validateStatechartSource(`
+      machine First { ruleset peak strategy max -> number { true => -1 } initial A final A }
+      machine Second { initial B final B }`)
+    expect(warning).toMatchObject({
+      ok: true,
+      machineName: "First",
+      errorCount: 0,
+      warningCount: 1,
+      diagnostics: [{ code: "max-without-fallback", severity: "warning" }],
+    })
+  })
+
   test("outlineStatechartSource returns structured types, facts, rulesets, states, and parse errors", async () => {
     const report = await outlineStatechartSource(VALID_SC)
     expect(report.ok).toBe(true)

@@ -73,6 +73,24 @@ describe("StatechartMcpServer (JSON-RPC 2.0 MCP protocol)", () => {
     ])
   })
 
+  test("validates shared declarations while evaluation and Mermaid still require a machine", async () => {
+    for (const source of ["", "// types", "type Id = string", "services { Mail }"]) {
+      const result = await server.callTool("validate_sc", { source })
+      expect(result.isError).toBeUndefined()
+      expect(JSON.parse(result.content[0]!.text)).toEqual({
+        ok: true,
+        machineName: null,
+        errorCount: 0,
+        warningCount: 0,
+        diagnostics: [],
+      })
+    }
+    for (const tool of ["eval_sc_ruleset", "compile_mermaid"]) {
+      const result = await server.callTool(tool, { source: "type Id = string" })
+      expect(JSON.parse(result.content[0]!.text)).toMatchObject({ ok: false, machineName: null })
+    }
+  })
+
   test("executes all 5 MCP tools and handles invalid arguments cleanly", async () => {
     const valRes = await server.callTool("validate_sc", { source: SAMPLE_SC })
     expect(valRes.isError).toBeUndefined()

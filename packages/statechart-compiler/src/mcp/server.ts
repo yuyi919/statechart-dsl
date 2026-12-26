@@ -42,7 +42,7 @@ export const STATECHART_MCP_TOOLS: readonly McpToolDefinition[] = Object.freeze(
   {
     name: "validate_sc",
     description:
-      "Parse and statically validate StateClause (.sc) source code. Returns structured diagnostics with 1-based line/column positions.",
+      "Statically validate self-contained StateClause (.sc) source. Returns 1-based diagnostics and the first machineName, or null for declarations alone, comments or empty input.",
     inputSchema: {
       type: "object",
       properties: {

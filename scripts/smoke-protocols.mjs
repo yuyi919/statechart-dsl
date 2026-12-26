@@ -71,6 +71,11 @@ export function checkMcp(run, bin, guides, missing, scenario) {
             message("tools/call", { name: "validate_sc", arguments: { source } }, "validate"),
             message(
               "tools/call",
+              { name: "validate_sc", arguments: { source: scenario.sharedTypes } },
+              "declarations",
+            ),
+            message(
+              "tools/call",
               { name: "outline_sc", arguments: { source: scenario.wrappedQuery } },
               "wrapped",
             ),
@@ -113,6 +118,7 @@ export function checkMcp(run, bin, guides, missing, scenario) {
   }
   checkMigration(report("legacy", false))
   assert.equal(report("validate").machineName, "Order")
+  assert.deepEqual(report("declarations"), scenario.staticReport)
   const slot = report("wrapped").machines[0].contracts.slots[0]
   assert.equal(slot.returnType, "Readonly<Promise<string>>")
   assert.equal(slot.success, "Awaited<Readonly<Promise<string>>>")

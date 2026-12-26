@@ -3,6 +3,7 @@ import { execFileSync } from "node:child_process"
 import {
   cpSync,
   existsSync,
+  mkdirSync,
   readdirSync,
   readFileSync,
   realpathSync,
@@ -16,6 +17,7 @@ import { build } from "vite-plus"
 import { ambiguous, checkLsp, checkMcp, checkMigration, routing } from "./smoke-protocols.mjs"
 
 const read = (path) => readFileSync(path, "utf8")
+const sharedTypes = read(join(import.meta.dirname, "../examples/models/werewolf/types.sc"))
 const wrappedQuery = read(join(import.meta.dirname, "effect-pkg/awaited.sc"))
 const manifest = (dir) => JSON.parse(read(join(dir, "package.json")))
 
@@ -185,6 +187,7 @@ export async function checkBrowser(stage) {
     entry,
     `
     import {evalStatechartSource, outlineStatechartSource, validateStatechartSource} from "@stateclause/compiler/browser"
+    export const declarations = validateStatechartSource(${JSON.stringify(sharedTypes)})
     export const wrapped = outlineStatechartSource(${JSON.stringify(wrappedQuery)})
     export const migration = validateStatechartSource(${JSON.stringify(legacyOrder)})
     export const binding = validateStatechartSource(${JSON.stringify(ambiguous)})
@@ -202,24 +205,27 @@ export async function checkBrowser(stage) {
     build: { write: false, minify: false, lib: { entry, formats: ["iife"], name: "Smoke" } },
   })
   const [{ output }] = bundle
-  const { result, migration, binding, route, resume, triage, wrapped } = runInNewContext(
-    output[0].code + "\nSmoke",
-    {
-      TextEncoder,
-      TextDecoder,
-      URL,
-      setTimeout,
-      clearTimeout,
-      queueMicrotask,
-      console,
-    },
-    { codeGeneration: { strings: false, wasm: false } },
-  )
+  const { result, migration, binding, route, resume, triage, wrapped, declarations } =
+    runInNewContext(
+      output[0].code + "\nSmoke",
+      {
+        TextEncoder,
+        TextDecoder,
+        URL,
+        setTimeout,
+        clearTimeout,
+        queueMicrotask,
+        console,
+      },
+      { codeGeneration: { strings: false, wasm: false } },
+    )
   assert.equal((await result).results.score.value, 7)
   assert.equal(
     (await wrapped).machines[0].contracts.slots[0].success,
     "Awaited<Readonly<Promise<string>>>",
   )
+  assert.equal((await declarations).ok, true)
+  assert.equal((await declarations).machineName, null)
   checkResume(await resume)
   assert.equal((await binding).ok, false)
   assert.equal((await binding).diagnostics[0].code, "ambiguous-error-binding")
@@ -355,7 +361,21 @@ export async function checkCommands(stage, dest, runtime) {
   const outlineReport = JSON.parse(run([bin("cli"), "outline", "sample.sc", "--json"]))
   assert.equal(outlineReport.ok, true)
   assert.equal(outlineReport.files[0].machines[0].structure.definition, null)
-  const scenario = { ...checkOrder(run, bin("cli"), stage), wrappedQuery }
+  mkdirSync(join(stage, "shared"))
+  const declarations = join(stage, "shared", "types.sc")
+  writeFileSync(declarations, sharedTypes)
+  const { file, ...staticReport } = JSON.parse(
+    run([bin("cli"), "validate", declarations, "--json"]),
+  ).files[0]
+  assert.equal(relative(file, declarations), "")
+  assert.equal(staticReport.ok, true)
+  assert.equal(staticReport.machineName, null)
+  const scenario = {
+    ...checkOrder(run, bin("cli"), stage),
+    wrappedQuery,
+    sharedTypes,
+    staticReport,
+  }
   writeFileSync(join(stage, "binding.sc"), ambiguous)
   assert.throws(
     () => run([bin("cli"), "check", "binding.sc"]),
