@@ -119,14 +119,14 @@ test("tokens use declaration identity, dotted ranges, mixed guards and event nam
   has("number) requires ^Audit", "Audit", "interface")
   has("after ^wait", "wait", "property", "readonly")
   has("facts { ^cost", "cost", "property", "declaration", "readonly")
-  has("boolean { ^facts.cost", "facts", "variable", "readonly")
+  has("boolean { ^facts.cost", "facts", "keyword")
   has("facts.^cost", "cost", "property", "readonly")
   has("[^ready and", "ready", "function")
   has("and ruleset ^ready", "ready", "function")
   has("/ ^record", "record", "function")
-  has("record(^ctx.", "ctx", "variable", "readonly")
+  has("record(^ctx.", "ctx", "keyword")
   has("record(ctx.^order", "order", "property")
-  has("record(ctx.order.^amount", "amount", "property")
+  has("record(ctx.order.^amount", "amount", "property", "readonly")
   const line = doc.textDocument.positionAt(order.indexOf("on NEXT")).line
   expect((await highlight(lineRange(doc, line))).tokens).toEqual(
     tokens.filter((t) => doc.textDocument.positionAt(t.offset).line === line),
@@ -170,32 +170,32 @@ machine count {
   const { hover, highlight } = await open(code, undefined, false)
   const { has } = await highlight()
   has("data ^Tone", "Tone", "enum", "declaration")
-  has("Tone { ^first", "first", "enumMember", "declaration")
+  has("Tone { ^first", "first", "type", "declaration")
   has("machine ^count", "count", "class", "declaration")
   has("context { ^sum", "sum", "property", "declaration")
   has("sum: ^Tone", "Tone", "enum")
-  has("Tone.^max", "max", "enumMember")
+  has("Tone.^max", "max", "function")
   has("guards { ^failure", "failure", "function", "declaration")
   has("[^failure]", "failure", "function")
   has("string> ^failure", "failure", "keyword", "deprecated")
   has("is ^Tone", "Tone", "enum")
-  has("is Tone.^first", "first", "enumMember")
-  has("Tone.first(^value", "value", "property")
-  has("value: ^count", "count", "variable", "declaration")
-  has("where ^count", "count", "variable")
+  has("is Tone.^first", "first", "type")
+  has("Tone.first(^value", "value", "property", "readonly")
+  has("value: ^count", "count", "variable", "declaration", "readonly")
+  has("where ^count", "count", "variable", "readonly")
   has("=> ^Option.Some", "Option", "type", "defaultLibrary")
-  has("Option.^Some", "Some", "enumMember", "defaultLibrary")
-  has("Some(^count", "count", "variable")
+  has("Option.^Some", "Some", "function", "defaultLibrary")
+  has("Some(^count", "count", "variable", "readonly")
   has("initial ^choice", "choice", "namespace")
   has("on ^input", "input", "event")
   has("assign { ^sum", "sum", "property")
-  has("first(^event.", "event", "variable", "readonly")
+  has("first(^event.", "event", "keyword")
   await hover("is Tone.^first", "first", "Tone.first(value: number)")
   await hover("sum: ^Tone", "Tone", "Current mode.")
   await hover("Tone.^max", "max", "Tone.max")
 })
 
-test("payload fields keep their role from declaration through reads and named patterns", async () => {
+test("payload parameters become readonly fields when read or destructured", async () => {
   const { highlight } = await open(`
     type Item = { price: number, memo?: string }
     error Refused(reason: string)
@@ -216,20 +216,20 @@ test("payload fields keep their role from declaration through reads and named pa
     }`)
   const { has } = await highlight()
   has("type ^Item", "Item", "type", "declaration")
-  has("^memo?:", "memo", "property", "declaration")
-  has("Refused(^reason", "reason", "property", "declaration")
+  has("^memo?:", "memo", "property", "declaration", "readonly")
+  has("Refused(^reason", "reason", "parameter", "declaration")
   has("data ^Stage", "Stage", "enum", "declaration")
-  has("{ ^empty", "empty", "enumMember", "declaration")
-  has("^Ready(item: Item)", "Ready", "enumMember", "declaration")
-  has("Item) ^count", "count", "enumMember", "declaration")
-  has("Ready(^item: Item)", "item", "property", "declaration")
+  has("{ ^empty", "empty", "type", "declaration")
+  has("^Ready(item: Item)", "Ready", "type", "declaration")
+  has("Item) ^count", "count", "type", "declaration")
+  has("Ready(^item: Item)", "item", "parameter", "declaration")
   has("machine ^Desk", "Desk", "class", "declaration")
-  has("SHOW(^pick", "pick", "property", "declaration")
+  has("SHOW(^pick", "pick", "parameter", "declaration")
   has("display(^text", "text", "parameter", "declaration")
-  has("event.^pick", "pick", "property")
-  has("Stage.Ready(^item", "item", "property")
-  has("row.^price", "price", "property")
-  has("Stage.^count", "count", "enumMember")
+  has("event.^pick", "pick", "property", "readonly")
+  has("Stage.Ready(^item", "item", "property", "readonly")
+  has("row.^price", "price", "property", "readonly")
+  has("Stage.^count", "count", "function")
 })
 
 test("groups, path tails and parameter fields use exact UTF-16 ranges", async () => {
@@ -253,7 +253,7 @@ machine Pay {
   )
   const { has, tokens } = await highlight()
   has(". ^money.amount", "money", "parameter")
-  has("money.^amount", "amount", "property")
+  has("money.^amount", "amount", "property", "readonly")
   has("region ^Left", "Left", "namespace", "declaration")
   has("Work.^Left", "Left", "namespace")
   has("Work.Left.^Idle", "Idle", "namespace")
@@ -271,12 +271,12 @@ test("a partial buffer still highlights known identifiers and hovers intact decl
     )
     const { has } = await highlight()
     has("initial ^A", "A", "namespace")
-    if (ending.endsWith(".")) has("match ^event", "event", "variable", "readonly")
+    if (ending.endsWith(".")) has("match ^event", "event", "keyword")
     await hover("events { ^E", "E", "event E")
   }
   const { highlight } = await open("machine M { initial C choice C { match ctx.", undefined, false)
   const choice = await highlight()
-  choice.has("match ^ctx", "ctx", "variable", "readonly")
+  choice.has("match ^ctx", "ctx", "keyword")
   const partial = await open(order.slice(0, order.indexOf("on NEXT")), sibling, false)
   const { has } = await partial.highlight()
   has("input.^id", "id", "parameter")
@@ -330,15 +330,89 @@ machine Review {
   initial Idle state Idle
 }`)
   const { has } = await highlight()
-  has("Offer = { ^memo", "memo", "property", "declaration")
-  has("is { ^memo", "memo", "variable", "declaration")
+  has("Offer = { ^memo", "memo", "property", "declaration", "readonly")
+  has("is { ^memo", "memo", "variable", "declaration", "readonly")
   has("memo is ^string", "string", "type", "defaultLibrary")
-  has("=> ^memo", "memo", "variable")
-  has("Some(^ctx)", "ctx", "variable", "declaration")
-  has("=> ^ctx", "ctx", "variable")
+  has("=> ^memo", "memo", "variable", "readonly")
+  has("Some(^ctx)", "ctx", "variable", "declaration", "readonly")
+  has("=> ^ctx", "ctx", "variable", "readonly")
   has("error ^Timeout", "Timeout", "type", "declaration")
-  has("= ^Timeout()", "Timeout", "enumMember")
+  has("= ^Timeout()", "Timeout", "function")
   await hover("Offer = { ^memo", "memo", "memo?: string")
+})
+
+test("value constructors, type patterns and binds keep separate roles even with the same spelling", async () => {
+  const { highlight } = await open(`newtype Id = number
+error Timeout
+data stage { open ready(n: Id) }
+machine Bot {
+  input { init: stage }
+  context { slot: stage = input.init }
+  events { GO(n: Id) }
+  internalEvents { NEXT(count: number) }
+  emitted { DONE(msg: string) }
+  guards { ok(key: Id) }
+  actors { check(code: Id): Promise<string> }
+  ruleset choose -> stage {
+    ctx.slot is stage.ready(Id(ctx)) where ctx > 0 => stage.ready(Id(ctx))
+    | _ => stage.open
+  }
+  ruleset result -> Option<number> {
+    Option.None is Option.None => Option.Some(0)
+    | _ => Option.None
+  }
+  ruleset reset -> boolean { Timeout() is Timeout() => true | _ => false }
+  initial Start
+  state Start { on GO [ok(event.n)] -> Running(event.n) }
+  state Running(id: Id) {
+    invoke check(input.id) { onDone -> Done }
+  }
+  final Done
+}`)
+  const { has } = await highlight()
+  has("input { ^init", "init", "parameter", "declaration")
+  has("= ^input.init", "input", "keyword")
+  has("= input.^init", "init", "parameter")
+  has("GO(^n", "n", "parameter", "declaration")
+  has("NEXT(^count", "count", "parameter", "declaration")
+  has("DONE(^msg", "msg", "parameter", "declaration")
+  has("ok(^key", "key", "parameter", "declaration")
+  has("check(^code", "code", "parameter", "declaration")
+  has("Running(^id", "id", "parameter", "declaration")
+  has("check(input.^id", "id", "parameter")
+  has("is stage.^ready", "ready", "type")
+  has("is stage.ready(^Id", "Id", "type")
+  has("where ^ctx", "ctx", "variable", "readonly")
+  has("=> stage.^ready", "ready", "function")
+  has("=> stage.ready(^Id", "Id", "function")
+  has("=> stage.^open", "open", "function")
+  has("Option.^None is", "None", "function", "defaultLibrary")
+  has("is Option.^None", "None", "type", "defaultLibrary")
+  has("^Timeout() is", "Timeout", "function")
+  has("is ^Timeout()", "Timeout", "type")
+})
+
+test("a path root can also name an ADT or a local record", async () => {
+  const { highlight } = await open(`data input { Empty ready(n: number) }
+type Item = { seed: number }
+machine Demo {
+  input { item: Item }
+  context { input: Item = input.item }
+  ruleset pick -> input {
+    ctx.input.seed == 0 => input.Empty
+    | Option.Some(ctx.input) is Option.Some(input) => input.ready(input.seed)
+    | _ => input.ready(0)
+  }
+  initial S final S
+}`)
+  const { has } = await highlight()
+  has("Item = ^input.item", "input", "keyword")
+  has("ctx.^input.seed", "input", "property")
+  has("=> ^input.Empty", "input", "enum")
+  has("=> input.^Empty", "Empty", "function")
+  has("=> ^input.ready(input", "input", "enum")
+  has("ready(^input.seed", "input", "variable", "readonly")
+  has("ready(input.^seed", "seed", "property", "readonly")
 })
 
 test("hover fences quoted type literals, including long sequences of backticks", async () => {

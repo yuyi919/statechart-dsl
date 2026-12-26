@@ -19,7 +19,9 @@
 
 扩展只为已打开且语言 ID 为 `statechart` 的本地文件展示诊断。打开文件夹后服务器会索引工作区内的 `.sc` 文件，同目录的模型共享模块。即使只打开单个文件，服务也可能读取同目录的其他 `.sc`。文件关联控制编辑器语言模式，无法隔离模块。请将其他语言的脚本放在模型目录以外。可在保存前观察已打开文件的编辑效果。新建的无路径文档需先保存为 `.sc`。浏览器和远程宿主不在本版验证范围内。
 
-类型别名、`data` 及其变体、机器和成员字段在语言服务启动前就有基础着色。语义高亮会进一步区分 `Stage.Ready` 的变体、`ctx.order.amount` 的字段以及同名的上下文关键字。颜色跟随主题。如果区分不明显，可在 `[statechart]` 下启用 `editor.semanticHighlighting.enabled`，或用 `property:statechart` 单独调整字段样式。
+颜色跟随主题。`Stage.Ready` 里的 `Ready` 在声明和模式中用类型色，构造时用函数色。`ctx.row.price` 依次标出路径根、可赋值字段和只读成员。签名里的参数名沿用 TypeScript 参数样式。
+
+TextMate 提供基础着色。使用 Atom One 等主题时，可在 `[statechart]` 下设置 `editor.semanticHighlighting.enabled` 为 `true`，让语言服务进一步区分同名变量和路径根。可用 `property.readonly:statechart` 单独调整只读字段颜色。
 
 悬停在符号上查看声明签名，输入 `ctx.`、`event.`、`facts.` 或 `input.` 查看当前可用的首层成员。用「快速修复」处理旧 `failure` 子句、可确定的规则分臂符缺失或与错误构造器同名的模式绑定。
 

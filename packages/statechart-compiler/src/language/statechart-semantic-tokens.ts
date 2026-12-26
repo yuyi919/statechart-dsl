@@ -126,7 +126,7 @@ export class StatechartSemanticTokenProvider extends AbstractSemanticTokenProvid
       case "DataDecl":
         return name(T.enum)
       case "VariantDecl":
-        return name(T.enumMember)
+        return name(T.type)
       case "NewtypeDecl":
       case "ErrorDecl":
       case "TypeAliasDecl":
@@ -148,6 +148,7 @@ export class StatechartSemanticTokenProvider extends AbstractSemanticTokenProvid
       case "ActorDecl":
       case "RulesetDecl":
         return name(T.function)
+      case "RecordField":
       case "DelayDecl":
       case "FactDecl":
         return name(T.property, M.readonly)
@@ -156,40 +157,38 @@ export class StatechartSemanticTokenProvider extends AbstractSemanticTokenProvid
           mark(tokens(node, "delay")[0], T.property, M.readonly)
         return
       case "FieldDecl":
-      case "RecordField":
         return name(T.property)
       case "Assignment":
         return mark(tokens(node, "name")[0], T.property)
       case "Param":
         if (node.$containerProperty === "refinements")
           return mark(tokens(node, "name")[0], T.property)
-        // These constructor parameters become named fields on the payload.
-        switch (node.$container.$type) {
-          case "VariantDecl":
-          case "ErrorDecl":
-          case "EventDecl":
-            return name(T.property)
-          default:
-            return name(T.parameter)
-        }
+        return name(T.parameter)
       case "ChildInput":
         return mark(tokens(node, "name")[0], T.parameter)
       case "NamedPatternArg":
-        return mark(tokens(node, "fieldName")[0], T.property)
+        return mark(tokens(node, "fieldName")[0], T.property, M.readonly)
       case "RecordPatternField":
-        if (node.pattern) return mark(tokens(node, "name")[0], T.property)
-        return name(T.variable)
+        if (node.pattern) return mark(tokens(node, "name")[0], T.property, M.readonly)
+        return name(T.variable, M.readonly)
       case "ConstructorPattern":
-        if (bindingName(node)) return name(T.variable)
-        return this.constructorTokens(tokens(node, "name"), node.name, accept)
+        if (bindingName(node)) return name(T.variable, M.readonly)
+        return this.constructorTokens(tokens(node, "name"), node.name, T.type, accept)
       case "CallOrPathValue": {
         const path = tokens(node, "path")
         const first = path[0]
         if (!first) return
-        const bound = !node.isCall && resolvePatternBinding(node, first.text)
-        if (!bound && (node.isCall || !roots.has(first.text)))
-          return this.constructorTokens(path, node.path, accept)
-        return this.valuePath(path, accept, !!bound)
+        if (!node.isCall && resolvePatternBinding(node, first.text))
+          return this.valuePath(path, accept, true)
+        // "input" can also name an ADT. Resolve a bare input.Empty by
+        // its declaration before treating it as a parameter access.
+        if (
+          !node.isCall &&
+          roots.has(first.text) &&
+          !isDataDecl(symbolsFor(node)?.targets.get(first))
+        )
+          return this.valuePath(path, accept)
+        return this.constructorTokens(path, node.path, T.function, accept)
       }
       case "InvokeBranch":
         break
@@ -204,22 +203,23 @@ export class StatechartSemanticTokenProvider extends AbstractSemanticTokenProvid
 
   private valuePath([root, ...rest]: LeafCstNode[], accept: SemanticTokenAcceptor, bound = false) {
     if (!root) return
-    accept({ cst: root, type: T.variable, modifier: bound ? [] : [M.readonly] })
-    // Only the direct member of an unshadowed root is an input or a fact.
-    // This remains true while recovery temporarily disables value links.
+    if (bound) accept({ cst: root, type: T.variable, modifier: M.readonly })
+    else accept({ cst: root, type: T.keyword })
+
+    // Only a top-level context slot can be the target of assign. In
+    // input.row.price, row is a parameter and price is a readonly member.
     for (const [index, cst] of rest.entries()) {
       const owner = !bound && index === 0 ? root.text : undefined
-      accept({
-        cst,
-        type: owner === "input" ? T.parameter : T.property,
-        modifier: owner === "facts" ? [M.readonly] : [],
-      })
+      if (owner === "input") accept({ cst, type: T.parameter })
+      else if (owner === "ctx" || owner === "context") accept({ cst, type: T.property })
+      else accept({ cst, type: T.property, modifier: M.readonly })
     }
   }
 
   private constructorTokens(
     [head, tag]: LeafCstNode[],
     path: string,
+    role: T.type | T.function,
     accept: SemanticTokenAcceptor,
   ) {
     if (!head) return
@@ -232,10 +232,12 @@ export class StatechartSemanticTokenProvider extends AbstractSemanticTokenProvid
       })
       accept({
         cst: tag,
-        type: T.enumMember,
+        // A pattern tests a type. In value position even a nullary
+        // variant (e.g. Option.None) constructs a value.
+        type: role,
         modifier: builtinVariant(path) ? [M.defaultLibrary] : [],
       })
     } else if (builtin) accept({ cst: head, type: T.type, modifier: M.defaultLibrary })
-    else accept({ cst: head, type: T.enumMember })
+    else accept({ cst: head, type: role })
   }
 }

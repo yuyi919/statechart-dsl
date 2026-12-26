@@ -2,10 +2,33 @@
 
 [安装和 F5 调试](../apps/vscode/README.md)使用本地、未签名的 VSIX。扩展只启动自带的语言服务，不会执行模型、工作区脚本或自动生成代码。首次打开本地 StateClause 文件时激活。浏览器、远程宿主和无路径缓冲区不在本版范围内。
 
-## 高亮、悬停与补全
+## 语义高亮
 
-- 打开文件时，TextMate 先标出类型、`data` 及其变体、机器、字段和常见路径。语言服务就绪后，按符号区分 `type`、`enum`、`enumMember`、`class` 和 `property`。例如 `Stage.Ready` 是类型与变体，`ctx.order.amount` 的后两段都是字段。变体、事件和错误的载荷字段在声明和读取处使用相同的属性样式。
-- 颜色跟随主题。扩展为 `statechart` 的属性优先使用 TypeScript 对象字段的 TextMate 作用域，不改其他语言。可在 `editor.semanticTokenColorCustomizations.rules` 下用 `property:statechart` 等选择器单独调整。若主题默认关闭语义高亮，可在 `[statechart]` 下设 `editor.semanticHighlighting.enabled` 为 `true`。保持关闭时，词法规则无法可靠区分 `stage.open` 这样的变体引用与普通成员访问，也无法解析跨文件符号。
+同一个名字会随用途改变颜色。以 `Stage.Ready(item)` 为例，读到 `is Stage.Ready(item)` 是在检查类型，读到 `=> Stage.Ready(item)`（规则集右值）是在构造值。
+
+| 用途               | 示例中着色的名字                                                                | 语义标记                                 |
+| ------------------ | ------------------------------------------------------------------------------- | ---------------------------------------- |
+| 路径根             | `ctx`、`input`、`event`、`facts`                                                | `keyword`                                |
+| 类型与变体         | `data Stage` 的 `Stage`、声明和模式中的 `Ready`                                 | `enum`、`type`                           |
+| 构造值             | `Stage.Ready(x)` 的 `Ready`、`Stage.Empty` 的 `Empty`、`Timeout()` 的 `Timeout` | `function`                               |
+| 参数               | `Ready(item: Item)` 的 `item`、`input.seed` 的 `seed`、子机输入名               | `parameter`                              |
+| 可赋值的上下文字段 | `ctx.row.price` 的 `row`、`assign { row = ... }` 的左侧                         | `property`                               |
+| 只读成员与绑定     | 上例的 `price`、`event.item` 的 `item`、事实、命名延迟、模式绑定                | `property.readonly`、`variable.readonly` |
+
+只读按模型内的写入能力区分。变量名使用 TypeScript 常量的样式，事实仍会随输入重新求值，宿主对象也不会因此被冻结。状态的 `where { row: Item }` 引用已有字段，沿用上下文字段的样式。
+
+颜色由主题决定。TextMate 在语言服务启动前提供基础着色。使用 Atom One 等默认关闭语义高亮的主题时，建议在 VS Code 的 `settings.json` 中仅为 `.sc` 打开语义高亮。这样能准确区分小写变体与字段、局部绑定与同名路径根，例如 `Option.Some(ctx) => ctx`。也可在 `editor.semanticTokenColorCustomizations.rules` 下用 `property.readonly:statechart` 等选择器单独调整。
+
+```json
+{
+  "[statechart]": {
+    "editor.semanticHighlighting.enabled": true
+  }
+}
+```
+
+## 悬停与补全
+
 - 悬停可查看声明签名和已有文档注释。`Flow.Pending`、`ctx.order.amount`、`Payment.Paid` 按光标所在段解析。同目录子机可直接查看输入和输出。未解析或有歧义的引用可能没有提示。
 - 输入 `ctx.`、`event.`、`facts.` 或 `input.` 获取当前槽位可用的首层成员。多事件转移只建议共同字段和 `type`。规则中则列出可能的事件字段，仍需按触发事件检查可用性。`context` 是声明关键字，读上下文字段用 `ctx.`。
 - 在类型、子机、`requires` 或命名延迟位置按 Ctrl+Space 获取可见名称。写模式时先输入类型前缀，例如 `Option.` 可选 `Some` 或 `None`。暂未推断无前缀的分支变体，也未提供任意深度的路径补全或文档格式化。

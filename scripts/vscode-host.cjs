@@ -42,10 +42,12 @@ async function run() {
   }
   const ext = vscode.extensions.getExtension("stateclause.stateclause")
   assert.ok(ext)
-  const property = ext.packageJSON.contributes.semanticTokenScopes.find(
+  const mapping = ext.packageJSON.contributes.semanticTokenScopes.find(
     (entry) => entry.language === "statechart",
   )
-  assert.equal(property?.scopes.property[0], "variable.object.property.statechart")
+  assert.equal(mapping?.scopes.property[0], "variable.object.property.statechart")
+  for (const selector of ["property.readonly", "variable.readonly"])
+    assert.equal(mapping?.scopes[selector][0], "variable.other.constant.ts.statechart")
   assert.equal(
     ext.extensionPath.startsWith(path.join(__dirname, "..", "installed", "extensions") + path.sep),
     !dev,
@@ -254,9 +256,21 @@ function key({ uri, range }) {
 async function applyQuickFix(doc, diagnostic) {
   assert.ok(doc.isDirty)
   const kind = vscode.CodeActionKind.QuickFix.value
-  const actions = await command("vscode.executeCodeActionProvider", doc.uri, diagnostic.range, kind)
-  const fixes = actions.filter((action) => action.kind?.value === kind && action.edit)
-  assert.equal(fixes.length, 1, diagnostic.code + " " + JSON.stringify(actions))
+  const version = doc.version
+  // On a cold host diagnostics can become visible before VS Code returns
+  // editable actions. Wait only for this unchanged buffer, never apply stale edits.
+  const fixes = await until(async () => {
+    const actions = await command(
+      "vscode.executeCodeActionProvider",
+      doc.uri,
+      diagnostic.range,
+      kind,
+    )
+    assert.equal(doc.version, version)
+    const edits = actions.filter((action) => action.kind?.value === kind && action.edit)
+    return edits.length ? edits : undefined
+  }, "quick fix " + diagnostic.code)
+  assert.equal(fixes.length, 1, diagnostic.code + " " + JSON.stringify(fixes))
   const [fix] = fixes
   assert.equal(fix.edit.size, 1)
   assert.equal(fix.edit.get(doc.uri)?.length, 1)
@@ -396,23 +410,26 @@ async function checkNameHighlighting(types, desk) {
   expectScope(declarations, "Code", "entity.name.type.alias")
   expectScope(declarations, "Refused", "entity.name.type")
   const adt = expectScope(declarations, "Stage", "entity.name.type.enum")
-  const member = expectScope(declarations, "Ready", "variable.other.enummember")
-  const field = expectScope(declarations, "memo", "variable.object.property")
+  const member = expectScope(declarations, "Ready", "entity.name.type.variant")
+  const field = expectScope(declarations, "memo", "variable.other.constant.ts")
   const machine = expectScope(uses, "Desk", "entity.name.type.class")
-  for (const tag of ["idle", "count"]) expectScope(declarations, tag, "variable.other.enummember")
+  for (const tag of ["idle", "count"]) expectScope(declarations, tag, "entity.name.type.variant")
   for (const tag of ["Paid", "Denied"])
-    expectScope(declarations, tag, "variable.other.enummember", 2)
-  for (const key of ["item", "n", "note", "reason"])
-    expectScope(declarations, key, "variable.object.property")
+    expectScope(declarations, tag, "entity.name.type.variant", 2)
+  for (const key of ["item", "reason"]) expectScope(declarations, key, "variable.parameter")
+  for (const key of ["n", "note"]) expectScope(declarations, key, "variable.other.constant.ts")
   assert.ok(
     !declarations.some(
       (t) => ["Fake", "Wrong", "Hidden"].includes(t.c) && t.t.includes("variable."),
     ),
   )
-  expectScope(uses, "Paid", "variable.other.enummember", 3)
-  expectScope(uses, "price", "variable.object.property", 6)
+  expectScope(uses, "Paid", "entity.name.type.variant")
+  const call = expectScope(uses, "Paid", "entity.name.function", 2)
+  expectScope(uses, "price", "variable.object.property", 2)
+  expectScope(uses, "price", "variable.other.constant.ts", 4)
+  expectScope(uses, "event", "keyword.control", 3)
   for (const theme of ["2026-dark", "2026-light", "dark_plus", "light_plus"]) {
-    for (const token of [alias, adt, member, field, machine]) {
+    for (const token of [alias, adt, member, field, machine, call]) {
       assert.ok(token.r[theme] && !token.r[theme].startsWith("default:"), theme + " " + token.c)
     }
   }
@@ -438,24 +455,27 @@ async function checkSymbols() {
   await checkNameHighlighting(types, desk)
   await checkSemanticTokens(types, [
     ["type ^Ticket", "type", "declaration"],
-    ["^memo?:", "property", "declaration"],
+    ["^memo?:", "property", "declaration", "readonly"],
     ["data ^Stage", "enum", "declaration"],
-    ["  ^idle", "enumMember", "declaration"],
-    ["^Ready(item:", "enumMember", "declaration"],
-    ["Ready(^item:", "property", "declaration"],
-    ["*/ ^count", "enumMember", "declaration"],
+    ["  ^idle", "type", "declaration"],
+    ["^Ready(item:", "type", "declaration"],
+    ["Ready(^item:", "parameter", "declaration"],
+    ["*/ ^count", "type", "declaration"],
   ])
   await checkSemanticTokens(desk, [
     ["machine ^Desk", "class", "declaration"],
-    ["SUBMIT(^ticket:", "property", "declaration"],
-    ["event.ticket.^price", "property"],
+    ["SUBMIT(^ticket:", "parameter", "declaration"],
+    ["^event.ticket.price", "keyword"],
+    ["event.^ticket.price", "property", "readonly"],
+    ["event.ticket.^price", "property", "readonly"],
     ["assign { ^price", "property"],
     ["=> ^Flow.Pending", "namespace"],
     ["=> Flow.^Pending", "namespace"],
     ["=> ^Payment.Paid", "enum"],
-    ["=> Payment.^Paid", "enumMember"],
-    ["where ^t.price", "variable"],
-    ["where t.^price", "property"],
+    ["=> Payment.^Paid", "function"],
+    ["Payment.^Paid(ticket:", "type"],
+    ["where ^t.price", "variable", "readonly"],
+    ["where t.^price", "property", "readonly"],
   ])
   const ticket = at(types, "type ^Ticket")
   const eventType = at(desk, "SUBMIT(ticket: ^Ticket")

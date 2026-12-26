@@ -8,7 +8,12 @@ const grammar = JSON.parse(readFileSync(file, "utf8"))
 const scope = (role) => ({ name: `${role}.${id}` })
 const keyword = scope("keyword.control")
 const type = scope("entity.name.type")
-const member = scope("variable.other.enummember")
+const member = scope("entity.name.type.variant")
+const call = scope("entity.name.function")
+const parameter = scope("variable.parameter")
+// Reuse TypeScript's constant-name selector. Atom One deliberately
+// distinguishes it from the generic red variable scope.
+const constant = scope("variable.other.constant.ts")
 const field = scope("variable.object.property")
 const word = /[A-Za-z_][A-Za-z_0-9]*/.source
 const namedType = `(?!true\\b|false\\b|null\\b)(${word})\\b(?!\\s*\\.)`
@@ -47,17 +52,81 @@ function declaration(kind, role) {
 // Break out on the next machine even if a closing delimiter is still missing.
 const braces = { include: "#braces" }
 const parens = { include: "#parens" }
+const label = (role) => ({ ...role, match: `\\b${word}(?=\\s*\\??\\s*:)` })
+const write = (role) => ({ ...role, match: `\\b${word}(?=\\s*=(?![=>]))` })
+const endBlock = "\\}|(?=\\bmachine\\b)"
 // Only module and machine bodies can declare an error type. In e.g.
 // actions { error log }, do not consume log as the name of a declaration.
-const nested = [
-  braces,
-  parens,
-  { ...scope("variable.other"), match: "\\berror\\b(?!\\s*[?:.])" },
+const nested = { include: "#nested" }
+grammar.repository.nested = {
+  patterns: [
+    braces,
+    parens,
+    { ...scope("variable.other"), match: "\\berror\\b(?!\\s*[?:.])" },
+    normal,
+  ],
+}
+grammar.repository.braces = { begin: "\\{", end: endBlock, patterns: [nested] }
+grammar.repository.parens = {
+  begin: "\\(",
+  end: `\\)|${recover}`,
+  patterns: [label(parameter), nested],
+}
+
+// Consume the header separately from the brace to allow trivia in between.
+// A missing brace must not swallow another section while typing.
+function section(kind, first) {
+  return {
+    begin: `\\b(?:${kind})\\b(?=\\s*(?:\\{|/|$))`,
+    beginCaptures: { 0: keyword },
+    end: "\\}|(?=[^\\s/{])",
+    patterns: [comments, { begin: "\\{", end: "(?=\\}|\\bmachine\\b)", patterns: [first, nested] }],
+  }
+}
+
+function root(names, role) {
+  return {
+    match: `\\b(${names})\\s*\\.(?:\\s*(${word})\\b)?`,
+    captures: { 1: keyword, 2: role },
+  }
+}
+
+// Only a match arm's fat arrow introduces a state. The same arrow in a
+// ruleset introduces a value. Let target arguments re-enter normal parens.
+const statePath = { patterns: [{ ...scope("entity.name.namespace"), match: word }] }
+const destination = {
+  match: `(=>)\\s*(${word}(?:\\s*\\.\\s*${word})*)`,
+  captures: { 1: scope("keyword.operator"), 2: statePath },
+}
+const event = scope("variable.other.event")
+const send = { match: `\\b(emit|raise)\\s+(${word})\\b`, captures: { 1: keyword, 2: event } }
+const owner = scope("entity.name.type.enum")
+const qualified = `\\b(${word})\\s*\\.\\s*(${word})\\b`
+const pattern = { include: "#pattern" }
+const bindings = [
+  {
+    match: `\\b(${word})\\s*:(?:\\s*(string|number|boolean)\\b)?`,
+    captures: { 1: constant, 2: type },
+  },
+  pattern,
+  { ...constant, match: `\\b(?!true\\b|false\\b|null\\b|_\\b)${word}\\b` },
   normal,
 ]
-grammar.repository.braces = { begin: "\\{", end: "\\}|(?=\\bmachine\\b)", patterns: nested }
-grammar.repository.parens = { begin: "\\(", end: `\\)|${recover}`, patterns: nested }
-
+grammar.repository.pattern = {
+  patterns: [
+    comments,
+    {
+      begin: `\\b(?:(${word})\\s*\\.\\s*)?(${word})\\s*\\(`,
+      beginCaptures: { 1: owner, 2: member },
+      end: `\\)|${recover}`,
+      patterns: bindings,
+    },
+    { match: qualified, captures: { 1: owner, 2: member } },
+    { begin: "\\{", end: endBlock, patterns: bindings },
+    { ...type, match: "\\b(?:string|number|boolean)\\b" },
+  ],
+}
+const stop = "(?=\\b(?:where|and|or|machine)\\b|=>|[|)}]|\\b\\w+\\s*=(?![=>]))"
 grammar.repository.names = {
   patterns: [
     block("data", "entity.name.type.enum", [
@@ -67,31 +136,93 @@ grammar.repository.names = {
     ]),
     block("machine", "entity.name.type.class", [
       { ...keyword, match: "\\boutput(?=\\s*:)" },
+      section("input", label(parameter)),
+      section("context", label(field)),
+      section("events|internalEvents|emitted", { ...event, match: `\\b${word}\\b` }),
+      section("actors", { ...call, match: `\\b${word}(?=\\s*[:(])` }),
+      section("facts", write(constant)),
+      section("delays", { ...constant, match: `\\b${word}\\b` }),
       braces,
       parens,
       normal,
     ]),
     declaration("type|newtype", "entity.name.type.alias"),
-    { ...field, match: `\\b${word}(?=\\s*\\??\\s*:)` },
     {
-      begin: "\\b(assign|facts)\\s*\\{",
-      beginCaptures: { 1: keyword },
-      end: "\\}|(?=\\bmachine\\b)",
-      patterns: [{ ...field, match: `\\b${word}(?=\\s*=(?![=>]))` }, ...nested],
+      match: `\\b(invoke)\\s+(${word})\\s*:\\s*(${word})\\b`,
+      captures: {
+        1: keyword,
+        2: scope("entity.name.type.class"),
+        3: scope("entity.name.type.class"),
+      },
     },
+    { match: `\\b(ruleset)\\s+(${word})\\b`, captures: { 1: keyword, 2: call } },
+    {
+      match: `(->)\\s*${namedType}(?=\\s*(?:[<{\\[]|fails\\b|failure\\b))`,
+      captures: { 1: scope("keyword.operator"), 2: type },
+    },
+    label(constant),
+    section("assign", write(field)),
+    section("where", label(field)),
     declaration("error", "entity.name.type"),
-    // Upper-case qualified names are a lexical hint. The semantic provider
-    // distinguishes ADT owners, state targets and bound values without casing.
+    parens,
+    { match: `\\b(after|timeout)\\s+(${word})\\b`, captures: { 1: keyword, 2: constant } },
+    { begin: "\\bis\\b", beginCaptures: { 0: keyword }, end: stop, patterns: [pattern, normal] },
+    {
+      begin: "\\bmatch\\b",
+      beginCaptures: { 0: keyword },
+      end: endBlock,
+      patterns: [
+        comments,
+        {
+          begin: "\\{",
+          end: "(?=\\}|\\bmachine\\b)",
+          patterns: [
+            {
+              begin: "\\bwhere\\b",
+              beginCaptures: { 0: keyword },
+              end: "(?==>|[|}]|\\bmachine\\b)",
+              patterns: [normal],
+            },
+            destination,
+            send,
+            { match: `[/,]\\s*((?!(?:emit|raise)\\b)${word})\\b`, captures: { 1: call } },
+            pattern,
+            nested,
+          ],
+        },
+        normal,
+      ],
+    },
+    {
+      match: `\\b(state|initial)\\s+(${word}(?:\\s*\\.\\s*${word})*)`,
+      captures: { 1: keyword, 2: statePath },
+    },
+    {
+      match: `(->)\\s*(?=${word}\\s*[.(])(${word}(?:\\s*\\.\\s*${word})*)`,
+      captures: { 1: scope("keyword.operator"), 2: statePath },
+    },
+    {
+      match: `\\b(on)\\s+(${word}(?:\\s*\\|\\s*${word})*)`,
+      captures: { 1: keyword, 2: { patterns: [{ ...event, match: word }, normal] } },
+    },
+    send,
+    // Calls such as input.ready(0) take priority over a root with the same
+    // spelling. Only bare variants need a case hint without symbol links.
+    { match: `${qualified}(?=\\s*\\()`, captures: { 1: owner, 2: call } },
+    root("ctx|context", field),
+    root("input", parameter),
+    root("event|facts", constant),
     {
       match: `\\b([A-Z][A-Za-z_0-9]*)\\s*\\.\\s*(${word})\\b`,
-      captures: { 1: scope("entity.name.type.enum"), 2: member },
+      captures: { 1: owner, 2: call },
     },
-    { ...scope("variable.language"), match: "\\b(?:ctx|context|event|facts|input)(?=\\s*\\.)" },
-    { match: `\\.\\s*(${word})\\b`, captures: { 1: field } },
+    { ...call, match: `\\b(?!(?:and|or|not|where|output)\\b)${word}(?=\\s*\\()` },
+    { match: `\\.\\s*(${word})\\b`, captures: { 1: constant } },
     { match: `:\\s*${namedType}`, captures: { 1: type } },
     // Keep angle brackets local so an unfinished generic or a comparison
     // cannot turn the following rules into a type.
-    { match: `[<,]\\s*${namedType}(?=\\s*[<,>\\[])`, captures: { 1: type } },
+    { match: `<\\s*${namedType}(?=\\s*[<,>\\[])`, captures: { 1: type } },
+    { match: `,\\s*${namedType}(?=\\s*[<>\\[])`, captures: { 1: type } },
   ],
 }
 

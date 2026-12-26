@@ -1,7 +1,7 @@
 {
   "name": "stateclause",
   "displayName": "StateClause",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "StateClause 状态图的语法高亮、诊断和代码导航",
   "categories": [
@@ -44,6 +44,18 @@
       {
         "language": "statechart",
         "scopes": {
+          "keyword": [
+            "keyword.control.statechart"
+          ],
+          "property.readonly": [
+            "variable.other.constant.ts.statechart"
+          ],
+          "variable.readonly": [
+            "variable.other.constant.ts.statechart"
+          ],
+          "function.defaultLibrary": [
+            "entity.name.function.statechart"
+          ],
           "property": [
             "variable.object.property.statechart",
             "variable.other.property.statechart"

@@ -48,10 +48,14 @@ test("TextMate colors names across the example corpus independently of semantic 
     ["NewtypeDecl", "entity.name.type.alias"],
     ["ErrorDecl", "entity.name.type"],
     ["DataDecl", "entity.name.type.enum"],
-    ["VariantDecl", "variable.other.enummember"],
+    ["VariantDecl", "entity.name.type.variant"],
+    ["EventDecl", "variable.other.event"],
     ["FieldDecl", "variable.object.property"],
-    ["RecordField", "variable.object.property"],
-    ["Param", "variable.object.property"],
+    ["RecordField", "variable.other.constant.ts"],
+    ["FactDecl", "variable.other.constant.ts"],
+    ["DelayDecl", "variable.other.constant.ts"],
+    ["Param", "variable.parameter"],
+    ["ChildInput", "variable.parameter"],
     ["Assignment", "variable.object.property"],
   ])
   const files = globSync(["examples/models/**/*.sc", "skills/stateclause/examples/**/*.sc"], {
@@ -64,7 +68,10 @@ test("TextMate colors names across the example corpus independently of semantic 
     expect(parserErrors, file).toEqual([])
     const ranges = tokenize(source)
     for (const node of AstUtils.streamAllContents(value)) {
-      const role = roles.get(node.$type)
+      const role =
+        node.$containerProperty === "refinements"
+          ? "variable.object.property"
+          : roles.get(node.$type)
       if (!role) continue
       const [leaf] = tokens(node, "name")
       assert(leaf)
@@ -94,21 +101,131 @@ Desk {
 }`)
   for (const [position, role] of [
     ["0:16:Item", "entity.name.type.alias"],
-    ["0:25:output", "variable.object.property"],
+    ["0:25:output", "variable.other.constant.ts"],
     ["2:0:Declined", "entity.name.type"],
     ["3:20:Option", "entity.name.type"],
     ["3:27:Item", "entity.name.type"],
     ["3:34:Declined", "entity.name.type"],
     ["5:0:Stage", "entity.name.type.enum"],
-    ["6:2:open", "variable.other.enummember"],
-    ["7:2:done", "variable.other.enummember"],
+    ["6:2:open", "entity.name.type.variant"],
+    ["7:2:done", "entity.name.type.variant"],
     ["10:0:Desk", "entity.name.type.class"],
     ["11:2:output", "keyword.control"],
-    ["12:16:output", "variable.object.property"],
+    ["12:16:output", "variable.parameter"],
     ["13:12:output", "variable.object.property"],
     ["14:41:output", "variable.object.property"],
   ] as const)
     expect(ranges.get(position), position).toBe(role + ".statechart")
+})
+
+test("TextMate separates roots, fields, type patterns and value constructors without the LSP", () => {
+  const source = `data Stage { Empty Ready(item: Item) }
+type Item = { price: number }
+machine Desk {
+  input { seed: Item }
+  context { row: Item = input.seed status: Stage = Stage.Empty }
+  events { SHOW(item: Item) }
+  delays { pause }
+  facts { flag = ctx.row.price > 0 }
+  ruleset next -> Stage {
+    ctx.status is Stage.Ready(x) where facts.flag => Stage.Ready(x)
+    | _ => Stage.Empty
+  }
+  initial Open
+  state Open {
+    after pause -> Done
+    on SHOW -> match next {
+      | Stage.Ready(item: x) => Flow.Pending assign { status = Stage.Ready(event.item) }
+      | Stage.Empty => Review(Option.Some(ctx.row)) / emit Saved(input.seed)
+    }
+  }
+}`
+  const ranges = tokenize(source)
+  function has(marker: string, role: string) {
+    const match = marker.replace("^", "")
+    const offset = source.indexOf(match)
+    assert(offset !== -1 && offset === source.lastIndexOf(match), marker)
+    const start = offset + marker.indexOf("^")
+    const lines = source.slice(0, start).split("\n")
+    const word = source.slice(start).match(/^\w+/)![0]
+    const key = `${lines.length - 1}:${lines.at(-1)!.length}:${word}`
+    expect(ranges.get(key), marker).toBe(role + ".statechart")
+  }
+  has("input { ^seed", "variable.parameter")
+  has("Ready(^item: Item)", "variable.parameter")
+  has("SHOW(^item", "variable.parameter")
+  has("= ^input.seed", "keyword.control")
+  has("= input.^seed", "variable.parameter")
+  has("= ^ctx.row", "keyword.control")
+  has("ctx.^row.price", "variable.object.property")
+  has("ctx.row.^price", "variable.other.constant.ts")
+  has("where ^facts.flag", "keyword.control")
+  has("facts.^flag", "variable.other.constant.ts")
+  has("after ^pause", "variable.other.constant.ts")
+  has("is Stage.^Ready", "entity.name.type.variant")
+  has("=> Stage.^Ready", "entity.name.function")
+  has("= Stage.^Empty", "entity.name.function")
+  has("| Stage.^Empty", "entity.name.type.variant")
+  has("| Stage.^Ready", "entity.name.type.variant")
+  has("=> Flow.^Pending", "entity.name.namespace")
+  has("assign { ^status", "variable.object.property")
+  has("Ready(^event", "keyword.control")
+  has("event.^item", "variable.other.constant.ts")
+  has("events { ^SHOW", "variable.other.event")
+  has("=> ^Review", "entity.name.namespace")
+  has("Review(Option.^Some", "entity.name.function")
+  has("Some(^ctx", "keyword.control")
+  has("emit ^Saved", "variable.other.event")
+  has("Saved(^input", "keyword.control")
+  has("Saved(input.^seed", "variable.parameter")
+})
+
+test("headers split around comments and nested patterns retain their roles", () => {
+  const ranges = tokenize(`machine M {
+  input /* fields */
+  { seed: number }
+  context
+  { result: Result<number, Denied> = Result.Ok(input.seed) }
+  facts { valid = ctx.result is Result.Err(Denied(reason: msg)) }
+  ruleset ok -> boolean { _ => facts.valid }
+  initial Start
+  state Start {
+    invoke work: Worker(seed: input.seed) {
+      onDone -> match event.output {
+        Result.Ok({ price }) => Flow.Next
+      }
+    }
+  }
+}`)
+  for (const [pos, role] of [
+    ["2:4:seed", "variable.parameter"],
+    ["4:4:result", "variable.object.property"],
+    ["5:43:Denied", "entity.name.type.variant"],
+    ["5:58:msg", "variable.other.constant.ts"],
+    ["6:10:ok", "entity.name.function"],
+    ["6:16:boolean", "entity.name.type"],
+    ["9:11:work", "entity.name.type.class"],
+    ["9:17:Worker", "entity.name.type.class"],
+    ["9:24:seed", "variable.parameter"],
+    ["11:20:price", "variable.other.constant.ts"],
+  ] as const)
+    expect(ranges.get(pos), pos).toBe(role + ".statechart")
+})
+
+test("constructor call syntax wins over casing or the spelling of a root", () => {
+  const ranges = tokenize(`data input { ready(n: number) }
+error denied
+newtype score = number
+machine M {
+  context { x: input = input.ready(0) }
+  ruleset value -> score {
+    denied() is denied() => score(1)
+    | _ => score(2)
+  }
+}`)
+  for (const key of ["4:29:ready", "6:4:denied", "6:28:score", "7:11:score"])
+    expect(ranges.get(key), key).toBe("entity.name.function.statechart")
+  expect(ranges.get("6:16:denied")).toBe("entity.name.type.variant.statechart")
 })
 
 test("a partial payload cannot eat the next machine or leak declaration colors into actions", () => {
@@ -121,7 +238,7 @@ data Status { complete }`)
   expect(ranges.get("1:8:Next")).toBe("entity.name.type.class.statechart")
   expect(ranges.get("2:18:log")).not.toBe("entity.name.type.statechart")
   expect(ranges.get("3:12:error")).toBe("variable.object.property.statechart")
-  expect(ranges.get("5:14:complete")).toBe("variable.other.enummember.statechart")
+  expect(ranges.get("5:14:complete")).toBe("entity.name.type.variant.statechart")
 })
 
 test("nested payloads, strings and comments do not leak variant scopes", () => {
@@ -134,10 +251,10 @@ machine Desk {
   context { tag: stage = stage.count }
 }`)
   expect(ranges.get("0:5:stage")).toBe("entity.name.type.enum.statechart")
-  expect(ranges.get("1:2:ready")).toBe("variable.other.enummember.statechart")
-  expect(ranges.get("3:11:count")).toBe("variable.other.enummember.statechart")
+  expect(ranges.get("1:2:ready")).toBe("entity.name.type.variant.statechart")
+  expect(ranges.get("3:11:count")).toBe("entity.name.type.variant.statechart")
   expect(ranges.get("5:8:Desk")).toBe("entity.name.type.class.statechart")
   expect(
-    [...ranges.values()].filter((scope) => scope === "variable.other.enummember.statechart"),
+    [...ranges.values()].filter((scope) => scope === "entity.name.type.variant.statechart"),
   ).toHaveLength(2)
 })
