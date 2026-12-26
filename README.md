@@ -64,21 +64,22 @@ node "$demo/run.ts"
 
 根工作区 `@stateclause/workspace` 使用 pnpm 管理以下私有包。仓内依赖从包的公开入口导入。手写清单使用 `workspace:*`，生成包的宿主服务版本通过[定向覆盖](docs/EMIT-PKG.md#工作区-effect-结账)链接到本地。
 
-| 包                             | 目录                                        | 用途                                                                                                                      |
-| ------------------------------ | ------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| `@stateclause/compiler`        | [编译器](packages/statechart-compiler)      | Langium 语言服务、静态校验、XState 和 Mermaid 生成器。浏览器从 `@stateclause/compiler/browser` 导入规则求值与热更新 API。 |
-| `@stateclause/reasoner`        | [推理内核](packages/reasoner)               | 独立的 TypeScript 符号推理库，支持多跳查询、证明树和证据追踪。                                                            |
-| `@stateclause/npm-example`     | [结账示例包](examples/packages/npm-example) | 从[结账模块](examples/models/checkout)生成，供 Web 绑定主备支付通道。                                                     |
-| `@stateclause/effect-services` | [服务](examples/packages/effect-services)   | 提供支付通道和审计的 Effect 服务标识。                                                                                    |
-| `@stateclause/effect-example`  | [生成包](examples/packages/effect-example)  | 从[模型](examples/models/effect-checkout)生成根入口、规则与 Effect 入口。                                                 |
-| `@stateclause/effect-consumer` | [消费者](examples/packages/effect-consumer) | 为 Node 和 Playground 提供同一套支付绑定。                                                                                |
-| `@stateclause/patrol-bot`      | [双点巡检](examples/packages/patrol-bot)    | 在 Node 中回放 Pure 和 Effect Actor，并与浏览器规则解释器逐步对照。                                                       |
-| `@stateclause/werewolf`        | [七人狼人杀](examples/packages/werewolf)    | 用五台机器裁决一局，对照双入口事件流，按序号回放公屏、玩家和法官视图。                                                    |
-| `stateclause`                  | [VS Code 扩展](apps/vscode)                 | 为桌面编辑器打包客户端、语言服务器与语法高亮。                                                                            |
-| `@stateclause/web`             | [Playground](apps/web)                      | 交互运行九个示例，查看规则命中轨迹，编辑并回滚规则。                                                                      |
-| `@stateclause/server`          | [示例服务](apps/server)                     | 提供静态页面、健康检查和问候 API。                                                                                        |
-| `@stateclause/contract`        | [HTTP 契约](packages/contract)              | 共享 API 路径、类型与响应解码。                                                                                           |
-| `@stateclause/shared`          | [共享工具](packages/shared)                 | 提供跨环境的纯函数。                                                                                                      |
+| 包                                   | 目录                                                    | 用途                                                                                                                      |
+| ------------------------------------ | ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `@stateclause/compiler`              | [编译器](packages/statechart-compiler)                  | Langium 语言服务、静态校验、XState 和 Mermaid 生成器。浏览器从 `@stateclause/compiler/browser` 导入规则求值与热更新 API。 |
+| `@stateclause/reasoner`              | [推理内核](packages/reasoner)                           | 独立的 TypeScript 符号推理库，支持多跳查询、证明树和证据追踪。                                                            |
+| `@stateclause/npm-example`           | [结账示例包](examples/packages/npm-example)             | 从[结账模块](examples/models/checkout)生成，供 Web 绑定主备支付通道。                                                     |
+| `@stateclause/effect-services`       | [服务](examples/packages/effect-services)               | 提供支付通道和审计的 Effect 服务标识。                                                                                    |
+| `@stateclause/effect-example`        | [生成包](examples/packages/effect-example)              | 从[模型](examples/models/effect-checkout)生成根入口、规则与 Effect 入口。                                                 |
+| `@stateclause/effect-consumer`       | [消费者](examples/packages/effect-consumer)             | 为 Node 和 Playground 提供同一套支付绑定。                                                                                |
+| `@stateclause/patrol-bot`            | [双点巡检](examples/packages/patrol-bot)                | 在 Node 中回放 Pure 和 Effect Actor，并与浏览器规则解释器逐步对照。                                                       |
+| `@stateclause/werewolf-configurable` | [配置版狼人杀](examples/packages/werewolf-configurable) | TypeScript 组织座位和计票，状态机编排阶段与裁决。                                                                         |
+| `@stateclause/werewolf`              | [七人狼人杀](examples/packages/werewolf)                | 用五台机器裁决一局，对照双入口事件流，按序号回放公屏、玩家和法官视图。                                                    |
+| `stateclause`                        | [VS Code 扩展](apps/vscode)                             | 为桌面编辑器打包客户端、语言服务器与语法高亮。                                                                            |
+| `@stateclause/web`                   | [Playground](apps/web)                                  | 交互运行九个示例，查看规则命中轨迹，编辑并回滚规则。                                                                      |
+| `@stateclause/server`                | [示例服务](apps/server)                                 | 提供静态页面、健康检查和问候 API。                                                                                        |
+| `@stateclause/contract`              | [HTTP 契约](packages/contract)                          | 共享 API 路径、类型与响应解码。                                                                                           |
+| `@stateclause/shared`                | [共享工具](packages/shared)                             | 提供跨环境的纯函数。                                                                                                      |
 
 编译器和推理库可以单独使用。Playground 展示 `toReasonerFacts` 生成的事实种子，宿主决定如何转换和写入推理库。详见[术语](docs/GLOSSARY.md)和[从输入到查询](docs/SEMANTICS.md)。
 
@@ -101,6 +102,7 @@ pnpm run build
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
 | `pnpm run build`                                                 | 构建四个库、结账、巡检、狼人杀示例及三个应用，生成七个单机示例。        |
 | `pnpm run example:patrol`                                        | 回放 [PatrolBot](examples/README.md#回放-patrolbot-双点巡检) 巡检轨迹。 |
+| `pnpm run example:werewolf-configurable`                         | 回放[配置版狼人杀](examples/packages/werewolf-configurable)。           |
 | `pnpm run example:werewolf`                                      | 回放[七人狼人杀](examples/packages/werewolf)的两天对局。                |
 | `pnpm exec vp run build:full`                                    | 跳过任务缓存重新构建。                                                  |
 | `pnpm exec vp run compile:statecharts`                           | 从基础示例、雾港回声和支付查询生成 TS 与状态图。                        |

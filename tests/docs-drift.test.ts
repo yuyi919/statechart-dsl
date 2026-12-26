@@ -10,6 +10,7 @@ const DOC_FILES = [
   "CONTRIBUTING.md",
   "examples/README.md",
   "examples/packages/werewolf/README.md",
+  "examples/packages/werewolf-configurable/README.md",
   ...globSync("docs/**/*.md", { cwd: ROOT }),
   ".agents/skills/backlog-workflow/SKILL.md",
   ".agents/skills/README.md",

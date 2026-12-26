@@ -44,6 +44,8 @@ node packages/statechart-compiler/dist/cli/main.mjs check examples/models/checko
 
 ## 回放七人狼人杀
 
+用 `pnpm run example:werewolf-configurable` 对照[配置版](packages/werewolf-configurable/README.md)。双方都能从事件重放。配置版将动态座位和计票移到 TypeScript 宿主。
+
 从仓库根运行 `pnpm run example:werewolf`，观察[法官主机](models/werewolf/werewolf-game.sc)如何调用四台短命子机处理夜间行动、发言、投票和死亡结算。Pure 和 Effect 入口会核对同一局的事件流。运行 `node examples/packages/werewolf/demo.mjs --seq 4 --seat 3` 查看第一夜预言家的私有查验，省略 `--seat 3` 对比同一时刻的公屏。封票规则、审计证据及样板量见[示例包](packages/werewolf/README.md)。
 
 ## 观察按需打包

@@ -7,6 +7,7 @@
     "example:effect": "vp run @stateclause/effect-consumer#demo",
     "example:patrol": "vp run @stateclause/patrol-bot#demo",
     "example:werewolf": "vp run @stateclause/werewolf#demo",
+    "example:werewolf-configurable": "vp run @stateclause/werewolf-configurable#demo",
     "dev": "vp run dev:stack",
     "build": "vp run build:workspace",
     "test": "vp run test:workspace",
