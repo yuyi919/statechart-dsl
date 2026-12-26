@@ -135,11 +135,14 @@ function checkBuiltinTypeName(node: TopLevelDecl, accept: ValidationAcceptor) {
     })
 }
 
+export const legacyFailureCode = "legacy-failure"
+
 function checkFailureClause(node: ActorDecl | RulesetDecl, accept: ValidationAcceptor) {
   if (node.legacyFailure)
     accept("error", "The 'failure' clause was removed. Use 'fails' instead.", {
       node,
       property: "legacyFailure",
+      code: legacyFailureCode,
     })
 }
 
@@ -268,7 +271,11 @@ export class StatechartValidator {
       ])
       const matches = [...names].filter((candidate) => candidate && isOneEditAway(name, candidate))
       const hint = matches.length === 1 ? ` Did you mean '${matches[0]}'?` : ""
-      accept("error", `Unknown type '${name}'.${hint}`, { node, property: "name" })
+      accept("error", `Unknown type '${name}'.${hint}`, {
+        node,
+        property: "name",
+        code: "unknown-type",
+      })
     } else if (typeArgs.length !== expected) {
       accept(
         "error",
@@ -504,6 +511,7 @@ export class StatechartValidator {
             `Unreachable rule arm after wildcard '_' in ruleset '${ruleset.name}'.`,
             {
               node: arm,
+              code: "unreachable-rule-arm",
             },
           )
         } else if (arm.wildcard) {
@@ -540,7 +548,7 @@ export class StatechartValidator {
       accept(
         "warning",
         `Ruleset '${ruleset.name}' (strategy 'first') has no wildcard '_' fallback and may throw at runtime.`,
-        { node: ruleset, property: "name" },
+        { node: ruleset, property: "name", code: "first-without-fallback" },
       )
     } else if (strategy === "max") {
       accept(
@@ -581,6 +589,7 @@ export class StatechartValidator {
       accept("error", `Machine '${machine.name}' must declare an 'initial' state.`, {
         node: machine,
         property: "name",
+        code: "missing-initial-state",
       })
     }
   }
@@ -596,6 +605,7 @@ export class StatechartValidator {
         accept("error", `Duplicate state name '${state.name}' in ${kind} '${owner.name}'.`, {
           node: state,
           property: "name",
+          code: "duplicate-state",
         })
       }
       seen.add(state.name)
@@ -620,7 +630,7 @@ export class StatechartValidator {
       accept(
         "error",
         `Compound state '${state.name}' has multiple child states and must declare an 'initial' state.`,
-        { node: state, property: "name" },
+        { node: state, property: "name", code: "missing-initial-state" },
       )
     }
   }
@@ -630,6 +640,7 @@ export class StatechartValidator {
       accept("error", `Parallel region '${region.name}' must declare an 'initial' state.`, {
         node: region,
         property: "name",
+        code: "missing-initial-state",
       })
     }
   }
@@ -687,7 +698,7 @@ export class StatechartValidator {
       accept(
         "warning",
         `State '${state.name}' has no outgoing transitions. Consider marking it as 'final ${state.name}' or adding transitions.`,
-        { node: state, property: "name" },
+        { node: state, property: "name", code: "dead-end-state" },
       )
     }
   }
@@ -728,6 +739,7 @@ export class StatechartValidator {
           {
             node: state,
             property: "name",
+            code: "unreachable-state",
           },
         )
       }

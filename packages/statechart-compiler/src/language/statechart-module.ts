@@ -1,5 +1,5 @@
 import { StatechartDocumentValidator } from "./statechart-document-validator.js"
-import { ErrorBindingCodeActions } from "./error-binding.js"
+import { StatechartCodeActions } from "./statechart-code-actions.js"
 import { StatechartHoverProvider } from "./statechart-hover.js"
 import { StatechartSemanticTokenProvider } from "./statechart-semantic-tokens.js"
 import { StatechartCompletionProvider } from "./statechart-completion.js"
@@ -49,7 +49,7 @@ export const StatechartModule: Module<
       ),
     CompletionProvider: (services) => new StatechartCompletionProvider(services),
     CodeActionProvider: (services) =>
-      new ErrorBindingCodeActions(
+      new StatechartCodeActions(
         services,
         () => createStatechartServices(EmptyFileSystem).shared.workspace,
       ),

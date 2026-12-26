@@ -13,7 +13,7 @@ import type { CancellationToken, Diagnostic, Range } from "vscode-languageserver
 import { isArithmetic, isCallOrPathValue, isModel } from "./generated/ast.js"
 
 type ParserError = ParseResult["parserErrors"][number]
-const missingSeparator = "missing-rule-arm-separator"
+export const missingSeparator = "missing-rule-arm-separator"
 
 export class StatechartDocumentValidator extends DefaultDocumentValidator {
   constructor(private readonly services: LangiumCoreServices) {
@@ -26,18 +26,22 @@ export class StatechartDocumentValidator extends DefaultDocumentValidator {
     cancelToken?: CancellationToken,
   ): Promise<Diagnostic[]> {
     const diagnostics = await super.validateDocument(document, options, cancelToken)
-    if (document.parseResult.parserErrors.length < 2) return diagnostics
+    if (!document.parseResult.parserErrors.length || document.parseResult.lexerErrors.length)
+      return diagnostics
     // A lost arm can cause cascading syntax errors in later declarations.
     // Suppress only parser fallout proven to disappear with the indicated
     // pipes. The original document, its AST and other diagnostics stay intact.
     const fixes = diagnostics.filter((d) => d.code === missingSeparator)
-    if (!fixes.length) return diagnostics
+    if (!fixes.length || fixes.some((d) => d.data?.ambiguous)) return diagnostics
     const text = document.textDocument
     let source = text.getText()
     for (const offset of fixes.map((d) => text.offsetAt(d.range.start)).sort((a, b) => b - a))
       source = source.slice(0, offset) + "|" + source.slice(offset)
     const probe = this.services.parser.LangiumParser.parse(source, { buildCst: false })
     if (probe.parserErrors.length || probe.lexerErrors.length) return diagnostics
+    // Only the server's validated diagnostic can authorize a quick fix.
+    // An incomplete buffer or another syntax error invalidates this proof.
+    for (const fix of fixes) fix.data.canInsertSeparator = true
     return diagnostics.filter(
       (d) => d.code === missingSeparator || d.data?.code !== DocumentValidator.ParsingError,
     )
@@ -93,15 +97,22 @@ export class StatechartDocumentValidator extends DefaultDocumentValidator {
         severity: 1,
         source: this.metadata.languageId,
         code: missingSeparator,
-        data: { code: DocumentValidator.ParsingError },
+        data: {
+          code: DocumentValidator.ParsingError,
+          ...(range === "ambiguous" && { ambiguous: true }),
+        },
         message:
           "Start each subsequent ruleset condition with '|', for example '| -1 == ctx.n => 2'. The first arm and '_' fallback may omit it.",
-        range,
+        range: range === "ambiguous" ? CstUtils.tokenToRange(error.token) : range,
       })
     }
   }
 
-  private separatorRange(value: CstNode, { token }: ParserError, arrow: number): Range | undefined {
+  private separatorRange(
+    value: CstNode,
+    { token }: ParserError,
+    arrow: number,
+  ): Range | "ambiguous" | undefined {
     const source = value.root.fullText
     const parses = (text: string, rule: "RuleExpr" | "ValueExpr") => {
       const parsed = this.services.parser.LangiumParser.parse(text, { rule, buildCst: false })
@@ -143,7 +154,7 @@ export class StatechartDocumentValidator extends DefaultDocumentValidator {
     for (const node of candidates) {
       if (!fits(node.offset)) continue
       // If two splits parse, keep the actual failure location instead of guessing.
-      if (match) return CstUtils.tokenToRange(token)
+      if (match) return "ambiguous"
       match = node.range
     }
     return match

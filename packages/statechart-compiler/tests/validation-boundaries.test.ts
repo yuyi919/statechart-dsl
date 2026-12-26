@@ -160,6 +160,7 @@ test("points at the unknown name inside a nested type and suggests a correction"
   expect(report.diagnostics).toEqual([
     {
       severity: "error",
+      code: "unknown-type",
       message: "Unknown type 'string2'. Did you mean 'string'?",
       line: 1,
       column,
@@ -217,4 +218,43 @@ test.each([
       message: `Type '${name}' expects ${expected} type argument${expected === 1 ? "" : "s"}, got ${actual}.`,
     },
   ])
+})
+
+test.each([
+  ["machine Bad { final A }", "missing-initial-state", "Bad", "error"],
+  ["machine M { initial A state A { final B final C } }", "missing-initial-state", "A", "error"],
+  [
+    "machine M { initial P parallel P { region R { final A } } }",
+    "missing-initial-state",
+    "R",
+    "error",
+  ],
+  ["machine M { initial A final A final A }", "duplicate-state", "A", "error"],
+  ["machine M { initial A final A final B }", "unreachable-state", "B", "warning"],
+  ["machine M { initial A state A }", "dead-end-state", "A", "warning"],
+  [
+    "machine M { ruleset route -> number { true => 1 } }",
+    "first-without-fallback",
+    "route",
+    "warning",
+  ],
+  [
+    "machine M { ruleset r -> number { _ => 1 | true => 2 } }",
+    "unreachable-rule-arm",
+    "| true => 2",
+    "warning",
+  ],
+] as const)("keeps a stable code and range in %s", async (source, code, span, severity) => {
+  const report = await validateStatechartSource(source)
+  const column = source.lastIndexOf(span) + 1
+  expect(report.diagnostics).toContainEqual(
+    expect.objectContaining({
+      code,
+      severity,
+      line: 1,
+      column,
+      endLine: 1,
+      endColumn: column + span.length,
+    }),
+  )
 })
