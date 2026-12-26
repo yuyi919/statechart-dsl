@@ -53,7 +53,7 @@ async function run() {
   const source = `error Declined
 machine Probe {
   events { GO }
-  actors { load: string fails Declined fetch: string failure Declined }
+  actors { fails: string fails Declined fetch: string failure Declined }
   ruleset ratio -> number {
     true => -1.25 + 2 * 3 / 4 /* 99 / 0 */
     | false => 0.5 // 88 + 1
@@ -63,15 +63,20 @@ machine Probe {
   state A { on GO -> B }
   final B
 }`
-  fs.writeFileSync(uri.fsPath, source)
+  const saved = source.replace(" failure Declined", "")
+  fs.writeFileSync(uri.fsPath, saved)
   const doc = await workspace.openTextDocument(uri)
   const editor = await window.showTextDocument(doc)
   assert.equal(doc.languageId, "statechart")
+  const fetch = at(doc, "fetch: ^string }")
+  assert.ok(await editor.edit((edit) => edit.insert(fetch.range.end, " failure Declined")))
+  assert.equal(doc.getText(), source)
   const diagnostic = await until(
-    () => errors(uri).find((d) => /failure.*fails/.test(d.message)),
+    () => errors(uri).find((d) => d.code === "legacy-failure"),
     "migration",
   )
   assert.equal(doc.getText(diagnostic.range), "failure")
+  assert.match(diagnostic.message, /failure.*fails/)
   assert.ok(ext.isActive)
   const tokens = await command("_workbench.captureSyntaxTokens", uri)
   assert.ok(
@@ -87,8 +92,16 @@ machine Probe {
   assert.ok(
     !tokens.some((t) => ["99", "88"].includes(t.c) && t.t.includes("constant.numeric.statechart")),
   )
-  assert.ok(await editor.edit((edit) => edit.replace(diagnostic.range, "fails")))
-  await until(() => !errors(uri).length, "clear migration")
+  report.semanticTokens = await checkSemanticTokens(doc, [
+    ["machine ^Probe", "class", "declaration"],
+    ["events { ^GO", "event", "declaration"],
+    ["on ^GO", "event"],
+    ["actors { ^fails:", "function", "declaration"],
+    ["fails: string ^fails"], // The actual keyword stays with TextMate.
+    ["fetch: string ^failure", "keyword", "deprecated"],
+  ])
+  report.fixes = [await applyQuickFix(doc, diagnostic)]
+  assert.equal(doc.getText(), source.replace("failure", "fails"))
 
   const end = doc.positionAt(doc.getText().indexOf("/* 99"))
   const items = (await command("vscode.executeCompletionItemProvider", uri, end)).items
@@ -100,17 +113,17 @@ machine Probe {
     "missing rule separator",
   )
   assert.equal(doc.getText(separator.range), "false")
-  assert.ok(await editor.edit((edit) => edit.insert(separator.range.start, "| ")))
-  await until(() => !errors(uri).length, "clear missing rule separator")
+  report.fixes.push(await applyQuickFix(doc, separator))
   assert.equal(doc.getText(), source.replace("failure", "fails"))
-  await doc.save()
+  assert.equal(fs.readFileSync(uri.fsPath, "utf8"), saved)
+  assert.ok(await doc.save())
   const pos = doc.positionAt(doc.getText().indexOf("on GO") + 3)
   const definitions = await command("vscode.executeDefinitionProvider", uri, pos)
   assert.equal(definitions.length, 1)
   assert.equal((definitions[0].targetRange ?? definitions[0].range).start.line, 2)
   report.refs = (await command("vscode.executeReferenceProvider", uri, pos)).length
   report.symbols = (await command("vscode.executeDocumentSymbolProvider", uri)).length
-  report.hover = (await command("vscode.executeHoverProvider", uri, pos)).length
+  report.hover = await checkHover(at(doc, "on ^GO"), "event GO")
   report.completions = (
     await command("vscode.executeCompletionItemProvider", uri, pos)
   ).items.length
@@ -132,6 +145,10 @@ machine Probe {
     await command("vscode.executeDefinitionProvider", checkout.uri, primary.range.start)
   ).length
   assert.equal(report.childDefinitions, 1, "PaymentFlow should resolve to payment.sc")
+  report.childHover = await checkHover(
+    primary,
+    "machine PaymentFlow input { orderId: string } output: string",
+  )
   await checkSymbol("CardPayment", child, primary, at(checkout, "backup: ^PaymentFlow"))
   await checkSymbol(
     "reference",
@@ -218,6 +235,66 @@ function key({ uri, range }) {
   return JSON.stringify([uri.fsPath, range.start, range.end])
 }
 
+async function applyQuickFix(doc, diagnostic) {
+  assert.ok(doc.isDirty)
+  const kind = vscode.CodeActionKind.QuickFix.value
+  const actions = await command("vscode.executeCodeActionProvider", doc.uri, diagnostic.range, kind)
+  const fixes = actions.filter((action) => action.kind?.value === kind && action.edit)
+  assert.equal(fixes.length, 1, diagnostic.code + " " + JSON.stringify(actions))
+  const [fix] = fixes
+  assert.equal(fix.edit.size, 1)
+  assert.equal(fix.edit.get(doc.uri)?.length, 1)
+  assert.ok(await workspace.applyEdit(fix.edit))
+  assert.ok(doc.isDirty)
+  await until(() => !errors(doc.uri).length, "clear " + diagnostic.code)
+  return fix.title
+}
+
+async function checkHover(location, signature) {
+  const hovers = await command("vscode.executeHoverProvider", location.uri, location.range.start)
+  assert.ok(
+    hovers.some(
+      (hover) =>
+        hover.range?.isEqual(location.range) &&
+        hover.contents.some((part) =>
+          (typeof part === "string" ? part : part.value).includes(signature),
+        ),
+    ),
+    key(location) + " " + JSON.stringify(hovers),
+  )
+  return hovers.length
+}
+
+async function checkSemanticTokens(doc, expected) {
+  const legend = await command("vscode.provideDocumentSemanticTokensLegend", doc.uri)
+  const result = await command("vscode.provideDocumentSemanticTokens", doc.uri)
+  assert.ok(legend && result?.data.length, doc.fileName)
+  const { data } = result
+  assert.equal(data.length % 5, 0)
+  // VS Code returns delta positions and indexes into the active provider's legend.
+  const tokens = new Map()
+  let line = 0
+  let character = 0
+  for (let i = 0; i < data.length; i += 5) {
+    line += data[i]
+    character = (data[i] ? 0 : character) + data[i + 1]
+    const start = doc.offsetAt(new vscode.Position(line, character))
+    const type = legend.tokenTypes[data[i + 3]]
+    const modifiers = legend.tokenModifiers.filter((_, bit) => data[i + 4] & (1 << bit))
+    tokens.set(start, [data[i + 2], type, ...modifiers])
+  }
+  for (const [marker, type, ...modifiers] of expected) {
+    const { range } = at(doc, marker)
+    const actual = tokens.get(doc.offsetAt(range.start))
+    assert.deepEqual(
+      actual,
+      type ? [doc.getText(range).length, type, ...modifiers] : undefined,
+      marker,
+    )
+  }
+  return tokens.size
+}
+
 async function checkDefinition(use, declaration) {
   const result = await command("vscode.executeDefinitionProvider", use.uri, use.range.start)
   assert.equal(result.length, 1, key(use))
@@ -300,6 +377,14 @@ async function checkSymbols() {
   await load("独立 目录", "desk.sc")
   const types = await load("checkout", "types.sc")
   const desk = await load("checkout", "desk.sc")
+  await checkSemanticTokens(desk, [
+    ["=> ^Flow.Pending", "namespace"],
+    ["=> Flow.^Pending", "namespace"],
+    ["=> ^Payment.Paid", "enum"],
+    ["=> Payment.^Paid", "enumMember"],
+    ["where ^t.price", "variable"],
+    ["where t.^price", "property"],
+  ])
   const ticket = at(types, "type ^Ticket")
   const eventType = at(desk, "SUBMIT(ticket: ^Ticket")
   await checkSymbol(
