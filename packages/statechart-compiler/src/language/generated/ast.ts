@@ -851,7 +851,7 @@ export function isGroup(item: unknown): item is Group {
   return reflection.isInstance(item, Group.$type)
 }
 
-export type Guard = HostGuard | RulesetGuard
+export type Guard = GuardBinaryExpr | GuardCall | GuardGroup | GuardUnaryNot | RulesetGuard
 
 export const Guard = {
   $type: "Guard",
@@ -871,9 +871,9 @@ export interface GuardBinaryExpr extends langium.AstNode {
     | GuardUnaryNot
     | InvokeBranch
   readonly $type: "GuardBinaryExpr"
-  left: HostGuard
+  left: Guard
   op: "and" | "or"
-  right: HostGuard
+  right: Guard
 }
 
 export const GuardBinaryExpr = {
@@ -938,7 +938,7 @@ export interface GuardGroup extends langium.AstNode {
     | GuardUnaryNot
     | InvokeBranch
   readonly $type: "GuardGroup"
-  operand: HostGuard
+  operand: Guard
 }
 
 export const GuardGroup = {
@@ -976,7 +976,7 @@ export interface GuardUnaryNot extends langium.AstNode {
     | InvokeBranch
   readonly $type: "GuardUnaryNot"
   op: "!" | "not"
-  operand: HostGuard
+  operand: Guard
 }
 
 export const GuardUnaryNot = {
@@ -1817,7 +1817,14 @@ export function isRulesetDecl(item: unknown): item is RulesetDecl {
 }
 
 export interface RulesetGuard extends langium.AstNode {
-  readonly $container: AfterTransition | CompletionTransition | DirectTransitionBody | InvokeBranch
+  readonly $container:
+    | AfterTransition
+    | CompletionTransition
+    | DirectTransitionBody
+    | GuardBinaryExpr
+    | GuardGroup
+    | GuardUnaryNot
+    | InvokeBranch
   readonly $type: "RulesetGuard"
   ruleset: langium.Reference<RulesetDecl>
 }
@@ -2734,7 +2741,7 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           name: GuardBinaryExpr.right,
         },
       },
-      superTypes: [HostGuard.$type],
+      superTypes: [Guard.$type, HostGuard.$type],
     },
     GuardCall: {
       name: GuardCall.$type,
@@ -2749,7 +2756,7 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           referenceType: GuardDecl.$type,
         },
       },
-      superTypes: [HostGuard.$type],
+      superTypes: [Guard.$type, HostGuard.$type],
     },
     GuardDecl: {
       name: GuardDecl.$type,
@@ -2772,7 +2779,7 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           name: GuardGroup.operand,
         },
       },
-      superTypes: [HostGuard.$type],
+      superTypes: [Guard.$type, HostGuard.$type],
     },
     GuardUnaryNot: {
       name: GuardUnaryNot.$type,
@@ -2784,7 +2791,7 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           name: GuardUnaryNot.operand,
         },
       },
-      superTypes: [HostGuard.$type],
+      superTypes: [Guard.$type, HostGuard.$type],
     },
     GuardsSection: {
       name: GuardsSection.$type,
@@ -2816,7 +2823,7 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
     HostGuard: {
       name: HostGuard.$type,
       properties: {},
-      superTypes: [Guard.$type],
+      superTypes: [],
     },
     InputSection: {
       name: InputSection.$type,

@@ -4,6 +4,7 @@ import { emitErrorGuards } from "./error-guards.js"
 import { builtinVariant } from "../language/builtin-adt.js"
 import type {
   EdgeIR,
+  GuardIR,
   InvokeBranchIR,
   MachineIR,
   MatchArmIR,
@@ -203,6 +204,12 @@ function alwaysMatches(expr: RuleExprIR | undefined) {
   return !expr || (expr.kind === "is" && isCatchAll(expr.pattern) && !expr.where)
 }
 
+function hasRuleGuard(guard: GuardIR): boolean {
+  if ("operand" in guard) return hasRuleGuard(guard.operand)
+  if ("left" in guard) return hasRuleGuard(guard.left) || hasRuleGuard(guard.right)
+  return guard.kind === "ruleset"
+}
+
 // Keep the private event adapter and the generated comparisons in sync.
 export function guardUsage(machine: MachineIR) {
   let checked = false
@@ -216,7 +223,7 @@ export function guardUsage(machine: MachineIR) {
     for (const edge of edges) {
       if (!edge.guard?.kind) continue
       checked = true
-      if (edge.guard.kind === "ruleset" && !("event" in edge)) lifecycle = true
+      if (!("event" in edge) && hasRuleGuard(edge.guard)) lifecycle = true
     }
     state.children.forEach(visit)
   }

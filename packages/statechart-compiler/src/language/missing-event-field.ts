@@ -164,8 +164,8 @@ export function checkMissingEventFields(
   const triggers = new Map<EventDecl | "lifecycle", RulesetGuard[]>()
   if (events.length > 1) for (const event of events) triggers.set(event, [])
   for (const node of analysis.guards) {
-    const edge = node.$container
-    const trigger = isDirectTransitionBody(edge) ? edge.$container.event.ref : "lifecycle"
+    const edge = AstUtils.getContainerOfType(node, isDirectTransitionBody)
+    const trigger = edge ? edge.$container.event.ref : "lifecycle"
     if (!trigger) continue
     const guards = triggers.get(trigger) ?? []
     guards.push(node)

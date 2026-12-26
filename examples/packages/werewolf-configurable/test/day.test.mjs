@@ -68,12 +68,12 @@ async function exercise(living, targets, exile) {
   assert.deepEqual(await withDay("effect", living, play), pure)
 }
 for (const size of [7, 9, 12])
-  test(`one compile, ` + size + " living seats", () => exercise(seats(size), [2, 1, 2, 1, 1], 1))
-test("tied and empty ballots have no exile, gaps never get the mic", async () => {
+  await test(`one compile, ${size} living seats`, () => exercise(seats(size), [2, 1, 2, 1, 1], 1))
+await test("tied and empty ballots have no exile, gaps never get the mic", async () => {
   await exercise([1, 2, 4, 6, 7], [2, 1], null)
   await exercise([2, 3, 4, 7, 9], [], null)
 })
-test("invalid seats cannot start", async () => {
+await test("invalid seats cannot start", async () => {
   for (const roster of [[], [2, 2], [0], [1.5]])
     await assert.rejects(
       withDay("pure", roster, async () => {}),

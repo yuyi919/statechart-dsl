@@ -399,24 +399,23 @@ type ActionTarget = ActionDecl | EventDecl;
 ActionCall:
     (kind=('raise' | 'emit') action=[ActionTarget:Identifier] | action=[ActionTarget:Identifier]) ('(' args+=ValueExpr (',' args+=ValueExpr)* ')')?;
 
-// A rule reference occupies the whole slot. Only host calls can be composed.
-Guard:
-    RulesetGuard | HostGuard;
+// Keep the exported host-rooted AST union. Its children may now also be rule references.
+type HostGuard = GuardCall | GuardUnaryNot | GuardGroup | GuardBinaryExpr;
 
 RulesetGuard:
     'ruleset' ruleset=[RulesetDecl:Identifier];
 
-HostGuard infers HostGuard:
+Guard infers Guard:
     GuardAndExpr ({infer GuardBinaryExpr.left=current} op='or' right=GuardAndExpr)*;
 
-GuardAndExpr infers HostGuard:
+GuardAndExpr infers Guard:
     GuardNotExpr ({infer GuardBinaryExpr.left=current} op='and' right=GuardNotExpr)*;
 
-GuardNotExpr infers HostGuard:
-    GuardUnaryNot | GuardGroup | GuardCall;
+GuardNotExpr infers Guard:
+    GuardUnaryNot | GuardGroup | GuardCall | RulesetGuard;
 
 GuardGroup:
-    '(' operand=HostGuard ')';
+    '(' operand=Guard ')';
 
 GuardUnaryNot:
     op=('!' | 'not') operand=GuardNotExpr;

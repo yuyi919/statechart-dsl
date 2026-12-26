@@ -1,0 +1,62 @@
+import { execFileSync } from "node:child_process"
+import { readFileSync } from "node:fs"
+import { join } from "node:path"
+import { expect, test } from "vite-plus/test"
+import { loadLiveRules } from "../src/browser.js"
+import { compileDualFixture } from "./dual-fixture.js"
+
+const events = ["SPEAK", "PASS", "TIMEOUT"]
+const forms = ["Expanded", "Mixed"]
+
+function model(name: string) {
+  const guards =
+    name === "Mixed"
+      ? ["ruleset stale or not alive(event.by)"]
+      : ["ruleset stale", "not alive(event.by)"]
+  const reject = events.flatMap((event) =>
+    guards.map((guard) => `on ${event} [${guard}] / emit Rejected`),
+  )
+  const accept = events.map((event) => `on ${event} / emit Recorded(event.type, event.by)`)
+  return `machine ${name} {
+    context { day: number = 1 }
+    events { SPEAK(day: number, by: number, text: string) PASS(day: number, by: number) TIMEOUT(day: number, by: number) }
+    emitted { Recorded(kind: string, by: number) Rejected }
+    guards { alive(by: number) }
+    ruleset stale -> boolean { event.day != ctx.day => true | _ => false }
+    initial Talking
+    state Talking {
+      ${reject.join("\n")}
+      ${accept.join("\n")}
+    }
+  }`
+}
+
+test("mic gate preserves rule evidence, receipts and lazy host calls for each spelling", async ({
+  onTestFinished,
+}) => {
+  for (const name of forms) {
+    const result = await loadLiveRules(model(name))
+    if (!result.ok) throw Error(JSON.stringify(result.errors))
+    for (const type of events)
+      for (const day of [1, 2]) {
+        const trace = result.bundle.evaluateRuleset("stale", {
+          context: { day: 1 },
+          event: { type, day, by: 1, text: "hello" },
+        })
+        expect(trace.value).toBe(day !== 1)
+        expect(trace.matchedArms.map((a) => a.ruleId)).toEqual([day !== 1 ? "stale#0" : "stale#1"])
+      }
+  }
+  const dest = await compileDualFixture(forms.map(model).join("\n"), onTestFinished)
+  const runner = readFileSync(join(import.meta.dirname, "guard-matrix.mjs.txt"), "utf8")
+  execFileSync(
+    process.execPath,
+    ["--disallow-code-generation-from-strings", "--input-type=module", "-", ...forms],
+    {
+      cwd: dest,
+      input: runner,
+      timeout: 15000,
+      stdio: ["pipe", "inherit", "inherit"],
+    },
+  )
+}, 40000)

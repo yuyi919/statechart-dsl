@@ -57,9 +57,12 @@ test.each([
   "ruleset ready or ready",
   "not ruleset ready",
   "!(ruleset ready)",
-])("ruleset guards must stand alone in [%s]", async (expr) => {
+])("eligible ruleset leaves can mix with homonymous host guards in [%s]", async (expr) => {
   const source = guarded("ruleset ready -> boolean { _ => true }", `on GO [${expr}] -> B`)
-  expect((await errors(source)).length).toBeGreaterThan(0)
+  expect(await errors(source)).toEqual([])
+  expect(await errors(source.replace("_ => true", "true => true"))).toContainEqual(
+    expect.stringContaining("explicit wildcard"),
+  )
 })
 
 const calls = `machine M {
@@ -215,8 +218,11 @@ test.each([
   expect(source.split("\n")[issue.line - 1]!.slice(issue.column - 1, issue.endColumn - 1)).toBe(
     "ready",
   )
+  const nested = source.replace("[ruleset ready]", "[ready or !(not ruleset ready)]")
+  expect(await errors(nested)).toEqual([expect.stringMatching(/ready.*event.ok/)])
   const gated = source.replace("_ => facts.copied", 'event.type == "GO" => facts.copied _ => false')
   expect(await errors(gated)).toEqual([])
+  expect(await errors(gated.replace("[ruleset ready]", "[ready and ruleset ready]"))).toEqual([])
 })
 
 test.each([

@@ -43,8 +43,8 @@ async function complete(marked: string) {
 }
 
 test("guard completion distinguishes the first position from nested operands and operators", async () => {
-  const operands = ["!", "(", "canRetry", "check", "isLocked", "not"]
-  expect(await complete("on GO [^] -> B")).toEqual([...operands, "ruleset"])
+  const operands = ["!", "(", "canRetry", "check", "isLocked", "not", "ruleset"]
+  expect(await complete("on GO [^] -> B")).toEqual(operands)
   expect(await complete("after 1s [ru^] -> B")).toEqual(["ruleset"])
   expect(await complete("onDone [canRetry and ^] -> B")).toEqual(operands)
   expect(await complete("invoke load { onDone [!(^)] -> B }")).toEqual(operands)
@@ -56,12 +56,12 @@ test("guard completion distinguishes the first position from nested operands and
   expect(await complete("on GO [canRetry and !isLocked] -> ^")).toEqual(["A", "B"])
 })
 
-test("only standalone ruleset guards propose eligible local rules", async () => {
+test("ruleset leaves propose only eligible local rules at any depth", async () => {
   expect(await complete("on GO [ruleset ^] -> B")).toEqual(["first", "needsReview"])
   expect(await complete("timeout 1s [ruleset ne^")).toEqual(["needsReview"])
-  expect(await complete("on GO [ruleset needsReview ^] -> B")).toEqual([])
-  expect(await complete("on GO [ruleset needsReview and ^] -> B")).not.toContain("canRetry")
-  expect(await complete("on GO [not ruleset ^] -> B")).not.toContain("needsReview")
+  expect(await complete("on GO [ruleset needsReview ^] -> B")).toEqual(["and", "or"])
+  expect(await complete("on GO [ruleset needsReview and ^] -> B")).toContain("canRetry")
+  expect(await complete("on GO [not ruleset ^] -> B")).toEqual(["first", "needsReview"])
   expect(await complete("on GO -> match ^ { _ => B }")).toContain("count")
 })
 
@@ -73,7 +73,7 @@ test("LSP definition, references and rename separate same-named host and ruleset
     initial A
     state A {
       on GO [ready and not (${host} or !${host})] -> B
-      on GO [ruleset ${rule}] -> B
+      on GO [ruleset ${rule} and (${host} or !ruleset ${rule})] -> B
     }
     final B
   }`

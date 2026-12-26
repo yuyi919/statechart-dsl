@@ -1,0 +1,36 @@
+import assert from "node:assert/strict"
+import { createActor } from "xstate"
+import { createEffectActor, sendAndAwait } from "@xstate/effect"
+import { Effect } from "effect"
+import * as pure from "./src/index.js"
+import * as effect from "./src/effect.js"
+
+for (const name of process.argv.slice(2)) {
+  const calls = []
+  const impl = { guards: { alive(seat) { calls.push(seat); return seat === 2 } } }
+  async function check(actor, send) {
+    const records = []
+    actor.on("*", event => records.push(event))
+    for (const type of ["SPEAK", "PASS", "TIMEOUT"]) {
+      for (const day of [1, 2]) for (const by of [1, 2]) {
+        const event = {type, day, by, ...(type === "SPEAK" ? {text:"test"} : {})}
+        const trace = pure["rules"+name].evalRule_staleWithTrace({context:{day:1}, event})
+        assert.deepEqual(trace.matchedArms.map(a => a.ruleId), [day !== 1 ? "stale#0" : "stale#1"])
+        await send(event)
+        assert.deepEqual(calls.splice(0), day === 1 ? [by] : [])
+        assert.deepEqual(records.splice(0), day === 1 && by === 2
+          ? [{type:"Recorded", kind:type, by}] : [{type:"Rejected"}])
+      }
+    }
+  }
+  const actor = createActor(pure["implement"+name](impl)).start()
+  try {
+    await check(actor, event => actor.send(event))
+  } finally {
+    actor.stop()
+  }
+  await Effect.runPromise(Effect.scoped(Effect.gen(function*() {
+    const ref = yield* createEffectActor(effect["implement"+name+"Effect"](impl))
+    yield* Effect.promise(() => check(ref, event => Effect.runPromise(sendAndAwait(ref, event))))
+  })))
+}

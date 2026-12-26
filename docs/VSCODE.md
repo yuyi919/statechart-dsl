@@ -24,7 +24,7 @@ F2 会先在内存中重新校验模块并核对引用目标。若字段可能�
 
 ## 转移守卫
 
-输入 `on RETRY [` 后可补全本机守卫、`!`、`not`、左括号和 `ruleset`。输入 `and` 或 `or` 后只补全宿主表达式。`[ruleset ` 之后仅建议带 `_` 兜底、无 `fails` 且返回布尔值的 `first` 规则。即使宿主守卫与规则集同名，[跳转、查引用和重命名](../packages/statechart-compiler/tests/guard-editor.test.ts)也分别指向各自声明。
+输入 `on RETRY [` 后可补全本机守卫、`!`、`not`、左括号和 `ruleset`。输入 `and`、`or` 或 `not` 后同样可以补全 `ruleset`。任意深度的 `ruleset ` 之后仅建议带 `_` 兜底、无 `fails` 且返回布尔值的 `first` 规则。即使宿主守卫与规则集同名，[跳转、查引用和重命名](../packages/statechart-compiler/tests/guard-editor.test.ts)也分别指向各自声明。
 
 ## 调用结果分流
 

@@ -174,3 +174,29 @@ test("Mermaid preserves the pre-match condition without copying raw source", asy
   expect(mermaid).toContain("onDone [!(retry or message(string))] [event.output => _]")
   expect(mermaid).not.toMatch(/hidden|secret/)
 })
+
+test("a skipped rule cannot read facts, and Mermaid preserves mixed precedence", async () => {
+  const model = gate("permit or ruleset first and !blocked")
+    .replace("events { GO }", "events { GO(ok:boolean) } facts { copied = event.ok }")
+    .replace("_ => true", "_ => facts.copied")
+  expect((await compileStatechartSourceToMermaid(model)).mermaid).toContain(
+    "GO [permit or ruleset first and !blocked]",
+  )
+  const { implementGate } = await compileFixture<{
+    implementGate(this: void, impl: { guards: Record<string, () => boolean> }): AnyStateMachine
+  }>(model)
+  const crash = (): never => {
+    throw Error("not reached")
+  }
+  const actor = createActor(
+    implementGate({ guards: { permit: () => true, blocked: crash, first: crash } }),
+  ).start()
+  actor.send({
+    type: "GO",
+    get ok() {
+      return crash()
+    },
+  })
+  expect(actor.getSnapshot().value).toBe("End")
+  actor.stop()
+})

@@ -2,6 +2,8 @@
 
 状态 `Accepted`
 
+[ADR 0017](0017-mixed-guards-and-shared-events.md) 已解除下文首版的规则守卫独占限制，显式 `_` 等要求继续适用。
+
 ## 动机与约束
 
 TASK-65 承接 DRAFT-10 的剩余两项。`d051a87` 的方括号只接受一个宿主守卫调用。组合需要在宿主重复编排，布尔规则只能用 `on REVIEW -> match needsReview { | true => Manual | false => Auto }` 之类的路由。事件、延时、容器完成和调用分支都需要能先作判断，再尝试本次转移。[分支条件](0011-guarded-routing.md) 继续只负责模式命中后的筛选。

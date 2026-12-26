@@ -27,7 +27,6 @@ import type {
   RuleExprIR,
   CallIR,
   GuardIR,
-  HostGuardIR,
   StateIR,
   TransitionIR,
   InvokeIR,
@@ -348,28 +347,24 @@ function call(node: AST.ActionCall): CallIR {
   }
 }
 
-function hostGuard(node: AST.HostGuard): HostGuardIR {
+function guard(node: AST.Guard): GuardIR {
   switch (node.$type) {
+    case "RulesetGuard":
+      return { kind: "ruleset", name: node.ruleset.$refText, source: source(node) }
     case "GuardCall":
       return { name: node.guard.$refText, args: node.args.map(value), source: source(node) }
     case "GuardUnaryNot":
-      return { kind: "not", operand: hostGuard(node.operand), source: source(node) }
+      return { kind: "not", operand: guard(node.operand), source: source(node) }
     case "GuardGroup":
-      return { kind: "group", operand: hostGuard(node.operand), source: source(node) }
+      return { kind: "group", operand: guard(node.operand), source: source(node) }
     case "GuardBinaryExpr":
       return {
         kind: node.op,
-        left: hostGuard(node.left),
-        right: hostGuard(node.right),
+        left: guard(node.left),
+        right: guard(node.right),
         source: source(node),
       }
   }
-}
-
-function guard(node: AST.Guard): GuardIR {
-  return node.$type === "RulesetGuard"
-    ? { kind: "ruleset", name: node.ruleset.$refText, source: source(node) }
-    : hostGuard(node)
 }
 
 function states(machine: AST.Machine): StateIR[] {

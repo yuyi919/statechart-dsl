@@ -435,10 +435,10 @@ machine ExpenseReview {
 直接事件转移、`after`、`timeout`、容器 `onDone` 和 `invoke` 的 `onDone`、`onError` 都可在效果前写一对方括号。守卫为假就继续尝试下一条，最后可写无守卫的转移兜底。事件 `on EVENT -> match` 要筛选分支时用臂上的 `where`。
 
 - **组合宿主守卫**。`[canRetry and not isLocked]` 等价于 `[canRetry and !isLocked]`。可用括号分组。优先级从高到低为 `not` 或 `!`、`and`、`or`。从左到右短路，实际到达的每次调用只执行一次。上例中 `isLocked` 返回真便跳过其余调用，`hasReceipt` 返回真也会跳过 `exempt` 及其实参。重复写同一调用会按到达次数分别执行。无参守卫只写名称，不加空括号。
-- **独立规则守卫**。`[ruleset needsReview]` 每次尝试本条转移时求值一次，不跨转移缓存。只允许本机默认或显式 `first`、返回 `boolean` 且无 `fails` 的规则集。即使能证明所有输入都已覆盖，规则本身也必须显式写 `_`，否则引用处报 Error。不能取反、加括号、传参或与宿主守卫混写。右侧不能读取该规则内部的 `facts` 和模式绑定。
+- **规则守卫与混合短路**。`ruleset needsReview` 可单独使用，也可写 `[ruleset needsReview and (senior or !isLocked)]` 或 `[not ruleset needsReview]`。与宿主调用遵循相同的优先级和短路规则，每个到达的引用求值一次，未到达时连规则事实也跳过，显式重复不缓存。只允许本机默认或显式 `first`、返回 `boolean` 且无 `fails` 的规则集。即使能证明所有输入都已覆盖，规则本身也必须显式写 `_`，否则引用处报 Error。规则引用不传参，同名裸标识符仍指宿主守卫。其他操作数和右侧不能读取规则内部的 `facts` 和模式绑定。
 - **输入边界**。规则读取此次转移前的上下文。`on EVENT` 传入本次公开或内部事件。定时器、容器完成和调用分支只传 `event.type`，以免把系统的 `output`、`error` 等当成同名业务字段。规则声明处的 `missing-event-field` 是警告。若本次触发必然读到缺失的必填值，守卫引用处会报错 `missing-guard-event-field`。要检查调用结果，可用宿主守卫 `onDone [valid(event.output)]` 或下节的直接匹配。
 
-使用组合或规则守卫时，各条转移的实参按实际触发器校验，相邻分支也不能借用其他事件的字段。若动态输入让组合中的某个调用或规则守卫实际返回字符串 `"false"` 等非布尔值，生成代码会抛出 `TypeError`。原有单个 `[ready]` 保持宿主布尔签名。详见 [ADR 0012](adr/0012-guard-composition.md)。
+使用组合或规则守卫时，各条转移的实参按实际触发器校验，相邻分支也不能借用其他事件的字段。若动态输入让组合中的某个调用或规则守卫实际返回字符串 `"false"` 等非布尔值，生成代码会抛出 `TypeError`。原有单个 `[ready]` 保持宿主布尔签名。详见 [ADR 0012](adr/0012-guard-composition.md) 与 [ADR 0017](adr/0017-mixed-guards-and-shared-events.md)。
 
 ### 调用结果与分支条件
 

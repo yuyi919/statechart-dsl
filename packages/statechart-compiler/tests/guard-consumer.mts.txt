@@ -93,7 +93,7 @@ for (const target of ["pure", "effect"]) {
     }
     const prefix = ["deny", "GO 5 3", "rule"]
     if (expected === "Fast") {
-      assert.deepEqual(checks, prefix)
+      assert.deepEqual(checks, [...prefix, "rule"])
       assert.deepEqual(records, ["fast 0", "checked 5"])
     } else {
       assert.deepEqual(checks, [

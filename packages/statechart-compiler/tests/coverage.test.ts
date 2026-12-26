@@ -12,7 +12,7 @@ test("invalid programs cannot add domain coverage", async () => {
 
 test("descriptor corpus covers grammar rules independently of domain features", async () => {
   const report = await analyzeCorpus(exampleCorpus())
-  expect(report.scope).toMatchObject({ valid: 18, total: 18, invalid: [] })
+  expect(report.scope).toMatchObject({ valid: 19, total: 19, invalid: [] })
   expect(report.grammar.missing).toEqual([])
   for (const fragment of [
     "Requirements",
@@ -29,9 +29,12 @@ test("descriptor corpus covers grammar rules independently of domain features", 
     expect(report.scope.excluded).toContain(fragment)
     expect(report.grammar.usage).not.toHaveProperty(fragment)
   }
-  expect(report.grammar.total).toBe(117)
+  // HostGuard is now an AST alias, not a separate parser rule.
+  expect(report.grammar.total).toBe(116)
   expect(report.grammar.diversity.entropy).toBeGreaterThan(0)
-  expect(report.domain.totalConstructs).toBe(95)
+  expect(report.domain.totalConstructs).toBe(96)
+  const table = report.domain.perFile.find((f) => f.name.endsWith("werewolf-configurable/table.sc"))
+  expect(table?.covered).toContain("ComposedRulesetGuard")
   const expense = report.domain.perFile.find((f) => f.name.endsWith("expense-review.sc"))
   expect(expense?.covered).toEqual(
     expect.arrayContaining(["GuardBinaryAndOr", "GuardUnaryBang", "GuardUnaryNot", "RulesetGuard"]),

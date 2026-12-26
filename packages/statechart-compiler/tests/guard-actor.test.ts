@@ -51,7 +51,7 @@ machine Gate {
   initial Waiting(3)
   state Waiting(minimum: number) {
     on GO [deny and crash(event.packet.blocked) or not (accepts(event.packet.n, input.minimum) or crash(0))] -> Wrong
-    on GO [ruleset admit] -> Checking assign { count = event.packet.n }
+    on GO [ruleset admit and (ruleset admit or crash(event.packet.blocked))] -> Checking assign { count = event.packet.n }
       / record("fast", ctx.count), raise CHECK(event.packet.n)
     on GO [ruleset admit] -> Wrong
     on GO [!deny and (deny or admit) and admit] -> Slow / record("slow", ctx.count)
@@ -59,7 +59,7 @@ machine Gate {
     on GO -> Default / record("default", ctx.count)
   }
   state Checking {
-    on CHECK [ruleset admit] -> Fast / record("checked", ctx.count)
+    on CHECK [not !ruleset admit or crash(1)] -> Fast / record("checked", ctx.count)
     on CHECK -> Wrong
   }
   final Fast final Slow final Default final Wrong
@@ -77,15 +77,15 @@ machine Timed {
   state Idle { on START [ruleset user] -> Waiting assign { total = event.amount } }
   state Waiting {
     on START [user(event.amount)] -> Wrong
-    after START [ruleset user] -> Wrong
+    after START [ruleset user and deny] -> Wrong
     after START [user(ctx.total) and !deny] -> Expiring
   }
-  state Expiring { timeout 1ms [ruleset system] -> Group }
+  state Expiring { timeout 1ms [ruleset system or deny] -> Group }
   state Group {
     initial End
     final End
-    onDone [deny or deny] -> Wrong
-    onDone [ruleset system] -> Finished
+    onDone [deny or (deny and ruleset system)] -> Wrong
+    onDone [not !ruleset system] -> Finished
     onDone -> Wrong
   }
   final Finished final Wrong
@@ -127,19 +127,19 @@ machine Parent {
   initial Begin
   state Begin {
     invoke start: Child {
-      onDone [ruleset user] -> Wrong
+      onDone [ruleset user and crash] -> Wrong
       onDone [matches(event.output) or crash] -> match event.output { 7 => Loading _ => Wrong }
       onDone -> Wrong
     }
   }
   state Loading {
     invoke load {
-      onDone [ruleset user] -> match event.output { { n } => Wrong }
-      onDone [ruleset system] -> match event.output {
+      onDone [ruleset user and crash] -> match event.output { { n } => Wrong }
+      onDone [ruleset system or crash] -> match event.output {
         { n } where n == 9 => Good
         _ => Wrong
       }
-      onError [ruleset user] -> Wrong
+      onError [ruleset user and crash] -> Wrong
       onError [failed(event.error) or crash] -> Offline
       onError -> Wrong
     }

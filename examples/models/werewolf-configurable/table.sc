@@ -51,12 +51,9 @@ machine Table {
     on VOTE / emit CommandRejected
 
     state Talking {
-      on SPEAK [ruleset stale] / emit CommandRejected
-      on SPEAK [not alive(event.by)] / emit CommandRejected
-      on PASS [ruleset stale] / emit CommandRejected
-      on PASS [not alive(event.by)] / emit CommandRejected
-      on TIMEOUT [ruleset stale] / emit CommandRejected
-      on TIMEOUT [not alive(event.by)] / emit CommandRejected
+      on SPEAK [ruleset stale or not alive(event.by)] / emit CommandRejected
+      on PASS [ruleset stale or not alive(event.by)] / emit CommandRejected
+      on TIMEOUT [ruleset stale or not alive(event.by)] / emit CommandRejected
       on SPEAK [ruleset outOfTurn] / emit CommandRejected
       on PASS [ruleset outOfTurn] / emit CommandRejected
       on TIMEOUT [ruleset outOfTurn] / emit CommandRejected
@@ -72,8 +69,7 @@ machine Table {
       match ctx.mic { null => Voting | _ => Talking }
     }
     state Voting {
-      on VOTE [ruleset stale] / emit CommandRejected
-      on VOTE [not alive(event.by)] / emit CommandRejected
+      on VOTE [ruleset stale or not alive(event.by)] / emit CommandRejected
       on VOTE [ruleset invalidVote] / emit CommandRejected
       on VOTE [ruleset pending] / emit VoteRecorded(ctx.day, event.by, event.target)
       on VOTE [ruleset noExile] -> Closed

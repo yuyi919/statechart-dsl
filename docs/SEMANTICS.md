@@ -14,7 +14,7 @@
 
 ## 转移守卫与规则求值
 
-`[ruleset needsReview]` 使用当前上下文和事件计算一次规则结果。来自定时器、容器完成和调用的事件只提供 `type`。同名业务字段不能从平台载荷取值。能证明本次触发缺少必填值时，引用处报 `missing-guard-event-field`。动态输入使规则返回非布尔值时，生成的守卫抛出 `TypeError`，例如字符串 `"false"` 不会让转移通过。
+`[ruleset needsReview]` 使用当前上下文和事件计算一次规则结果。混合表达式 `[locked or ruleset needsReview]` 从左到右短路，锁定时不会计算规则或其事实。每次到达才求值，不在叶子间复用结果。来自定时器、容器完成和调用的事件只提供 `type`。同名业务字段不能从平台载荷取值。能证明本次触发缺少必填值时，引用处报 `missing-guard-event-field`。动态输入使规则返回非布尔值时，生成的守卫抛出 `TypeError`，例如字符串 `"false"` 不会让转移通过。
 
 CLI `eval` 和浏览器解释器可单独核对规则值、事实及 `matchedArms`。它们不执行宿主守卫或转移。要核对短路、动作与状态，请运行生成的 Actor。见[转移守卫](DSL-SYNTAX.md#转移守卫)。
 

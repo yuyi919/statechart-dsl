@@ -20,7 +20,7 @@ import { numericLocation } from "../language/numeric.js"
 import type {
   CallIR,
   EdgeIR,
-  HostGuardIR,
+  GuardIR,
   MachineIR,
   ModuleIR,
   StateIR,
@@ -167,15 +167,23 @@ function guardHelpers(machine: MachineIR) {
   )
 }
 
-function hostGuard(
+function guardExpression(
   machine: MachineIR,
-  guard: HostGuardIR,
+  guard: GuardIR,
   bindings: Bindings,
+  lifecycle: boolean,
   composed = false,
 ): string {
   // Keep each call and its arguments inside the corresponding lazy operand.
-  const operand = (child: HostGuardIR) => hostGuard(machine, child, bindings, true)
+  const operand = (child: GuardIR) => guardExpression(machine, child, bindings, lifecycle, true)
   switch (guard.kind) {
+    case "ruleset": {
+      const rule = `${machine.internalEvents ? "$" : ""}rules${machine.name}.evalRule_${guard.name}`
+      const result = lifecycle
+        ? `$lifecycleGuard(${rule}, context, event.type)`
+        : `${rule}({ context, event })`
+      return `$boolean(${result}, "ruleset '${guard.name}'")`
+    }
     case "group":
       return operand(guard.operand)
     case "not":
@@ -193,15 +201,7 @@ function hostGuard(
 function guarded(machine: MachineIR, edge: EdgeIR, bindings: Bindings, body: string) {
   const { guard } = edge
   if (!guard) return body
-  let condition: string
-  if (guard.kind === "ruleset") {
-    const rule = `${machine.internalEvents ? "$" : ""}rules${machine.name}.evalRule_${guard.name}`
-    const result =
-      "event" in edge
-        ? `${rule}({ context, event })`
-        : `$lifecycleGuard(${rule}, context, event.type)`
-    condition = `$boolean(${result}, "ruleset '${guard.name}'")`
-  } else condition = hostGuard(machine, guard, bindings)
+  const condition = guardExpression(machine, guard, bindings, !("event" in edge))
   return `if (${condition}) {\n${body}\n}`
 }
 

@@ -123,11 +123,11 @@ export interface CallIR extends Named {
   args: ValueIR[]
 }
 
-// A bare host call keeps its original wire shape. Rule guards can occur only at the root.
+// A bare host call keeps its original wire shape. A composite can contain both kinds of leaf.
 export type HostGuardIR =
   | (Named & { kind?: never; args: ValueIR[] })
-  | (Located & { kind: "not" | "group"; operand: HostGuardIR })
-  | (Located & { kind: "and" | "or"; left: HostGuardIR; right: HostGuardIR })
+  | (Located & { kind: "not" | "group"; operand: GuardIR })
+  | (Located & { kind: "and" | "or"; left: GuardIR; right: GuardIR })
 
 export type GuardIR = HostGuardIR | (Named & { kind: "ruleset" })
 
