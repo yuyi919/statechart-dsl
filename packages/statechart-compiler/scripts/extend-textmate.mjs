@@ -13,7 +13,7 @@ const extra = [
   },
   {
     name: `keyword.operator.${id}`,
-    match: /[+*]|-(?!>)|\/(?![*/])/.source,
+    match: /[+*|]|-(?!>)|\/(?![*/])/.source,
   },
 ]
 grammar.patterns = grammar.patterns.filter((p) => !extra.some((rule) => rule.name === p.name))

@@ -12,7 +12,7 @@ languages:
       finite decimal numbers, unary minus and numeric +, -, *, / with grouping,
       acyclic derived facts that preserve optional field types, rulesets (first / collect / sum / max / count), pattern matching with where guards,
       hierarchical/parallel states, fixed and named timers (after and timeout), logical service requirements, optional `fails` types for Effect actors (default `never`), state tags, shallow and deep history,
-      targetless transitions, explicit reentry, internal events (raise), typed notifications (emit), async actor invocations, child machines with named inputs, typed machine input and output,
+      shared event bodies (`on A | B`), targetless transitions, explicit reentry, internal events (raise), typed notifications (emit), async actor invocations, child machines with named inputs, typed machine input and output,
       short-circuit guards mixing host calls and explicit first boolean ruleset references (not or !, and, or), required wildcard on guard rules,
       direct onDone matching of event.output, local narrowing of captured values along positive where conjunctions in rules, match and choice,
       transient choices, container completion, state inputs, context refinements and explicit context assignments. It compiles to XState v6 TypeScript.
@@ -59,7 +59,7 @@ examples:
     file: ../../examples/models/fog-harbor/fog-harbor.sc
     tags: [advanced, Option, Result, error, fails, count, choice, assign]
   - name: Configurable Werewolf
-    description: Share rejection policy across commands with short-circuit ruleset and host guards. The host supplies ordered seats and candidate tallies.
+    description: Share rejection policy across `on SPEAK | PASS | TIMEOUT` with short-circuit ruleset and host guards. The host supplies ordered seats and candidate tallies.
     file: ../../examples/models/werewolf-configurable/table.sc
     tags: [advanced, guards, ruleset, events, emit]
   - name: Full Syntax Tour (Grammar Coverage Fixture)

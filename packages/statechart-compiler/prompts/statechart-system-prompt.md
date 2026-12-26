@@ -149,6 +149,7 @@ state idle {
 }
 ```
 
+- Share an identical direct, targetless or `-> match` body with `on A | B`. List distinct public or internal events only. Each keeps its `event.type` and payload. Every trigger must satisfy required fields, including through `facts`. Split handlers for different payloads or narrow inside the rule.
 - Direct `on` transitions, `after`, `timeout`, container `onDone` and invocation branches allow one bracketed guard. Try transitions in order. Put an unguarded fallback last. For `on EVENT -> match`, filter arms with `where`.
 - Compose synchronous Boolean host calls with parentheses and `not` or `!`, then `and`, then `or` in decreasing precedence. `[canRetry and !isLocked]` short-circuits left to right. Each reached occurrence runs once. Pass arguments in declared order, as in `accepts(event.kind)`. Use bare names for zero-argument calls.
 - Use `ruleset name` as a Boolean operand, e.g. `[ruleset needsReview and (senior or override)]` or `[!ruleset stale]`. Choose a local default or explicit `first` returning `boolean` with a final `_` and no `fails`. Each reached occurrence evaluates once without arguments or exported bindings or `facts`. Short-circuiting skips the entire rule, including its facts. The rule sees context and the public or internal event. On timers, completion and invocation branches it sees only `event.type` alongside context. Use a host guard or success `match` to inspect an invocation result.

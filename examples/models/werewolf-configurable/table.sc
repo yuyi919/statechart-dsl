@@ -45,18 +45,11 @@ machine Table {
   }
   state Play {
     initial Talking
-    on SPEAK / emit CommandRejected
-    on PASS / emit CommandRejected
-    on TIMEOUT / emit CommandRejected
-    on VOTE / emit CommandRejected
+    on SPEAK | PASS | TIMEOUT | VOTE / emit CommandRejected
 
     state Talking {
-      on SPEAK [ruleset stale or not alive(event.by)] / emit CommandRejected
-      on PASS [ruleset stale or not alive(event.by)] / emit CommandRejected
-      on TIMEOUT [ruleset stale or not alive(event.by)] / emit CommandRejected
-      on SPEAK [ruleset outOfTurn] / emit CommandRejected
-      on PASS [ruleset outOfTurn] / emit CommandRejected
-      on TIMEOUT [ruleset outOfTurn] / emit CommandRejected
+      on SPEAK | PASS | TIMEOUT [ruleset stale or not alive(event.by)] / emit CommandRejected
+      on SPEAK | PASS | TIMEOUT [ruleset outOfTurn] / emit CommandRejected
       on SPEAK [ruleset invalidText] / emit CommandRejected
       on SPEAK -> Rotate assign { mic = event.next }
         / emit SpeechRecorded(ctx.day, event.by, "speak", event.text, event.next)

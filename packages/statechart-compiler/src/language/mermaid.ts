@@ -1,3 +1,4 @@
+import { eventReferences } from "./event-references.js"
 import { unwrapRule } from "./numeric.js"
 import { renderLiteral } from "./render-type.js"
 import {
@@ -115,17 +116,18 @@ export function compileMachineToMermaid(machine: Machine): string {
       }
       for (const tr of state.transitions) {
         if (isEventTransition(tr)) {
-          const event = tr.event.ref
-          const evName =
-            event && isInternalEventsSection(event.$container)
-              ? `internal ${event.name}`
-              : (event?.name ?? "?")
-          if (isDirectTransitionBody(tr.body)) {
-            emitEdge(tr.body, evName)
-          } else if (isMatchTransitionBody(tr.body)) {
-            const rsName = tr.body.ruleset.ref?.name ?? "?"
-            for (const arm of tr.body.arms) {
-              emitEdge(arm, `${evName} [${rsName} => ${armLabel(arm)}]`)
+          for (const { ref: event } of eventReferences(tr)) {
+            const evName =
+              event && isInternalEventsSection(event.$container)
+                ? `internal ${event.name}`
+                : (event?.name ?? "?")
+            if (isDirectTransitionBody(tr.body)) {
+              emitEdge(tr.body, evName)
+            } else if (isMatchTransitionBody(tr.body)) {
+              const rsName = tr.body.ruleset.ref?.name ?? "?"
+              for (const arm of tr.body.arms) {
+                emitEdge(arm, `${evName} [${rsName} => ${armLabel(arm)}]`)
+              }
             }
           }
         } else {

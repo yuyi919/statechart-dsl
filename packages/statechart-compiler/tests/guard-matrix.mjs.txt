@@ -34,3 +34,32 @@ for (const name of process.argv.slice(2)) {
     yield* Effect.promise(() => check(ref, event => Effect.runPromise(sendAndAwait(ref, event))))
   })))
 }
+
+async function route(actor, send) {
+  const log = []
+  actor.on("*", fact => log.push(fact))
+  await send({type:"B", n:7})
+  assert.deepEqual(log.splice(0), [{type:"Special"}])
+  for(const [type, n] of [["A",7],["B",5],["SEND",3]]) {
+    await send({type,n})
+    assert.deepEqual(log.splice(0), [
+      {type:"Chosen",kind:type==="SEND"?"C":type,n}, {type:"Arrived",n}
+    ])
+    await send({type:"A",n})
+    assert.deepEqual(log.splice(0),[{type:"Fallback",kind:"A"}])
+    await send({type:"SEND",n})
+  }
+  await send({type:"B",n:0})
+  await send({type:"B",n:7})
+  assert.deepEqual(log,[{type:"Fallback",kind:"B"}])
+}
+const actor = createActor(pure.implementRouting({})).start()
+try {
+  await route(actor, event=>actor.send(event))
+} finally {
+  actor.stop()
+}
+await Effect.runPromise(Effect.scoped(Effect.gen(function*(){
+  const ref = yield* createEffectActor(effect.implementRoutingEffect({}))
+  yield* Effect.promise(()=>route(ref,event=>Effect.runPromise(sendAndAwait(ref,event))))
+})))

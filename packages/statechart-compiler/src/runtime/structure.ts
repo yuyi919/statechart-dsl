@@ -1,3 +1,4 @@
+import { eventReferences } from "../language/event-references.js"
 import type { AstNode } from "langium"
 import type { Machine, StateNode } from "../language/generated/ast.js"
 import type { LiveDiagnostic } from "./live-types.js"
@@ -119,21 +120,22 @@ export function inspectStructure(
         continue
       }
       const body = edge.body
-      const event = edge.event.$refText
-      const features = [
-        !body.target && "targetless transition",
-        body.guard && "guard",
-        body.reenter && "reentry",
-        body.targetArgs.length && "target arguments",
-        body.assignments.length && "assignments",
-        body.actions.length && "actions",
-        on.has(event) && "multiple handlers",
-      ].filter(Boolean)
-      if (!body.target || features.length) {
-        unsupported(edge, `${features.join(", ")} on ${event}`)
-        continue
+      for (const { $refText: event } of eventReferences(edge)) {
+        const features = [
+          !body.target && "targetless transition",
+          body.guard && "guard",
+          body.reenter && "reentry",
+          body.targetArgs.length && "target arguments",
+          body.assignments.length && "assignments",
+          body.actions.length && "actions",
+          on.has(event) && "multiple handlers",
+        ].filter(Boolean)
+        if (!body.target || features.length) {
+          unsupported(edge, `${features.join(", ")} on ${event}`)
+          continue
+        }
+        on.set(event, { target: `#${machine.name}.${body.target.$refText}` })
       }
-      on.set(event, { target: `#${machine.name}.${body.target.$refText}` })
     }
     states.set(state.name, { on: Object.fromEntries(on) })
   }

@@ -1,7 +1,8 @@
-import { AstUtils, type ValidationAcceptor } from "langium"
+import { AstUtils, type AstNode, type ValidationAcceptor } from "langium"
 import {
   isCallOrPathValue,
   isErrorDecl,
+  isEventTransition,
   isInputSection,
   isNamedTypeRef,
   isOutputSection,
@@ -63,10 +64,28 @@ export function checkSignatureSection(section: Section, accept: ValidationAccept
   }
 }
 
+// A shared body is checked once per trigger. Report identical diagnostics
+// at a given source site only once, preserving distinct counterexamples.
+function sharedDiagnostics(accept: ValidationAcceptor): ValidationAcceptor {
+  const seen = new WeakMap<AstNode, Set<string>>()
+  return (severity, message, info) => {
+    if (AstUtils.getContainerOfType(info.node, isEventTransition)?.additionalEvents.length) {
+      const keys = seen.get(info.node) ?? new Set<string>()
+      const { property, index, keyword, range, code } = info
+      const key = JSON.stringify([severity, message, property, index, keyword, range, code])
+      if (keys.has(key)) return
+      keys.add(key)
+      seen.set(info.node, keys)
+    }
+    accept(severity, message, info)
+  }
+}
+
 export function checkMachineValues(machine: Machine, accept: ValidationAcceptor) {
   // Incomplete editor buffers may contain recovery nodes without their value or pattern.
   if (AstUtils.getDocument(machine).parseResult.parserErrors.length) return
   const analysis = machineAnalysis(machine, accept)
+  accept = sharedDiagnostics(accept)
   const children = resolveChildren(machine, accept, analysis.children)
   if (children.size) accept = childDiagnostics(children, accept)
   const declarations = machineTypes(machine)

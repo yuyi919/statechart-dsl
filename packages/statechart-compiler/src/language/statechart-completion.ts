@@ -13,8 +13,10 @@ import {
 } from "langium/lsp"
 import type { Position } from "vscode-languageserver"
 import {
+  EventTransition,
   GuardDecl,
   RuleArm,
+  isEventTransition,
   isInvokeBranch,
   isMachine,
   isModel,
@@ -23,6 +25,7 @@ import {
   isRulesetGuard,
   type InvokeBranch,
 } from "./generated/ast.js"
+import { eventReferences } from "./event-references.js"
 import { getModuleSymbols } from "./module-symbols.js"
 import { isEligibleRulesetGuard } from "./ruleset-guard.js"
 
@@ -70,18 +73,28 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
 
   protected override getReferenceCandidates(info: ReferenceInfo, context: CompletionContext) {
     const candidates = super.getReferenceCandidates(info, context)
+    if (isEventTransition(info.container)) {
+      const used = new Set(
+        eventReferences(info.container)
+          .filter((ref) => ref.$refNode && ref.$refNode.end <= context.tokenOffset)
+          .map((ref) => ref.$refText),
+      )
+      return candidates.filter(({ name }) => !used.has(name))
+    }
     if (!isRulesetGuard(info.container)) return candidates
     return candidates.filter(({ node }) => isRulesetDecl(node) && isEligibleRulesetGuard(node))
   }
 
   protected override filterKeyword(context: CompletionContext, keyword: GrammarAST.Keyword) {
     if (keyword.value === "|") {
-      // The same token can introduce a union member or a routing arm.
+      // Only offer separators in event lists and rule arms.
       const rule = AstUtils.getContainerOfType(keyword, GrammarAST.isParserRule)
       return (
         context.tokenOffset === context.offset &&
         rule !== undefined &&
-        GrammarUtils.getTypeName(rule) === RuleArm.$type
+        [RuleArm.$type, EventTransition.$type].some(
+          (type) => GrammarUtils.getTypeName(rule) === type,
+        )
       )
     }
     if (keyword.value === "!" || keyword.value === "(") {

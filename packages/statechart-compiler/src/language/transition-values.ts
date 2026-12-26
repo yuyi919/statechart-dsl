@@ -1,3 +1,4 @@
+import { eventReferences } from "./event-references.js"
 import { AstUtils, type AstNode } from "langium"
 import { checkCoverage, selectorResult } from "./pattern-coverage.js"
 import { createCallChecks } from "./call-values.js"
@@ -9,12 +10,12 @@ import {
   isCompletionTransition,
   isCompoundState,
   isDirectTransitionBody,
-  isEventTransition,
   isInvokeBranch,
   isMatchTransitionBody,
   isOutputSection,
   isStateNode,
   type Assignment,
+  type EventDecl,
   type ChoiceArm,
   type ChoiceState,
   type Invoke,
@@ -69,10 +70,11 @@ export function createTransitionChecks(
   type Edge = Assignment["$container"]
   function checkEdge(
     edge: Exclude<Edge, MatchArm | ChoiceArm> | MatchTransitionBody | ChoiceState,
+    event?: EventDecl,
+    shared = false,
   ) {
     const owner = AstUtils.getContainerOfType(edge, isStateNode)!
     const scope = stateScope(owner)
-    const event = AstUtils.getContainerOfType(edge, isEventTransition)?.event.ref
     const fields: { name: string; type: TypeExpr | ValueType }[] = [
       { name: "type", type: [event ? JSON.stringify(event.name) : "string"] },
       ...(event?.params ?? []),
@@ -122,6 +124,7 @@ export function createTransitionChecks(
       return checkArms(edge.arms, subject)
     }
     const checkCalls =
+      shared ||
       checkOperations ||
       strictTransitions ||
       isCompletionTransition(edge) ||
@@ -180,9 +183,10 @@ export function createTransitionChecks(
 
   function visit(node: AstNode) {
     checkLifecycle(node)
-    if (
-      isDirectTransitionBody(node) ||
-      isMatchTransitionBody(node) ||
+    if (isDirectTransitionBody(node) || isMatchTransitionBody(node)) {
+      const refs = eventReferences(node.$container)
+      for (const ref of refs) if (ref.ref) checkEdge(node, ref.ref, refs.length > 1)
+    } else if (
       isChoiceState(node) ||
       isCompletionTransition(node) ||
       isAfterTransition(node) ||

@@ -42,7 +42,7 @@ export class StatechartScopeProvider extends DefaultScopeProvider {
       return EMPTY_SCOPE
     }
 
-    if (property === "event") {
+    if (property === "event" || property === "additionalEvents") {
       const events = machine.sections
         .filter((s) => isEventsSection(s) || isInternalEventsSection(s))
         .flatMap((section) => section.events)

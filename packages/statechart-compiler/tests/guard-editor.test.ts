@@ -11,7 +11,7 @@ async function complete(marked: string) {
   const source = `type Flag = boolean
     machine Other { guards { foreignGuard } ruleset foreignRule -> boolean { _ => false } }
     machine M {
-      events { GO }
+      events { GO RETRY } internalEvents { NEXT } emitted { SENT }
       guards { canRetry isLocked check(n: number) }
       actors { load: number }
       ruleset needsReview -> boolean { _ => true }
@@ -41,6 +41,13 @@ async function complete(marked: string) {
     })
     .sort()
 }
+
+test("event lists complete remaining public and internal triggers, then a shared guard", async () => {
+  expect(await complete("on GO ^ -> B")).toContain("|")
+  expect(await complete("on GO | ^ -> B")).toEqual(["NEXT", "RETRY"])
+  expect(await complete("on GO | NEXT | R^ -> B")).toEqual(["RETRY"])
+  expect(await complete("on GO | RETRY [not ruleset ^] -> B")).toEqual(["first", "needsReview"])
+})
 
 test("guard completion distinguishes the first position from nested operands and operators", async () => {
   const operands = ["!", "(", "canRetry", "check", "isLocked", "not", "ruleset"]

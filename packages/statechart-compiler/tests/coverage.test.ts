@@ -32,9 +32,10 @@ test("descriptor corpus covers grammar rules independently of domain features", 
   // HostGuard is now an AST alias, not a separate parser rule.
   expect(report.grammar.total).toBe(116)
   expect(report.grammar.diversity.entropy).toBeGreaterThan(0)
-  expect(report.domain.totalConstructs).toBe(96)
+  expect(report.domain.totalConstructs).toBe(97)
   const table = report.domain.perFile.find((f) => f.name.endsWith("werewolf-configurable/table.sc"))
   expect(table?.covered).toContain("ComposedRulesetGuard")
+  expect(table?.covered).toContain("SharedEventTransition")
   const expense = report.domain.perFile.find((f) => f.name.endsWith("expense-review.sc"))
   expect(expense?.covered).toEqual(
     expect.arrayContaining(["GuardBinaryAndOr", "GuardUnaryBang", "GuardUnaryNot", "RulesetGuard"]),

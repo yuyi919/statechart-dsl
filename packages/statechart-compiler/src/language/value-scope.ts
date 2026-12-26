@@ -82,7 +82,9 @@ export function isRoutingValue(node: CallOrPathValue, strictTransitions: boolean
       isMatchArm(n) ||
       isChoiceArm(n) ||
       (isInvokeBranch(n) && (!!n.selector || strictTransitions)) ||
-      (strictTransitions && (isDirectTransitionBody(n) || isAfterTransition(n))),
+      (isDirectTransitionBody(n) &&
+        (strictTransitions || n.$container.additionalEvents.length > 0)) ||
+      (strictTransitions && isAfterTransition(n)),
   )
 }
 

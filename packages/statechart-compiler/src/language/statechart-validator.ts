@@ -1,3 +1,4 @@
+import { eventReferences } from "./event-references.js"
 import { checkDuration, checkNumberLiteral } from "./numeric-validation.js"
 import { builtinVariant } from "./builtin-adt.js"
 import { checkErrorBinding } from "./error-binding.js"
@@ -638,19 +639,31 @@ export class StatechartValidator {
     let timeout = false
     for (const transition of state.transitions) {
       if (isEventTransition(transition)) {
-        const eventName = transition.event?.ref?.name
-        if (!eventName) {
-          continue
-        }
+        const seen = new Set<string>()
         const isUnguarded =
           (isDirectTransitionBody(transition.body) && !transition.body.guard) ||
           isMatchTransitionBody(transition.body)
-        if (isUnguarded) {
+        for (const [index, ref] of eventReferences(transition).entries()) {
+          const eventName = ref.ref?.name
+          if (!eventName) continue
+          const site =
+            index === 0
+              ? { node: transition, property: "event" as const }
+              : { node: transition, property: "additionalEvents" as const, index: index - 1 }
+          if (seen.has(eventName)) {
+            accept("error", `Duplicate event '${eventName}' in the same transition.`, {
+              ...site,
+              code: "duplicate-transition-event",
+            })
+            continue
+          }
+          seen.add(eventName)
+          if (!isUnguarded) continue
           if (unguardedEvents.has(eventName)) {
             accept(
               "error",
               `Duplicate unguarded transition for event '${eventName}' in state '${state.name}'. Earlier transition shadows this one.`,
-              { node: transition, property: "event" },
+              site,
             )
           }
           unguardedEvents.add(eventName)

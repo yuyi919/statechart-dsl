@@ -1,3 +1,4 @@
+import { eventReferences } from "../language/event-references.js"
 import { rulesetReturnType } from "../language/ruleset-result.js"
 import { groupValue, normalizeNumber, unwrapRule } from "../language/numeric.js"
 import { bindingName } from "../language/constructors.js"
@@ -196,7 +197,8 @@ function value(node: AST.ValueExpr): ValueIR {
         path !== "event.type" &&
         !resolvePatternBinding(node, "event")
       ) {
-        const event = AstUtils.getContainerOfType(node, AST.isEventTransition)?.event.ref
+        const edge = AstUtils.getContainerOfType(node, AST.isEventTransition)
+        const event = edge && !edge.additionalEvents.length ? edge.event.ref : undefined
         if (event && !event.params.some((p) => p.name === path.split(".")[1]))
           return { kind: "path", path, absentOnTrigger: true }
       }
@@ -423,26 +425,32 @@ function states(machine: AST.Machine): StateIR[] {
     }
   }
 
-  function transition(node: AST.Transition): TransitionIR {
+  function transition(node: AST.Transition): TransitionIR[] {
     if (node.$type === "AfterTransition")
-      return {
-        ...edge(node),
-        kind: node.timeout ? "timeout" : "after",
-        ...(isNamedDelay(node.delay)
-          ? { delay: node.delay }
-          : { delayMs: finite(node, parseDurationToMs(node.delay)) }),
-      }
-    const event = node.event.$refText
+      return [
+        {
+          ...edge(node),
+          kind: node.timeout ? "timeout" : "after",
+          ...(isNamedDelay(node.delay)
+            ? { delay: node.delay }
+            : { delayMs: finite(node, parseDurationToMs(node.delay)) }),
+        },
+      ]
+    // Expand here, before handlers are grouped. Every consumer retains the
+    // actual trigger, including internal events and per-trigger fact types.
     const body = node.body
-    if (body.$type === "DirectTransitionBody")
-      return { ...edge(body), source: source(node), kind: "event", event }
-    return {
-      source: source(node),
-      kind: "match",
-      event,
-      ruleset: body.ruleset.$refText,
-      arms: body.arms.map(arm),
-    }
+    const location = source(node)
+    return eventReferences(node).map(({ $refText: event }): TransitionIR =>
+      body.$type === "DirectTransitionBody"
+        ? { ...edge(body), source: location, kind: "event", event }
+        : {
+            source: location,
+            kind: "match",
+            event,
+            ruleset: body.ruleset.$refText,
+            arms: body.arms.map(arm),
+          },
+    )
   }
 
   function branch(node: AST.InvokeBranch): InvokeBranchIR {
@@ -514,7 +522,7 @@ function states(machine: AST.Machine): StateIR[] {
           ...(node.params.length > 0 && { params: node.params.map(param) }),
           ...(node.refinements.length > 0 && { refinements: node.refinements.map(param) }),
           children: node.children.map(visit),
-          transitions: node.transitions.map(transition),
+          transitions: node.transitions.flatMap(transition),
           invokes: node.invokes.map(invoke),
         }
         const concrete = state.children.filter((child) => child.kind !== "history")

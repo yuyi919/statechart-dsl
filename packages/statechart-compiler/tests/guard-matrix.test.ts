@@ -6,14 +6,15 @@ import { loadLiveRules } from "../src/browser.js"
 import { compileDualFixture } from "./dual-fixture.js"
 
 const events = ["SPEAK", "PASS", "TIMEOUT"]
-const forms = ["Expanded", "Mixed"]
+const forms = ["Expanded", "Mixed", "Shared", "Combined"]
 
 function model(name: string) {
   const guards =
-    name === "Mixed"
+    name === "Mixed" || name === "Combined"
       ? ["ruleset stale or not alive(event.by)"]
       : ["ruleset stale", "not alive(event.by)"]
-  const reject = events.flatMap((event) =>
+  const triggers = name === "Shared" || name === "Combined" ? [events.join(" | ")] : events
+  const reject = triggers.flatMap((event) =>
     guards.map((guard) => `on ${event} [${guard}] / emit Rejected`),
   )
   const accept = events.map((event) => `on ${event} / emit Recorded(event.type, event.by)`)
@@ -31,6 +32,34 @@ function model(name: string) {
   }`
 }
 
+const routing = `
+machine Routing {
+  events { A(n:number) B(n:number) SEND(n:number) }
+  internalEvents { C(n:number) }
+  emitted { Chosen(kind:string,n:number) Arrived(n:number) Fallback(kind:string) Special }
+  facts { copy = event.n }
+  ruleset seven -> boolean { facts.copy == 7 => true | _ => false }
+  ruleset positive -> boolean { facts.copy > 0 => true | _ => false }
+  initial Play
+  state Play {
+    initial Open
+    on A | B | C / emit Fallback(event.type)
+    state Open {
+      on SEND / raise C(event.n)
+      on B [ruleset seven] / emit Special
+      on A | B | C -> match positive {
+        true => Check / emit Chosen(event.type, facts.copy)
+        | false => Closed
+      }
+    }
+    choice Check {
+      match positive { true => Arrive(facts.copy) | false => Closed }
+    }
+    state Arrive(n:number) { entry emit Arrived(input.n) on SEND -> Open }
+    state Closed { on SEND -> Open }
+  }
+}`
+
 test("mic gate preserves rule evidence, receipts and lazy host calls for each spelling", async ({
   onTestFinished,
 }) => {
@@ -47,7 +76,7 @@ test("mic gate preserves rule evidence, receipts and lazy host calls for each sp
         expect(trace.matchedArms.map((a) => a.ruleId)).toEqual([day !== 1 ? "stale#0" : "stale#1"])
       }
   }
-  const dest = await compileDualFixture(forms.map(model).join("\n"), onTestFinished)
+  const dest = await compileDualFixture(forms.map(model).join("\n") + routing, onTestFinished)
   const runner = readFileSync(join(import.meta.dirname, "guard-matrix.mjs.txt"), "utf8")
   execFileSync(
     process.execPath,

@@ -1,3 +1,4 @@
+import { eventReferences } from "./event-references.js"
 import { applyOperator, groupValue, unwrapRule } from "./numeric.js"
 import { AstUtils, type ValidationAcceptor } from "langium"
 import type { FactTypes } from "./fact-types.js"
@@ -165,11 +166,15 @@ export function checkMissingEventFields(
   if (events.length > 1) for (const event of events) triggers.set(event, [])
   for (const node of analysis.guards) {
     const edge = AstUtils.getContainerOfType(node, isDirectTransitionBody)
-    const trigger = edge ? edge.$container.event.ref : "lifecycle"
-    if (!trigger) continue
-    const guards = triggers.get(trigger) ?? []
-    guards.push(node)
-    triggers.set(trigger, guards)
+    const events = edge
+      ? eventReferences(edge.$container).map((ref) => ref.ref)
+      : ["lifecycle" as const]
+    for (const trigger of events) {
+      if (!trigger) continue
+      const guards = triggers.get(trigger) ?? []
+      guards.push(node)
+      triggers.set(trigger, guards)
+    }
   }
   const choices = [...inputs.triggers]
     .filter(

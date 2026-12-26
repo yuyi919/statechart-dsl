@@ -1,3 +1,4 @@
+import { eventReferences } from "./event-references.js"
 import { AstUtils, type AstNode, type LeafCstNode, type NamedAstNode } from "langium"
 import { builtinVariant } from "./builtin-adt.js"
 import { bindingName, resolveConstructor } from "./constructors.js"
@@ -218,8 +219,11 @@ export class ValueSymbols {
     if (name !== "input" && AstUtils.hasContainerOfType(node, isFieldDecl)) return
     if (name === "facts") return this.facts
     if (name === "event") {
-      const event = AstUtils.getContainerOfType(node, isEventTransition)?.event.ref
-      if (event) return this.events.filter((entry) => entry.event === event)
+      const transition = AstUtils.getContainerOfType(node, isEventTransition)
+      if (transition) {
+        const sources = new Set(eventReferences(transition).map((ref) => ref.ref))
+        return this.events.filter((entry) => sources.has(entry.event))
+      }
       const branch = AstUtils.getContainerOfType(node, isInvokeBranch)
       if (branch) return [{ fields: [{ name: "output", type: this.output(branch) }] }]
       const arm = AstUtils.getContainerOfType(node, isRuleArm)

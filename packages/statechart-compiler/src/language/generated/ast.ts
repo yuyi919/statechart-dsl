@@ -717,12 +717,14 @@ export function isEventsSection(item: unknown): item is EventsSection {
 export interface EventTransition extends langium.AstNode {
   readonly $container: CompoundState
   readonly $type: "EventTransition"
+  additionalEvents: Array<langium.Reference<EventDecl>>
   body: EventTransitionBody
   event: langium.Reference<EventDecl>
 }
 
 export const EventTransition = {
   $type: "EventTransition",
+  additionalEvents: "additionalEvents",
   body: "body",
   event: "event",
 } as const
@@ -2636,6 +2638,12 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
     EventTransition: {
       name: EventTransition.$type,
       properties: {
+        additionalEvents: {
+          name: EventTransition.additionalEvents,
+          defaultValue: [],
+          referenceType: EventDecl.$type,
+          optional: true,
+        },
         body: {
           name: EventTransition.body,
         },

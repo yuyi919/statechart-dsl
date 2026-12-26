@@ -151,6 +151,7 @@ export const TRACKED_GRAMMAR_CONSTRUCTS = [
   "EntryHook",
   "ExitHook",
   "DirectEventTransition",
+  "SharedEventTransition",
   "MatchEventTransition",
   "MatchInvokeOutput",
   "MatchArmWhere",
@@ -321,6 +322,7 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
       if (node.kind === "exit") hits.add("ExitHook")
     }
     if (isEventTransition(node)) {
+      if (node.additionalEvents.length) hits.add("SharedEventTransition")
       if (isDirectTransitionBody(node.body)) hits.add("DirectEventTransition")
       if (isMatchTransitionBody(node.body)) hits.add("MatchEventTransition")
     }

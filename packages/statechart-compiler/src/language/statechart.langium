@@ -330,7 +330,7 @@ Transition:
     EventTransition | AfterTransition;
 
 EventTransition:
-    'on' event=[EventDecl:Identifier] body=EventTransitionBody;
+    'on' event=[EventDecl:Identifier] ('|' additionalEvents+=[EventDecl:Identifier])* body=EventTransitionBody;
 
 EventTransitionBody:
     MatchTransitionBody | DirectTransitionBody;

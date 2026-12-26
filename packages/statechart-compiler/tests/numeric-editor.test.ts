@@ -184,6 +184,7 @@ test("TextMate matches whole numbers and operators without splitting names, time
       pattern("constant.numeric.statechart"),
     ),
   ).toEqual(["1", "2.30"])
+  expect("on A | B".match(pattern("keyword.operator.statechart"))).toEqual(["|"])
   expect("a+b--1*2/3 -> =>".match(pattern("keyword.operator.statechart"))).toEqual([
     "+",
     "-",

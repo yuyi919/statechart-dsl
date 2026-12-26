@@ -812,3 +812,23 @@ test("a fact built from one variant retains its payload declaration", async () =
     "Other",
   )
 })
+
+test("shared handlers keep every event reference and never rename just one shared payload", async () => {
+  for (const name of ["A", "B", "NEXT"]) {
+    const example = `machine Shared {
+      events { A B }
+      internalEvents { NEXT }
+      initial Open
+      state Open { on A | B | NEXT -> Done }
+      final Done
+    }`
+    await check(
+      { shared: example.replaceAll(new RegExp("\\b" + name + "\\b", "g"), "«" + name + "»") },
+      "updated",
+      name === "B" ? "A" : "B",
+    )
+  }
+  const model =
+    "machine M { events { A(n:number) B(n:number) } actions { log(n:number) } initial S state S {on A | B / log(event.n)} }"
+  for (const name of ["A", "B"]) await rejected(model.replace(name + "(n", name + "(^n"), "amount")
+})

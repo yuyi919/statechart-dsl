@@ -1,3 +1,4 @@
+import { eventReferences } from "./event-references.js"
 import { checkCoverage, selectorResult } from "./pattern-coverage.js"
 import { AstUtils, type AstNode, type ValidationAcceptor } from "langium"
 import {
@@ -187,12 +188,15 @@ export function choiceTriggers(machine: Machine, nodes?: readonly AstNode[]) {
   }
   enter(entryChoices(initial(machine)), "startup")
   for (const edge of nodes ?? AstUtils.streamAllContents(machine)) {
-    if (isDirectTransitionBody(edge)) enter(edgeChoices(edge, true), edge.$container.event.ref)
-    else if (isAfterTransition(edge) || isCompletionTransition(edge) || isInvokeBranch(edge))
+    if (isDirectTransitionBody(edge)) {
+      for (const ref of eventReferences(edge.$container)) enter(edgeChoices(edge, true), ref.ref)
+    } else if (isAfterTransition(edge) || isCompletionTransition(edge) || isInvokeBranch(edge))
       enter(edgeChoices(edge, true), "lifecycle")
     else if (isMatchArm(edge)) {
       const body = edge.$container
-      enter(edgeChoices(edge, true), isInvokeBranch(body) ? "lifecycle" : body.$container.event.ref)
+      if (isInvokeBranch(body)) enter(edgeChoices(edge, true), "lifecycle")
+      else
+        for (const ref of eventReferences(body.$container)) enter(edgeChoices(edge, true), ref.ref)
     }
   }
   for (const [choice, trigger] of pending)
