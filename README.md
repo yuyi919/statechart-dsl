@@ -72,6 +72,7 @@ node "$demo/run.ts"
 | `@stateclause/effect-services` | [服务](examples/packages/effect-services)   | 提供支付通道和审计的 Effect 服务标识。                                                                                    |
 | `@stateclause/effect-example`  | [生成包](examples/packages/effect-example)  | 从[模型](examples/models/effect-checkout)生成根入口、规则与 Effect 入口。                                                 |
 | `@stateclause/effect-consumer` | [消费者](examples/packages/effect-consumer) | 为 Node 和 Playground 提供同一套支付绑定。                                                                                |
+| `@stateclause/patrol-bot`      | [双点巡检](examples/packages/patrol-bot)    | 在 Node 中回放 Pure 和 Effect Actor，并与浏览器规则解释器逐步对照。                                                       |
 | `stateclause`                  | [VS Code 扩展](apps/vscode)                 | 为桌面编辑器打包客户端、语言服务器与语法高亮。                                                                            |
 | `@stateclause/web`             | [Playground](apps/web)                      | 交互运行九个示例，查看规则命中轨迹，编辑并回滚规则。                                                                      |
 | `@stateclause/server`          | [示例服务](apps/server)                     | 提供静态页面、健康检查和问候 API。                                                                                        |
@@ -97,7 +98,8 @@ pnpm run build
 
 | 命令                                                             | 用途                                                                    |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `pnpm run build`                                                 | 构建四个库和结账示例包，生成七个单机示例，构建 Web、Server 和桌面扩展。 |
+| `pnpm run build`                                                 | 构建四个库、结账与巡检示例，生成七个单机示例，构建三个应用。            |
+| `pnpm run example:patrol`                                        | 回放 [PatrolBot](examples/README.md#回放-patrolbot-双点巡检) 巡检轨迹。 |
 | `pnpm exec vp run build:full`                                    | 跳过任务缓存重新构建。                                                  |
 | `pnpm exec vp run compile:statecharts`                           | 从基础示例、雾港回声和支付查询生成 TS 与状态图。                        |
 | `pnpm exec vp run '@stateclause/web#build:checkout'`             | 刷新并构建主备支付的工作区包。                                          |

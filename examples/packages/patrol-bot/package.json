@@ -1,0 +1,15 @@
+{
+  "name": "@stateclause/patrol-bot",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@stateclause/compiler": "workspace:*",
+    "@xstate/effect": "catalog:",
+    "effect": "catalog:",
+    "xstate": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

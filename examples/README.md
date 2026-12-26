@@ -26,6 +26,22 @@ node packages/statechart-compiler/dist/cli/main.mjs check examples/models/checko
 - **异步订单**。选「首次断网，重试成功」并提交 500，观察 `retryCount` 从 0 变为 1，第二次调用进入 `paid`。换成「持续断网」后重新提交，第三次调用失败即进入 `failed`。只模拟扣款请求发出前的故障。业务拒绝的处理见[支付查询](models/features/payment-check.sc)。
 - **订单风控**。提交默认订单，直接用 `PAID` 确认收款。切到 `RiskLevel.Medium` 后提交，先用 `APPROVE` 通过复核，再用 `PAID`。切到 `RiskLevel.High(92)` 后提交会直接拒绝。等候复核或收款时可用 `CANCEL` 取消。
 
+## 回放 PatrolBot 双点巡检
+
+安装依赖后，在仓库根运行 `pnpm run example:patrol`。命令从[巡检模型](models/patrol-bot/patrol-bot.sc)生成 Pure 和 Effect 两个入口，用[同一组传感器响应](packages/patrol-bot/src/replay.ts)驱动真实 Actor，并逐步对照浏览器规则解释器的结果。需要 JSON 时，构建后运行 `node --disallow-code-generation-from-strings examples/packages/patrol-bot/run.mjs --json`。
+
+先看 `complete`。设备在线且未锁定时才可启动。每次探测在启动时扣 1 点，取消不返还。只剩 1 点时，动作掩码 `mask` 只允许返航。
+
+| 步骤       | 启动 | A(0)         | A(0) | B(5)         | 返航 |
+| ---------- | ---- | ------------ | ---- | ------------ | ---- |
+| 能量       | 4    | 3            | 2    | 1            | 0    |
+| 已完成点数 | 0    | 1            | 1    | 2            | 2    |
+| 新增命中   | —    | `progress#0` | —    | `progress#1` | —    |
+
+`count` 统计已有读数的点。只保存每个点第一次落在闭区间 [0, 100] 的数值，零和小数都有效。相邻两步的进度差 `delta` 等于新增 `ruleId` 的数量。试读 `reverse`，先探测 B 再探测 A，新命中的 A 会排在 B **前面**，因此要比较 ID 集合。
+
+再看 `missing` 和 `boundaries`。`Reading.value?: number | undefined` 允许省略键或显式传入 `undefined`。回放用两个独立标记保留这一区别，避免 JSON 序列化丢键。B 缺读数时仍可带着 1 点进度返航。`early` 在 A 已完成后收到越界值，保留原读数并提前返航。`failures` 区分业务拒绝与调用失败。`cancel` 在下一次探测开始后才释放上一次的成功或失败响应，检查它们不会改变当前探测。
+
 ## 观察按需打包
 
 运行 `pnpm run example:bundles`，对比[五个独立入口](bundles/README.md)与已提交基线的 JS 和 gzip 字节数。可在 `examples/bundles/dist/` 查看本次产物。

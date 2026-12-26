@@ -321,6 +321,7 @@ test("event fields use the actual event and untouched string/comment text", asyn
 })
 
 async function rejected(marked: string, ...names: string[]) {
+  assert(marked.includes("^"))
   const { docs, lsp } = await open({ m: marked.replace("^", "") })
   const doc = docs[0]!
   const params = {
@@ -330,6 +331,34 @@ async function rejected(marked: string, ...names: string[]) {
   for (const newName of names)
     expect(await lsp.RenameProvider!.rename(doc, { ...params, newName }), newName).toBeUndefined()
 }
+
+function patrolBot() {
+  return readFileSync(
+    new URL("../../../examples/models/patrol-bot/patrol-bot.sc", import.meta.url),
+    "utf8",
+  )
+}
+
+test("PatrolBot links Reading.value through Result.Ok patterns, where and assignments", async () => {
+  const source = patrolBot()
+  const bot = source.replace(/\/\/.*|\bvalue\b/g, (token) =>
+    token === "value" ? "«value»" : token,
+  )
+  await check({ bot }, "reading")
+  // A shorthand rename must not capture input.point or ctx.a in the same arm.
+  await rejected(source.replace("value?", "^value?"), "input", "ctx")
+  await rejected(source.replace("Result.Ok", "Result.^Ok"), "Accepted")
+})
+
+test("PatrolBot separates state input from the probe signature and links both guard uses", async () => {
+  const source = patrolBot()
+  const bot = source
+    .replace("Scanning(point:", "Scanning(«point»:")
+    .replaceAll("input.point", "input.«point»")
+  await check({ bot }, "station")
+  await check({ bot: source.replaceAll("canProbe", "«canProbe»") }, "hasReserve")
+  await check({ bot: source.replaceAll("Refused", "«Refused»") }, "Offline")
+})
 
 test("unsafe edits fail closed even when the renamed source would still parse", async () => {
   await rejected(

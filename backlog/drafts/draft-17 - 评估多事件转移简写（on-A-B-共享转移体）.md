@@ -4,7 +4,7 @@ title: 评估多事件转移简写（on A | B 共享转移体）
 status: Draft
 assignee: []
 created_date: '2026-12-26T06:57:48Z'
-updated_date: '2026-12-26T06:58:19Z'
+updated_date: '2026-12-26T09:04:48Z'
 labels:
   - dsl
   - syntax
@@ -21,3 +21,11 @@ dependencies: []
 
 立项前明确哪些载荷字段能按交集安全读取。若 `A`、`B` 都有 `id`，而只有 `A` 有 `memo`，需区分某事件根本没有此字段、共有字段本身可选、同名字段类型不同三种情况。分别裁定直接访问、经 `facts` 投影、按事件收窄后读取和传给必填槽位的边界。以展开成多条单事件转移时的匹配顺序、诊断与执行结果为对照。
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+### TASK-81 实测 · 没有可直接合并的事件分支
+
+[PatrolBot](../../examples/models/patrol-bot/patrol-bot.sc) 中 `PROBE_A` 和 `PROBE_B` 共用 `[ruleset canProbe]` 与能量扣减，但分别传 `Scanning("A")` 与 `Scanning("B")`。回放核对了实际状态输入与 Actor 收到的目标。只合并事件名会丢失这个区别。当前保留两条转移、共用一个调用态。此例没有完全相同的转移体，暂不能为多事件简写或其载荷规则提供正例。
+<!-- SECTION:NOTES:END -->

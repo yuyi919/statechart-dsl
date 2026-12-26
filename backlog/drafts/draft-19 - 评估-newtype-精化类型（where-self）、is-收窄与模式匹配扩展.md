@@ -4,7 +4,7 @@ title: 评估 newtype 精化类型（where self）、is 收窄与模式匹配扩
 status: Draft
 assignee: []
 created_date: '2026-12-26T06:57:48Z'
-updated_date: '2026-12-26T06:58:20Z'
+updated_date: '2026-12-26T09:04:50Z'
 labels:
   - dsl
   - types
@@ -34,3 +34,13 @@ dependencies: []
 
 再评估跨字段不变量、内建错误类型 `RefinementError`，以及 `--effect` 下对可能失败的精化操作强制显式声明 `fails RefinementError` 的适用边界，避免调用方在类型上看不见同步抛出的异常。
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+### TASK-81 实测 · 写入边界与分类
+
+- [PatrolBot](../../examples/models/patrol-bot/patrol-bot.sc) 从 4 点能量开始，两处探测和一处返航都写 `ctx.energy - 1`。探测共用 `canProbe` 中唯一的 `energy > 1` 判定。只有 `Ready` 可返航，进入它时至少有 1 点。三处减法没有导致三处范围校验。
+- 读数闭区间 [0, 100] 确实检查了三次。首次写入 A、B 各一次，区分有效复测与越界又一次。复测 101 时保留 A 原值 2。把检查移到前一臂统一排除坏值并不稳妥，宿主 getter 可以先返回 40、再返回 999。实测应校验并保存同一臂捕获的值。
+- 当前用各臂的 `value is number and value >= 0 and value <= 100` 保证写入。具名精化的候选收益在于复用动态读数谓词并保留局部收窄。缺键、显式 `undefined` 和首次到达仍需各自处理。
+<!-- SECTION:NOTES:END -->
