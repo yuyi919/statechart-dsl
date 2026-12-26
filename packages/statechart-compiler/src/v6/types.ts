@@ -1,3 +1,4 @@
+import { reservedTypes } from "../target-names.js"
 import { checkedScalar, emitArithmetic, type ScalarScope } from "./numeric.js"
 import { numericLocation } from "../language/numeric.js"
 import { builtinArities, builtinVariant, variants, type Variant } from "../language/builtin-adt.js"
@@ -40,16 +41,6 @@ export function fields(params: (ParamIR & { optional?: boolean })[], machine?: M
   if (!params.length) return "{}"
   return `{ ${params.map((p) => `${p.name}${p.optional ? "?" : ""}: ${emitType(p.type, p, machine)}`).join(", ")} }`
 }
-
-// Public type aliases become bindings in an ES module.
-const reservedTypes = new Set(
-  `globalThis any await bigint boolean break case catch class const continue debugger default delete do
-   else enum export extends false finally for function if implements import in instanceof
-   interface let never new null number object package private protected public return static
-   string super switch symbol this throw true try typeof undefined unknown var void while with yield`.split(
-    /\s+/,
-  ),
-)
 
 export function typeName(name: string, machine?: MachineIR) {
   return machine?.types.some((t) => t.name === name) ? `$${machine.name}$${name}` : name

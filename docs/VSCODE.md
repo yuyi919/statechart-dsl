@@ -2,6 +2,16 @@
 
 [安装和 F5 调试](../apps/vscode/README.md)使用本地、未签名的 VSIX。扩展只启动自带的语言服务，不会执行模型、工作区脚本或自动生成代码。首次打开本地 StateClause 文件时激活。浏览器、远程宿主和无路径缓冲区不在本版范围内。
 
+## 定义、引用与安全重命名
+
+在声明或用法上按 F12 跳转到定义，Shift+F12 查找引用，F2 重命名。服务按同目录模块解析当前编辑内容，包括尚未保存的修改。
+
+- 在 [checkout.sc](../examples/models/checkout/checkout.sc) 的 `PaymentFlow(orderId: ctx.orderId)` 中，`PaymentFlow` 和左侧 `orderId` 分别指向 [payment.sc](../examples/models/checkout/payment.sc) 的子机和输入字段。右侧 `ctx.orderId` 属于父机。重命名子机输入会更新两处调用的键，保留父机字段。
+- 限定路径按光标所在段操作。将 `Flow.Pending` 的 `Pending` 改为 `Accepted` 会保留 `Flow.`，即使根作用域也有 `Accepted`。ADT 变体按声明它的类型区分，`Payment.Paid(...)` 与 `Refund.Paid(...)` 互不影响。零参变体可写 `Outcome.Good`。
+- 字段随接收者类型解析，可沿类型别名、嵌套记录、`facts` 和模式绑定查找。在记录模式 `{ memo }` 中，`memo` 兼作字段和局部绑定，更名会同步更新该绑定的读取。
+
+F2 会先在内存中重新校验模块并核对引用目标。若字段可能对应多个声明、改名会遮蔽其他引用，或有语法错误的同目录文件可能漏改，先消除歧义再试。字符串和注释不会被批量替换，涉及 `Pick` / `Omit` 等静态字符串键的字段可能无法自动更名。请另行核对宿主代码、配置及外部数据。详见[符号测试](../packages/statechart-compiler/tests/symbol-editor.test.ts)。
+
 ## 模式绑定的快速修复
 
 当 `error Timeout` 在当前作用域可见时，选中 `Result.Err(Timeout)` 中的 `Timeout`，使用「快速修复」查看建议。未读取该绑定时，可选 `_` 忽略任意载荷。编辑器还会用当前模块预检 `Timeout()`，若只匹配超时会造成类型冲突或遗漏其他分支，就不提供此选项。已读取时仅提供重命名，连同这一绑定的引用一起修改。
@@ -56,5 +66,5 @@ ls "$tmp/package/templates/packages/extension"
 ## 宿主行为
 
 - 在包含旧子句的文件中，TextMate 将 `fails` 标为关键字。迁移诊断精确覆盖 `failure`，未保存改为 `fails` 后清除。测试调用 VS Code 内部的 `_workbench.captureSyntaxTokens`，升级宿主时应核对该命令。
-- 对探针中的 `on GO`，跳转返回事件声明，引用两处、重命名两处、文档符号两项、补全一项。该位置悬停为空。这里验证了事件引用，`checkout.sc` 的子机 `PaymentFlow` 尚无定义跳转。可打开 `payment.sc`，在文档符号中定位它。子机和类型的引用与重命名可能漏改调用处，枚举成员与字段访问也缺少完整的引用关联。重命名限定路径时需核对前缀，例如将 `Flow.Pending` 改为 `Flow.Accepted` 时应保留 `Flow.`。相关导航、查找引用和安全重命名由 TASK-58 跟进。
+- 对探针中的 `on GO`，跳转返回事件声明，引用两处、重命名两处、文档符号两项、补全一项。该位置悬停为空。另核对 `PaymentFlow` 的两处调用、子机输入、跨文件类型、同名变体与字段。在未保存的缓冲区中应用重命名后，分别核对 `Flow.Accepted` 和根状态 `Accepted` 的定义。
 - 同时打开 checkout.sc 和 payment.sc，等待符号返回，再在未保存的 payment.sc 中改名 PaymentFlow，验证 checkout.sc 报错并在撤销后清除。第二个根目录包含空格和中文，测试新增类型、未保存改名、撤销并关闭、移至其他根、移回和删除。切换为纯文本会触发文档关闭并清理诊断。关闭标签页时编辑器可能暂时保留缓冲区。

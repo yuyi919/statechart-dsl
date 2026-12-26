@@ -1,6 +1,8 @@
 import { StatechartDocumentValidator } from "./statechart-document-validator.js"
 import { ErrorBindingCodeActions } from "./error-binding.js"
 import { StatechartCompletionProvider } from "./statechart-completion.js"
+import { StatechartDefinitionProvider, StatechartReferences } from "./editor-symbols.js"
+import { StatechartRenameProvider } from "./symbol-rename.js"
 import { ModuleDocumentBuilder } from "./module-symbols.js"
 import {
   type Module,
@@ -35,6 +37,12 @@ export const StatechartModule: Module<
   PartialLangiumServices & StatechartAddedServices
 > = {
   lsp: {
+    DefinitionProvider: (services) => new StatechartDefinitionProvider(services),
+    RenameProvider: (services) =>
+      new StatechartRenameProvider(
+        services,
+        () => createStatechartServices(EmptyFileSystem).shared.workspace,
+      ),
     CompletionProvider: (services) => new StatechartCompletionProvider(services),
     CodeActionProvider: (services) =>
       new ErrorBindingCodeActions(
@@ -43,6 +51,7 @@ export const StatechartModule: Module<
       ),
   },
   references: {
+    References: (services) => new StatechartReferences(services),
     ScopeProvider: (services) => new StatechartScopeProvider(services),
   },
   validation: {

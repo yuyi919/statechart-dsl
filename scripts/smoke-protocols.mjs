@@ -143,6 +143,13 @@ export async function checkLsp(cwd, bin, consumer, order, legacyOrder) {
     send(message("initialize", { processId: null, rootUri: null, capabilities: {} }, 1))
     let uri = pathToFileURL(join(cwd, "sample.sc")).href
     const types = pathToFileURL(join(cwd, "types.sc")).href
+    const positionOf = (text, name) => {
+      const offset = text.indexOf(name)
+      assert.notEqual(offset, -1)
+      const prefix = text.slice(0, offset).split("\n")
+      return { line: prefix.length - 1, character: prefix.at(-1).length }
+    }
+    const score = { textDocument: { uri }, position: positionOf(consumer, "Score") }
     let step = 0
     let ready = false
     for await (const response of frames(server.stdout)) {
@@ -175,26 +182,13 @@ export async function checkLsp(cwd, bin, consumer, order, legacyOrder) {
           )
         } else if (step === 1) {
           assert.match(errors[0]?.message, /Unknown type 'Score'/)
-          send(
-            message("textDocument/didChange", {
-              textDocument: { uri: types, version: 2 },
-              contentChanges: [{ text: "type Score = Unknown" }],
-            }),
-          )
+          send(message("textDocument/definition", score, 4))
         } else if (step === 2) {
           assert.match(errors[0]?.message, /Unknown type 'Unknown'/)
           send(message("textDocument/didClose", { textDocument: { uri: types } }))
         } else if (step === 3) {
           assert.deepEqual(errors, [])
-          // Keep the unsaved order out of the module refreshed by closing types.sc.
-          // Node leaves '+' intact and Langium encodes it. Exercise differing
-          // client and server URI spellings even on hosts without drive letters.
-          uri = pathToFileURL(join(cwd, "editor", "order+fees.sc")).href
-          send(
-            message("textDocument/didOpen", {
-              textDocument: { uri, languageId: "statechart", version: 1, text: order },
-            }),
-          )
+          send(message("textDocument/definition", score, 5))
         } else if (step === 4) {
           assert.deepEqual(errors, [])
           send(
@@ -260,9 +254,55 @@ export async function checkLsp(cwd, bin, consumer, order, legacyOrder) {
           )
         } else {
           assert.deepEqual(errors, [])
-          send(message("shutdown", null, 2))
+          send(
+            message(
+              "textDocument/rename",
+              {
+                textDocument: { uri },
+                position: positionOf(routing, "allowed"),
+                newName: "permitted",
+              },
+              6,
+            ),
+          )
         }
         step++
+      } else if (response.id === 4) {
+        // An unsaved sibling has removed the definition. Do not navigate
+        // to a stale export or to the type use itself.
+        assert.equal(response.result, null)
+        send(
+          message("textDocument/didChange", {
+            textDocument: { uri: types, version: 2 },
+            contentChanges: [{ text: "type Score = Unknown" }],
+          }),
+        )
+      } else if (response.id === 5) {
+        assert.equal(response.result.length, 1)
+        assert.equal(
+          relative(fileURLToPath(types), fileURLToPath(response.result[0].targetUri)),
+          "",
+        )
+        assert.deepEqual(response.result[0].targetSelectionRange.start, { line: 0, character: 5 })
+        // Node leaves '+' intact and Langium encodes it. Exercise different
+        // client and server URI spellings, even without Windows drive letters.
+        uri = pathToFileURL(join(cwd, "editor", "order+fees.sc")).href
+        send(
+          message("textDocument/didOpen", {
+            textDocument: { uri, languageId: "statechart", version: 1, text: order },
+          }),
+        )
+      } else if (response.id === 6) {
+        const edits = response.result.changes[uri]
+        assert.equal(edits.length, 2)
+        for (const { range, newText } of edits) {
+          assert.equal(newText, "permitted")
+          assert.equal(
+            routing.split("\n")[range.start.line].slice(range.start.character, range.end.character),
+            "allowed",
+          )
+        }
+        send(message("shutdown", null, 2))
       } else if (response.id === 3) {
         const edits = response.result.map((action) => action.edit.changes[uri][0])
         assert.deepEqual(edits.map((edit) => edit.newText).sort(), ["Timeout()", "_"])

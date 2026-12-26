@@ -4,7 +4,7 @@ title: 语法演进第四阶段 · 评估声明块局部消歧与破坏性变更
 status: Draft
 assignee: []
 created_date: '2026-12-23T10:07:17Z'
-updated_date: '2026-12-26T06:58:19Z'
+updated_date: '2026-12-26T07:47:44Z'
 labels:
   - dsl
   - syntax
@@ -70,4 +70,15 @@ machine M {
 
 TASK-78 盘点见 docs/discussions/2026-12-24-validation-boundaries.md。9aec833 的 1,559 组输入在重构后诊断相同。模拟三项全开不影响 32 个已跟踪模型，但 5 组原通过夹具新增 10 个 Error，9 组已报错输入的诊断改变。仅 Dispatch 原生成物严格 TS 失败，实测改用 save(event.user.name) 和 save("failed") 双端通过。其余四组涉及可达生命周期、计时器与允许缺值的投影、刻意触发的运行时必填异常。建议分开裁定静态错配立即报错还是先警告、动态投影精度和必填保护。
 另在 Numeric / Unavailable 复现 TS 结构类型允许传入额外字段。EMPTY 多带 row.n = "oops" 时严格 TS 通过，Pure 与 Effect 的 observe 均收到字符串，BAR 和 FOO 的多余字段亦可复现。已验证宿主按事件标签及嵌套分支校验输入、仅用允许的字段重建对象，可保留 0 和正常值、拒绝无效数值并避免透传额外键。是否加强生成侧防护待裁定。TASK-78 未改任何接受边界或运行时行为。
+
+### TASK-58 的手写模型对照（2026-12-26）
+
+在 f0f5512 的语言边界上，以下独立模型均能通过 `statechart-cli check`。实测 `generate` 后用 TypeScript 7.1.2 严格编译，并逐项换名复验。
+
+- ADT 取名 `ctx`，上下文默认值 `flag: ctx = ctx.Ready` 误生成 `context.Ready`（TS2304）。改为 `flag: Flag = Flag.Ready` 通过。默认值手写未声明的 `D.Typo` 也可能漏检（TS2339），换成已声明的 `D.Known` 通过。
+- `data Flag { Ready isReady }` 与生成的守卫重名（TS1117），`data D { A(_tag: number) }` 覆盖判别键（TS2300）。分别用 `Ready Closed` 和 `A(code: number)` 通过。
+- `type Row = { code: string }` 配合 `Pick<Row, "id">` 到 TS2344 才失败。同步使用实际字段键 `"code"` 通过。重命名还要人工核对 `Omit` 的排除键，避免静默改变形状。
+- 机器 M 旁的 `data implementM` 与生成出口重名、`type import` 和状态 `constructor` 均到 v6 生成阶段才拒绝。实测换为 `Status`、`Info`、`Pending` 后生成和严格编译通过。
+
+TASK-58 只保护编辑器自动更名，不替手改源码决定语言边界。暂用上述局部命名和生成后严格编译规避。后续分别裁定默认值中的构造器检查、判别键与生成名冲突、工具类型键不匹配是否前移到 DSL 诊断，以及按目标提示还是统一报错。无需为 F2 扩大全局保留字。
 <!-- SECTION:NOTES:END -->

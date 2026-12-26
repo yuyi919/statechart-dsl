@@ -36,7 +36,10 @@ async function run() {
     folders: workspace.workspaceFolders?.length ?? 0,
   }
   assert.equal(report.folders, dev ? 2 : 0)
-  if (dev) assert.equal(report.trusted, false)
+  if (dev) {
+    assert.equal(report.trusted, false)
+    prepareSymbols()
+  }
   const ext = vscode.extensions.getExtension("stateclause.stateclause")
   assert.ok(ext)
   assert.equal(
@@ -123,25 +126,38 @@ machine Probe {
       "symbols",
     )
   }
-  const childPos = checkout.positionAt(checkout.getText().indexOf("PaymentFlow"))
+  const child = at(payment, "machine ^PaymentFlow")
+  const primary = at(checkout, "primary: ^PaymentFlow")
   report.childDefinitions = (
-    await command("vscode.executeDefinitionProvider", checkout.uri, childPos)
+    await command("vscode.executeDefinitionProvider", checkout.uri, primary.range.start)
   ).length
-  if (dev && !reloaded) {
+  assert.equal(report.childDefinitions, 1, "PaymentFlow should resolve to payment.sc")
+  await checkSymbol("CardPayment", child, primary, at(checkout, "backup: ^PaymentFlow"))
+  await checkSymbol(
+    "reference",
+    at(payment, "input { ^orderId"),
+    at(checkout, "primary: PaymentFlow(^orderId"),
+    at(checkout, "backup: PaymentFlow(^orderId"),
+    at(payment, "input.^orderId"),
+  )
+  if (!reloaded) {
     const paymentEditor = await window.showTextDocument(payment)
-    const start = payment.positionAt(payment.getText().indexOf("PaymentFlow"))
-    await paymentEditor.edit((edit) =>
-      edit.replace(new vscode.Range(start, start.translate(0, 11)), "Renamed"),
-    )
+    assert.ok(await paymentEditor.edit((edit) => edit.replace(child.range, "Renamed")))
     await until(
       () => errors(checkout.uri).some((d) => d.message.includes("PaymentFlow")),
       "child dependency",
     )
+    assert.deepEqual(
+      await command("vscode.executeDefinitionProvider", checkout.uri, primary.range.start),
+      [],
+    )
     await command("workbench.action.revertAndCloseActiveEditor")
     await until(() => !errors(checkout.uri).length, "restore child")
+    await checkDefinition(primary, child)
   }
   assert.deepEqual(errors(checkout.uri), [])
   assert.deepEqual(errors(payment.uri), [])
+  await checkSymbols()
   if (dev && !reloaded) await checkModule()
   assert.ok(report.refs >= 2 && report.rename === 2 && report.completions > 0 && report.symbols > 0)
   if (process.platform === "linux") {
@@ -185,6 +201,160 @@ machine Probe {
   }
   if (reloaded) report.beforeReload = JSON.parse(fs.readFileSync(marker, "utf8"))
   fs.writeFileSync(process.env.SC_REPORT, JSON.stringify({ ...report, passed: true }))
+}
+
+// Mark the exact identifier, including individual segments of qualified names.
+function at(doc, marker) {
+  const [before, after] = marker.split("^")
+  const text = doc.getText()
+  const offset = text.indexOf(before + after)
+  assert.ok(offset >= 0 && offset === text.lastIndexOf(before + after), marker)
+  const start = doc.positionAt(offset + before.length)
+  const end = start.translate(0, after.match(/^\w+/)[0].length)
+  return new vscode.Location(doc.uri, new vscode.Range(start, end))
+}
+
+function key({ uri, range }) {
+  return JSON.stringify([uri.fsPath, range.start, range.end])
+}
+
+async function checkDefinition(use, declaration) {
+  const result = await command("vscode.executeDefinitionProvider", use.uri, use.range.start)
+  assert.equal(result.length, 1, key(use))
+  const [target] = result
+  const uri = target.targetUri ?? target.uri
+  const range = target.targetSelectionRange ?? target.range
+  assert.equal(key({ uri, range }), key(declaration), key(use))
+}
+
+const rename = (from, name) =>
+  command("vscode.executeDocumentRenameProvider", from.uri, from.range.start, name)
+
+async function checkSymbol(next, declaration, ...uses) {
+  for (const use of uses) await checkDefinition(use, declaration)
+  const expected = [declaration, ...uses].map(key).sort()
+  for (const from of [declaration, uses[0]]) {
+    const refs = await command("vscode.executeReferenceProvider", from.uri, from.range.start)
+    assert.deepEqual(refs.map(key).sort(), expected, next)
+    const prepared = await command("vscode.prepareRename", from.uri, from.range.start)
+    assert.ok(prepared?.range.isEqual(from.range), key(from))
+    const edit = await rename(from, next)
+    const changes = edit.entries().flatMap(([uri, edits]) =>
+      edits.map(({ range, newText }) => {
+        assert.equal(newText, next)
+        return key({ uri, range })
+      }),
+    )
+    assert.deepEqual(changes.sort(), expected, next)
+  }
+}
+
+function prepareSymbols() {
+  const declarations = `type Ticket = { price: number }
+data Payment { Paid(ticket: Ticket) Denied }
+data Refund { Paid(ticket: Ticket) Denied }`
+  const model = `machine Desk {
+  events { SUBMIT(ticket: Ticket) }
+  context { price: number = 0 }
+  actions { log(n: number) }
+  ruleset pick -> Payment {
+    event.ticket.price > 0 => Payment.Paid(event.ticket)
+    | _ => Payment.Denied
+  }
+  ruleset backup -> Refund { _ => Refund.Paid(event.ticket) }
+  initial Start
+  state Start {
+    on SUBMIT -> match pick {
+      Payment.Paid(ticket: t) where t.price > 0 => Flow.Pending assign { price = t.price } / log(t.price)
+      | _ => Accepted
+    }
+  }
+  state Flow {
+    initial Pending
+    state Pending { on SUBMIT -> Done }
+    final Done
+  }
+  final Accepted
+}`
+  for (const root of ["checkout", "独立 目录"]) {
+    fs.mkdirSync(file(root, "symbols").fsPath)
+    fs.writeFileSync(file(root, "symbols", "types.sc").fsPath, declarations)
+    fs.writeFileSync(file(root, "symbols", "desk.sc").fsPath, model)
+  }
+}
+
+async function checkSymbols() {
+  // Force both modules into the index, with identical names and files in each root.
+  async function load(root, name) {
+    const uri = file(root, "symbols", name)
+    const doc = await workspace.openTextDocument(uri)
+    await window.showTextDocument(doc, { preview: false })
+    assert.equal(doc.languageId, "statechart")
+    await until(
+      async () => (await command("vscode.executeDocumentSymbolProvider", uri))?.length,
+      uri.fsPath,
+    )
+    return doc
+  }
+  await load("独立 目录", "types.sc")
+  await load("独立 目录", "desk.sc")
+  const types = await load("checkout", "types.sc")
+  const desk = await load("checkout", "desk.sc")
+  const ticket = at(types, "type ^Ticket")
+  const eventType = at(desk, "SUBMIT(ticket: ^Ticket")
+  await checkSymbol(
+    "Receipt",
+    ticket,
+    eventType,
+    at(types, "Payment { Paid(ticket: ^Ticket"),
+    at(types, "Refund { Paid(ticket: ^Ticket"),
+  )
+  const paid = at(types, "Payment { ^Paid")
+  await checkDefinition(at(desk, "Refund.^Paid(event"), at(types, "Refund { ^Paid"))
+  await checkSymbol(
+    "Captured",
+    paid,
+    at(desk, "Payment.^Paid(event"),
+    at(desk, "Payment.^Paid(ticket:"),
+  )
+  await checkSymbol("item", at(types, "Payment { Paid(^ticket"), at(desk, "Payment.Paid(^ticket:"))
+  await checkSymbol(
+    "selected",
+    at(desk, "ticket: ^t)"),
+    at(desk, "where ^t.price"),
+    at(desk, "price = ^t.price"),
+    at(desk, "log(^t.price"),
+  )
+  await checkSymbol(
+    "amount",
+    at(types, "{ ^price:"),
+    at(desk, "event.ticket.^price"),
+    at(desk, "where t.^price"),
+    at(desk, "price = t.^price"),
+    at(desk, "log(t.^price"),
+  )
+  const pending = at(desk, "Flow.^Pending")
+  await checkSymbol("Accepted", at(desk, "state ^Pending"), pending, at(desk, "initial ^Pending"))
+  // VS Code can surface a provider rejection as a rejected promise or an empty edit.
+  const conflict = await rename(paid, "Denied").catch((error) => {
+    assert.match(error.message, /denied|conflict|already|cannot rename|can't be renamed|no result/i)
+  })
+  assert.ok(!conflict?.size)
+
+  // Apply cross-file and qualified renames to dirty buffers. The other Accepted is
+  // a valid target too, so zero diagnostics alone would miss a dropped qualifier.
+  assert.ok(await workspace.applyEdit(await rename(pending, "Accepted")))
+  assert.ok(await workspace.applyEdit(await rename(eventType, "Receipt")))
+  assert.ok(desk.isDirty && types.isDirty)
+  await checkDefinition(at(desk, "Flow.^Accepted"), at(desk, "state ^Accepted"))
+  await checkDefinition(at(desk, "_ => ^Accepted"), at(desk, "final ^Accepted"))
+  await checkDefinition(at(desk, "SUBMIT(ticket: ^Receipt"), at(types, "type ^Receipt"))
+  for (const doc of [desk, types]) {
+    assert.deepEqual(errors(doc.uri), [])
+    await window.showTextDocument(doc)
+    await command("workbench.action.revertAndCloseActiveEditor")
+  }
+  await checkDefinition(eventType, ticket)
 }
 
 async function checkModule() {
