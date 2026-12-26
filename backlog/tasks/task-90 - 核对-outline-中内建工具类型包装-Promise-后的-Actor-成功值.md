@@ -1,10 +1,10 @@
 ---
-id: DRAFT-25
+id: TASK-90
 title: 核对 outline 中内建工具类型包装 Promise 后的 Actor 成功值
-status: Draft
+status: In Progress
 assignee: []
 created_date: '2026-12-26T16:59:36Z'
-updated_date: '2026-12-26T16:59:36Z'
+updated_date: '2026-12-26T18:08:14Z'
 labels:
   - tooling
   - contracts
@@ -30,3 +30,16 @@ TASK-87 验收第 1 项的边界反例，基线 `3d2c164`。[手册](../../docs/
 
 保留 `returnType` 原文，是否对可能保留 thenable 结构的工具类型统一显示 `Awaited<…>`，哪些安全情况可以简化。需对照普通值、嵌套 Promise、别名与联合，保持 CLI、浏览器、MCP 报告一致。此处只记录偏差，不能据此视为验收缺口已修复。
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 保留 returnType 声明，工具类型遮蔽的 thenable 成功值按生成的 Awaited 语义展示。
+- [ ] #2 核对直接与嵌套 Promise、别名、联合、普通值与数组等边界，CLI、浏览器和 MCP 报告一致。
+- [ ] #3 真实双入口执行与严格类型正反例验证，更新绑定手册。
+<!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+承接 DRAFT-25。先锁定 Readonly 反例，对照 v6 输出和内建类型表实现保守的展示逻辑。不改变模型值语义，验证用户能按成功槽正确绑定。
+<!-- SECTION:PLAN:END -->

@@ -1,10 +1,10 @@
 ---
-id: DRAFT-23
+id: TASK-89
 title: 防止用 createActor 启动 Effect 机器时将接线错误误判为业务失败
-status: Draft
+status: In Progress
 assignee: []
 created_date: '2026-12-26T16:59:33Z'
-updated_date: '2026-12-26T16:59:34Z'
+updated_date: '2026-12-26T18:08:13Z'
 labels:
   - effect
   - xstate-v6
@@ -30,3 +30,16 @@ TASK-21、TASK-35、TASK-87，见 [ADR 0006](../../docs/adr/0006-checkout-genera
 
 是否先在接线指南和端到端负例中突出这个误判路径，是否还需提供能检查目标的宿主启动入口。保留现有 XState 公共接线方式和模型业务错误含义，不把宿主启动错误约定成超时。
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 以真实 Lookup 和 Checkout 重现接线错误，错误启动不能作为业务失败正常兑现，诊断明确引导 createEffectActor。
+- [ ] #2 正确的 createActor / createEffectActor、子机、业务失败、依赖推断和取消行为保持，Pure 与 rules 隔离 Effect。
+- [ ] #3 记录当前 beta 的可验证边界、升级复测要求与使用方式，运行严格类型和实际安装验收。
+<!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+承接 DRAFT-23。先用固定版本的公开 API 对照启动与嵌套调用，选择最小可证的防线，写负例再改生成器。核对错误观察、正确宿主及包边界，刷新受管产物。
+<!-- SECTION:PLAN:END -->

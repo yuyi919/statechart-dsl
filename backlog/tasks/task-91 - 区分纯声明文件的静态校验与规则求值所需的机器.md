@@ -1,10 +1,10 @@
 ---
-id: DRAFT-26
+id: TASK-91
 title: 区分纯声明文件的静态校验与规则求值所需的机器
-status: Draft
+status: In Progress
 assignee: []
 created_date: '2026-12-26T16:59:37Z'
-updated_date: '2026-12-26T16:59:37Z'
+updated_date: '2026-12-26T18:08:14Z'
 labels:
   - validation
   - mcp
@@ -30,3 +30,16 @@ TASK-4.3、TASK-22、TASK-77，基线 `3d2c164`。[文法](../../packages/statec
 
 静态校验是否与求值装载解耦，无机器的合法声明可以返回 `machineName: null`。单独界定空文本与仅注释的期望行为，继续让求值入口要求可选中的机器。
 <!-- SECTION:DESCRIPTION:END -->
+
+## Acceptance Criteria
+<!-- AC:BEGIN -->
+- [ ] #1 浏览器和 MCP 的静态校验与 CLI 对齐，纯类型、服务文件无机器时返回 machineName: null，明确空白与注释的行为。
+- [ ] #2 仍报告实际错误，保留首个机器名称、告警、诊断范围和只读结果。求值与绘图继续要求机器。
+- [ ] #3 用真实样例、stdio MCP 和禁用动态字符串代码执行的隔离入口验收，更新用户说明。
+<!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+承接 DRAFT-26。对照 CLI、outline 与加载器建立失败用例，静态校验复用纯解析校验路径，检查调用方及文档。
+<!-- SECTION:PLAN:END -->
