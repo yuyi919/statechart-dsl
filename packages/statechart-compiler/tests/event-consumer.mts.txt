@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { setImmediate } from "node:timers/promises"
-import { createActor } from "xstate"
+import { createActor, type EmittedFrom, type EventFrom, type SendableEventFromLogic } from "xstate"
 import {
   implementCheckout,
   implementBounded,
@@ -9,6 +9,18 @@ import {
   Receipt,
   rulesCheckout,
 } from "./machines.mjs"
+
+type Logic = ReturnType<typeof implementCheckout>
+type Command = SendableEventFromLogic<Logic>
+const buy: Command = { type: "BUY", id: "order" }
+const internal: EventFrom<Logic> = { type: "TICK", count: 42 }
+// @ts-expect-error EventFrom also includes internal triggers
+const privateCommand: Command = internal
+// @ts-expect-error outbound notices cannot be sent
+const notification: Command = { type: "Phase", label: "buy" }
+// @ts-expect-error a sendable command is not an emission
+const wrongDirection: EmittedFrom<Logic> = buy
+const notice: EmittedFrom<Logic> = { type: "Notice", receipt: Receipt.Paid("order") }
 
 const trace: (number | string)[] = []
 const rejected: string[] = []

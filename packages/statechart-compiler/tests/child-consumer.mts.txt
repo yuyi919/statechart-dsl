@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { setImmediate } from "node:timers/promises"
-import { createActor, type OutputFrom } from "xstate"
+import { createActor, type InputFrom, type OutputFrom } from "xstate"
 import {
   implementRace, implementCheckout, implementPaymentFlow, implementOuter, implementEmpty, implementOther,
   OrderId, Receipt,
@@ -28,6 +28,9 @@ const actions = { audit(result: Receipt) { calls.push("parent:" + result._tag) }
 const machine = implementCheckout({ actions, children: { primary, backup } })
 function types(result: OutputFrom<typeof machine>) {
   const output: Receipt = result
+  const input: InputFrom<typeof machine> = { id: OrderId("42") }
+  // @ts-expect-error machine input retains the OrderId brand
+  const invalid: InputFrom<typeof machine> = { id: "42" }
   // @ts-expect-error unbranded id
   createActor(machine, { input: { id: "wrong" } })
   // @ts-expect-error output carries the shared brand

@@ -170,7 +170,7 @@ program
 program
   .command("outline")
   .argument("<target>", "Source .sc file or directory containing .sc files")
-  .option("--json", "Emit machine-readable JSON outline", false)
+  .option("--json", "Include event payloads and binding contracts in the JSON outline", false)
   .description("Inspect .sc structure and data-only projections without executing effects")
   .action(async (target: string, opts: { json: boolean }) => {
     const inputs = resolveInputFiles(target, opts.json)

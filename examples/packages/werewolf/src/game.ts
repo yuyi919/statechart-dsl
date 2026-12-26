@@ -1,6 +1,6 @@
 import { createEffectActor, sendAndAwait } from "@xstate/effect"
 import { Effect } from "effect"
-import { createActor, waitFor, type SnapshotFrom } from "xstate"
+import { createActor, waitFor, type SendableEventFromLogic, type SnapshotFrom } from "xstate"
 import {
   implementDayPhase,
   implementDeathResolution,
@@ -10,7 +10,6 @@ import {
   type Deal,
   type GameResult,
   type Seat,
-  type rulesWerewolfGame,
 } from "../dist/model/src/index.js"
 import {
   implementDayPhaseEffect,
@@ -21,12 +20,10 @@ import {
 } from "../dist/model/src/effect.js"
 import { EventStore, type Emission, type Entry, type Receipt } from "./store.js"
 
-type Command = Parameters<typeof rulesWerewolfGame.computeFacts>[0]["event"]
+type Logic = ReturnType<typeof implementWerewolfGame>
+type Command = SendableEventFromLogic<Logic>
 export type PlayerCommand = Exclude<Command, { type: "START" | "TIMEOUT" }>
-type Snapshot = Pick<
-  SnapshotFrom<ReturnType<typeof implementWerewolfGame>>,
-  "value" | "status" | "output"
->
+type Snapshot = Pick<SnapshotFrom<Logic>, "value" | "status" | "output">
 
 // The judge authenticates 'by' and owns the clock. Only projections leave this boundary.
 export type Referee = {

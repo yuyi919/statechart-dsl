@@ -60,7 +60,7 @@
 
 ## StateClause 扩展与验证边界
 
-- `outline` 与 MCP 的 `outline_sc` 共享[结构检查](../CONTRIBUTING.md#读取结构投影)。只为可用纯数据表达的简单扁平机器提供 JSON 定义，`dataOnly` 不代表已验证宿主行为。需要实现槽时，诊断指出名称与源码位置。见[真实 Actor 对照](../packages/statechart-compiler/tests/structure.test.ts)。
+- `outline --json` 与 MCP 的 `outline_sc` 提供[绑定契约](EMIT-PKG.md#读取绑定契约)，并共享[结构检查](../CONTRIBUTING.md#读取结构投影)。只为可用纯数据表达的简单扁平机器提供 JSON 定义，`dataOnly` 不代表已验证宿主行为。需要实现槽时，诊断指出名称与源码位置。见[真实 Actor 对照](../packages/statechart-compiler/tests/structure.test.ts)。
 - [订单风控](../examples/models/basics/risk-order.sc)使用机器输入和 `ruleset` 模式分流。[情绪输入](../examples/models/basics/emotion-intake.sc)还用 `facts` 派生事实。[规则生成器](../packages/statechart-compiler/src/v6/rules.ts)支持 first、collect、sum、max 和 [count](../examples/models/fog-harbor/fog-harbor.sc)。每次进入 `match` 决策只求值一次，分支判断和动作绑定复用同一结果。不同决策各自求值。
 - [数值表达式](DSL-SYNTAX.md#数值表达式)可用于运行时规则、赋值、目标和调用实参及终态输出。Pure 与 Effect 对实际执行的算术及聚合逐步检查[有限性](SEMANTICS.md#有限数与求值错误)。[完整语法示例](../examples/models/features/full-syntax-tour.sc)中的 `scoreDelta` 演示小数、取负与四则运算。
 - [订单校验](../examples/models/features/order-check.sc)用 `choice` 解构嵌套的查询结果与业务错误。模块与机器都禁止覆盖内建类型。

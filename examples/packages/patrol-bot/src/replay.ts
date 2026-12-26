@@ -2,7 +2,7 @@
 import { loadLiveRules, type RuleBundle } from "@stateclause/compiler/browser"
 import { createEffectActor, sendAndAwait } from "@xstate/effect"
 import { Effect } from "effect"
-import { createActor, waitFor, type SnapshotFrom } from "xstate"
+import { createActor, waitFor, type SendableEventFromLogic, type SnapshotFrom } from "xstate"
 import {
   implementPatrolBot,
   rulesPatrolBot,
@@ -18,11 +18,9 @@ type Reply = Result<Reading, Refused>
 type Sample = number | "missing" | "undefined" | "refused" | "failed" | "cancel-ok" | "cancel-error"
 type Route = ReadonlyArray<readonly [Point, Sample]>
 type Equal = (actual: unknown, expected: unknown, label: string) => void
-type Command = Parameters<typeof rulesPatrolBot.computeFacts>[0]["event"]
-type Snapshot = Pick<
-  SnapshotFrom<ReturnType<typeof implementPatrolBot>>,
-  "value" | "context" | "status" | "getInputs" | "can"
->
+type Logic = ReturnType<typeof implementPatrolBot>
+type Command = SendableEventFromLogic<Logic>
+type Snapshot = Pick<SnapshotFrom<Logic>, "value" | "context" | "status" | "getInputs" | "can">
 type Driver = {
   read(): Snapshot
   send(event: Command): Promise<unknown>

@@ -12,6 +12,12 @@ export {
   sortFactsTopologically,
   type FactSortResult,
 } from "./language/facts-utils.js"
+export type {
+  MachineContracts,
+  ParameterOutline,
+  SignatureOutline,
+  SlotOutline,
+} from "./runtime/outline-contracts.js"
 export {
   compileStatechartSourceToMermaid,
   evalStatechartSource,

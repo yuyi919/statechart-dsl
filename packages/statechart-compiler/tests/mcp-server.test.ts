@@ -89,6 +89,18 @@ describe("StatechartMcpServer (JSON-RPC 2.0 MCP protocol)", () => {
         {
           name: "Gate",
           initial: "idle",
+          contracts: {
+            events: [{ name: "CHECK", input: [] }],
+            slots: [
+              {
+                kind: "action",
+                name: "logBlock",
+                input: [{ name: "reason", type: "string" }],
+                success: "void",
+                requirements: [],
+              },
+            ],
+          },
           structure: {
             layer: "structure",
             effectsExecuted: false,

@@ -1,0 +1,169 @@
+import {
+  isCompoundState,
+  isInputSection,
+  isMachine,
+  isNamedTypeRef,
+  isOutputSection,
+  isParenType,
+  isTypeAliasDecl,
+  type Machine,
+  type Param,
+  type StateNode,
+  type TypeExpr,
+} from "../language/generated/ast.js"
+import { getModuleSymbols, typeDeclaration } from "../language/module-symbols.js"
+import { renderTypeExpr } from "../language/render-type.js"
+
+export interface ParameterOutline {
+  readonly name: string
+  readonly type: string
+}
+export interface SignatureOutline {
+  readonly name: string
+  readonly input: readonly ParameterOutline[]
+}
+
+// Same namespaces as the v6 factory. Requirements are declared upper bounds,
+// never actual dependencies inferred from an implementation.
+export type SlotOutline = SignatureOutline &
+  (
+    | {
+        readonly kind: "actor"
+        readonly returnType: string
+        readonly success: string
+        readonly failure: string
+        readonly requirements: readonly string[]
+      }
+    | {
+        readonly kind: "action"
+        readonly success: "void"
+        readonly requirements: readonly string[]
+      }
+    | { readonly kind: "guard"; readonly success: "boolean" }
+    | { readonly kind: "delay"; readonly success: "number" }
+    | { readonly kind: "child"; readonly machine: string; readonly success: string | null }
+  )
+
+export interface MachineContracts {
+  readonly input: readonly ParameterOutline[]
+  readonly output: string | null
+  readonly events: readonly SignatureOutline[]
+  readonly internalEvents: readonly SignatureOutline[]
+  readonly emitted: readonly SignatureOutline[]
+  readonly slots: readonly SlotOutline[]
+}
+
+function parameters(params: readonly Param[]) {
+  return Object.freeze(
+    params.map((p) => Object.freeze({ name: p.name, type: renderTypeExpr(p.type) })),
+  )
+}
+function signature(decl: { name: string; params: Param[] }) {
+  return Object.freeze({ name: decl.name, input: parameters(decl.params) })
+}
+function input(machine: Machine) {
+  return parameters(machine.sections.find(isInputSection)?.fields ?? [])
+}
+function output(machine: Machine) {
+  const section = machine.sections.find(isOutputSection)
+  return section ? renderTypeExpr(section.type) : null
+}
+
+// Keep opaque aliases in their original scope. Like the generated TS signature,
+// defer unwrapping a union or an alias that could hide a promise to Awaited.
+function actorSuccess(type: TypeExpr): string {
+  const [member] = type.members
+  if (member && type.members.length === 1) {
+    if (member.arrayDims.length) return renderTypeExpr(type)
+    const { base } = member
+    if (isParenType(base)) return actorSuccess(base.inner)
+    if (!isNamedTypeRef(base)) return renderTypeExpr(type)
+    if ((base.name === "Promise" || base.name === "PromiseLike") && base.typeArgs[0])
+      return actorSuccess(base.typeArgs[0])
+    if (!isTypeAliasDecl(typeDeclaration(base))) return renderTypeExpr(type)
+  }
+  return `Awaited<${renderTypeExpr(type)}>`
+}
+
+export function outlineContracts(
+  machine: Machine,
+  states: readonly [string, StateNode][],
+): MachineContracts {
+  const slots: SlotOutline[] = []
+  const events: SignatureOutline[] = []
+  const internalEvents: SignatureOutline[] = []
+  const emitted: SignatureOutline[] = []
+  for (const section of machine.sections) {
+    switch (section.$type) {
+      case "EventsSection":
+        events.push(...section.events.map(signature))
+        break
+      case "InternalEventsSection":
+        internalEvents.push(...section.events.map(signature))
+        break
+      case "EmittedSection":
+        emitted.push(...section.events.map(signature))
+        break
+      case "ActionsSection":
+        for (const action of section.actions)
+          slots.push({
+            ...signature(action),
+            kind: "action",
+            success: "void",
+            requirements: Object.freeze([...action.requirements]),
+          })
+        break
+      case "GuardsSection":
+        for (const guard of section.guards)
+          slots.push({ ...signature(guard), kind: "guard", success: "boolean" })
+        break
+      case "DelaysSection":
+        for (const delay of section.delays)
+          slots.push({
+            kind: "delay",
+            name: delay.name,
+            input: Object.freeze([]),
+            success: "number",
+          })
+        break
+      case "ActorsSection":
+        for (const actor of section.actors)
+          slots.push({
+            ...signature(actor),
+            kind: "actor",
+            returnType: renderTypeExpr(actor.returnType),
+            success: actorSuccess(actor.returnType),
+            failure: actor.failure ? renderTypeExpr(actor.failure) : "never",
+            requirements: Object.freeze([...actor.requirements]),
+          })
+        break
+    }
+  }
+
+  const aliases = new Set<string>()
+  const { byName } = getModuleSymbols(machine.$container)
+  for (const [, state] of states) {
+    if (!isCompoundState(state)) continue
+    for (const { alias, child } of state.invokes) {
+      if (!alias || !child || aliases.has(alias)) continue
+      const target = byName.get(child)?.[0]
+      if (!isMachine(target)) continue
+      aliases.add(alias)
+      slots.push({
+        kind: "child",
+        name: alias,
+        machine: child,
+        input: input(target),
+        success: output(target),
+      })
+    }
+  }
+  return Object.freeze({
+    input: input(machine),
+    output: output(machine),
+    events: Object.freeze(events),
+    internalEvents: Object.freeze(internalEvents),
+    emitted: Object.freeze(emitted),
+    slots: Object.freeze(slots.map((slot) => Object.freeze(slot))),
+  })
+}

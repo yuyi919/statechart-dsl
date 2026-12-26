@@ -73,6 +73,43 @@ light.stop()
 pnpm exec vp test packages/statechart-compiler/tests/emit-pkg.test.ts -t 'layout|upgrade'
 ```
 
+## 读取绑定契约
+
+运行 `statechart-cli outline examples/models/effect-checkout --json`。先确认 `ok`，再查看 `files[].machines[].contracts`。浏览器的 `outlineStatechartSource` 和 MCP 的 `outline_sc` 在 `machines[]` 上给出相同信息。源文件报错时省略 `contracts`，避免按残缺签名接线。原有名称数组和 [`structure`](../CONTRIBUTING.md#读取结构投影) 保持原义。
+
+- `input` 列出机器输入字段，`output` 是输出类型，未声明时为 JSON `null`。`events`、`internalEvents` 和 `emitted` 分别列出外部可发送事件、内部事件和对外通知，各项的 `input` 按声明顺序保留字段名和类型。
+- `slots` 按 `kind` 和 `name` 区分操作。只列出模型形参，宿主按目标补充作用域或取消信号。`actor` 保留 `returnType` 和等待后的 `success`，可能隐藏 Promise 的别名和联合用 `Awaited<…>` 表示。`failure` 是声明的业务失败类型，默认 `never`。`requirements` 是 Actor 或 Action 的逻辑服务上限。Guard 返回布尔值，Delay 返回毫秒数。
+- `child` 每个调用别名一项。`name` 是 `children` 下的绑定键，`machine` 是目标，`input` 和 `success` 取自子机声明。通过目标机器自己的 `contracts` 查它的槽位。同一机器的 `primary` 和 `backup` 可以分别绑定，重复使用同一个别名只绑定一次。
+- 规则继续查看 `rulesets[].returnType`。例如 `-> Option<string> fails Timeout` 在两个入口都返回 `Result<Option<string>, Timeout>`。成功交付的 `Result.Err` 走 `onDone`。
+
+[支付通道](../examples/models/effect-checkout/checkout.sc)的 `PaymentFlow.charge` 在报告中为
+
+```json
+{
+  "kind": "actor",
+  "name": "charge",
+  "input": [{ "name": "id", "type": "string" }],
+  "returnType": "Promise<string>",
+  "success": "string",
+  "failure": "PaymentDeclined",
+  "requirements": ["PaymentGateway", "Standby"]
+}
+```
+
+两个生成目标都校验声明，保留同一份契约。根入口用 Promise 检查入参与成功值，拒绝原因仍为 `unknown`，不检查宿主闭包使用哪些服务。`./effect` 才把 Actor 的 `fails` 和尚未满足的 `requires` 分别落实到 `Effect<A, E, R>` 的 `E` 和 `R`。见[编译期正反例](../examples/packages/effect-consumer/src/contracts.ts)。
+
+## 从 XState 逻辑提取类型
+
+令 `Logic` 为已绑定逻辑的类型，例如 `type Logic = typeof payment`。使用 `xstate` 的公共工具类型，无需从某个规则的参数推断事件。
+
+| 宿主用途                    | 类型                                        |
+| --------------------------- | ------------------------------------------- |
+| 创建 Actor 的输入与终态结果 | `InputFrom<Logic>`、`OutputFrom<Logic>`     |
+| `actor.send` 可接收的命令   | `SendableEventFromLogic<Logic>`             |
+| 订阅的通知和状态快照        | `EmittedFrom<Logic>`、`SnapshotFrom<Logic>` |
+
+`EventFrom<Logic>` 还包含内部触发器。外部接口应在可发送命令上继续限制调用者权限，例如[配置版狼人杀](../examples/packages/werewolf-configurable/src/board.ts)还会排除法官时钟、发牌和汇总回传。仅有 TypeScript 类型无法校验外部 JSON。
+
 ## 创建带输入的 Actor 并读取结果
 
 下例用模拟扣款实现绑定同一包的支付机器。创建时必须提供字符串 `orderId`。成功时审计动作收到 `"receipt-A1"`，终态也返回这个值。把订单号改成 `"declined"` 可验证失败路径，机器清空凭据并返回 `null`。
@@ -279,5 +316,5 @@ node packages/statechart-compiler/dist/cli/main.mjs emit-pkg examples/models/che
 - Effect Actor 只接收业务参数，返回 `Effect<Success, E, R>`。省略 `fails` 时 `E = never`，直接返回 `Effect.fail(42)` 会导致类型错误。需要任意业务失败时，像[隔离验收的 Local.lookup](../scripts/effect-pkg/checkout.sc) 一样声明 `fails unknown`。迁移时将原 `failure E` 子句改为 `fails E`，顺序保持在 `requires` 之前。
 - 即使 `E = never` 也可保留 `onError`。业务失败、缺陷和自中断经适配器包装为 `EffectFailure<E>`，在 `onError` 中按原始 Cause 区分。父机取消调用时中断任务并清理资源，不补发 `onDone` 或 `onError`。
 - Effect 动作可以同步返回 `void` 或在后台执行 `Effect<void, never, R>`。需要等待结果、处理失败或确保完成的工作用 `invoke`。守卫和延迟都同步求值。
-- `requires` 限制可用业务服务，省略时不允许使用业务服务。上面的 charge 可以只使用 PaymentGateway，此时宿主无需提供 Audit 实例。父机在 `children` 中为每个别名分别绑定同一目标下的子机，递归保留各实现的实际依赖。
+- `requires` 限制实现可向宿主请求的业务服务，省略时该上限为空。每个实现可以只请求其中一部分。闭包捕获的对象和实现内部通过 `Effect.provideService` 满足的服务不会形成外部依赖。这项检查无法隔离权限。父机通过 `children` 合并各实现仍需提供的服务，可对已绑定逻辑用 `RequirementsFrom` 检查。
 - beta.6 在第十一条嵌套调用边丢失依赖信息。扩展包生成时会拒绝这种图，最末端的 Actor 也计一条边。纯生成不受此限制。详见 [ADR 0005](adr/0005-module-binding.md)。

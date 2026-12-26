@@ -1,4 +1,5 @@
 import { Effect } from "effect"
+import { implementPaymentFlow } from "@stateclause/effect-example"
 import { createEffectActor, type RequirementsFrom } from "@xstate/effect"
 import { Audit, Gateway, Standby } from "@stateclause/effect-services"
 import {
@@ -30,6 +31,24 @@ export function invalidBindings({ checkout, primary }: Bound) {
   // @ts-expect-error a child is required for each alias
   implementCheckoutEffect({ actions: { log() {} }, children: { primary } })
   const actions = { record() {} }
+  // Both entry points are from the *same* package built with --effect.
+  implementPaymentFlow({
+    actions,
+    actors: { charge: (id, signal) => Promise.reject(signal.aborted ? id : 42) },
+  })
+  // @ts-expect-error a Pure actor must still fulfill with a string
+  implementPaymentFlow({ actions, actors: { charge: () => Promise.resolve(42) } })
+  // @ts-expect-error a declared failure has a checked payload on the Effect entry
+  implementPaymentFlowEffect({ actions, actors: { charge: () => Effect.fail(42) } })
+  // An internally provided service leaves no unsatisfied requirement.
+  const provided = implementPaymentFlowEffect({
+    actions,
+    actors: {
+      charge: (id) =>
+        Audit.use(() => Effect.succeed(id)).pipe(Effect.provideService(Audit, () => Effect.void)),
+    },
+  })
+  void Effect.runPromise(Effect.scoped(createEffectActor(provided, { input: { id: "one" } })))
   // @ts-expect-error query delivers Result.Err as data and has no typed failure channel
   implementLookupEffect({ actors: { query: () => Effect.fail("timeout") } })
   const forged = { _tag: "PaymentDeclined", reason: "limit" } as const

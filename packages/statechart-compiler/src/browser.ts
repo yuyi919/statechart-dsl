@@ -14,6 +14,12 @@ export {
   type RuleBundle,
   type RuleStrategyKind,
 } from "./runtime/live-rules.js"
+export type {
+  MachineContracts,
+  ParameterOutline,
+  SignatureOutline,
+  SlotOutline,
+} from "./runtime/outline-contracts.js"
 export {
   compileStatechartSourceToMermaid,
   evalStatechartSource,

@@ -1,6 +1,7 @@
 import { EmptyFileSystem, URI } from "langium"
 import { rulesetReturnType } from "../language/ruleset-result.js"
 import { renderTypeExpr } from "../language/render-type.js"
+import { outlineContracts, type MachineContracts } from "./outline-contracts.js"
 import { inspectStructure, type StructureReport } from "./structure.js"
 import { normalizeDiagnostics } from "./diagnostics.js"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
@@ -66,6 +67,8 @@ export interface StateOutline {
 }
 
 export interface MachineOutline {
+  /** Omitted when diagnostics prevent a validated view of the declaration. */
+  readonly contracts?: MachineContracts
   readonly structure: StructureReport
   readonly name: string
   readonly initial: string | null
@@ -233,6 +236,7 @@ function summarizeMachine(machine: Machine, error?: LiveDiagnostic): MachineOutl
   return Object.freeze({
     name: machine.name ?? "",
     structure: inspectStructure(machine, qualified, error),
+    ...(!error && { contracts: outlineContracts(machine, qualified) }),
     initial: machine.initial?.$refText ?? null,
     types: Object.freeze(machine.typeDecls.map(summarizeTypeDecl)),
     contextFields: Object.freeze(contextFields),

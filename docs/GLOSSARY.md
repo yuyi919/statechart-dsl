@@ -10,7 +10,7 @@
 | Internal Event · 内部事件         | 只由 `raise` 加入机器内部队列的事件。宿主通过 `send` 发送的事件在 `events` 中声明。                       |
 | Emitted Event · 对外通知          | `emit` 向监听者发送的通知。它不会进入本机转移队列。                                                       |
 | OperationContract · 操作契约      | Actor 的参数、成功值、业务失败类型与可使用的服务。Promise 的拒绝值始终按 `unknown` 处理。                 |
-| Service · 服务                    | DSL 使用的逻辑服务名。Effect 入口引用宿主模块提供的服务值，`requires` 列出该操作可用的服务。              |
+| Service · 服务                    | DSL 使用的逻辑服务名。Effect 入口引用宿主模块提供的服务值，`requires` 限定操作可向宿主请求的服务。        |
 | ADT · 代数数据类型                | `data` 声明一组具名变体。`Decision.Review("limit")` 的 `_adt` 是 `"Decision"`，`_tag` 是 `"Review"`。     |
 | Newtype · 名义包装类型            | `newtype UserId = string` 赋予包装值独立的类型身份。用 `UserId("u1")` 构造。                              |
 | Type Alias · 类型别名             | `type` 为已有类型或类型表达式取名。例如 `type Label = string` 仍接受普通字符串。                          |
