@@ -1,11 +1,11 @@
 ---
 id: TASK-81
 title: 实现 PatrolBot 双点巡检模型与可回放的跨运行时验收
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-26T08:45:01Z'
-updated_date: '2026-12-26T09:06:19Z'
+updated_date: '2026-12-26T09:08:42Z'
 labels:
   - examples
   - statechart
@@ -30,7 +30,7 @@ ordinal: 88000
 - [x] #2 区分零、缺键、显式 undefined、越界、业务拒绝、调用失败与取消，迟到结果不干扰下一轮。只在首次有效到达时完成点位。
 - [x] #3 可独立重放标准路线与缺读数返航，依据 count、相邻 ruleId 与进度差核对逐步能量、命中臂、动作掩码和去重。
 - [x] #4 Pure / Effect 真实 Actor 和浏览器零 eval 运行时交叉验证，在该模型上回归定义跳转、引用及安全重命名。
-- [ ] #5 同步示例入口与 DRAFT-16 至 19 的建模观察，更新 DRAFT-21 剩余范围。运行 build:packages、verify、check-generated 和双平台 CI。
+- [x] #5 同步示例入口与 DRAFT-16 至 19 的建模观察，更新 DRAFT-21 剩余范围。运行 build:packages、verify、check-generated 和双平台 CI。
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -52,4 +52,12 @@ ordinal: 88000
 - Pure 与 Effect 真实 Actor 的每步轨迹一致，两条规则与 `@stateclause/compiler/browser` 解释器逐步对照。另在 Chromium 156 下实测普通包与压缩包，CSP 拒绝动态代码生成。两版 34 步均与 Node 输出一致，额外各比对 100 组规则输入，无 CSP 违规。
 - 独立枚举 A/B 各 13 种返回或中断情形，从 0 到 3 次探测后返航。每个入口 18,279 条路径、54,106 次探测均符合独立预期，另测 18 种取消竞态。TASK-58 回归核对字段、状态输入、规则守卫和名义错误的跳转、引用、重命名后重解析，拒绝捕获 `ctx` / `input` 或重命名内建变体。
 - 全新检出按锁文件安装后直接运行示例，CLI 校验零错误、零警告。`pnpm run build:packages`、`pnpm run verify`（106 个文件、1,106 项测试）和 `node scripts/check-generated.mjs` 全部通过，工作树无漂移。DRAFT-16 至 19 已记录各自的实测观察，DRAFT-21 保留强类型子机与状态契约等后续示例。
+
+提交 `03eff1f` 的 [GitHub Actions 验收](https://github.com/yuyi919/statechart-dsl/actions/runs/51925868757)在 Ubuntu 与 Windows 上均通过，两个作业的 `verify` 与 `check-generated` 均成功。本地又用 `statechart-cli eval` 复算七条回放的 34 个快照，68 个规则结果与进度及返航余量一致。
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+从 DRAFT-21 独立交付双点巡检示例、可回放的 Pure / Effect 宿主和浏览器规则对照，以及 TASK-58 的真实模型回归。运行 `pnpm run example:patrol` 查看传感器响应、能量、动作掩码和新增命中。DRAFT-16 至 19 已补实测证据，强类型子机与状态契约留在 DRAFT-21。编译器语法、语义和 Web 页面未改动。
+<!-- SECTION:FINAL_SUMMARY:END -->
