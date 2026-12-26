@@ -290,6 +290,10 @@ pnpm exec vp test run tests/effect-example.test.ts
 | `@example/checkout/rules`  | 共享类型、构造器、公开规则函数                   | 无                                                                 |
 | `@example/checkout/effect` | `implementCheckoutEffect` 与 `createEffectActor` | XState、@xstate/effect 1.0.0-beta.6、effect 4.2.1 和映射的宿主服务 |
 
+**按入口选择启动器。** 即使 TypeScript 允许传入，也不要用 `createActor` 启动 `implement…Effect` 返回的根机。旧生成包曾在一次查询都没执行时正常返回 `Result.Err(Timeout())`。重新生成后，已知的误接在启动阶段进入 Actor 错误通道，`toPromise` 拒绝并提示 `createEffectActor`。需要观察启动失败时，在 `start()` 前订阅错误。不要把它当成模型的 `onError` 或业务超时。
+
+从 `@xstate/effect` 导入 `createEffectActor` 和 `join`，在 `Effect.scoped` 管理的程序里启动并等待结果，运行前提供所需服务。恢复活跃快照同样用 `createEffectActor(logic, { snapshot })`。见[可运行的 Checkout 示例](../examples/packages/effect-consumer/src/checkout.ts)和[版本边界](adr/0018-effect-actor-host.md)。
+
 以下 Bash 命令从仓库根运行。工作区 Checkout 没有声明业务服务，可以直接生成。
 
 ```sh

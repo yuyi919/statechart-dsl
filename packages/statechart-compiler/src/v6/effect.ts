@@ -14,10 +14,33 @@ export function effectImports(services: NonNullable<SourceOptions["services"]>) 
       `import { ${binding.export} as $service$${name} } from ${JSON.stringify(binding.module)}
 export { $service$${name} as ${name} }`,
   )
-  return `import { types as $types, type AnyActorRef as $Self } from "xstate"
+  return `import { types as $types, type AnyActorRef as $Self, type AnyStateMachine as $Machine } from "xstate"
 import { setupEffect as $setup, createEffectLogic as $createEffectLogic, type EffectFailure as $Failure, type ActorScope as $ActorScope } from "@xstate/effect"
 import { Effect as $Effect, type Scope as $Scope } from "effect"
 ${imports.join("\n")}
+
+// XState beta.14 gives a local root a single address segment. The Effect host
+// uses pure transitions (no address) and can run local children (nested addresses).
+function $withEffectHost<T extends $Machine>(logic: T): T {
+  const check = (scope: object | undefined) => {
+    if (scope && "address" in scope && typeof scope.address === "string" && !scope.address.includes("/")) {
+      throw new globalThis.TypeError(logic.id + " requires createEffectActor from @xstate/effect")
+    }
+  }
+  const initialize = logic.initialTransition.bind(logic)
+  logic.initialTransition = (input, scope) => {
+    check(scope)
+    return initialize(input, scope)
+  }
+  const start = logic.start?.bind(logic)
+  if (start) logic.start = (snapshot, scope, options) => {
+    if (options?.restored) check(scope)
+    return start(snapshot, scope, options)
+  }
+  const provide = logic.provide.bind(logic)
+  logic.provide = sources => $withEffectHost(provide(sources))
+  return logic
+}
 
 function $background<R>(effect: void | $Effect.Effect<void, never, R>) {
   return effect ?? $Effect.void

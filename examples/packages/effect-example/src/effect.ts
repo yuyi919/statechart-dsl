@@ -1,4 +1,4 @@
-import { types as $types, type AnyActorRef as $Self } from "xstate"
+import { types as $types, type AnyActorRef as $Self, type AnyStateMachine as $Machine } from "xstate"
 import {
   setupEffect as $setup,
   createEffectLogic as $createEffectLogic,
@@ -12,6 +12,29 @@ import { Standby as $service$Standby } from "@stateclause/effect-services"
 export { $service$Standby as Standby }
 import { Audit as $service$Audit } from "@stateclause/effect-services"
 export { $service$Audit as Audit }
+
+// XState beta.14 gives a local root a single address segment. The Effect host
+// uses pure transitions (no address) and can run local children (nested addresses).
+function $withEffectHost<T extends $Machine>(logic: T): T {
+  const check = (scope: object | undefined) => {
+    if (scope && "address" in scope && typeof scope.address === "string" && !scope.address.includes("/")) {
+      throw new globalThis.TypeError(logic.id + " requires createEffectActor from @xstate/effect")
+    }
+  }
+  const initialize = logic.initialTransition.bind(logic)
+  logic.initialTransition = (input, scope) => {
+    check(scope)
+    return initialize(input, scope)
+  }
+  const start = logic.start?.bind(logic)
+  if (start) logic.start = (snapshot, scope, options) => {
+    if (options?.restored) check(scope)
+    return start(snapshot, scope, options)
+  }
+  const provide = logic.provide.bind(logic)
+  logic.provide = sources => $withEffectHost(provide(sources))
+  return logic
+}
 
 function $background<R>(effect: void | $Effect.Effect<void, never, R>) {
   return effect ?? $Effect.void
@@ -176,7 +199,9 @@ export function implementPaymentFlowEffect<
       }
     },
   })
-  const logic = /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configPaymentFlow(impl))
+  const logic = /*#__PURE__*/ $withEffectHost(
+    /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configPaymentFlow(impl))
+  )
   return $register<typeof logic, [$action$record, $actor$charge]>(logic)
 }
 
@@ -395,7 +420,9 @@ export function implementCheckoutEffect<
       }
     },
   })
-  return /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configCheckout(impl))
+  return /*#__PURE__*/ $withEffectHost(
+    /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configCheckout(impl))
+  )
 }
 
 type $LookupImplementations<$actor$query extends $Scope.Scope | $ActorScope = never> = {
@@ -474,5 +501,7 @@ export function implementLookupEffect<$actor$query extends $Scope.Scope | $Actor
       output: /*#__PURE__*/ $types<Result<Option<string>, Timeout>>()
     },
   })
-  return /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configLookup(impl))
+  return /*#__PURE__*/ $withEffectHost(
+    /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configLookup(impl))
+  )
 }

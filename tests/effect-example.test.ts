@@ -13,6 +13,12 @@ test("workspace root and rules stay pure through shared JS and declaration chunk
   checkClosure(pkg, manifest.exports["./rules"], false)
 })
 
+test("Effect roots reject the plain XState host before invocation, including restored actors", () => {
+  execFileSync(process.execPath, ["examples/packages/effect-consumer/src/host-check.ts"], {
+    timeout: 15000,
+  })
+}, 20000)
+
 test("the Node consumer exercises the built Effect package", () => {
   const output = execFileSync(
     process.execPath,

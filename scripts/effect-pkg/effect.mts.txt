@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { setImmediate } from "node:timers/promises"
+import { createActor, toPromise } from "xstate"
 import { Cause, Effect, Exit } from "effect"
 import { createEffectActor, EffectFailure, join, send, type RequirementsFrom } from "@xstate/effect"
 import { Gateway, Standby, Audit } from "@example/services"
@@ -53,6 +54,14 @@ const backup = implementPaymentFlowEffect({
 const children = { primary, backup }
 const audit = { log: () => Audit.use((write) => write()) }
 const checkout = implementCheckoutEffect({ actions: audit, children })
+const wrongHost = createActor(checkout)
+const outcome = toPromise(wrongHost)
+wrongHost.start()
+if (wrongHost.getSnapshot().status === "active") wrongHost.send({ type: "PAY" })
+await assert.rejects(outcome, { name: "TypeError", message: /Checkout.*createEffectActor/ })
+assert.equal(wrongHost.getSnapshot().status, "error")
+assert.equal(errors.length, 0)
+
 const silent = implementCheckoutEffect({ actions: { log() {} }, children })
 const pure = implementPaymentFlow({ actions, actors: { charge: async (id) => id } })
 assert.throws(() => {

@@ -475,7 +475,8 @@ function emitMachine(
     ${delays.length ? "delays: impl.delays,\n    " : ""}${sources.length ? `actors: { ${sources.join(", ")} },` : ""}
     ${contracts.setup ? contracts.setup + "\n    " : ""}schemas: { ${schemas.join(", ")} },
   })`
-  const logic = `/*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $config${name}(impl))`
+  const raw = `/*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $config${name}(impl))`
+  const logic = effect ? `/*#__PURE__*/ $withEffectHost(${raw})` : raw
   const result =
     isChild && effect
       ? `const logic = ${logic}

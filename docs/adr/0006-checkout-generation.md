@@ -21,7 +21,7 @@ TASK-21 的手写 IR 优先使用共享配置工厂，保留双 emit 作为备�
 
 选共享工厂。两个目标可在同一处断点检查 PAY 分支，展开后的 JS 少 1500 字节，代价是声明多 76 字节、压缩包多 101 字节。双 emit 便于直接跟踪各自入口。这些位置只对应生成的 JS，尚未验证到 `.sc` 的源码映射。结论限于这组 IR，不改变语法或默认目标。
 
-跨目标混用的静态限制仅覆盖父子机组合。宿主须为 Pure 选择 `createActor`，为 Effect 选择 `createEffectActor`。上游类型允许反向搭配，实测用 `createActor` 启动 Effect Checkout 会在运行时失败。缺服务的类型错误出现在将 `Effect.scoped(createEffectActor(checkout, { input }))` 交给 `Effect.runPromise` 时。
+跨目标混用的静态限制仅覆盖父子机组合。宿主须为 Pure 选择 `createActor`，为 Effect 选择 `createEffectActor`。上游类型允许反向搭配。[ADR 0018](0018-effect-actor-host.md) 补充了误用 `createActor` 时可能得到正常业务结果的反例与根机启动检查。缺服务的类型错误出现在将 `Effect.scoped(createEffectActor(checkout, { input }))` 交给 `Effect.runPromise` 时。
 
 ## 可重复证据
 

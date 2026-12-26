@@ -98,6 +98,8 @@ Map every service in `requires` exactly once under `services`. Each entry needs 
 
 The last two entries are added by `--effect`. For this mode expect `src/index.ts`, `src/effect.ts`, `src/rules.ts` and shared private `src/core.ts`. All dependencies must resolve to build it. Consumers of the built root or rules entry can omit Effect and service packages. Use the generated manifest for exact versions.
 
+Always start an Effect root with `createEffectActor` inside `Effect.scoped` and await `join`. TypeScript may accept `createActor` here. A startup error mentioning `createEffectActor` means the host is miswired. Older generated packages could even return a business timeout without running the query.
+
 For a concrete binding, let the host package export `Gateway` as an Effect `Context.Service` whose service is `(id: string) => Effect.Effect<string>`. With the dual package built and installed, provide a test implementation when starting the parent. The child's `ship` operation reads that implementation through `Shipping`.
 
 ```ts
