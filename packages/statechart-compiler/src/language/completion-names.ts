@@ -181,7 +181,7 @@ function dotted(ctx: CompletionContext, machine: Machine, documents: LangiumDocu
     return
   }
   const range =
-    tail && tail.offset <= offset
+    tail && tail.text !== "." && tail.offset <= offset
       ? { tokenOffset: tail.offset, tokenEndOffset: tail.end }
       : { tokenOffset: offset, tokenEndOffset: offset }
   const root = head.text

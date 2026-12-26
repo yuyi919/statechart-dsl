@@ -149,6 +149,18 @@ machine Probe {
     primary,
     "machine PaymentFlow input { orderId: string } output: string",
   )
+  const member = at(checkout, "primary: PaymentFlow(orderId: ctx.^orderId")
+  for (const [target, label] of [
+    [primary, "PaymentFlow"],
+    [member, "orderId"],
+  ]) {
+    const position = target.range.start.translate(0, 2)
+    const { items } = await command("vscode.executeCompletionItemProvider", checkout.uri, position)
+    assert.ok(
+      items.some((item) => item.label === label),
+      "completion for " + label,
+    )
+  }
   await checkSymbol("CardPayment", child, primary, at(checkout, "backup: ^PaymentFlow"))
   await checkSymbol(
     "reference",

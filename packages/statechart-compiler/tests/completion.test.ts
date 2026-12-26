@@ -176,4 +176,19 @@ test("advertises the dot trigger and keeps insert/replace edits inside the membe
   expect(doc.textDocument.getText(edit.insert)).toBe("le")
   expect(doc.textDocument.getText(edit.replace)).toBe("letypo")
   expect(edit.newText).toBe("level")
+
+  // Parser recovery can attach a second dot as the "tail" of ctx.
+  const nested = "machine M { context { user: { id: string } } facts { x = ctx..id } }"
+  const broken = await parseHelper<Model>(Statechart)(nested)
+  const result = await Statechart.lsp.CompletionProvider!.getCompletion(broken, {
+    textDocument: { uri: broken.uri.toString() },
+    position: broken.textDocument.positionAt(nested.indexOf("..") + 1),
+  })
+  const member = result?.items.find((item) => item.label === "user")?.textEdit
+  assert(member && "insert" in member)
+  for (const range of [member.insert, member.replace]) {
+    expect(TextDocument.applyEdits(broken.textDocument, [{ range, newText: member.newText }])).toBe(
+      nested.replace("..", ".user."),
+    )
+  }
 })

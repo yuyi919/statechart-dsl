@@ -1,4 +1,11 @@
-import { CstUtils, DocumentState, GrammarUtils, UriUtils, type LangiumDocument } from "langium"
+import {
+  AstUtils,
+  CstUtils,
+  DocumentState,
+  GrammarUtils,
+  UriUtils,
+  type LangiumDocument,
+} from "langium"
 import type { CodeActionProvider, LangiumServices, LangiumSharedServices } from "langium/lsp"
 import type {
   CancellationToken,
@@ -9,7 +16,8 @@ import type {
   TextEdit,
 } from "vscode-languageserver"
 import { errorBindingCode, errorBindingFixes } from "./error-binding.js"
-import { isActorDecl, isConstructorPattern, isRulesetDecl } from "./generated/ast.js"
+import { isActorDecl, isConstructorPattern, isModel, isRulesetDecl } from "./generated/ast.js"
+import { getModuleSymbols } from "./module-symbols.js"
 import { missingSeparator } from "./statechart-document-validator.js"
 import { legacyFailureCode } from "./statechart-validator.js"
 
@@ -52,8 +60,25 @@ export class StatechartCodeActions implements CodeActionProvider {
     )
       return []
 
+    const { TextDocuments } = this.services.shared.workspace
+    const module =
+      isModel(value) && context.diagnostics.some((d) => d.code === errorBindingCode)
+        ? getModuleSymbols(value)
+        : undefined
     const current = () => {
-      const live = this.services.shared.workspace.TextDocuments.get(doc.uri)
+      // An unsaved sibling may have lost or changed an error declaration
+      // before the builder has caught up. Check again after async preview.
+      for (const model of module?.models ?? []) {
+        const sibling = AstUtils.getDocument(model)
+        const buffer = TextDocuments.get(sibling.uri)
+        if (
+          getModuleSymbols(model) !== module ||
+          sibling.parseResult.value !== model ||
+          (buffer && buffer.getText() !== model.$cstNode?.root.fullText)
+        )
+          return false
+      }
+      const live = TextDocuments.get(doc.uri)
       return (
         doc.state === DocumentState.Validated &&
         doc.parseResult.value === value &&

@@ -6,8 +6,10 @@ import { createStatechartServices } from "./statechart-module.js"
 
 const connection = createConnection(ProposedFeatures.all)
 const { shared } = createStatechartServices({ connection, ...NodeFileSystem })
-// Cross-file signatures and tokens read the same module snapshot as rename.
+// All cross-file editor features need the same module snapshot as rename.
 startLanguageServer(shared, {
+  CompletionProvider: WorkspaceState.IndexedReferences,
+  DefinitionProvider: WorkspaceState.IndexedReferences,
   SemanticTokenProvider: WorkspaceState.IndexedReferences,
   HoverProvider: WorkspaceState.IndexedReferences,
 })

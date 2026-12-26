@@ -333,16 +333,25 @@ test("adding and removing a sibling export revalidates consumers even without a 
   await DocumentBuilder.update([types], [])
   expect(issues(doc).map((d) => d.severity)).toEqual([1])
   const stale = issues(doc)[0]!
-  writeFileSync(types.fsPath, "error Timeout(code: number)")
-  await DocumentBuilder.update([types], [])
-  expect(issues(doc)).toEqual([])
-  expect(
-    await Statechart.lsp.CodeActionProvider!.getCodeActions(doc, {
+  const request = () =>
+    Statechart.lsp.CodeActionProvider!.getCodeActions(doc, {
       textDocument: { uri: main.toString() },
       range: stale.range,
       context: { diagnostics: [stale] },
-    }),
-  ).toEqual([])
+    })
+  expect(await request()).toHaveLength(2)
+  // An update can reach TextDocuments before its module is re-indexed.
+  const pending = request()
+  shared.workspace.TextDocuments.set(
+    TextDocument.create(types.toString(), "statechart", 2, "error Changed"),
+  )
+  expect(await pending).toEqual([])
+  expect(await request()).toEqual([])
+  shared.workspace.TextDocuments.delete(types)
+  writeFileSync(types.fsPath, "error Timeout(code: number)")
+  await DocumentBuilder.update([types], [])
+  expect(issues(doc)).toEqual([])
+  expect(await request()).toEqual([])
   writeFileSync(types.fsPath, "error Timeout")
   await DocumentBuilder.update([types], [])
   expect(issues(doc).map((d) => d.severity)).toEqual([1])
