@@ -163,7 +163,15 @@ export class StatechartSemanticTokenProvider extends AbstractSemanticTokenProvid
       case "Param":
         if (node.$containerProperty === "refinements")
           return mark(tokens(node, "name")[0], T.property)
-        return name(T.parameter)
+        // These constructor parameters become named fields on the payload.
+        switch (node.$container.$type) {
+          case "VariantDecl":
+          case "ErrorDecl":
+          case "EventDecl":
+            return name(T.property)
+          default:
+            return name(T.parameter)
+        }
       case "ChildInput":
         return mark(tokens(node, "name")[0], T.parameter)
       case "NamedPatternArg":

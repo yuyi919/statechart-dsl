@@ -34,7 +34,7 @@ pnpm run verify
 | `examples/packages/werewolf/dist/`                                                                     | 修改[五机模型](examples/models/werewolf)或[宿主](examples/packages/werewolf/src)，运行 `pnpm run example:werewolf`。生成的双入口与回放产物均不提交                                                              |
 | `backlog/**/*.md`                                                                                      | 仅通过 [Backlog CLI](AGENTS.md#记录放在哪里) 的 `draft create`、`draft edit`、`task create`、`task edit` 等命令写入，用 `view` 回读。构建不会刷新这些记录                                                       |
 
-生成任务先由 Langium 校验文法。产物使用 `production` 模式，避免解析器的调试日志混入 CLI JSON 或语言服务协议。随后[扩展脚本](packages/statechart-compiler/scripts/extend-textmate.mjs)为 TextMate 补上数字与四则运算符，注释优先于除号。VS Code 扩展打包时复制这份语法。
+生成任务先由 Langium 校验文法。产物使用 `production` 模式，避免解析器的调试日志混入 CLI JSON 或语言服务协议。随后[扩展脚本](packages/statechart-compiler/scripts/extend-textmate.mjs)为 TextMate 补上名称、字段、数字与四则运算符，注释优先于除号。VS Code 扩展打包时复制这份语法。[分词测试](packages/statechart-compiler/tests/textmate.test.ts)用仅开发期的 `vscode-textmate/wasm` 核对仓内和导出 Skill 示例，主题改动还需[桌面验收](docs/VSCODE.md)。
 
 两个示例包的源码、清单、构建配置和 `.stateclause.json` 均由 `emit-pkg` 与 `vp pack` 管理。摘要冲突时按[旧目录升级说明](docs/EMIT-PKG.md#默认排版与旧目录升级)处理。
 

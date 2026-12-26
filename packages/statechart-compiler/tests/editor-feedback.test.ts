@@ -195,6 +195,43 @@ machine count {
   await hover("Tone.^max", "max", "Tone.max")
 })
 
+test("payload fields keep their role from declaration through reads and named patterns", async () => {
+  const { highlight } = await open(`
+    type Item = { price: number, memo?: string }
+    error Refused(reason: string)
+    data Stage { empty Ready(item: Item) count }
+    machine Desk {
+      context { stage: Stage = Stage.empty }
+      events { SHOW(pick: Stage) }
+      actions { display(text: string) }
+      ruleset selected -> Stage { _ => event.pick }
+      initial Open
+      state Open {
+        on SHOW -> match selected {
+          Stage.Ready(item: row) where row.price > 0 => Done assign { stage = Stage.count }
+          _ => Open
+        }
+      }
+      final Done
+    }`)
+  const { has } = await highlight()
+  has("type ^Item", "Item", "type", "declaration")
+  has("^memo?:", "memo", "property", "declaration")
+  has("Refused(^reason", "reason", "property", "declaration")
+  has("data ^Stage", "Stage", "enum", "declaration")
+  has("{ ^empty", "empty", "enumMember", "declaration")
+  has("^Ready(item: Item)", "Ready", "enumMember", "declaration")
+  has("Item) ^count", "count", "enumMember", "declaration")
+  has("Ready(^item: Item)", "item", "property", "declaration")
+  has("machine ^Desk", "Desk", "class", "declaration")
+  has("SHOW(^pick", "pick", "property", "declaration")
+  has("display(^text", "text", "parameter", "declaration")
+  has("event.^pick", "pick", "property")
+  has("Stage.Ready(^item", "item", "property")
+  has("row.^price", "price", "property")
+  has("Stage.^count", "count", "enumMember")
+})
+
 test("groups, path tails and parameter fields use exact UTF-16 ranges", async () => {
   const { highlight, hover } = await open(
     `data Currency { Euro(amount: number) }

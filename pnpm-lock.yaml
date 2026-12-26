@@ -478,6 +478,9 @@ importers:
       langium-cli:
         specifier: 'catalog:'
         version: 4.5.0
+      vscode-textmate:
+        specifier: 9.4.1
+        version: 9.4.1
       xstate:
         specifier: 'catalog:'
         version: 6.0.0-beta.14
@@ -2560,6 +2563,9 @@ packages:
     resolution: {integrity: sha512-H9kpIzliLfhF+zWpixEQErHqcLzu2dC4iWL4Wdvls0WVWRfsEABntsAInZvJ8eikmftjIeQiASWgR9Gt/2eGuQ==}
     hasBin: true
 
+  vscode-textmate@9.4.1:
+    resolution: {integrity: sha512-E783VjU3LhOf9CPCZno+lL/zLtLJzFCBaCXobHiOW1Z6PdWeW0RQy3StXtuEUWyklSbXj2e623EOe7utDmQGOg==}
+
   vscode-uri@3.2.0:
     resolution: {integrity: sha512-m2gXo3bn0G1kT9InzMf07fTbqMbGtyckj3bH5ktLO+1Ssv+yiATZ4dhwaQv9UZWxJh6E9IFGnQyjgWVDWVBDrg==}
 
@@ -4345,6 +4351,8 @@ snapshots:
   vscode-languageserver@11.0.2:
     dependencies:
       vscode-languageserver-protocol: 3.18.7
+
+  vscode-textmate@9.4.1: {}
 
   vscode-uri@3.2.0: {}
 

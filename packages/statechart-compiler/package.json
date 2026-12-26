@@ -33,6 +33,7 @@
   "devDependencies": {
     "langium-ai-tools": "catalog:",
     "langium-cli": "catalog:",
+    "vscode-textmate": "9.4.1",
     "xstate": "catalog:",
     "yaml": "catalog:"
   }

@@ -4,7 +4,8 @@
 
 ## 高亮、悬停与补全
 
-- TextMate 处理注释、字面量、标点和语法关键字。语义高亮按符号角色覆盖名称。比如 `strategy count` 中的 `count` 是策略词，`guards { count }` 中则是函数声明。具体颜色由主题决定，必要时启用 `editor.semanticHighlighting.enabled`。
+- 打开文件时，TextMate 先标出类型、`data` 及其变体、机器、字段和常见路径。语言服务就绪后，按符号区分 `type`、`enum`、`enumMember`、`class` 和 `property`。例如 `Stage.Ready` 是类型与变体，`ctx.order.amount` 的后两段都是字段。变体、事件和错误的载荷字段在声明和读取处使用相同的属性样式。
+- 颜色跟随主题。扩展为 `statechart` 的属性优先使用 TypeScript 对象字段的 TextMate 作用域，不改其他语言。可在 `editor.semanticTokenColorCustomizations.rules` 下用 `property:statechart` 等选择器单独调整。若主题默认关闭语义高亮，可在 `[statechart]` 下设 `editor.semanticHighlighting.enabled` 为 `true`。保持关闭时，词法规则无法可靠区分 `stage.open` 这样的变体引用与普通成员访问，也无法解析跨文件符号。
 - 悬停可查看声明签名和已有文档注释。`Flow.Pending`、`ctx.order.amount`、`Payment.Paid` 按光标所在段解析。同目录子机可直接查看输入和输出。未解析或有歧义的引用可能没有提示。
 - 输入 `ctx.`、`event.`、`facts.` 或 `input.` 获取当前槽位可用的首层成员。多事件转移只建议共同字段和 `type`。规则中则列出可能的事件字段，仍需按触发事件检查可用性。`context` 是声明关键字，读上下文字段用 `ctx.`。
 - 在类型、子机、`requires` 或命名延迟位置按 Ctrl+Space 获取可见名称。写模式时先输入类型前缀，例如 `Option.` 可选 `Some` 或 `None`。暂未推断无前缀的分支变体，也未提供任意深度的路径补全或文档格式化。
@@ -76,6 +77,7 @@ ls "$tmp/package/templates/packages/extension"
 
 ## 宿主行为
 
+- [分词回归](../packages/statechart-compiler/tests/textmate.test.ts)通过 `vscode-textmate/wasm` 对照示例语法树检查名称范围。桌面探针对照 2026 深浅主题和 Dark+、Light+，检查类型、变体、机器和字段的词法作用域与实际主题样式，再验证各段语义标记。
 - 在包含旧子句的文件中，TextMate 将 `fails` 标为关键字。语义高亮将同名 Actor 标为函数声明，将旧子句 `failure` 标为弃用关键字。实测在未保存文本中分别应用两种迁移修复，确认诊断消失、磁盘文件不变。测试调用 VS Code 内部的 `_workbench.captureSyntaxTokens`，升级宿主时应核对该命令。
 - 对探针中的 `on GO`，跳转返回事件声明，引用两处、重命名两处、文档符号两项、补全一项。悬停显示 `event GO`，范围只覆盖 `GO`。另核对子机和上下文字段的补全，以及 `PaymentFlow` 的两处调用、子机输入、跨文件类型、同名变体与字段。在未保存的缓冲区中应用重命名后，分别核对 `Flow.Accepted` 和根状态 `Accepted` 的定义。
 - 同时打开 checkout.sc 和 payment.sc，等待符号返回，再在未保存的 payment.sc 中改名 PaymentFlow，验证 checkout.sc 报错并在撤销后清除。第二个根目录包含空格和中文，测试新增类型、未保存改名、撤销并关闭、移至其他根、移回和删除。切换为纯文本会触发文档关闭并清理诊断。关闭标签页时编辑器可能暂时保留缓冲区。

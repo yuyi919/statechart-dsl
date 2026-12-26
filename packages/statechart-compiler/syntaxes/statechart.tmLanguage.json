@@ -7,6 +7,9 @@
       "include": "#comments"
     },
     {
+      "include": "#names"
+    },
+    {
       "name": "keyword.control.statechart",
       "match": "\\b(internalEvents|parallel|requires|services|strategy|actions|collect|context|emitted|history|initial|machine|newtype|onError|reenter|ruleset|shallow|timeout|actors|assign|choice|delays|events|guards|invoke|onDone|output|region|after|count|entry|error|facts|fails|false|final|first|input|match|raise|state|where|data|deep|emit|exit|null|tags|true|type|and|max|not|sum|is|on|or)\\b"
     },
@@ -72,6 +75,234 @@
     "string-character-escape": {
       "name": "constant.character.escape.statechart",
       "match": "\\\\(x[0-9A-Fa-f]{2}|u[0-9A-Fa-f]{4}|u\\{[0-9A-Fa-f]+\\}|[0-2][0-7]{0,2}|3[0-6][0-7]?|37[0-7]?|[4-7][0-7]?|.|$)"
+    },
+    "braces": {
+      "begin": "\\{",
+      "end": "\\}|(?=\\bmachine\\b)",
+      "patterns": [
+        {
+          "include": "#braces"
+        },
+        {
+          "include": "#parens"
+        },
+        {
+          "name": "variable.other.statechart",
+          "match": "\\berror\\b(?!\\s*[?:.])"
+        },
+        {
+          "include": "$self"
+        }
+      ]
+    },
+    "parens": {
+      "begin": "\\(",
+      "end": "\\)|(?=\\b(?:machine|data|newtype|type)\\b)",
+      "patterns": [
+        {
+          "include": "#braces"
+        },
+        {
+          "include": "#parens"
+        },
+        {
+          "name": "variable.other.statechart",
+          "match": "\\berror\\b(?!\\s*[?:.])"
+        },
+        {
+          "include": "$self"
+        }
+      ]
+    },
+    "names": {
+      "patterns": [
+        {
+          "begin": "\\bdata\\b",
+          "beginCaptures": {
+            "0": {
+              "name": "keyword.control.statechart"
+            }
+          },
+          "end": "\\}|(?=\\b(?:machine|data|newtype|type)\\b)",
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "begin": "\\{",
+              "end": "(?=\\})|(?=\\b(?:machine|data|newtype|type)\\b)",
+              "patterns": [
+                {
+                  "include": "#comments"
+                },
+                {
+                  "include": "#parens"
+                },
+                {
+                  "name": "variable.other.enummember.statechart",
+                  "match": "\\b[A-Za-z_][A-Za-z_0-9]*\\b"
+                }
+              ]
+            },
+            {
+              "name": "entity.name.type.enum.statechart",
+              "match": "\\b[A-Za-z_][A-Za-z_0-9]*\\b"
+            }
+          ]
+        },
+        {
+          "begin": "\\bmachine\\b",
+          "beginCaptures": {
+            "0": {
+              "name": "keyword.control.statechart"
+            }
+          },
+          "end": "\\}|(?=\\bmachine\\b)",
+          "patterns": [
+            {
+              "include": "#comments"
+            },
+            {
+              "begin": "\\{",
+              "end": "(?=\\})|(?=\\bmachine\\b)",
+              "patterns": [
+                {
+                  "name": "keyword.control.statechart",
+                  "match": "\\boutput(?=\\s*:)"
+                },
+                {
+                  "include": "#braces"
+                },
+                {
+                  "include": "#parens"
+                },
+                {
+                  "include": "$self"
+                }
+              ]
+            },
+            {
+              "name": "entity.name.type.class.statechart",
+              "match": "\\b[A-Za-z_][A-Za-z_0-9]*\\b"
+            }
+          ]
+        },
+        {
+          "begin": "\\b(?:type|newtype)\\b",
+          "beginCaptures": {
+            "0": {
+              "name": "keyword.control.statechart"
+            }
+          },
+          "end": "([A-Za-z_][A-Za-z_0-9]*)\\b(?:\\s*=\\s*(?!true\\b|false\\b|null\\b)([A-Za-z_][A-Za-z_0-9]*)\\b(?!\\s*\\.))?|(?=[^\\s/])",
+          "endCaptures": {
+            "1": {
+              "name": "entity.name.type.alias.statechart"
+            },
+            "2": {
+              "name": "entity.name.type.statechart"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            }
+          ]
+        },
+        {
+          "name": "variable.object.property.statechart",
+          "match": "\\b[A-Za-z_][A-Za-z_0-9]*(?=\\s*\\??\\s*:)"
+        },
+        {
+          "begin": "\\b(assign|facts)\\s*\\{",
+          "beginCaptures": {
+            "1": {
+              "name": "keyword.control.statechart"
+            }
+          },
+          "end": "\\}|(?=\\bmachine\\b)",
+          "patterns": [
+            {
+              "name": "variable.object.property.statechart",
+              "match": "\\b[A-Za-z_][A-Za-z_0-9]*(?=\\s*=(?![=>]))"
+            },
+            {
+              "include": "#braces"
+            },
+            {
+              "include": "#parens"
+            },
+            {
+              "name": "variable.other.statechart",
+              "match": "\\berror\\b(?!\\s*[?:.])"
+            },
+            {
+              "include": "$self"
+            }
+          ]
+        },
+        {
+          "begin": "\\b(?:error)\\b",
+          "beginCaptures": {
+            "0": {
+              "name": "keyword.control.statechart"
+            }
+          },
+          "end": "([A-Za-z_][A-Za-z_0-9]*)\\b(?:\\s*=\\s*(?!true\\b|false\\b|null\\b)([A-Za-z_][A-Za-z_0-9]*)\\b(?!\\s*\\.))?|(?=[^\\s/])",
+          "endCaptures": {
+            "1": {
+              "name": "entity.name.type.statechart"
+            },
+            "2": {
+              "name": "entity.name.type.statechart"
+            }
+          },
+          "patterns": [
+            {
+              "include": "#comments"
+            }
+          ]
+        },
+        {
+          "match": "\\b([A-Z][A-Za-z_0-9]*)\\s*\\.\\s*([A-Za-z_][A-Za-z_0-9]*)\\b",
+          "captures": {
+            "1": {
+              "name": "entity.name.type.enum.statechart"
+            },
+            "2": {
+              "name": "variable.other.enummember.statechart"
+            }
+          }
+        },
+        {
+          "name": "variable.language.statechart",
+          "match": "\\b(?:ctx|context|event|facts|input)(?=\\s*\\.)"
+        },
+        {
+          "match": "\\.\\s*([A-Za-z_][A-Za-z_0-9]*)\\b",
+          "captures": {
+            "1": {
+              "name": "variable.object.property.statechart"
+            }
+          }
+        },
+        {
+          "match": ":\\s*(?!true\\b|false\\b|null\\b)([A-Za-z_][A-Za-z_0-9]*)\\b(?!\\s*\\.)",
+          "captures": {
+            "1": {
+              "name": "entity.name.type.statechart"
+            }
+          }
+        },
+        {
+          "match": "[<,]\\s*(?!true\\b|false\\b|null\\b)([A-Za-z_][A-Za-z_0-9]*)\\b(?!\\s*\\.)(?=\\s*[<,>\\[])",
+          "captures": {
+            "1": {
+              "name": "entity.name.type.statechart"
+            }
+          }
+        }
+      ]
     }
   }
 }

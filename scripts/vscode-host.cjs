@@ -42,6 +42,10 @@ async function run() {
   }
   const ext = vscode.extensions.getExtension("stateclause.stateclause")
   assert.ok(ext)
+  const property = ext.packageJSON.contributes.semanticTokenScopes.find(
+    (entry) => entry.language === "statechart",
+  )
+  assert.equal(property?.scopes.property[0], "variable.object.property.statechart")
   assert.equal(
     ext.extensionPath.startsWith(path.join(__dirname, "..", "installed", "extensions") + path.sep),
     !dev,
@@ -339,7 +343,14 @@ async function checkSymbol(next, declaration, ...uses) {
 }
 
 function prepareSymbols() {
-  const declarations = `type Ticket = { price: number }
+  const declarations = `type Ticket = { price: number, memo?: string }
+newtype Code = string
+error Refused(reason: string)
+data Stage {
+  idle
+  Ready(item: { n: (number | null), note?: "data Fake { Wrong }" })
+  /* Hidden */ count
+}
 data Payment { Paid(ticket: Ticket) Denied }
 data Refund { Paid(ticket: Ticket) Denied }`
   const model = `machine Desk {
@@ -372,6 +383,41 @@ data Refund { Paid(ticket: Ticket) Denied }`
   }
 }
 
+async function checkNameHighlighting(types, desk) {
+  // Capture the lexical layer independently of LSP overrides, including on reload.
+  const declarations = await command("_workbench.captureSyntaxTokens", types.uri)
+  const uses = await command("_workbench.captureSyntaxTokens", desk.uri)
+  function expectScope(tokens, word, scope, count = 1) {
+    const matches = tokens.filter((t) => t.c === word && t.t.includes(scope + ".statechart"))
+    assert.equal(matches.length, count, word + " / " + scope)
+    return matches[0]
+  }
+  const alias = expectScope(declarations, "Ticket", "entity.name.type.alias")
+  expectScope(declarations, "Code", "entity.name.type.alias")
+  expectScope(declarations, "Refused", "entity.name.type")
+  const adt = expectScope(declarations, "Stage", "entity.name.type.enum")
+  const member = expectScope(declarations, "Ready", "variable.other.enummember")
+  const field = expectScope(declarations, "memo", "variable.object.property")
+  const machine = expectScope(uses, "Desk", "entity.name.type.class")
+  for (const tag of ["idle", "count"]) expectScope(declarations, tag, "variable.other.enummember")
+  for (const tag of ["Paid", "Denied"])
+    expectScope(declarations, tag, "variable.other.enummember", 2)
+  for (const key of ["item", "n", "note", "reason"])
+    expectScope(declarations, key, "variable.object.property")
+  assert.ok(
+    !declarations.some(
+      (t) => ["Fake", "Wrong", "Hidden"].includes(t.c) && t.t.includes("variable."),
+    ),
+  )
+  expectScope(uses, "Paid", "variable.other.enummember", 3)
+  expectScope(uses, "price", "variable.object.property", 6)
+  for (const theme of ["2026-dark", "2026-light", "dark_plus", "light_plus"]) {
+    for (const token of [alias, adt, member, field, machine]) {
+      assert.ok(token.r[theme] && !token.r[theme].startsWith("default:"), theme + " " + token.c)
+    }
+  }
+}
+
 async function checkSymbols() {
   // Force both modules into the index, with identical names and files in each root.
   async function load(root, name) {
@@ -389,7 +435,21 @@ async function checkSymbols() {
   await load("独立 目录", "desk.sc")
   const types = await load("checkout", "types.sc")
   const desk = await load("checkout", "desk.sc")
+  await checkNameHighlighting(types, desk)
+  await checkSemanticTokens(types, [
+    ["type ^Ticket", "type", "declaration"],
+    ["^memo?:", "property", "declaration"],
+    ["data ^Stage", "enum", "declaration"],
+    ["  ^idle", "enumMember", "declaration"],
+    ["^Ready(item:", "enumMember", "declaration"],
+    ["Ready(^item:", "property", "declaration"],
+    ["*/ ^count", "enumMember", "declaration"],
+  ])
   await checkSemanticTokens(desk, [
+    ["machine ^Desk", "class", "declaration"],
+    ["SUBMIT(^ticket:", "property", "declaration"],
+    ["event.ticket.^price", "property"],
+    ["assign { ^price", "property"],
     ["=> ^Flow.Pending", "namespace"],
     ["=> Flow.^Pending", "namespace"],
     ["=> ^Payment.Paid", "enum"],
