@@ -11,6 +11,12 @@ node examples/packages/werewolf/demo.mjs --seq 20 --judge
 node --disallow-code-generation-from-strings --test examples/packages/werewolf/test/game.test.mjs
 ```
 
+要检查座号与角色的排列无关性，可在常规测试之外按需运行以下命令。它对猎人被刀、一狼中毒、猎人改射另一狼的场景遍历 7! 种槽位分配。每局对照 Pure 与 Effect，并逐个事件前缀检查公屏、七个座位和法官复盘。
+
+```sh
+node --disallow-code-generation-from-strings examples/packages/werewolf/test/game.test.mjs --all-deals
+```
+
 演示固定 1、2 号为狼，3 号预言家，4 号女巫，5 号猎人，6、7 号平民。第一夜 6 号死亡，白天放逐 1 号。第二夜最后一名平民和最后一头狼同时死亡。第 25 条的法官轨迹中 `verdict#6` 命中平局，第 26 条 `GameEnded` 与主机的 `GameResult` 一致。可在[回放脚本](demo.mjs)更换指令或用 `shuffle()` 洗牌。更换座号后也要更改指令中的行动人和目标。
 
 ## 一次命令如何走完

@@ -342,3 +342,42 @@ await test("the referee owns the clock, serializes competing requests and freeze
     })
   }
 })
+
+if (process.argv.includes("--all-deals")) {
+  function* permutations(seats) {
+    if (!seats.length) yield []
+    for (const seat of seats) {
+      for (const rest of permutations(seats.filter((s) => s !== seat))) yield [seat, ...rest]
+    }
+  }
+
+  await test("hunter resolution and private views across all 7! role-slot assignments", async (t) => {
+    let deals = 0
+    let prefixes = 0
+    for (const [wolfA, wolfB, seer, witch, hunter, villageA, villageB] of permutations(
+      Object.values(fixed),
+    )) {
+      const deal = { wolfA, wolfB, seer, witch, hunter, villageA, villageB }
+      const log = await play(
+        [
+          night(Math.min(wolfA, wolfB), Move.Kill(hunter)),
+          night(seer, Move.Inspect(wolfB)),
+          night(witch, Move.Poison(wolfA)),
+          reject(fire(wolfA, hunter)),
+          fire(wolfB, hunter),
+        ],
+        "VillageWins",
+        deal,
+      )
+      assert.equal(log.length, 8)
+      assert.deepEqual(
+        publicView(log).alive,
+        [seer, witch, villageA, villageB].sort((a, b) => a - b),
+      )
+      deals++
+      prefixes += 2 * (log.length + 1)
+    }
+    assert.equal(deals, 5040)
+    t.diagnostic(`${deals} deals, ${prefixes} prefixes, ${prefixes * 7} player views`)
+  })
+}
