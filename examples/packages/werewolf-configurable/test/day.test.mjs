@@ -1,6 +1,22 @@
 import assert from "node:assert/strict"
 import { test } from "node:test"
-import { withDay, publicView } from "../dist/run/index.mjs"
+import { withGame, publicView } from "../dist/run/index.mjs"
+
+// Start with a real night. The second seat saves the third, preserving the roster.
+async function withDay(entry, seats, play) {
+  const [wolf, witch, victim] = seats.toSorted((a, b) => a - b)
+  const deal = seats.map((seat) => ({
+    seat,
+    role: "fixture",
+    faction: seat === wolf ? "wolf" : seat === witch ? "god" : "villager",
+    powers: seat === witch ? ["brew"] : [],
+  }))
+  return withGame(entry, deal, async (game) => {
+    assert.equal(await game.submit({ type: "KILL", day: 1, by: wolf, target: victim }), "Accepted")
+    assert.equal(await game.submit({ type: "SAVE", day: 1, by: witch }), "Accepted")
+    return play(game)
+  })
+}
 
 const seats = (n) => Array.from({ length: n }, (_, i) => i + 1)
 const vote = (by, target) => ({ type: "VOTE", by, target, day: 1 })
@@ -29,7 +45,10 @@ async function exercise(living, targets, exile) {
     assert.equal(await game.timeout(1, first), "Rejected")
     assert.equal(await game.timeout(1, second), "Accepted")
     for (const by of living.slice(2)) assert.equal(await game.submit(pass(by)), "Accepted")
-    const { speech, mic } = publicView(game.at())
+    const {
+      days: [{ speeches: speech }],
+      mic,
+    } = publicView(game.at())
     assert.deepEqual(
       speech.map((s) => s.by),
       living,
@@ -52,14 +71,15 @@ async function exercise(living, targets, exile) {
       if (i > 0) assert.equal(await game.submit(vote(by, targets[i] ?? null)), "Accepted")
     await reject(vote(first, third))
     const log = game.at()
-    const result = publicView(log)
+    const result = publicView(log).days[0]
     assert.equal(result.exile, exile)
     assert.deepEqual(
       result.votes,
       living.map((by, i) => ({ by, target: targets[i] ?? null })),
     )
+    const sealedAt = log.find((e) => e.event.type === "ExileSettled").seq
     for (let seq = 0; seq < log.length; seq++) {
-      assert.equal(publicView(game.at(seq)).votes.length, 0)
+      if (seq < sealedAt) assert.equal(publicView(game.at(seq)).days[0]?.votes.length ?? 0, 0)
       assert.equal(log[seq].seq, seq + 1)
     }
     return log
@@ -77,6 +97,6 @@ await test("invalid seats cannot start", async () => {
   for (const roster of [[], [2, 2], [0], [1.5]])
     await assert.rejects(
       withDay("pure", roster, async () => {}),
-      /Invalid roster/,
+      /Invalid roster|Missing faction/,
     )
 })

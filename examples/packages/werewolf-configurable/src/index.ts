@@ -1,137 +1,106 @@
 import { createEffectActor, sendAndAwait } from "@xstate/effect"
 import { Effect } from "effect"
-import { createActor, type EmittedFrom, type SendableEventFromLogic } from "xstate"
-import { implementTable, type Seat, type Tally } from "../dist/model/src/index.js"
+import { createActor } from "xstate"
+import { implementTable, type GameResult, type Player, type Seat } from "../dist/model/src/index.js"
 import { implementTableEffect } from "../dist/model/src/effect.js"
+import {
+  Board,
+  roster,
+  type Command,
+  type Emission,
+  type Entry,
+  type Event,
+  type Request,
+} from "./board.js"
 
-type Logic = ReturnType<typeof implementTable>
-type Event = SendableEventFromLogic<Logic>
-type Emission = EmittedFrom<Logic>
-export type Fact = Exclude<Emission, { type: "CommandRejected" }>
-export type Entry = Readonly<{ seq: number; event: Fact }>
-export type Command =
-  | Omit<Extract<Event, { type: "SPEAK" }>, "next">
-  | Omit<Extract<Event, { type: "PASS" }>, "next">
-  | Omit<Extract<Event, { type: "VOTE" }>, "tally">
-type Request = Command | Omit<Extract<Event, { type: "TIMEOUT" }>, "next">
+export { publicView, playerView, judgeAuditView, type PublicView } from "./views.js"
+export type { Command, Entry, Fact } from "./board.js"
+export type { Faction, GameResult, Player, Power, Seat } from "../dist/model/src/index.js"
+
 type Receipt = "Accepted" | "Rejected"
 export type Judge = {
   submit(command: Command): Promise<Receipt>
   timeout(day: number, by: Seat): Promise<Receipt>
   at(seq?: number): Entry[]
+  readonly result: GameResult | undefined
 }
 
-export function publicView(log: readonly Entry[]) {
-  const speech: Extract<Fact, { type: "SpeechRecorded" }>[] = []
-  const votes: { by: Seat; target: Seat | null }[] = []
-  let mic: Seat | null = null
-  let exile: Seat | null | undefined
-  for (const { event } of log) {
-    switch (event.type) {
-      case "SpeechStarted":
-        mic = event.firstSeat
-        break
-      case "SpeechRecorded":
-        speech.push(event)
-        mic = event.next
-        break
-      case "VoteRecorded":
-        votes.push({ by: event.by, target: event.target })
-        break
-      case "ExileSettled":
-        exile = event.target
-        break
-    }
+function valid(command: Request) {
+  if (!Number.isSafeInteger(command.by) || !Number.isSafeInteger(command.day)) return false
+  switch (command.type) {
+    case "KILL":
+    case "INSPECT":
+    case "POISON":
+    case "FIRE":
+      return Number.isSafeInteger(command.target)
+    case "VOTE":
+      return command.target === null || Number.isSafeInteger(command.target)
+    case "SAVE":
+    case "SKIP":
+    case "HOLSTER":
+    case "SPEAK":
+    case "PASS":
+    case "TIMEOUT":
+      return true
+    default:
+      return false
   }
-  return { speech, mic, exile, votes: exile === undefined ? [] : votes }
-}
-
-// Include the candidate in the count without mutating the current ballot.
-function preview(
-  seats: readonly Seat[],
-  log: readonly Entry[],
-  by: Seat,
-  target: Seat | null,
-): Tally {
-  const voters = new Set<Seat>()
-  const counts = new Map<Seat, number>()
-  const count = (seat: Seat | null) => {
-    if (seat !== null) counts.set(seat, (counts.get(seat) ?? 0) + 1)
-  }
-  for (const { event } of log) {
-    if (event.type !== "VoteRecorded") continue
-    voters.add(event.by)
-    count(event.target)
-  }
-  count(target)
-  let peak = 0
-  let leader: Seat | null = null
-  let tied = false
-  for (const [seat, n] of counts) {
-    if (n > peak) {
-      peak = n
-      leader = seat
-      tied = false
-    } else if (n === peak) tied = true
-  }
-  return {
-    duplicate: voters.has(by),
-    targetAlive: target !== null && seats.includes(target),
-    remaining: seats.length - voters.size - 1,
-    leader,
-    tied,
-  }
-}
-
-function prepare(command: Request, seats: readonly Seat[], log: readonly Entry[]): Event {
-  const { type, day, by } = command
-  if (type === "VOTE") {
-    const target = command.target
-    return { type, day, by, target, tally: preview(seats, log, by, target) }
-  }
-  const next = seats.find((s) => s > by) ?? null
-  if (type === "SPEAK") {
-    return {
-      type,
-      day,
-      by,
-      next,
-      text: typeof command.text === "string" ? command.text.trim() : "",
-    }
-  }
-  return { type, day, by, next }
 }
 
 async function session<T>(
-  seats: Seat[],
+  board: Board,
+  players: Player[],
   listen: (handler: (event: Emission) => void) => { unsubscribe(): void },
-  dispatch: (event: Event) => Promise<boolean>,
+  dispatch: (event: Event) => Promise<GameResult | undefined>,
   use: (judge: Judge) => Promise<T>,
 ) {
   const entries: Entry[] = []
   const batch: Emission[] = []
   const subscription = listen((event) => batch.push(event))
   let closed = false
+  let result: GameResult | undefined
   let pending = Promise.resolve()
 
-  async function commit(event: Event): Promise<Receipt> {
-    closed = await dispatch(event)
-    if (batch.length === 1 && batch[0]?.type === "CommandRejected") {
-      batch.pop()
-      return "Rejected"
+  // Finish all private reports in the same command. No partially published log.
+  async function commit(initial: Event): Promise<Receipt> {
+    const staged: Entry[] = []
+    let input: Event | undefined = initial
+    while (input) {
+      const output = await dispatch(input)
+      input = undefined
+      if (!staged.length && batch.length === 1 && batch[0]?.type === "CommandRejected") {
+        batch.pop()
+        return "Rejected"
+      }
+      if (!batch.length) throw new Error("Missing receipt")
+      for (const event of batch.splice(0)) {
+        if (input || event.type === "CommandRejected") throw new Error("Invalid command batch")
+        if (event.type === "DawnRequested") {
+          input = {
+            type: "DAWN",
+            victim: board.saved ? null : board.knife,
+            poisons: [...board.poisons],
+          }
+        } else if (event.type === "CensusRequested") {
+          input = { type: "REPORT", census: board.census() }
+        } else {
+          staged.push({ seq: entries.length + staged.length + 1, event })
+          board.apply(event)
+        }
+      }
+      if (output !== undefined) result = output
     }
-    if (!batch.length) throw new Error("Missing receipt")
-    const records = batch.splice(0).map((fact, i) => {
-      if (fact.type === "CommandRejected") throw new Error("Mixed receipt")
-      return { seq: entries.length + i + 1, event: fact }
-    })
-    entries.push(...structuredClone(records))
+    entries.push(...staged)
     return "Accepted"
   }
-  function send(request: Request) {
-    const command = structuredClone(request)
+  function send(request: Request, clock = false) {
+    const command = { ...request }
+    // Take one copy before validation, including for untyped JS callers.
+    if (command.type === "TIMEOUT" && !clock) return Promise.resolve("Rejected" as const)
     const receipt = pending.then((): Promise<Receipt> | Receipt =>
-      closed ? "Rejected" : commit(prepare(command, seats, entries)),
+      closed || result !== undefined || !valid(command)
+        ? "Rejected"
+        : commit(board.prepare(command)),
     )
     pending = receipt.then(
       () => {},
@@ -142,54 +111,44 @@ async function session<T>(
     return receipt
   }
   try {
-    await commit({ type: "OPEN", seats, firstSeat: seats[0]! })
+    await commit({ type: "DEAL", players })
     return await use({
-      submit(command) {
-        switch (command.type) {
-          case "SPEAK":
-          case "PASS":
-          case "VOTE":
-            return send(command)
-          default:
-            return Promise.resolve("Rejected")
-        }
-      },
-      timeout: (day, by) => send({ type: "TIMEOUT", day, by }),
+      submit: (command) => send(command),
+      timeout: (day, by) => send({ type: "TIMEOUT", day, by }, true),
       at(seq = entries.length) {
         if (!Number.isInteger(seq) || seq < 0 || seq > entries.length)
           throw new RangeError("Invalid sequence")
         return structuredClone(entries.slice(0, seq))
       },
+      get result() {
+        return result
+      },
     })
   } finally {
-    await pending
     closed = true
+    await pending
     subscription.unsubscribe()
   }
 }
 
-export async function withDay<T>(
+export async function withGame<T>(
   target: "pure" | "effect",
-  living: readonly Seat[],
+  deal: readonly Player[],
   use: (judge: Judge) => Promise<T>,
 ) {
-  const seats = [...living].sort((a, b) => a - b)
-  if (
-    !seats.length ||
-    seats.some((s) => !Number.isSafeInteger(s) || s <= 0) ||
-    new Set(seats).size !== seats.length
-  )
-    throw new RangeError("Invalid roster")
-  const guards = { alive: (seat: Seat) => seats.includes(seat) }
+  const players = roster(deal)
+  const board = new Board()
+  const { guards } = board
   if (target === "pure") {
     const actor = createActor(implementTable({ guards })).start()
     try {
       return await session(
-        seats,
+        board,
+        players,
         (f) => actor.on("*", f),
         (event) => {
           actor.send(event)
-          return Promise.resolve(actor.getSnapshot().status === "done")
+          return Promise.resolve(actor.getSnapshot().output)
         },
         use,
       )
@@ -203,11 +162,12 @@ export async function withDay<T>(
         const actor = yield* createEffectActor(implementTableEffect({ guards }))
         return yield* Effect.promise(() =>
           session(
-            seats,
+            board,
+            players,
             (f) => actor.on("*", f),
             async (event) => {
               await Effect.runPromise(sendAndAwait(actor, event))
-              return actor.getSnapshot().status === "done"
+              return actor.getSnapshot().output
             },
             use,
           ),

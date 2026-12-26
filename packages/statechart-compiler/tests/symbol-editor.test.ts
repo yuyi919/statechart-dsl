@@ -121,6 +121,10 @@ test("child names include all same-directory invokes and exclude another checkou
   )
 })
 
+// These three cases each validate and preview several renames across all six
+// files. Allow for cold parser startup on shared CI workers.
+const werewolfTimeout = 15_000
+
 function werewolf() {
   const read = (name: string) =>
     readFileSync(new URL(`../../../examples/models/werewolf/${name}.sc`, import.meta.url), "utf8")
@@ -134,47 +138,59 @@ function werewolf() {
   }
 }
 
-test("WerewolfGame links both SpeechPhase invokes without renaming their alias", async () => {
-  const files = werewolf()
-  await check(
-    {
-      ...files,
-      speech: files.speech.replace("machine SpeechPhase", "machine «SpeechPhase»"),
-      game: files.game.replaceAll("speech: SpeechPhase", "speech: «SpeechPhase»"),
-    },
-    "SpeakingRound",
-    "NightPhase",
-  )
-})
+test(
+  "WerewolfGame links both SpeechPhase invokes without renaming their alias",
+  async () => {
+    const files = werewolf()
+    await check(
+      {
+        ...files,
+        speech: files.speech.replace("machine SpeechPhase", "machine «SpeechPhase»"),
+        game: files.game.replaceAll("speech: SpeechPhase", "speech: «SpeechPhase»"),
+      },
+      "SpeakingRound",
+      "NightPhase",
+    )
+  },
+  werewolfTimeout,
+)
 
-test("SpeechPhase input keys link both parent calls but not the same-named context field", async () => {
-  const files = werewolf()
-  await check(
-    {
-      ...files,
-      speech: files.speech
-        .replace("current:", "«current»:")
-        .replace("input.current", "input.«current»"),
-      game: files.game.replaceAll("current:", "«current»:"),
-    },
-    "speaker",
-    "by",
-  )
-})
+test(
+  "SpeechPhase input keys link both parent calls but not the same-named context field",
+  async () => {
+    const files = werewolf()
+    await check(
+      {
+        ...files,
+        speech: files.speech
+          .replace("current:", "«current»:")
+          .replace("input.current", "input.«current»"),
+        game: files.game.replaceAll("current:", "«current»:"),
+      },
+      "speaker",
+      "by",
+    )
+  },
+  werewolfTimeout,
+)
 
-test("SpeechReply.Next links the shared ADT, child constructors and parent matches", async () => {
-  const files = werewolf()
-  await check(
-    {
-      ...files,
-      types: files.types.replace("Next(", "«Next»("),
-      speech: files.speech.replaceAll("SpeechReply.Next", "SpeechReply.«Next»"),
-      game: files.game.replaceAll("SpeechReply.Next", "SpeechReply.«Next»"),
-    },
-    "Turn",
-    "Completed",
-  )
-})
+test(
+  "SpeechReply.Next links the shared ADT, child constructors and parent matches",
+  async () => {
+    const files = werewolf()
+    await check(
+      {
+        ...files,
+        types: files.types.replace("Next(", "«Next»("),
+        speech: files.speech.replaceAll("SpeechReply.Next", "SpeechReply.«Next»"),
+        game: files.game.replaceAll("SpeechReply.Next", "SpeechReply.«Next»"),
+      },
+      "Turn",
+      "Completed",
+    )
+  },
+  werewolfTimeout,
+)
 
 test("types include nested signatures, constructors and patterns but not a private homonym", async () => {
   await check(

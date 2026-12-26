@@ -59,7 +59,7 @@ examples:
     file: ../../examples/models/fog-harbor/fog-harbor.sc
     tags: [advanced, Option, Result, error, fails, count, choice, assign]
   - name: Configurable Werewolf
-    description: Share rejection policy across `on SPEAK | PASS | TIMEOUT` with short-circuit ruleset and host guards. The host supplies ordered seats and candidate tallies.
+    description: Share rejection policy across `on SPEAK | PASS | TIMEOUT` with short-circuit ruleset and host guards. One model handles configurable factions and powers. The host supplies ordered seats, candidate tallies and survivor counts.
     file: ../../examples/models/werewolf-configurable/table.sc
     tags: [advanced, guards, ruleset, events, emit]
   - name: Full Syntax Tour (Grammar Coverage Fixture)
