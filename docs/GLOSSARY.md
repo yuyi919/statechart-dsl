@@ -11,6 +11,11 @@
 | Emitted Event · 对外通知          | `emit` 向监听者发送的通知。它不会进入本机转移队列。                                                       |
 | OperationContract · 操作契约      | Actor 的参数、成功值、业务失败类型与可使用的服务。Promise 的拒绝值始终按 `unknown` 处理。                 |
 | Service · 服务                    | DSL 使用的逻辑服务名。Effect 入口引用宿主模块提供的服务值，`requires` 列出该操作可用的服务。              |
+| ADT · 代数数据类型                | `data` 声明一组具名变体。`Decision.Review("limit")` 的 `_adt` 是 `"Decision"`，`_tag` 是 `"Review"`。     |
+| Newtype · 名义包装类型            | `newtype UserId = string` 赋予包装值独立的类型身份。用 `UserId("u1")` 构造。                              |
+| Type Alias · 类型别名             | `type` 为已有类型或类型表达式取名。例如 `type Label = string` 仍接受普通字符串。                          |
+| Struct · 记录类型                 | `type Offer = { cents: number, memo?: string }` 按字段描述结构，`memo` 可省略。                           |
+| Union · 联合类型                  | `type Currency = "CNY" \| "USD"` 允许两种取值之一。`\|` 也能组合具名类型和其他类型表达式。                |
 | Option · 查询结果                 | `Option.Some(0)` 表示查到零，`Option.None` 表示查无结果。字段省略和显式 `null` 都不会自动产生 None。      |
 | Result · 业务结果                 | `Result.Ok(v)` 表示成功，`Result.Err(e)` 携带业务失败原因。Actor 成功交付任一值都走 `onDone`。            |
 | Nominal Error · 名义错误          | `error` 声明赋予错误独立的类型身份。两个包分别声明的 `Timeout` 即使字段相同也不能互换。                   |
@@ -25,4 +30,4 @@
 | Proof Path · 推导证明路径         | 成功推导的证明树。同一结论可直接命中物化事实，也可经规则和前提得出。                                      |
 | Base Evidence · 基础证据          | 按物化支持关系递归展开后的基础事实 ID。alice 的三条路径可共享同一个 ID。独立性和融合权重由宿主判断。      |
 
-机器数据示例见[机器输入与输出](DSL-SYNTAX.md#机器输入上下文赋值与终态输出)和[状态输入与约束](DSL-SYNTAX.md#状态输入与-typestate-约束)。推理术语参见[求值语义](SEMANTICS.md)和 [ADR 0004](adr/0004-rule-results-and-evidence.md)。
+类型与机器数据示例见[类型声明](DSL-SYNTAX.md#3-类型声明)、[机器输入与输出](DSL-SYNTAX.md#机器输入上下文赋值与终态输出)和[状态输入与约束](DSL-SYNTAX.md#状态输入与-typestate-约束)。推理术语参见[求值语义](SEMANTICS.md)和 [ADR 0004](adr/0004-rule-results-and-evidence.md)。

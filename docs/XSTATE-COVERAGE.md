@@ -27,7 +27,7 @@
 
 | 能力               | 状态 | 当前映射和限制                                                                                                                                                       | 核对入口                                                                      |
 | ------------------ | ---- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| 类型与上下文       | 部分 | `setup` 的 `schemas` 描述 context 和 events。每个 Actor 独立初始化。直接声明的 string、number、boolean 有默认值，允许 undefined 的联合和别名可省略，其余须提供默认值 | [生成目标测试](../packages/statechart-compiler/tests/generate-target.test.ts) |
+| 类型与上下文       | 部分 | `setup` 的 `schemas` 描述 context 和 events。每个 Actor 独立初始化。直接声明的 string、number、boolean 有默认值，允许 `undefined` 的 Union、别名可省略，其余须赋初值 | [生成目标测试](../packages/statechart-compiler/tests/generate-target.test.ts) |
 | 机器输入与输出     | 支持 | 机器 `input` 只用于初始化 context。声明 `output` 时，所有顶层终态都要提供结果                                                                                        | [支付凭据](../examples/models/features/payment-receipt.sc)                    |
 | 状态参数与约束     | 支持 | 普通 state 可声明局部参数。initial 传常量，外部转移按位置传参。`where` 窄化上下文，写入仍需 `assign`                                                                 | [支付状态](../examples/models/features/payment-status.sc)                     |
 | 事件载荷           | 部分 | 按事件声明字段。跨事件的钩子与调用输入可能缺字段，读取必填参数时检查缺失值。宿主仍需验证外部输入                                                                     | [字段读取](../packages/statechart-compiler/src/v6/types.ts)                   |

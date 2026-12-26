@@ -33,6 +33,7 @@ Run `statechart-cli check gate.sc`. Expect one validated machine. The final outp
 ## Choose the next construct
 
 - Put shared types and services before machines. Put all machine declarations before `initial` and states. Use spaces or newlines between declarations, commas between parameters and no semicolons. See [names, types, expressions and patterns](references/language.md).
+- Choose `data` for an **ADT** with tagged variants or `newtype` for a **Newtype** wrapper. Use [`type` aliases](references/language.md#declarations-and-types) for a **Struct** with fields, a **Union** with `|` alternatives or a plain alias such as `type Label = string`.
 - Keep data across states in `context`. Read creation `input` during context initialization. Pass temporary values into a parameterized state. See [Ticket](examples/ticket.sc) for `assign`, state input, `where`, `raise` and `emit`.
 - Compute with [finite numbers](references/language.md#numeric-expressions). [Speed](examples/speed.sc) scales a signed difference by `0.5` and checks elapsed time before dividing. Keep arithmetic out of `initial` and context defaults.
 - Derive a decision with `facts` and a `ruleset`. Use `on REPORT -> match route` to act on the result of an event. [Triage](examples/triage.sc) shows all five strategies. Use `|` before every condition after the first. The first arm and a trailing `_` can omit it. With `strategy count -> number` write only conditions, without `=>` or a fallback.

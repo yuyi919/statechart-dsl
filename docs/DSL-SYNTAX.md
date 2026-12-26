@@ -78,15 +78,15 @@ machine Greeting {
 
 ## 2. 词法与基础规则速查
 
-| 语法项        | 规则                                                                                                    |
-| ------------- | ------------------------------------------------------------------------------------------------------- |
-| 注释          | 支持 `// 单行注释` 与 `/* 多行注释 */`（**不支持 `#`**）                                                |
-| 字符串        | 支持双引号 `"..."` 和单引号 `'...'`，支持 `\` 转义                                                      |
-| 数字          | 整数或小数，可带负号，如 `-10`、`0`、`0.5`、`-1.25`。小数点两侧须有数字，不支持指数写法或数字分隔符     |
-| 布尔与空值    | `true`、`false`、`null`                                                                                 |
-| 分支竖线 `\|` | `ruleset` 从第二臂起须在条件前写 `\|`，首臂与兜底 `_` 前可省。`match` 和 `choice` 的每一臂都可省        |
-| 分隔符与结尾  | 语句间靠空白/换行分隔，**不允许分号**；record 字段 `{ a: number, b?: string }` 用逗号分隔（允许尾逗号） |
-| 数组类型      | 推荐用 `string[]`、`number[][]` 等后缀写法，适用于 `actions`、`events` 参数和 `ruleset` 返回类型        |
+| 语法项        | 规则                                                                                                   |
+| ------------- | ------------------------------------------------------------------------------------------------------ |
+| 注释          | 支持 `// 单行注释` 与 `/* 多行注释 */`（**不支持 `#`**）                                               |
+| 字符串        | 支持双引号 `"..."` 和单引号 `'...'`，支持 `\` 转义                                                     |
+| 数字          | 整数或小数，可带负号，如 `-10`、`0`、`0.5`、`-1.25`。小数点两侧须有数字，不支持指数写法或数字分隔符    |
+| 布尔与空值    | `true`、`false`、`null`                                                                                |
+| 分支竖线 `\|` | `ruleset` 从第二臂起须在条件前写 `\|`，首臂与兜底 `_` 前可省。`match` 和 `choice` 的每一臂都可省       |
+| 分隔符与结尾  | 语句间靠空白或换行分隔，**不允许分号**。Struct 字段 `{ a: number, b?: string }` 用逗号分隔，允许尾逗号 |
+| 数组类型      | 推荐用 `string[]`、`number[][]` 等后缀写法，适用于 `actions`、`events` 参数和 `ruleset` 返回类型       |
 
 [ADR 0008](adr/0008-reserved-names.md) 列出了现行保留字、上下文关键字和限定路径的例外。`strategy`、`first`、`collect`、`sum`、`max`、`count` 可以用作名称。下例的 `max` 是规则集名，`strategy first` 指定取首次命中，`ctx.first` 读取同名字段。`type` 和 `facts` 仍是保留字，可按原有路径规则写 `event.type`、`facts.ready`。
 
@@ -116,15 +116,17 @@ machine Stats {
 
 文件顶层的类型声明和 `services` 块须写在第一台 `machine` 之前。类型也可以在 `machine` 内部声明。
 
-| 语法                                                  | 用途与注意点                                                                                               |
-| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| `error Declined(reason: string)`                      | 命名错误，用 `Declined("limit")` 构造                                                                      |
-| `Option<string>`                                      | 用 `Option.Some("id")` 和 `Option.None` 表示有值和无值                                                     |
-| `Result<Option<string>, Declined>`                    | 区分成功查到、成功但未查到、业务拒绝三种结果                                                               |
-| `newtype UserId = string`                             | 给基础类型加个专属标签（编译为 `{ _tag: 'UserId', value: string }`），防止把普通字符串当 ID 混传           |
-| `data Decision { Approve Review(reason: string) }`    | 枚举式联合类型（每个选项叫变体，可无参或带具名字段，运行期带 `_adt` + `_tag`）                             |
-| `type Payload = { score: number, note?: string }`     | 对象结构类型（`?` 表示可选）。**禁止在 `{ ... }` 内使用 `_tag` 或 `_adt`**（与上面两种类型的内部标签冲突） |
-| `type Mixed = Decision \| UserId \| "bypass" \| null` | 自由混用多种类型、字符串/数字字面量与 `null`                                                               |
+下表将[类型术语](GLOSSARY.md)对应到源码写法。Struct 和 Union 都用 `type` 取别名，具体称呼取决于等号右侧的形状。`type Label = string` 是普通别名，仍可直接传入字符串。`type TagList = (string | number)[]` 是数组别名，元素类型是 Union。
+
+| 语法                                                  | 用途与注意点                                                                                         |
+| ----------------------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `data Decision { Approve Review(reason: string) }`    | **ADT**（代数数据类型）。变体可无参或带具名字段，运行时用 `_adt` 和 `_tag` 标识类型及变体            |
+| `newtype UserId = string`                             | **Newtype**（名义包装类型）。用 `UserId("u1")` 包装字符串，得到 `{ _tag: "UserId", value: "u1" }`    |
+| `type Payload = { score: number, note?: string }`     | **Struct**（记录类型）。`?` 表示可选字段。字段名禁用 `_tag` 和 `_adt`                                |
+| `type Mixed = Decision \| UserId \| "bypass" \| null` | **Union**（联合类型）。允许任一成员的值，如 `Decision.Approve`、`UserId("u1")`、`"bypass"` 或 `null` |
+| `error Declined(reason: string)`                      | 名义错误，用 `Declined("limit")` 构造                                                                |
+| `Option<string>`                                      | 用 `Option.Some("id")` 和 `Option.None` 表示有值和无值                                               |
+| `Result<Option<string>, Declined>`                    | 区分成功查到、成功但未查到、业务拒绝三种结果                                                         |
 
 命名类型可以前向引用。CLI 与语言服务器把同一目录中的 `.sc` 文件视为一个模块。顶层 `data`、`error`、`newtype`、`type`、`services` 中的服务和 `machine` 共用名称，重名时在两处声明上报错。类型可以单独放在同目录的 `types.sc` 中，机内声明只在该机内可见。不同机器可以声明同名私有类型。单台机器的私有类型不能重名，也不能与同一生成文件中的顶层类型重名，包括经其他类型间接引入的声明。子目录和相邻目录各自独立。浏览器和 MCP 接收独立源码时只使用该文本中的声明。
 
@@ -309,7 +311,7 @@ ruleset maybeCount -> number | undefined { _ => event.n }
 
 若改写成 `ruleset count -> number { _ => event.n }`，校验器会在必填读取处警告 `missing-event-field`。当某个已声明事件一定会命中该分支、又缺少对应的首层字段时，诊断会列出一个这样的事件。无法确定分支是否可达或只涉及更深层结构差异时仍需运行时检查。收到 B 时会抛出 `TypeError: Missing required value: count#0 event.n`。`#0` 指第一条分支。直接读取、经 facts 转取和嵌套路径都适用。条件中直接读取缺失字段仍得到 `undefined`。
 
-检查依据是命中分支的结果类型、`collect` 的元素类型，或 `data`、`newtype`、`error`、`Option`、`Result` 构造参数各自的类型。类型别名会展开。允许 `undefined` 的类型包括包含它的联合类型，以及 `unknown`、`any`、`void`。外层结果可选不会放宽构造参数的要求。升级现有脚本时，请检查直接返回某个事件特有字段的分支。
+检查依据是命中分支的结果类型、`collect` 的元素类型，或 ADT、Newtype、名义错误、`Option`、`Result` 构造参数各自的类型。类型别名会展开。含 `undefined` 的 Union、`unknown`、`any` 和 `void` 都允许缺值。外层结果可选不会放宽构造参数的要求。升级现有脚本时，请检查直接返回某个事件特有字段的分支。
 
 例如收到 B 时，`Option.Some(event.n)` 在 `Option<number>` 下抛出 `TypeError`，在 `Option<number | undefined>` 下保留自有字段 `value: undefined`，两者都不会变成 `Option.None`。
 
@@ -618,7 +620,7 @@ machine PaymentFlow {
 
 - **选择调用形式**。本机 `actors` 用位置参数，如 `invoke charge(ctx.id)`。子机调用必须在冒号前写别名，之后写同目录的机器名。可拆成同目录的 `Checkout.sc` 和 `PaymentFlow.sc`，不支持跨目录、自调用或间接循环。向 MCP 提交独立文本时应包含两台机器。
 - **传参**。`orderId` 是子机 `input` 的字段名，`ctx.id` 是父机提供的值。多个实参用逗号分隔，顺序不限，每个字段恰好提供一次且类型相容。子机没有输入时可写 `invoke job: Empty { onDone -> finished }`。
-- **绑定**。同一父机可以在多处复用别名，不能将同一别名指向不同子机。宿主按 `children.primary`、`children.backup` 分别传入 `implementPaymentFlow(...)` 返回的逻辑。每次调用创建新实例。父子同名动作各自绑定。跨机共享的 `data` 和 `newtype` 在模块顶层声明一次。
+- **绑定**。同一父机可以在多处复用别名，不能将同一别名指向不同子机。宿主按 `children.primary`、`children.backup` 分别传入 `implementPaymentFlow(...)` 返回的逻辑。每次调用创建新实例。父子同名动作各自绑定。跨机共享的 ADT 和 Newtype 在模块顶层声明一次。
 - **完成**。子机到达任一顶层终态都会触发父机调用的 `onDone`。示例中扣款拒绝由子机处理，`final failed output null` 使父机收到 `event.output` 为 `null`。只有子机声明了 `output` 才能读取完成值。调用本身报错时在 `onError` 中处理类型为 `unknown` 的 `event.error`。退出调用状态或停止父机都会停止仍在运行的子机。
 
 仅 [`emit-pkg` 生成 v6 组合](EMIT-PKG.md#按别名绑定子机)。单文件或目录 `generate` 选中任何含子机调用的机器都会在写入前整体报错并提示 `emit-pkg`。拆分后可单独 `generate PaymentFlow.sc`。
@@ -877,7 +879,7 @@ machine OrderCheck {
 | ADT 构造器（具名） | `Mood.Upset(reason: r)`          | 按字段名匹配并绑定到 `r`                                |
 | 可选值             | `Option.Some(id)`、`Option.None` | 前者绑定值，后者匹配无值                                |
 | 嵌套成功值         | `Result.Ok(Option.Some(id))`     | 仅匹配成功且查到值的情况                                |
-| 命名错误           | `Result.Err(Declined(why))`      | 匹配拒绝并绑定原因                                      |
+| 名义错误           | `Result.Err(Declined(why))`      | 匹配拒绝并绑定原因                                      |
 | 无参错误           | `Result.Err(Timeout())`          | 保留括号，去掉括号会把任意错误绑定到 `Timeout`          |
 | 记录解构           | `{ score, note }`                | 要求自有字段并同名绑定。`{ score: 0 }` 对字段做嵌套匹配 |
 
@@ -897,7 +899,7 @@ machine OrderCheck {
 
 `ruleset` 的 `is … where`、两种 `match` 和 `choice` 遵循同一规则。沿 `where` 最外层的 `and` 从左到右，成功的 `is` 检查只收窄被检查的局部绑定，供后续条件和同一臂的返回值、传参或赋值使用。例如 `code is Option.Some(_) and code.value > 0` 可以安全读取载荷。括号可分组，`or` 或 `not` 内的判断不会向外证明类型。换臂、同名遮蔽或重新读取 `event.offer.memo` 都不能沿用 `memo` 的证明。
 
-若记录联合中某些成员没有声明 `memo`，宿主仍可传入带这个额外键的对象。对 `unknown` 或 `object` 做 `data` 或 `newtype` 匹配时，标签也不能保证载荷类型。先捕获值，再显式检查。例如写 `{ item: { memo } } where memo is string` 或 `{ item: Answer.Present(memo) } where memo is string`，右侧传 `memo`。
+若 Union 中某个 Struct 没有声明 `memo`，宿主仍可传入带这个额外键的对象。对 `unknown` 或 `object` 做 ADT 或 Newtype 匹配时，标签也不能保证载荷类型。先捕获值，再显式检查。例如写 `{ item: { memo } } where memo is string` 或 `{ item: Answer.Present(memo) } where memo is string`，右侧传 `memo`。
 
 ## 9. 常见报错速查
 
@@ -916,4 +918,4 @@ machine OrderCheck {
 | `must declare return type 'number'`               | `sum`、`max` 或 `count` 返回类型不是 `number`           | 把 `->` 后改成 `number`                                                         |
 | `Unreachable rule arm after wildcard '_'`         | `first` 规则集里 `_` 后面又写了分支                     | 把 `\| _ => ...` 移到最后一行                                                   |
 | `Cannot redeclare built-in type`                  | 顶层或机内类型名与内建类型相同                          | 改用业务名称并更新指向它的引用，保留真正的内建类型引用                          |
-| 保留字段 `_tag` / `_adt` 报错                     | 在 `{ ... }` record 里用了保留名                        | 改用其他字段名                                                                  |
+| 保留字段 `_tag` / `_adt` 报错                     | 在 Struct 的字段名中用了保留名                          | 改用其他字段名                                                                  |

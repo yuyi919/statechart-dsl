@@ -9,7 +9,7 @@
 ## 当前基线
 
 - 基于 Langium 4.5 的编译器已支持命名类型校验、XState 6.0.0-beta.14 AOT 代码生成、Mermaid、CLI、LSP 和 MCP。现有语法见[手册](DSL-SYNTAX.md)，覆盖范围见 [XState 能力表](XSTATE-COVERAGE.md)。
-- 规则层支持 data、newtype、type、[内建 Option 和 Result、名义错误](adr/0007-builtin-adt-errors.md)、无环 facts、多策略 ruleset 和求值轨迹。浏览器入口 `@stateclause/compiler/browser` 保持零 eval，符号推理由 `@stateclause/reasoner` 提供。
+- 规则层支持 [ADT、Newtype 和类型别名（含 Struct 与 Union）](DSL-SYNTAX.md#3-类型声明)、[内建 Option 和 Result、名义错误](adr/0007-builtin-adt-errors.md)、无环 `facts`、多策略 `ruleset` 和求值轨迹。浏览器入口 `@stateclause/compiler/browser` 保持零 eval，符号推理由 `@stateclause/reasoner` 提供。
 - 按 [ADR 0015](adr/0015-single-target.md)，`always` 无事件转移是非目标（Non-Goal）。进入时立即分流用 `choice`，`after 0ms` 仍是定时器。
 - [四层验证](../CONTRIBUTING.md#xstate-v6-四层验证)覆盖 DSL、纯数据、类型和 Actor。持续运行 AOT 与浏览器规则差分、模拟时钟轨迹、[隔离制品验收](adr/0002-packed-shared-packages.md)和跨平台生成文件漂移检查。
 

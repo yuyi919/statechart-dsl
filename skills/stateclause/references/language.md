@@ -29,11 +29,14 @@ In `actions`, `guards` and `delays`, a bare `fails` after a declaration followed
 
 Put shared declarations before the first machine. Use `services { Shipping Audit }` for logical dependencies. Types may refer forward. Inside a machine the same type syntax defines private names. Keep them distinct from each other and shared types used directly or indirectly. Different machines may reuse private names.
 
-- `type TicketId = string` is an alias. `newtype UserId = string` wraps a value with a distinct identity. Construct `UserId("u1")` and match `UserId(id)`. Its runtime fields are `_tag` and `value`.
-- `data Route { Queue Escalate(score: number) }` declares a nonempty set of unique variants. Write `Route.Queue` or `Route.Escalate(80)`. Values carry `_adt`, `_tag` and named payload fields.
+`type` gives a type expression an alias. For example, `type TicketId = string` accepts an ordinary string. Struct and Union describe the shape of the expression on the right. Use `type` for both in source.
+
+- **ADT** (algebraic data type). `data Route { Queue Escalate(score: number) }` declares a nonempty set of unique variants. Write `Route.Queue` or `Route.Escalate(80)`. Values carry `_adt`, `_tag` and named payload fields.
+- **Newtype**. `newtype UserId = string` wraps a value with a distinct identity. Construct `UserId("u1")` and match `UserId(id)`. Its runtime fields are `_tag` and `value`.
+- **Struct** (record). `type Row = { id: UserId, note?: string, }` groups comma-separated fields with an optional trailing comma. Keep field names unique and avoid `_adt` and `_tag` in Structs and error payloads.
+- **Union**. Separate alternatives with `|` as in `type Problem = Denied | Timeout` or `type Priority = "high" | "low" | 0 | false | null`. The leading `|` is optional. Use parentheses to group the element Union before array suffixes, as in `type Batch = (string | number)[][]`.
 - `error Denied(reason: string)` declares a nominal error. `Denied("blocked")` carries `_tag` and `reason`, without `_adt`. Declare `error Timeout` without parentheses, then **construct and match** with `Timeout()`. In `Result.Err(Timeout)` the nested bare name binds any error. A binding named like a visible nullary error is an error if unused and a warning if read. Use `Result.Err(Timeout())` to test for timeout, `Result.Err(_)` to ignore the payload or `Result.Err(problem)` to read it under a distinct name.
 - Keep errors appearing in public signatures at module scope, including machine input/output, external events, notifications, actions, guards and Actor success or failure types. A private `error Hidden` leaks even via `type Wrapped = Option<Hidden>` inside `Promise<Wrapped>`. A private error can stay internal to context or internal events. Export shared nominal declarations once to preserve identity.
-- Use `type Problem = Denied | Timeout`, `type Priority = "high" | "low" | 0 | false | null`, `type Batch = (string | number)[][]` or `type Row = { id: UserId, note?: string, }`. Parentheses group unions before array suffixes. A leading union bar is optional. Records use comma-separated fields with an optional trailing comma. Keep field names unique and avoid `_adt` and `_tag` in records and error payloads.
 
 ### Built-in names and arity
 
@@ -49,7 +52,7 @@ Neither file-level nor machine-level `type`, `newtype`, `data` or `error` may re
 
 ### Three ways to represent absence
 
-- `note?: string` permits a missing record field.
+- `note?: string` permits a missing Struct field.
 - `note: string | null` requires the field and permits explicit `null`.
 - `note: Option<string>` requires a tagged value, either `Option.Some("text")` or `Option.None`.
 
@@ -74,9 +77,9 @@ Use dot paths. In facts and rules, direct path access to `__proto__`, `prototype
 
 Missing fields in conditions yield `undefined`. If `A(n: number)` and `B` share a rule, guard a numeric result with `event.type == "A" => event.n` and supply a fallback. A provably missing required field warns at the rule read (`missing-event-field`). If a specific [transition guard](execution.md#transition-guards) would necessarily reach such a read, its rule reference is an error (`missing-guard-event-field`).
 
-`facts { raw = event.n }` is safe for both events. An `on A` match can pass `facts.raw` to a required number slot. An `on B` match cannot. A record's own `memo?: string` can still be absent on A. To keep `show(text: string)`, derive `label = event.row.memo` and return `facts.label is string => Option.Some(facts.label)` with `_ => Option.None`. Call `show(text)` only in the `Option.Some(text)` arm. This includes the empty string.
+`facts { raw = event.n }` is safe for both events. An `on A` match can pass `facts.raw` to a required number slot. An `on B` match cannot. A Struct's own `memo?: string` can still be absent on A. To keep `show(text: string)`, derive `label = event.row.memo` and return `facts.label is string => Option.Some(facts.label)` with `_ => Option.None`. Call `show(text)` only in the `Option.Some(text)` arm. This includes the empty string.
 
-All facts run before any arm. For `newtype Count = number`, constructing `Count(event.n)` in a fact fails validation on B, even if a later rule guards its result. Move the constructor into a guarded arm. Timer, completion and invocation rule guards receive only `event.type`. The same applies to `choice` rules reached from these transitions or at startup. Match `event.output` in the immediate `onDone` handler. Returning a missing required value still throws even through facts or nested paths. A union allowing `undefined` permits absence only at that position. `Option.Some(event.n)` still requires a number for `Option<number>`.
+All facts run before any arm. For `newtype Count = number`, constructing `Count(event.n)` in a fact fails validation on B, even if a later rule guards its result. Move the constructor into a guarded arm. Timer, completion and invocation rule guards receive only `event.type`. The same applies to `choice` rules reached from these transitions or at startup. Match `event.output` in the immediate `onDone` handler. Returning a missing required value still throws even through facts or nested paths. A Union allowing `undefined` permits absence only at that position. `Option.Some(event.n)` still requires a number for `Option<number>`.
 
 A **condition** can use a value, a single comparison (`== != >= <= > <`) or a pattern test. Combine atoms with `!` or `not`, then `and`, then `or` in descending precedence. Use parentheses to group conditions. Keep a binding-producing `is` at the top level and put extra conditions inside `where`, as in `(ctx.route is Route.Escalate(n) where n >= 70 and facts.high) => n`. Grouping preserves the binding and its type. A binding cannot cross an outer `and` or `or` into another operand or the result. Use separate arms for independent alternatives.
 
@@ -89,7 +92,7 @@ Patterns work recursively in `is` and `match`.
 - A top-level name such as `fee` is a constructor reference. To route a number, test a literal, `number` or `_`. To use a calculated payload in an assignment, return a variant such as `Route.Escalate(3.5)` and match `Route.Escalate(n)`.
 - `{ score, note }` requires both fields and binds their names. After a record field's colon put a nested pattern, such as `{ score: 0 }`. A bare name here cannot rename a field. Requiring an optional field leaves missing-field cases open.
 - In [OfferDesk](../examples/offer-desk.sc), `{ cents, memo } where cents > 0 and memo is string => Reviewing(cents, memo)` skips the condition if the key is missing. An own `memo: undefined` fails the type test. The empty string passes for positive amounts. Keep `memo?: string` on the input and `show(text: string)` on the action.
-- A key can be an extra property of a union member that never declared it. A matching `data` tag on `unknown` also leaves the payload untyped. Capture the value and check it directly, e.g. `{ item: Answer.Present(memo) } where memo is string`.
+- A key can be an extra property of a Union member that never declared it. A matching ADT tag on `unknown` also leaves the payload untyped. Capture the value and check it directly, e.g. `{ item: Answer.Present(memo) } where memo is string`.
 - `Result.Err(Denied("blocked"))` covers only one reason. Use `Result.Err(Denied(why))` for every reason, then handle the other errors and success cases. Avoid duplicate or shadowed branches.
 
 ### Numeric expressions

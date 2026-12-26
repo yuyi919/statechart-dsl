@@ -28,12 +28,14 @@ data Decision {
 ```
 
 - Place all top-level types and `services` blocks before the first machine.
-- Separate record fields with commas. A trailing comma is allowed. Prefer `string[]` for arrays. `Array<string>` is equivalent.
+- Use `data` for an **ADT** with tagged variants (`Decision`) and `newtype` for a distinct **Newtype** wrapper (`UserId`).
+- Use `type` for aliases. A **Struct** groups record fields (`Money`). A **Union** separates alternatives with `|` (`Currency`). `TagList` names an array with Union element type `string | number`. Write `type Label = string` for a plain string alias.
+- Separate Struct fields with commas. A trailing comma is allowed. Prefer `string[]` for arrays. `Array<string>` is equivalent.
 - Use only built-ins or visible `data`, `error`, `newtype`, and `type` declarations. Top-level declarations are shared across .sc files in the same directory. Include all declarations in standalone MCP input. Machine declarations stay in that machine. Forward references work. User types take no type arguments. Top-level and machine-local declarations must not redefine built-in types such as `unknown`, `Option`, or `Result`.
 - No arguments are needed for `string`, `number`, `boolean`, `null`, `undefined`, `void`, `unknown`, `never`, `any`, `object`, `bigint`, `symbol`, `Date`, `Error`, `RegExp`.
 - Supply one argument for `Option`, `Promise`, `PromiseLike`, `Array`, `ReadonlyArray`, `Set`, `ReadonlySet`, `Partial`, `Required`, `Readonly`, `NonNullable`, `Awaited`.
 - Supply two arguments for `Result`, `Record`, `Map`, `ReadonlyMap`, `Pick`, `Omit`, `Exclude`, `Extract`. Nested types like `Promise<Record<string, Money[]>>` are checked at every level. Previously accepted unknown names like `string2` and external names like `SDK.User` now fail validation.
-- Construct values with `UserId("u_1")`, `Decision.Approve`, `Decision.Review("check")`.
+- Construct a Newtype with `UserId("u_1")` and ADT variants with `Decision.Approve` or `Decision.Review("check")`.
 - Use literals, paths, constructor calls or runtime numeric expressions as values. Avoid `new Decision.Review(...)`, object and array literals, arbitrary function calls, string concatenation and ternaries.
 
 ## 3. `machine` Body Order (Strict)
@@ -150,7 +152,7 @@ state idle {
 - Direct `on` transitions, `after`, `timeout`, container `onDone` and invocation branches allow one bracketed guard. Try transitions in order. Put an unguarded fallback last. For `on EVENT -> match`, filter arms with `where`.
 - Compose synchronous Boolean host calls with parentheses and `not` or `!`, then `and`, then `or` in decreasing precedence. `[canRetry and !isLocked]` short-circuits left to right. Each reached occurrence runs once. Pass arguments in declared order, as in `accepts(event.kind)`. Use bare names for zero-argument calls.
 - `[ruleset needsReview]` must stand alone. Use a local default or explicit `first` returning `boolean` with a final `_` and no `fails`. Never negate it or mix it with host calls. Evaluate once per attempted transition without exporting bindings or `facts`. The rule sees context and the public or internal event. On timers, completion and invocation branches it sees only `event.type` alongside context. Use a host guard or success `match` to inspect an invocation result.
-- Every `data` ADT variant returned by a `ruleset` MUST be covered in `on EVENT -> match <ruleset>` (unless a wildcard `| _ => ...` arm is present).
+- Every ADT variant returned by a `ruleset` MUST be covered in `on EVENT -> match <ruleset>` (unless a wildcard `| _ => ...` arm is present).
 - Event `match`, invocation success `match` and `choice` accept `Pattern where condition => Target`. Read the selector once. Check the pattern first, then the condition. On false, try the next arm. The pattern binds only inside that arm's condition and right side. Bindings from a nested `is` stay inside its own `where`.
 - Only unconditional arms prove coverage. Supply an unguarded fallback or cover all cases without conditions. Even `_ where ...` needs a later alternative.
 - In a `match` arm, action arguments may use literals, numeric expressions, pattern bindings, local state parameters via `input.*`, `ctx`, `event` or declared constructors. Only a ruleset selector provides `facts`. The validator rejects unbound roots.
@@ -302,7 +304,7 @@ machine PaymentRouting {
 
 ## 11. Child machines (v6, emit-pkg only)
 
-- Use positional arguments for local actors. To invoke a machine, write an explicit alias, a colon, and a machine name in the same directory. Supply each input field by name exactly once, in any order. Keep the call graph acyclic. Declare shared `data` and `newtype` at module scope.
+- Use positional arguments for local actors. To invoke a machine, write an explicit alias, a colon, and a machine name in the same directory. Supply each input field by name exactly once, in any order. Keep the call graph acyclic. Declare shared ADTs and Newtypes at module scope.
 - A parent may reuse an alias only for the same machine. Pass bound logic from `implementPaymentFlow(...)` to each alias in `children`. Each invocation starts a fresh actor. Parent and child actions bind independently.
 - Every top-level child final, including `failed`, triggers `onDone`. Read `event.output` only if the child declares output. Use `onError` for invocation errors. Leaving the calling state or stopping the parent stops its active child.
 - Use `emit-pkg` for composition. File and directory `generate` reject the entire selection before writing if any selected machine invokes a child. A separate leaf machine file can still use `generate`.
@@ -572,7 +574,7 @@ machine OrderCheck {
 }
 ```
 
-- In a record, `note?: string` may be absent, `note: string | null` must be present but may be null, and `note: Option<string>` requires `Option.Some(x)` or `Option.None`. There is no implicit conversion between these forms.
+- In a Struct, `note?: string` may be absent, `note: string | null` must be present but may be null, and `note: Option<string>` requires `Option.Some(x)` or `Option.None`. There is no implicit conversion between these forms.
 - `Option.Some(0)` is a hit. `Option.None` is a miss. A missing required payload throws. Use `Option<number | undefined>` if `Option.Some` must carry a possibly missing number.
 - Only `first` (including the default) permits `-> T fails E`. It means `-> Result<T, E>`. Return a complete Result on every arm. There is no implicit wrapping. A plain `first` signature `-> T` returns `T` directly. Use explicit Result for `collect`. A returned `Result.Err` is a normal match. A successful actor returning it goes to `onDone`.
 - Declare nominal `error` types at module scope if public signatures use them, even indirectly through aliases or containers. Their values have `_tag` and the declared fields, with no `_adt`.
