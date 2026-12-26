@@ -1,0 +1,32 @@
+---
+id: DRAFT-23
+title: 防止用 createActor 启动 Effect 机器时将接线错误误判为业务失败
+status: Draft
+assignee: []
+created_date: '2026-12-26T16:59:33Z'
+updated_date: '2026-12-26T16:59:34Z'
+labels:
+  - effect
+  - xstate-v6
+  - interop
+dependencies: []
+priority: high
+---
+
+## Description
+
+<!-- SECTION:DESCRIPTION:BEGIN -->
+### 来源与影响
+
+TASK-21、TASK-35、TASK-87，见 [ADR 0006](../../docs/adr/0006-checkout-generation.md) 和 [宿主接线表](../../docs/EMIT-PKG.md#effect-与服务绑定)。在 `3d2c164` 复核 XState 6.0.0-beta.14、@xstate/effect 1.0.0-beta.6、Effect 4.2.1。父子机之间的入口限制无法防止宿主把 Effect 根逻辑交给 `xstate.createActor`。若模型将调用失败映射为业务失败，错误接线能产生看似正常的终态。
+
+### 复现与临时用法
+
+用 [Lookup](../../examples/models/effect-checkout/lookup.sc) 的 `implementLookupEffect` 绑定计数后返回 `Result.Ok(Option.Some("ok"))` 的查询。TS 7.1.2 严格检查接受 `createActor(logic).start()`。实测查询调用 0 次，状态为 `done / failed`，`toPromise` 成功兑现 `Result.Err(Timeout())`。同样误接 Checkout 并发送 `PAY` 时，宿主可观察到启动错误，父机仍输出 `"failed"`。
+
+根入口配 `createActor`，`./effect` 配 `createEffectActor`，在 `Effect.scoped` 内 `join` 并提供所需服务。实测正确配对后查询调用 1 次，得到预期成功值，Checkout 返回 `receipt-one` 且审计 1 次。反向误用不保证出现同样症状。
+
+### 待裁定
+
+是否先在接线指南和端到端负例中突出这个误判路径，是否还需提供能检查目标的宿主启动入口。保留现有 XState 公共接线方式和模型业务错误含义，不把宿主启动错误约定成超时。
+<!-- SECTION:DESCRIPTION:END -->
