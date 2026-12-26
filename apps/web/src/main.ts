@@ -2,22 +2,16 @@ import "./style.css"
 import { greetingPath, parseGreetingResponse } from "@stateclause/contract"
 import { maxLabelLength, normalizeLabel } from "@stateclause/shared"
 import { createActor } from "xstate"
-import { restoreActor } from "xstate/persist"
 
 import { createCheckout } from "./checkout"
 import { mountHarbor } from "./harbor/game"
 import { highlightState, renderMermaid } from "./mermaid-view"
+import { chargeScenarios, createOrder, createRiskOrder } from "./orders"
 import { mountPaymentCheck } from "./payment-check"
 
 import { implementTrafficLight } from "./generated/traffic-light.machine.js"
 import { implementCheckoutFlow } from "./generated/checkout-flow.machine.js"
-import { implementOrderFlow } from "./generated/order-flow.machine.js"
-import {
-  OrderId,
-  RiskLevel,
-  implementRiskOrderFlow,
-  type RiskInput,
-} from "./generated/risk-order-flow.machine.js"
+import { OrderId, RiskLevel, type RiskInput } from "./generated/risk-order-flow.machine.js"
 
 import trafficSc from "../../../examples/models/basics/traffic-light.sc?raw"
 import checkoutSc from "../../../examples/models/basics/checkout-parallel.sc?raw"
@@ -191,101 +185,55 @@ function mountDemo(key: DemoKey) {
   }
 
   if (key === "order") {
-    titleEl.textContent = "OrderFlow (异步 Invoke + 取消 + 超时)"
+    titleEl.textContent = "OrderFlow · 异步订单"
     descEl.textContent =
-      "高额订单 (>= 1000) 进入审批，15 秒后超时。扣款失败时，自转移不会重新进入 charging。可取消或重置后再试。"
+      "金额达到 1000 需审批，15 秒后超时。模拟断网发生在请求发出前，reenter 会重新调用 chargeCard，最多重试两次。"
     dslEl.textContent = orderSc
     showMermaid(orderMmd)
 
-    let shouldFail = false
-    let retries = 0
+    const select = document.createElement("select")
+    for (const [value, label] of Object.entries(chargeScenarios)) {
+      select.add(new window.Option(label, value))
+    }
+    const scenario = document.createElement("label")
+    scenario.className = "order-options"
+    scenario.append("模拟扣款 ", select)
 
-    const machine = implementOrderFlow({
-      guards: {
-        isHighValue: (amount) => amount >= 1000,
-        canRetry: () => retries < 2,
-      },
-      actions: {
-        logStart: () => pushLog("entry: logStart (charging)"),
-        incRetry: () => {
-          retries += 1
-          pushLog(`action: incRetry (count=${retries})`)
-        },
-        recordError: (reason) => pushLog(`action: recordError("${String(reason)}")`),
-        notifyUser: (msg) => pushLog(`action: notifyUser("${msg}")`),
-      },
-      actors: {
-        chargeCard: async (orderId, signal) => {
-          pushLog(`invoke: chargeCard(${orderId})...`)
-          await new Promise<void>((resolve, reject) => {
-            signal.throwIfAborted()
-            const timer = setTimeout(() => {
-              signal.removeEventListener("abort", cancel)
-              resolve()
-            }, 500)
-            function cancel() {
-              clearTimeout(timer)
-              reject(signal.reason)
-            }
-            signal.addEventListener("abort", cancel, { once: true })
-          })
-          if (shouldFail) throw new Error("card_declined")
-          return `tx_${orderId}`
-        },
-      },
+    const submit = (amount: number) => {
+      pushLog(`send SUBMIT(${amount})`)
+      order.send({ type: "SUBMIT", amount })
+    }
+    const small = makeButton("SUBMIT (500)", () => submit(500))
+    const large = makeButton("SUBMIT (2000 高额)", () => submit(2000))
+    const approve = makeButton("APPROVE", () => {
+      pushLog("send APPROVE")
+      order.send({ type: "APPROVE" })
+    })
+    const cancel = makeButton("CANCEL", () => {
+      pushLog("send CANCEL")
+      order.send({ type: "CANCEL" })
     })
 
-    const actor = createActor(machine)
-    actor.subscribe(renderSnapshot)
-    actor.start()
-    cleanupDemo = () => actor.stop()
+    function startOrder() {
+      const actor = createOrder(select.value as keyof typeof chargeScenarios, pushLog)
+      actor.subscribe((snapshot) => {
+        renderSnapshot(snapshot)
+        select.disabled = snapshot.value !== "idle" && snapshot.status !== "done"
+        small.disabled = large.disabled = snapshot.value !== "idle"
+        approve.disabled = !snapshot.can({ type: "APPROVE" })
+        cancel.disabled = !snapshot.can({ type: "CANCEL" })
+        if (snapshot.status === "done") pushLog(`OrderFlow · ${snapshot.value}`)
+      })
+      return actor.start()
+    }
 
-    const row1 = document.createElement("div")
-    row1.className = "btn-row"
-    const failCheckbox = document.createElement("input")
-    failCheckbox.type = "checkbox"
-    failCheckbox.id = "fail-charge"
-    failCheckbox.addEventListener("change", () => {
-      shouldFail = failCheckbox.checked
+    let order = startOrder()
+    select.addEventListener("change", () => {
+      order.stop()
+      order = startOrder()
     })
-    const failLabel = document.createElement("label")
-    failLabel.htmlFor = "fail-charge"
-    failLabel.textContent = "模拟扣款失败（仅记录重试次数，不再次扣款）"
-    row1.append(failCheckbox, failLabel)
-
-    controlsEl.append(
-      row1,
-      makeButtonRow([
-        [
-          "SUBMIT (500)",
-          () => {
-            pushLog("send SUBMIT(500)")
-            actor.send({ type: "SUBMIT", amount: 500 })
-          },
-        ],
-        [
-          "SUBMIT (2000 高额)",
-          () => {
-            pushLog("send SUBMIT(2000)")
-            actor.send({ type: "SUBMIT", amount: 2000 })
-          },
-        ],
-        [
-          "APPROVE",
-          () => {
-            pushLog("send APPROVE")
-            actor.send({ type: "APPROVE" })
-          },
-        ],
-        [
-          "CANCEL",
-          () => {
-            pushLog("send CANCEL")
-            actor.send({ type: "CANCEL" })
-          },
-        ],
-      ]),
-    )
+    cleanupDemo = () => order.stop()
+    controlsEl.append(scenario, makeButtonRow([small, large, approve, cancel]))
     return
   }
 
@@ -354,10 +302,9 @@ function mountDemo(key: DemoKey) {
     return
   }
 
-  // Complex: RiskOrderFlow (Nominal ADT + Newtype + Mixed Structural Union + Ruleset + Exhaustive Match)
-  titleEl.textContent = "RiskOrderFlow (名义 ADT + newtype + 混合 Union + 规则引擎)"
+  titleEl.textContent = "RiskOrderFlow · 订单风控"
   descEl.textContent =
-    "切换不同 RiskInput（ADT / newtype / 结构对象 / 字面量），观察 ruleset 模式匹配与 match 穷尽路由。"
+    "选择风险预设并提交。需复核时用 APPROVE 通过，进入 charging 后用 PAID 确认收款。切换预设会开始新订单。"
   dslEl.textContent = riskSc
   showMermaid(riskMmd)
 
@@ -367,7 +314,7 @@ function mountDemo(key: DemoKey) {
     high92: RiskLevel.High(92),
     manualObj: { manualFlag: true },
     bypass: "bypass",
-    orderId: OrderId("ord_vip_88"),
+    orderId: OrderId("ord_88"),
   }
 
   const select = document.createElement("select")
@@ -375,9 +322,9 @@ function mountDemo(key: DemoKey) {
     ["low", "RiskLevel.Low (ADT)"],
     ["medium", 'RiskLevel.Medium("velocity_check") (ADT)'],
     ["high92", "RiskLevel.High(92) (ADT where score > 80)"],
-    ["manualObj", "{ manualFlag: true } (结构对象)"],
+    ["manualObj", "{ manualFlag: true } (Struct)"],
     ["bypass", '"bypass" (字面量)'],
-    ["orderId", 'OrderId("ord_vip_88") (newtype)'],
+    ["orderId", 'OrderId("ord_88") (Newtype)'],
   ]
   for (const [k, label] of riskPresetOptions) {
     const opt = document.createElement("option")
@@ -389,26 +336,41 @@ function mountDemo(key: DemoKey) {
   const amountInput = document.createElement("input")
   amountInput.type = "number"
   amountInput.value = "500"
+  amountInput.min = "0"
+  amountInput.step = "any"
+  amountInput.required = true
   amountInput.style.width = "7rem"
 
-  const startRiskActor = () => {
-    const chosenRisk = riskPresets[select.value] ?? RiskLevel.Low
-    const machine = implementRiskOrderFlow({
-      actions: {
-        notifyReviewer: (reason) => pushLog(`action: notifyReviewer("${reason}")`),
-        recordReject: (reason) => pushLog(`action: recordReject("${reason}")`),
-      },
+  const submit = makeButton("SUBMIT", () => {
+    if (!amountInput.reportValidity()) return
+    const amount = amountInput.valueAsNumber
+    pushLog(`send SUBMIT({ amount: ${amount}, currency: "CNY" })`)
+    riskActor.send({ type: "SUBMIT", money: { amount, currency: "CNY" } })
+  })
+  const approve = makeButton("APPROVE", () => {
+    pushLog("send APPROVE")
+    riskActor.send({ type: "APPROVE" })
+  })
+  const paid = makeButton("PAID", () => {
+    pushLog("send PAID")
+    riskActor.send({ type: "PAID" })
+  })
+  const cancel = makeButton("CANCEL", () => {
+    pushLog("send CANCEL")
+    riskActor.send({ type: "CANCEL" })
+  })
+
+  function startRiskActor() {
+    const actor = createRiskOrder(riskPresets[select.value] ?? RiskLevel.Low, pushLog)
+    actor.subscribe((snapshot) => {
+      renderSnapshot(snapshot)
+      submit.disabled = amountInput.disabled = snapshot.value !== "idle"
+      approve.disabled = !snapshot.can({ type: "APPROVE" })
+      paid.disabled = !snapshot.can({ type: "PAID" })
+      cancel.disabled = !snapshot.can({ type: "CANCEL" })
+      if (snapshot.status === "done") pushLog(`RiskOrderFlow · ${snapshot.value}`)
     })
-    // Seed this demo from a fresh idle snapshot until the DSL supports machine input.
-    const initial = machine.getInitialSnapshot()
-    const preset = machine.resolveState({
-      value: initial.value,
-      context: { ...initial.context, risk: chosenRisk },
-    })
-    const actorWithRisk = restoreActor(machine, machine.getPersistedSnapshot(preset))
-    actorWithRisk.subscribe(renderSnapshot)
-    actorWithRisk.start()
-    return actorWithRisk
+    return actor.start()
   }
 
   let riskActor = startRiskActor()
@@ -421,35 +383,13 @@ function mountDemo(key: DemoKey) {
 
   const cfgRow = document.createElement("div")
   cfgRow.className = "btn-row"
-  cfgRow.append(select, amountInput)
-
-  controlsEl.append(
-    cfgRow,
-    makeButtonRow([
-      [
-        "SUBMIT",
-        () => {
-          const amount = Number(amountInput.value) || 0
-          pushLog(`send SUBMIT({ amount: ${amount}, currency: "CNY" })`)
-          riskActor.send({ type: "SUBMIT", money: { amount, currency: "CNY" } })
-        },
-      ],
-      [
-        "APPROVE",
-        () => {
-          pushLog("send APPROVE")
-          riskActor.send({ type: "APPROVE" })
-        },
-      ],
-      [
-        "CANCEL",
-        () => {
-          pushLog("send CANCEL")
-          riskActor.send({ type: "CANCEL" })
-        },
-      ],
-    ]),
-  )
+  const risk = document.createElement("label")
+  risk.className = "order-options"
+  risk.append("风险预设 ", select)
+  const amount = document.createElement("label")
+  amount.append("金额 (CNY) ", amountInput)
+  cfgRow.append(risk, amount)
+  controlsEl.append(cfgRow, makeButtonRow([submit, approve, paid, cancel]))
 }
 
 function mountCheckout() {
@@ -519,16 +459,18 @@ function mountCheckout() {
   return () => current.stop()
 }
 
-function makeButtonRow(items: Array<[string, () => void]>): HTMLDivElement {
+function makeButton(label: string, onClick: () => void) {
+  const btn = document.createElement("button")
+  btn.type = "button"
+  btn.textContent = label
+  btn.addEventListener("click", onClick)
+  return btn
+}
+
+function makeButtonRow(items: Array<[string, () => void] | HTMLButtonElement>): HTMLDivElement {
   const row = document.createElement("div")
   row.className = "btn-row"
-  for (const [label, onClick] of items) {
-    const btn = document.createElement("button")
-    btn.type = "button"
-    btn.textContent = label
-    btn.addEventListener("click", onClick)
-    row.append(btn)
-  }
+  for (const item of items) row.append(Array.isArray(item) ? makeButton(...item) : item)
   return row
 }
 

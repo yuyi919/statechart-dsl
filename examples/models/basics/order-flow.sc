@@ -1,4 +1,4 @@
-// Advanced example: async actor invocation, non-reentering error transition, guards, and timeout
+// The mock only rejects before sending a charge. A declined card is not a retryable fault.
 machine OrderFlow {
   context {
     orderId: string = "ord_001"
@@ -13,18 +13,21 @@ machine OrderFlow {
 
   actions {
     logStart
-    incRetry
     recordError(reason: unknown)
     notifyUser(msg: string)
   }
 
   guards {
-    canRetry
     isHighValue(amount: number)
   }
 
   actors {
-    chargeCard(orderId: string): Promise<string>
+    chargeCard(orderId: string, retryCount: number): Promise<string>
+  }
+
+  ruleset mayRetry -> boolean {
+    ctx.retryCount < 2 => true
+    _ => false
   }
 
   initial idle
@@ -42,9 +45,10 @@ machine OrderFlow {
 
   state charging {
     entry logStart
-    invoke chargeCard(ctx.orderId) {
+    invoke chargeCard(ctx.orderId, ctx.retryCount) {
       onDone -> paid
-      onError [canRetry] -> charging / incRetry, recordError(event.error)
+      onError [ruleset mayRetry] -> charging reenter
+        assign { retryCount = ctx.retryCount + 1 } / recordError(event.error)
       onError -> failed / recordError(event.error)
     }
     on CANCEL -> cancelled

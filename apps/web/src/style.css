@@ -262,6 +262,16 @@ button {
   cursor: pointer;
 }
 
+.btn-row button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.order-options,
+.order-options select {
+  max-width: 100%;
+}
+
 button.ghost {
   font-size: 0.85rem;
   padding: 0.3rem 0.65rem;

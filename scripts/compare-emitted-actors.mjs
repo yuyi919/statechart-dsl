@@ -6,14 +6,14 @@ import { fileURLToPath } from "node:url"
 import { createActor, machineToJSON, SimulatedClock } from "xstate"
 import pkg from "xstate/package.json" with { type: "json" }
 
-function trajectory(bind, steps) {
+function trajectory(bind, steps, input) {
   const actions = []
   const clock = new SimulatedClock()
   const actor = createActor(
     bind((note) => {
       actions.push(note)
     }),
-    { clock },
+    { clock, input },
   )
   function capture() {
     const { value, context, status } = actor.getSnapshot()
@@ -263,10 +263,17 @@ function checkRisk({ implementRiskOrderFlow, rulesRiskOrderFlow, RiskLevel, Deci
           currency: "CNY",
         },
       },
+      "APPROVE",
+      "PAID",
     ],
+    { risk: RiskLevel.Low },
   )
   assert.equal(reads, 1)
-  assert.equal(risk[1].value, "awaitingApproval")
+  assert.deepEqual(
+    risk.map((s) => s.value),
+    ["idle", "awaitingApproval", "charging", "paid"],
+  )
+  assert.equal(risk.at(-1).status, "done")
   assert.deepEqual(risk[1].actions, ["high_amount"])
   const submit = { type: "SUBMIT", money: { amount: 10000, currency: "CNY" } }
   const traces = []
@@ -294,16 +301,16 @@ function checkRisk({ implementRiskOrderFlow, rulesRiskOrderFlow, RiskLevel, Deci
   return { risk, traces }
 }
 
-async function checkOrder({ implementOrderFlow }) {
+async function checkOrder({ implementOrderFlow, rulesOrderFlow }) {
   const bindOrder = (notifyUser, chargeCard) =>
     implementOrderFlow({
-      actions: { logStart() {}, incRetry() {}, recordError: assert.fail, notifyUser },
-      guards: { canRetry: () => false, isHighValue: (amount) => amount >= 10000 },
+      actions: { logStart() {}, recordError: assert.fail, notifyUser },
+      guards: { isHighValue: (amount) => amount >= 1000 },
       actors: { chargeCard },
     })
   const approval = trajectory(
     (log) => bindOrder(log, assert.fail),
-    [{ type: "SUBMIT", amount: 10000 }, 14999, 1],
+    [{ type: "SUBMIT", amount: 1000 }, 14999, 1],
   )
   assert.deepEqual(
     approval.map((step) => step.value),
@@ -315,8 +322,8 @@ async function checkOrder({ implementOrderFlow }) {
 
   const charges = []
   const order = createActor(
-    bindOrder(assert.fail, async (id, signal) => {
-      charges.push([id, signal.aborted])
+    bindOrder(assert.fail, async (id, retryCount, signal) => {
+      charges.push([id, retryCount, signal.aborted])
       return "paid"
     }),
   )
@@ -325,13 +332,26 @@ async function checkOrder({ implementOrderFlow }) {
     order.send({ type: "SUBMIT", amount: 10 })
     assert.equal(order.getSnapshot().value, "charging")
     await new Promise((resolve) => setImmediate(resolve))
-    assert.deepEqual(charges, [["ord_001", false]])
+    assert.deepEqual(charges, [["ord_001", 0, false]])
     assert.equal(order.getSnapshot().value, "paid")
     assert.equal(order.getSnapshot().status, "done")
   } finally {
     order.stop()
   }
-  return approval
+  const retries = [1, 2].map((retryCount) =>
+    rulesOrderFlow.evalRule_mayRetryWithTrace({
+      context: { ...approval[0].context, retryCount },
+      event: { type: "SUBMIT", amount: 10 },
+    }),
+  )
+  assert.deepEqual(
+    retries.map((trace) => [trace.value, trace.matchedArms[0].ruleId]),
+    [
+      [true, "mayRetry#0"],
+      [false, "mayRetry#1"],
+    ],
+  )
+  return { approval, retries }
 }
 
 // Check fixture expectations independently, then compare every snapshot and full rule trace.

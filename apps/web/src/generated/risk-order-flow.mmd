@@ -5,5 +5,7 @@ stateDiagram-v2
     idle --> rejected : SUBMIT [evaluateOrder => Decision.Reject(reason)] / action recordReject
     awaitingApproval --> charging : APPROVE
     awaitingApproval --> rejected : CANCEL
+    charging --> paid : PAID
     charging --> rejected : CANCEL
+    paid --> [*]
     rejected --> [*]

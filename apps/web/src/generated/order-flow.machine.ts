@@ -28,38 +28,99 @@ function $required(value: unknown, label: string): unknown {
   return value
 }
 
-type $OrderFlowContext = { orderId: string; retryCount: number }
+function $finite<T extends number>(value: T, at: string): T
+function $finite(value: unknown, at: string): number
+function $finite(value: unknown, at: string): number {
+  if (typeof value !== "number" || !globalThis.Number.isFinite(value))
+    throw new globalThis.RangeError("Expected a finite number at " + at)
+  return value === 0 ? 0 : value
+}
 
-type $OrderFlowImplementations<$R0, $R1, $R2, $R3> = {
+type $Trace<T, A, F, S extends string = "first" | "sum" | "max" | "collect"> = {
+  ruleset: string
+  strategy: S
+  facts: F
+  value: T
+  matchedArms: readonly $Arm<A>[]
+}
+type $Arm<T> = {
+  armIndex: number
+  ruleId: string
+  wildcard: boolean
+  bindings: globalThis.Record<string, unknown>
+  result: T
+}
+
+type $OrderFlowContext = { orderId: string; retryCount: number }
+type $OrderFlowRuleInput = {
+  context: $OrderFlowContext
+  event: ({ type: "SUBMIT" } & { amount: number }) | { type: "APPROVE" } | { type: "CANCEL" }
+}
+export const rulesOrderFlow = /*#__PURE__*/ (() => {
+  function computeFacts({ context, event }: $OrderFlowRuleInput) {
+    return {}
+  }
+  function evalRule_mayRetryWithTrace({
+    context,
+    event,
+  }: $OrderFlowRuleInput): $Trace<boolean, boolean, globalThis.ReturnType<typeof computeFacts>> {
+    const facts = computeFacts({ context, event })
+    const $base = { ruleset: "mayRetry", strategy: "first", facts } as const
+
+    if (
+      ((a: unknown, b: unknown) =>
+        typeof a === "string" && typeof b === "string"
+          ? a < b
+          : globalThis.Number(a) < globalThis.Number(b))($field(context, "retryCount"), 2)
+    ) {
+      const $result: boolean = true
+      return {
+        ...$base,
+        value: $result,
+        matchedArms: [
+          { armIndex: 0, ruleId: "mayRetry#0", wildcard: false, bindings: {}, result: $result },
+        ],
+      }
+    }
+    {
+      const $result: boolean = false
+      return {
+        ...$base,
+        value: $result,
+        matchedArms: [
+          { armIndex: 1, ruleId: "mayRetry#1", wildcard: true, bindings: {}, result: $result },
+        ],
+      }
+    }
+  }
+  function evalRule_mayRetry(input: $OrderFlowRuleInput): boolean {
+    return evalRule_mayRetryWithTrace(input).value
+  }
+  return { computeFacts, evalRule_mayRetry, evalRule_mayRetryWithTrace }
+})()
+
+type $OrderFlowImplementations<$R0, $R1, $R2> = {
   actions: {
     logStart: (scope: {
       context: { readonly [K in keyof $OrderFlowContext]: $OrderFlowContext[K] }
       event: { type: string }
     }) => $R0 & ([$R0] extends [void] ? void : never)
-    incRetry: (scope: {
-      context: { readonly [K in keyof $OrderFlowContext]: $OrderFlowContext[K] }
-      event: { type: string }
-    }) => $R1 & ([$R1] extends [void] ? void : never)
     recordError: (
       arg0: unknown,
       scope: {
         context: { readonly [K in keyof $OrderFlowContext]: $OrderFlowContext[K] }
         event: { type: string }
       },
-    ) => $R2 & ([$R2] extends [void] ? void : never)
+    ) => $R1 & ([$R1] extends [void] ? void : never)
     notifyUser: (
       arg0: string,
       scope: {
         context: { readonly [K in keyof $OrderFlowContext]: $OrderFlowContext[K] }
         event: { type: string }
       },
-    ) => $R3 & ([$R3] extends [void] ? void : never)
+    ) => $R2 & ([$R2] extends [void] ? void : never)
   }
   guards: {
-    canRetry: (scope: {
-      context: { readonly [K in keyof $OrderFlowContext]: $OrderFlowContext[K] }
-      event: { type: string }
-    }) => boolean
     isHighValue: (
       arg0: number,
       scope: {
@@ -69,11 +130,27 @@ type $OrderFlowImplementations<$R0, $R1, $R2, $R3> = {
     ) => boolean
   }
   actors: {
-    chargeCard: (arg0: string, signal: globalThis.AbortSignal) => globalThis.Promise<string>
+    chargeCard: (
+      arg0: string,
+      arg1: number,
+      signal: globalThis.AbortSignal,
+    ) => globalThis.Promise<string>
   }
 }
 
-function $configOrderFlow<$R0, $R1, $R2, $R3>(impl: $OrderFlowImplementations<$R0, $R1, $R2, $R3>) {
+function $configOrderFlow<$R0, $R1, $R2>(impl: $OrderFlowImplementations<$R0, $R1, $R2>) {
+  function $boolean(value: unknown, source: string): boolean {
+    if (typeof value !== "boolean")
+      throw new globalThis.TypeError("Expected boolean from " + source)
+    return value
+  }
+  function $lifecycleGuard<$E extends { type: string }>(
+    run: (input: { context: $OrderFlowContext; event: $E }) => boolean,
+    context: $OrderFlowContext,
+    type: string,
+  ): boolean {
+    return run({ context, event: { type } as $E })
+  }
   return {
     id: "OrderFlow",
     context: (): $OrderFlowContext => ({
@@ -134,8 +211,9 @@ function $configOrderFlow<$R0, $R1, $R2, $R3>(impl: $OrderFlowImplementations<$R
             }: {
               context: $OrderFlowContext
               event: { type: string; amount?: number }
-            }): [string] => [
+            }): [string, number] => [
               $required($field(context, "orderId"), "OrderFlow.chargeCard ctx.orderId"),
+              $required($field(context, "retryCount"), "OrderFlow.chargeCard ctx.retryCount"),
             ],
             onDone: (
               {
@@ -153,10 +231,24 @@ function $configOrderFlow<$R0, $R1, $R2, $R3>(impl: $OrderFlowImplementations<$R
               }: { context: $OrderFlowContext; event: { type: string; error: unknown } },
               enqueue: $Enqueue,
             ) => {
-              if (impl.guards.canRetry({ context, event })) {
-                enqueue(impl.actions.incRetry, { context, event })
+              if (
+                $boolean(
+                  $lifecycleGuard(rulesOrderFlow.evalRule_mayRetry, context, event.type),
+                  "ruleset 'mayRetry'",
+                )
+              ) {
                 enqueue(impl.actions.recordError, event.error, { context, event })
-                return { target: "#OrderFlow.charging" }
+                return {
+                  target: "#OrderFlow.charging",
+                  reenter: true as const,
+                  context: {
+                    retryCount: $finite(
+                      $finite($field(context, "retryCount"), "line 51, offset 1020") +
+                        $finite(1, "line 51, offset 1020"),
+                      "line 51, offset 1020",
+                    ),
+                  } satisfies globalThis.Partial<$OrderFlowContext>,
+                }
               }
               enqueue(impl.actions.recordError, event.error, { context, event })
               return { target: "#OrderFlow.failed" }
@@ -192,26 +284,20 @@ function $configOrderFlow<$R0, $R1, $R2, $R3>(impl: $OrderFlowImplementations<$R
   } as const
 }
 
-export function implementOrderFlow<$R0, $R1, $R2, $R3>(
-  impl: $OrderFlowImplementations<$R0, $R1, $R2, $R3>,
-) {
+export function implementOrderFlow<$R0, $R1, $R2>(impl: $OrderFlowImplementations<$R0, $R1, $R2>) {
   if (typeof impl?.actions?.logStart !== "function")
     throw new globalThis.TypeError("OrderFlow requires actions.logStart")
-  if (typeof impl?.actions?.incRetry !== "function")
-    throw new globalThis.TypeError("OrderFlow requires actions.incRetry")
   if (typeof impl?.actions?.recordError !== "function")
     throw new globalThis.TypeError("OrderFlow requires actions.recordError")
   if (typeof impl?.actions?.notifyUser !== "function")
     throw new globalThis.TypeError("OrderFlow requires actions.notifyUser")
-  if (typeof impl?.guards?.canRetry !== "function")
-    throw new globalThis.TypeError("OrderFlow requires guards.canRetry")
   if (typeof impl?.guards?.isHighValue !== "function")
     throw new globalThis.TypeError("OrderFlow requires guards.isHighValue")
   if (typeof impl?.actors?.chargeCard !== "function")
     throw new globalThis.TypeError("OrderFlow requires actors.chargeCard")
   const $builder = /*#__PURE__*/ $setup({
     actors: {
-      chargeCard: /*#__PURE__*/ $createAsyncLogic<string, [string]>({
+      chargeCard: /*#__PURE__*/ $createAsyncLogic<string, [string, number]>({
         run: ({ input, signal }) => impl.actors.chargeCard(...input, signal),
       }),
     },

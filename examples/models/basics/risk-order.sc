@@ -1,4 +1,4 @@
-// Complex example: nominal newtype + nominal ADT + mixed structural union + pattern-matching ruleset + exhaustive match
+// Supply a risk preset at creation. The rule decides whether payment needs approval.
 newtype OrderId = string
 
 data RiskLevel {
@@ -18,16 +18,19 @@ type Money = { amount: number, currency: Currency }
 type RiskInput = RiskLevel | OrderId | { manualFlag: boolean } | "bypass" | null
 
 machine RiskOrderFlow {
+  input { risk: RiskInput }
+
   context {
     orderId: OrderId = OrderId("ord_1001")
     blacklisted: boolean = false
     isVip: boolean = false
-    risk: RiskInput = RiskLevel.Low
+    risk: RiskInput = input.risk
   }
 
   events {
     SUBMIT(money: Money)
     APPROVE
+    PAID
     CANCEL
   }
 
@@ -37,7 +40,7 @@ machine RiskOrderFlow {
   }
 
   ruleset evaluateOrder -> Decision {
-    | ctx.blacklisted == true                            => Decision.Reject("blacklisted")
+    | ctx.blacklisted                                    => Decision.Reject("blacklisted")
     | ctx.risk is "bypass"                               => Decision.Approve
     | ctx.risk is { manualFlag: true }                   => Decision.Review("manual_flag")
     | ctx.risk is RiskLevel.High(score) where score > 80 => Decision.Reject("high_risk")
@@ -62,8 +65,10 @@ machine RiskOrderFlow {
   }
 
   state charging {
+    on PAID -> paid
     on CANCEL -> rejected
   }
 
+  final paid
   final rejected
 }

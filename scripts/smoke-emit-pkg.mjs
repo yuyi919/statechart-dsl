@@ -275,7 +275,7 @@ function checkConsumer() {
 import { createActor, type OutputFrom } from "xstate"
 import {
   implementPaymentReceipt, implementPaymentRouting, implementPaymentStatus, implementTrafficLight, implementGate, implementSession, implementCheckoutFlow,
-  implementOrderFlow, implementRiskOrderFlow, implementEmotionIntakeEngine,
+  implementOrderFlow, implementRiskOrderFlow, RiskLevel, implementEmotionIntakeEngine,
   implementFogHarbor, rulesFogHarbor, rulesEmotionIntakeEngine, type Money, type EmotionTrigger
 } from "@example/lights"
 const harbor = createActor(implementFogHarbor({}))
@@ -333,22 +333,28 @@ if (snapshot.matches("Settled")) {
   const invalidReceipt: number = snapshot.context.receipt
 }
 const order = {
-  actions: { logStart() {}, incRetry() {}, recordError(reason: unknown) {}, notifyUser(msg: string) {} },
-  guards: { canRetry: () => false, isHighValue: (amount: number) => amount >= 10000 }
+  actions: { logStart() {}, recordError(reason: unknown) {}, notifyUser(msg: string) {} },
+  guards: { isHighValue: (amount: number) => amount >= 1000 }
 }
 createActor(implementOrderFlow({
   ...order,
-  actors: { async chargeCard(orderId, signal) { signal.throwIfAborted(); return orderId.toUpperCase() } }
+  actors: { async chargeCard(orderId, retryCount, signal) { signal.throwIfAborted(); return orderId.toUpperCase() + retryCount.toFixed() } }
 })).send({ type: "SUBMIT", amount: 10 })
 // @ts-expect-error chargeCard must resolve a string
 implementOrderFlow({ ...order, actors: { chargeCard: async () => 42 } })
 // @ts-expect-error the host must handle arbitrary rejections
 implementOrderFlow({ ...order, actions: { ...order.actions, recordError(reason: string) {} }, actors: { chargeCard: async () => "ok" } })
-const risk = createActor(implementRiskOrderFlow({
+const riskMachine = implementRiskOrderFlow({
   actions: { notifyReviewer(reason: string) {}, recordReject(reason: string) {} }
-}))
+})
+// @ts-expect-error a risk preset is required
+createActor(riskMachine)
+// @ts-expect-error an arbitrary string is not a risk preset
+createActor(riskMachine, { input: { risk: "low" } })
+const risk = createActor(riskMachine, { input: { risk: RiskLevel.Low } })
 const money: Money = { amount: 10000, currency: "CNY" }
 risk.send({ type: "SUBMIT", money })
+risk.send({ type: "PAID" })
 // @ts-expect-error currency must belong to the declared union
 risk.send({ type: "SUBMIT", money: { amount: 10, currency: "EUR" } })
 const emotion = createActor(implementEmotionIntakeEngine({
@@ -403,7 +409,7 @@ assert.deepEqual(Object.keys(api).sort(), [
   "RiskLevel", "SpeakerId", "StaticNoise", "StimulusTone", "Ticket",
   "implementCheckout", "implementCheckoutFlow", "implementEmotionIntakeEngine", "implementFogHarbor", "implementGate", "implementOrderFlow",
   "implementPaymentFlow", "implementPaymentReceipt", "implementPaymentRouting", "implementPaymentStatus", "implementRiskOrderFlow", "implementSession", "implementTrafficLight",
-  "rulesEmotionIntakeEngine", "rulesFogHarbor", "rulesPaymentRouting", "rulesRiskOrderFlow"
+  "rulesEmotionIntakeEngine", "rulesFogHarbor", "rulesOrderFlow", "rulesPaymentRouting", "rulesRiskOrderFlow"
 ])
 assert.throws(() => api.implementTrafficLight({ actions: {} }), { name: "TypeError", message: /logTransition/ })
 const steps = []

@@ -5,6 +5,7 @@ import { createActor } from "xstate"
 import {
   implementLengths,
   implementLookup,
+  implementNoReentry,
   implementOrderFlow,
   implementSearch,
   implementOptionalSearch,
@@ -48,50 +49,106 @@ for (const result of ["abc", ""]) {
 }
 assert.deepEqual(saved, ["abc"])
 
-for (const outcome of ["success", "failure", "retry", "cancel"] as const) {
+// A self-target without reenter still runs the actions, but not entry or invoke again.
+{
+  const trace: string[] = []
   const pending = Promise.withResolvers<string>()
-  const trace: unknown[] = []
-  const reason = { code: 403 }
+  const actor = createActor(
+    implementNoReentry({
+      actors: {
+        attempt() {
+          trace.push("call")
+          return pending.promise
+        },
+      },
+      guards: { retry: () => !trace.includes("mark") },
+      actions: {
+        start() { trace.push("entry") },
+        mark() { trace.push("mark") },
+        record(reason) { trace.push(String(reason)) },
+      },
+    }),
+  ).start()
+  pending.reject("offline")
+  await setImmediate()
+  assert.equal(actor.getSnapshot().value, "working")
+  assert.deepEqual(trace, ["entry", "call", "mark", "offline"])
+  actor.stop()
+}
+
+for (const [failures, final, attempts] of [
+  [0, "paid", [0]],
+  [1, "paid", [0, 1]],
+  [2, "paid", [0, 1, 2]],
+  [3, "failed", [0, 1, 2]],
+] as const) {
+  const calls: number[] = []
+  const entries: number[] = []
+  const errors: number[] = []
+  const reason = { code: "not_sent" }
   const actor = createActor(
     implementOrderFlow({
-      guards: { isHighValue: () => false, canRetry: () => outcome === "retry" },
+      guards: { isHighValue: () => false },
       actions: {
-        logStart() {},
-        incRetry() {
-          trace.push("retry")
+        logStart({ context }) {
+          entries.push(context.retryCount)
         },
-        recordError(error) {
+        recordError(error, { context }) {
           // @ts-expect-error pure rejections require narrowing
           const _message: string = error
           assert.equal(error, reason)
-          trace.push(error)
+          errors.push(context.retryCount)
         },
         notifyUser() {},
       },
       actors: {
-        chargeCard(id, signal) {
-          trace.push(id)
-          signal.addEventListener("abort", () => trace.push("abort"))
+        async chargeCard(id, retryCount, signal) {
+          assert.equal(id, "ord_001")
+          assert.equal(signal.aborted, false)
+          calls.push(retryCount)
+          if (calls.length <= failures) throw reason
+          return "receipt"
+        },
+      },
+    }),
+  ).start()
+  actor.send({ type: "SUBMIT", amount: 2 })
+  await setImmediate()
+  assert.equal(actor.getSnapshot().value, final)
+  assert.equal(actor.getSnapshot().status, "done")
+  assert.equal(actor.getSnapshot().context.retryCount, attempts.length - 1)
+  assert.deepEqual(calls, attempts)
+  assert.deepEqual(entries, attempts)
+  assert.deepEqual(errors, attempts.slice(0, failures))
+  actor.stop()
+}
+
+// A host can still complete after cancellation. Ignore its late result.
+{
+  const pending = Promise.withResolvers<string>()
+  const signals: AbortSignal[] = []
+  const actor = createActor(
+    implementOrderFlow({
+      guards: { isHighValue: () => false },
+      actions: {
+        logStart() {},
+        recordError: () => assert.fail("unexpected rejection"),
+        notifyUser: () => assert.fail("unexpected timeout"),
+      },
+      actors: {
+        chargeCard(id, retryCount, signal) {
+          signals.push(signal)
           return pending.promise
         },
       },
     }),
   ).start()
   actor.send({ type: "SUBMIT", amount: 2 })
-  if (outcome === "cancel") actor.send({ type: "CANCEL" })
-  if (outcome === "success" || outcome === "cancel") pending.resolve("ok")
-  else pending.reject(reason)
+  actor.send({ type: "CANCEL" })
+  pending.resolve("receipt")
   await setImmediate()
-  const expected = {
-    success: ["paid"],
-    failure: ["failed", reason],
-    retry: ["charging", "retry", reason],
-    cancel: ["cancelled", "abort"],
-  }
-  // A normal self-target never re-enters charging. A second call would log another ID.
-  const [state, ...effects] = expected[outcome]
-  assert.equal(actor.getSnapshot().value, state)
-  assert.deepEqual(trace, ["ord_001", ...effects])
+  assert.deepEqual(signals.map((signal) => signal.aborted), [true])
+  assert.equal(actor.getSnapshot().value, "cancelled")
   actor.stop()
 }
 

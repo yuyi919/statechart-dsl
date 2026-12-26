@@ -72,12 +72,27 @@ test("CLI models lower to one serializable module with traceable declarations an
     expect.arrayContaining(["action", "guard", "actor"]),
   )
   const rejected = order!.states[2]!.invokes[0]!.branches[1]!
-  expect(excerpt(rejected)).toBe(
-    "onError [canRetry] -> charging / incRetry, recordError(event.error)",
-  )
-  expect(rejected.guard).toMatchObject({ name: "canRetry", args: expect.any(Array) })
-  expect(rejected.actions.map((a) => a.name)).toEqual(["incRetry", "recordError"])
+  expect(excerpt(rejected)).toContain("onError [ruleset mayRetry] -> charging reenter")
+  expect(rejected).toMatchObject({
+    kind: "onError",
+    guard: { kind: "ruleset", name: "mayRetry" },
+    target: "charging",
+    reenter: true,
+    assignments: [
+      {
+        name: "retryCount",
+        value: {
+          kind: "arithmetic",
+          op: "+",
+          left: { kind: "path", path: "ctx.retryCount" },
+          right: { kind: "literal", value: 1 },
+        },
+      },
+    ],
+    actions: [{ name: "recordError", args: [{ kind: "path", path: "event.error" }] }],
+  })
 
+  expect(risk!.input).toMatchObject([{ name: "risk", type: { name: "RiskInput" } }])
   const rule = risk!.rulesets[0]!
   expect(excerpt(rule)).toContain("ruleset evaluateOrder -> Decision")
   expect(excerpt(rule.arms[3]!)).toContain("where score > 80")

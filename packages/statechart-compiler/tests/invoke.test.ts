@@ -70,6 +70,22 @@ machine Lookup {
   final found
   final empty
 }
+
+machine NoReentry {
+  actors { attempt: string }
+  actions { start mark record(reason: unknown) }
+  guards { retry }
+  initial working
+  state working {
+    entry start
+    invoke attempt {
+      onDone -> done
+      onError [retry] -> working / mark, record(event.error)
+      onError -> done
+    }
+  }
+  final done
+}
 `,
   )
   const [doc] = await loadDocuments([lookup])

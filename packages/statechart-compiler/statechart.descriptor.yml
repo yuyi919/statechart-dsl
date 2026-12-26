@@ -43,13 +43,13 @@ examples:
     file: ../../examples/models/basics/checkout-parallel.sc
     tags: [intermediate, parallel, regions, final]
   - name: Order Flow with Async Actor
-    description: Guarded transitions, `entry` hooks, `after` timeout, and `invoke` actor `onDone`/`onError` retry branches.
+    description: Approval timeout and bounded retries using a `ruleset` guard, `reenter` and `assign` to restart an async actor.
     file: ../../examples/models/basics/order-flow.sc
-    tags: [intermediate, guards, actors, invoke, timers]
+    tags: [intermediate, guards, actors, invoke, timers, ruleset, reenter, assign]
   - name: Risk Order Ruleset & ADTs
-    description: Top-level `newtype`, `data` ADTs, structural `type` unions/records, pattern-matching `ruleset` with `is`/`where`, and exhaustive `on EVENT -> match`.
+    description: A typed risk input combines a Newtype, an ADT and a Struct in a Union. An exhaustive `match` routes the `ruleset` decision to payment, review or rejection.
     file: ../../examples/models/basics/risk-order.sc
-    tags: [advanced, adt, newtype, ruleset, pattern-matching]
+    tags: [advanced, adt, newtype, input, ruleset, pattern-matching]
   - name: Emotion Intake Multi-Strategy Rulesets
     description: Out-of-order `facts` (topologically sorted), four `ruleset` strategies (`sum`, `max`, `collect`, `first`), negative numeric literals, and ADT payload destructuring.
     file: ../../examples/models/basics/emotion-intake.sc

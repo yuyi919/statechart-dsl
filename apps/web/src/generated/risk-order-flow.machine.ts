@@ -184,7 +184,11 @@ type $RiskOrderFlowContext = {
 }
 type $RiskOrderFlowRuleInput = {
   context: $RiskOrderFlowContext
-  event: ({ type: "SUBMIT" } & { money: Money }) | { type: "APPROVE" } | { type: "CANCEL" }
+  event:
+    | ({ type: "SUBMIT" } & { money: Money })
+    | { type: "APPROVE" }
+    | { type: "PAID" }
+    | { type: "CANCEL" }
 }
 export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
   function computeFacts({ context, event }: $RiskOrderFlowRuleInput) {
@@ -201,7 +205,7 @@ export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
     const facts = computeFacts({ context, event })
     const $base = { ruleset: "evaluateOrder", strategy: "first", facts } as const
 
-    if (($field(context, "blacklisted") as unknown) === true) {
+    if (globalThis.Boolean($field(context, "blacklisted"))) {
       const $result: Decision = /*#__PURE__*/ $new$Decision.Reject("blacklisted")
       return {
         ...$base,
@@ -220,7 +224,7 @@ export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
     if (($field(context, "risk") as unknown) === "bypass") {
       const $result: Decision = $numericResult(
         $new$Decision.Approve,
-        "line 41, offset 933 (evaluateOrder#1)",
+        "line 44, offset 933 (evaluateOrder#1)",
       )
       return {
         ...$base,
@@ -282,7 +286,7 @@ export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
                 ruleId: "evaluateOrder#3",
                 wildcard: false,
                 bindings: {
-                  score: $numericResult($binding$score, "line 43, offset 1101 (evaluateOrder#3)"),
+                  score: $numericResult($binding$score, "line 46, offset 1101 (evaluateOrder#3)"),
                 },
                 result: $result,
               },
@@ -298,7 +302,7 @@ export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
         const $result: Decision = /*#__PURE__*/ $new$Decision.Review(
           $numericResult(
             $required($binding$reason, "evaluateOrder#4 reason"),
-            "line 44, offset 1190 (evaluateOrder#4)",
+            "line 47, offset 1190 (evaluateOrder#4)",
           ),
         )
         return {
@@ -310,7 +314,7 @@ export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
               ruleId: "evaluateOrder#4",
               wildcard: false,
               bindings: {
-                reason: $numericResult($binding$reason, "line 44, offset 1190 (evaluateOrder#4)"),
+                reason: $numericResult($binding$reason, "line 47, offset 1190 (evaluateOrder#4)"),
               },
               result: $result,
             },
@@ -346,7 +350,7 @@ export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
     {
       const $result: Decision = $numericResult(
         $new$Decision.Approve,
-        "line 46, offset 1365 (evaluateOrder#6)",
+        "line 49, offset 1365 (evaluateOrder#6)",
       )
       return {
         ...$base,
@@ -385,11 +389,11 @@ type $RiskOrderFlowImplementations<$R0, $R1> = {
 function $configRiskOrderFlow<$R0, $R1>(impl: $RiskOrderFlowImplementations<$R0, $R1>) {
   return {
     id: "RiskOrderFlow",
-    context: (): $RiskOrderFlowContext => ({
+    context: ({ input }: { input: { risk: RiskInput } }): $RiskOrderFlowContext => ({
       orderId: /*#__PURE__*/ $new$OrderId("ord_1001"),
       blacklisted: false,
       isVip: false,
-      risk: $new$RiskLevel.Low,
+      risk: input?.risk,
     }),
     initial: "idle",
     states: {
@@ -446,6 +450,12 @@ function $configRiskOrderFlow<$R0, $R1>(impl: $RiskOrderFlowImplementations<$R0,
       },
       charging: {
         on: {
+          PAID: (
+            { context, event }: { context: $RiskOrderFlowContext; event: { type: "PAID" } },
+            enqueue: $Enqueue,
+          ) => {
+            return { target: "#RiskOrderFlow.paid" }
+          },
           CANCEL: (
             { context, event }: { context: $RiskOrderFlowContext; event: { type: "CANCEL" } },
             enqueue: $Enqueue,
@@ -453,6 +463,9 @@ function $configRiskOrderFlow<$R0, $R1>(impl: $RiskOrderFlowImplementations<$R0,
             return { target: "#RiskOrderFlow.rejected" }
           },
         },
+      },
+      paid: {
+        type: "final",
       },
       rejected: {
         type: "final",
@@ -472,8 +485,10 @@ export function implementRiskOrderFlow<$R0, $R1>(impl: $RiskOrderFlowImplementat
       events: {
         SUBMIT: /*#__PURE__*/ $types<{ money: Money }>(),
         APPROVE: /*#__PURE__*/ $types<{}>(),
+        PAID: /*#__PURE__*/ $types<{}>(),
         CANCEL: /*#__PURE__*/ $types<{}>(),
       },
+      input: /*#__PURE__*/ $types<{ risk: RiskInput }>(),
     },
   })
   return /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configRiskOrderFlow(impl))

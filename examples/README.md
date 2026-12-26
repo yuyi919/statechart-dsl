@@ -13,13 +13,18 @@ node packages/statechart-compiler/dist/cli/main.mjs check examples/models/checko
 | ------------------------------------------------------------------------------- | -------------------------------------------- | --------------------------------------- |
 | [交通灯](models/basics/traffic-light.sc)                                        | 定时与手动切换、紧急闪烁                     | [运行](http://127.0.0.1:5173/#traffic)  |
 | [并行结账](models/basics/checkout-parallel.sc)                                  | 支付与配送并行推进                           | [运行](http://127.0.0.1:5173/#parallel) |
-| [异步订单](models/basics/order-flow.sc)                                         | 调用、重试、超时与取消                       | [运行](http://127.0.0.1:5173/#order)    |
-| [订单风控](models/basics/risk-order.sc)                                         | 用规则结果和模式匹配分流                     | [运行](http://127.0.0.1:5173/#risk)     |
+| [异步订单](models/basics/order-flow.sc)                                         | 显式重入与有限重试、审批超时和取消           | [运行](http://127.0.0.1:5173/#order)    |
+| [订单风控](models/basics/risk-order.sc)                                         | 从输入读取风险预设，决定收款、复核或拒绝     | [运行](http://127.0.0.1:5173/#risk)     |
 | [情绪输入](models/basics/emotion-intake.sc)                                     | 聚合多条命中规则，动态更新规则               | [运行](http://127.0.0.1:5173/#emotion)  |
 | [支付查询](models/features/payment-check.sc)                                    | 区分无值、业务拒绝和调用失败                 | [运行](http://127.0.0.1:5173/#payment)  |
 | [主备结账](models/checkout/checkout.sc)与[支付子机](models/checkout/payment.sc) | 审核订单，切换支付通道并保存凭据             | [运行](http://127.0.0.1:5173/#package)  |
 | [Effect 结账](models/effect-checkout/checkout.sc)                               | 在 Effect 中运行主备支付子机，观察拒付与取消 | [运行](http://127.0.0.1:5173/#effect)   |
 | [雾港回声](models/fog-harbor/fog-harbor.sc)                                     | 调查、收集线索、解码与结局                   | [运行](http://127.0.0.1:5173/#harbor)   |
+
+### 试跑两条订单路径
+
+- **异步订单**。选「首次断网，重试成功」并提交 500，观察 `retryCount` 从 0 变为 1，第二次调用进入 `paid`。换成「持续断网」后重新提交，第三次调用失败即进入 `failed`。只模拟扣款请求发出前的故障。业务拒绝的处理见[支付查询](models/features/payment-check.sc)。
+- **订单风控**。提交默认订单，直接用 `PAID` 确认收款。切到 `RiskLevel.Medium` 后提交，先用 `APPROVE` 通过复核，再用 `PAID`。切到 `RiskLevel.High(92)` 后提交会直接拒绝。等候复核或收款时可用 `CANCEL` 取消。
 
 ## 观察按需打包
 

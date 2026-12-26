@@ -211,7 +211,9 @@ Actor 成功返回 `Result.Err(...)` 时走 `onDone`。声明 `fails PaymentDecl
 
 Pure 和 Effect 共用[有限数检查](SEMANTICS.md#有限数与求值错误)。宿主传入的数字也要满足这一约束，例如 `sum` 每次累加后都必须有限。动态除零或溢出时，普通规则函数与 `WithTrace` 版本都会抛出带源码位置和可用 `ruleId` 的求值错误。调用方无法取得部分结果。不要用 `fails` 或 `Result.Err` 接收这类错误。
 
-本机异步 Actor 通过工厂参数中的 `actors` 绑定。实现接收声明的位置参数，最后一个参数是 `AbortSignal`，返回 Promise。退出调用状态时应监听取消信号，释放外部资源。完成值可通过 `event.output` 传递，拒绝值 `event.error` 为 `unknown`，宿主需先检查类型。普通自转移不会重新进入状态。例如 `OrderFlow` 选中 `canRetry` 分支时只执行转移动作，仍停留在 `charging`，不会再次发起扣款。
+本机异步 Actor 通过工厂参数中的 `actors` 绑定。实现接收声明的位置参数，最后一个参数是 `AbortSignal`，返回 Promise。退出调用状态时应监听取消信号，释放外部资源。完成值可通过 `event.output` 传递，拒绝值 `event.error` 为 `unknown`，宿主需先检查类型。
+
+普通自转移不会重启调用。[异步订单](../examples/models/basics/order-flow.sc)用 `[ruleset mayRetry]` 检查重试次数，通过 `assign` 递增 `retryCount`，再由 `reenter` 重新进入 `charging`。`entry` 和 `chargeCard` 都读到更新后的计数。示例只模拟扣款请求发出前的断网，最多重试两次。业务拒付应单独处理。
 
 根目录 `pnpm run verify` 默认执行生成源码消费与调用测试，无需单独安装实验依赖。构建后可定向执行：
 

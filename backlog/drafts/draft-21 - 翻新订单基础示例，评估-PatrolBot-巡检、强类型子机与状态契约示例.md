@@ -4,6 +4,7 @@ title: 翻新订单基础示例，评估 PatrolBot 巡检、强类型子机与�
 status: Draft
 assignee: []
 created_date: '2026-12-26T07:09:41Z'
+updated_date: '2026-12-26T07:22:09Z'
 labels:
   - examples
   - web
@@ -38,3 +39,9 @@ dependencies: []
 
 各批按影响同步示例索引、Web 操作与日志、生成物、手册及独立 Skill。用真实 Actor 断言调用次数、取消和终态，检查原有覆盖未丢失。多机示例用 `emit-pkg` 验证 Pure / Effect 双入口严格类型和运行行为。待确定每批交付范围，PatrolBot 是否作为 RL 环境仍由 DRAFT-16 裁定。
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+第一批异步订单与风控示例已拆出为 TASK-80。此草稿继续跟踪 PatrolBot 和强类型子机、状态契约等后续示例，DRAFT-16 的实验仍单独裁定。
+<!-- SECTION:NOTES:END -->

@@ -289,8 +289,16 @@ test("risk-order.sc ADT, strict score threshold and fallback", async () => {
   const seed = 1102
   const ruleset = "evaluateOrder"
   for (const [input, index, value, bindings] of [
+    [
+      order("bypass", 10000, false, true),
+      0,
+      { _adt: "Decision", _tag: "Reject", reason: "blacklisted" },
+      {},
+    ],
+    [order("bypass", 10000), 1, { _adt: "Decision", _tag: "Approve" }, {}],
     [order(high(80), 9999), 6, { _adt: "Decision", _tag: "Approve" }, {}],
     [order(high(80), 10000), 5, { _adt: "Decision", _tag: "Review", reason: "high_amount" }, {}],
+    [order(high(80), 10000, true), 6, { _adt: "Decision", _tag: "Approve" }, {}],
     [
       order(high(81), 10000),
       3,
