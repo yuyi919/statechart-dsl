@@ -4,6 +4,7 @@ title: 随机抽查 01 · 五轮复核生成覆盖、规则输入与回放一致
 status: Draft
 assignee: []
 created_date: '2026-12-26T20:39:33Z'
+updated_date: '2026-12-26T20:59:44Z'
 labels:
   - review
   - random-audit
@@ -13,9 +14,25 @@ dependencies: []
 ## Description
 
 <!-- SECTION:DESCRIPTION:BEGIN -->
+## 维护者裁定与排期（2026-12-26）
+
+七项复现证据保留在本草稿。下文高、中、低表示抽查时的影响评估。当前按以下顺序安排三项独立修复，均为 To Do。
+
+| 项目 | 任务 | 范围 |
+| --- | --- | --- |
+| 2 · 高 | TASK-96 | 诊断经 `facts` 转取后拼错的记录字段。仅评估所有已知候选均未声明的字段，DRAFT-12 其余条目另议。 |
+| 4 · 中 | TASK-97 | Web 调规演示区分安装和求值结果，避免旧轨迹被当作新结果。 |
+| 5 · 低 | TASK-98 | 固定七人版事件库整批拒绝稀疏输入。配置版 `powers` 仍由 DRAFT-27 单独跟踪。 |
+
+其余四项保留为已知问题，本轮不建修复任务。
+
+- **3a · 生成覆盖**。常规命名较少出现此类碰撞。遇到同名输出时改名即可，也可使用 `emit-pkg`。不调整文件名或生成流程。
+- **3b · MCP 输入**。当前优先使用 CLI，MCP 调用显式传 `context`。等集中开发 MCP 时再统一输入校验。
+- **1a、1b · Reasoner**。仅保留事实变量捕获和非有限数证明经 JSON 丢值的记录。暂用无自由变量的事实，序列化前限制为有限数。
+
 ## 范围与结论
 
-在 `master` 的 `9c0ab0f` 抽查，另用合并前的 `3ebb773` 通过 `git archive` 导出、按锁文件独立重建。以下 7 项在两个版本上都能复现，不能归因于本次合并。仅记录问题和已验证的临时办法，优先级为建议。
+在 `master` 的 `9c0ab0f` 抽查，另用合并前的 `3ebb773` 通过 `git archive` 导出、按锁文件独立重建。以下 7 项在两个版本上都能复现，不能归因于本次合并。
 
 从 `git ls-tree -r --name-only 9c0ab0f` 取手写 `.ts`，排除 `generated/`、`index.ts`、`*.d.ts` 和两个生成示例包。按下列五组各自排序，用同一个 Python `random.Random(int("9c0ab0f", 16))` 依次 `sample(pool, 2)`，再沿调用链检查。10 个入口中 9 个在此次合并未变。以下编译器路径相对 `packages/statechart-compiler/src/`。
 
@@ -57,15 +74,15 @@ machine Basket {
 
 ## 3 · CLI 与 MCP（8 选 2）
 
-**3a · 高，建议最先处理 · 单机生成文件互相覆盖。** `cli/generator.ts:20–43,46–60,118–123`、`cli/main.ts:89–106`。
+**3a · 高 · 单机生成文件互相覆盖。** `cli/generator.ts:20–43,46–60,118–123`、`cli/main.ts:89–106`。
 
 - 在空目录放两台独立机器 `machine FooBar { initial First final First }` 和 `machine Foo_Bar { initial Second final Second }`。两者都映射成 `foo-bar`。普通 `generate` 退出 0、标准错误为空，只剩一个机器文件。加 `--impl --mermaid` 时报告 5 次写入，实际 3 个文件。骨架引用第一台工厂，机器和图属于后一台，严格 TS 报 TS2724。调换顺序后幸存者互换，分成同目录两份文件依然复现。既有手写骨架本身受保护。
-- 改后者为 `FooOther` 得到 6 个文件，或保留两名用 `emit-pkg` 导出两工厂，两者均通过严格编译。建议在任何写入前按整个选择集检测目标路径冲突，报告两个来源和路径，保留旧文件名与骨架保护。与 DRAFT-28 的排版治理分开。
+- 改后者为 `FooOther` 得到 6 个文件，或保留两名用 `emit-pkg` 导出两工厂，两者均通过严格编译。改名时应核对规范化后的文件名。此问题与 DRAFT-28 的排版治理分开。
 
 **3b · 高 · MCP 忽略错误输入键，给出看似成功的结论。** `mcp/server.ts:85–92,164–180` 与 `cli/cli-util.ts:86–93`。
 
 - 用 `machine Price { context { n: number = 0 } ruleset ok -> boolean { ctx.n > 0 => true | _ => false } }`，输入 `{"ctx":{"n":3}}`。CLI `eval` 退出 1 并提示用 context。真实 stdio `eval_sc_ruleset` 把该对象当空输入，返回 `ok: true` 和 false（`ok#1`）。额外的 `extra` 键也只有 CLI 拒绝。
-- 显式传 `{"context":{"n":3}}` 两端均命中 `ok#0`，空对象仍可用，两端均拒绝 `context: []`。建议在 TASK-15 前统一输入解析、工具 schema 和纠错提示，裁定未知键是否直接拒绝。不要收紧 context / event 内的业务字段。
+- 显式传 `{"context":{"n":3}}` 两端均命中 `ok#0`，空对象仍可用，两端均拒绝 `context: []`。后续集中开发 MCP 时再核对输入解析、工具 schema 和纠错提示，区分未知顶层键与 context / event 内的业务字段。
 
 ## 4 · Web（8 选 2）
 
@@ -81,13 +98,9 @@ machine Basket {
 **5 · 低 · 直接调用固定七人版事件库时，稀疏批次可破坏回放。** `examples/packages/werewolf/src/store.ts:17–27` 的 `map` 跳过空槽，追加时变成 `undefined`。
 
 - 取 Pure / Effect 相同的两条开局事实，提交到独立 EventStore 后再提交 `new Array<Emission>(1)`。严格 TS 接受，返回 Accepted，head 从 2 变 3。第 3 条为 undefined，公屏、玩家和法官投影均抛 TypeError，截到 2 仍正常。正常 `withGame` 未复现，影响限于直接调用者。
-- 暂用 `Array.from(batch)` 取快照，含空项时整批拒绝。全空和部分空槽均不再推进 head。建议和 DRAFT-27 配置版的 powers 一起补边界测试，各自在宿主入口处理。
+- 暂用 `Array.from(batch)` 取快照，含空项时整批拒绝。全空和部分空槽均不再推进 head。与 DRAFT-27 的空槽成因相似，两处宿主入口不同。
 
 对照 `examples/packages/patrol-bot/src/replay.ts` 的 7 条路线、34 个观测点，Pure、Effect 与浏览器规则轨迹对照通过，复测、反序首次命中及取消后的迟到结果符合预期。
 
 复验环境为 Linux x64、Node 26.15.0、pnpm 12.29.0、TypeScript 7.1.2。`9c0ab0f` 上 14 份相关测试文件的 120 例、全量 `pnpm run verify` 的 1,211 例和 `node scripts/check-generated.mjs` 均通过。上述独立复现使用临时目录及合成数据，没有更改测试或示例。
-
-## 建议顺序
-
-先做 3a、3b 两个独立的小修复，再将 2 纳入 DRAFT-12 的静态确定性分组，单独裁定兼容性。4 可单独修展示。1a、1b 在推进 DRAFT-3 前明确输入契约，5 随 DRAFT-27 收口。现有五张待办中优先 TASK-15，先界定 TASK-12 的可信执行范围和数据步骤预算，再考虑 TASK-13 的行为评测复用。TASK-14 先于 TASK-17，TASK-16 可消费后续稳定诊断码。
 <!-- SECTION:DESCRIPTION:END -->
