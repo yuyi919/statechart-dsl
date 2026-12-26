@@ -110,7 +110,10 @@ test("shared sites keep one diagnostic even when multiple triggers have the same
   const diagnostics = (await validateStatechartSource(input)).diagnostics
   expect(diagnostics.filter((d) => d.message.includes("old value"))).toHaveLength(1)
   expect(await errors(sample("on A | B / log(event.missing)"))).toHaveLength(1)
-  expect(await errors(sample("on A | B / log(event.n)", "A(n:string) B(n:string)"))).toHaveLength(1)
+  expect(await errors(sample("on A | B / log(event.n)", "A(n:string) B(n:string)"))).toMatchObject([
+    { code: "incompatible-comparison" }, // facts.copied > 0
+    { message: expect.stringMatching(/event.n.*not assignable.*number/) },
+  ])
 })
 
 test("optional nested fields cannot pass a required slot on either spelling of the list", async () => {

@@ -59,6 +59,8 @@ async function run() {
   const source = `error Declined
 machine Probe {
   events { GO }
+  context { xx: number = 1 }
+  facts { same = ctx.xx == 0 }
   actors { fails: string fails Declined fetch: string failure Declined }
   ruleset ratio -> number {
     true => -1.25 + 2 * 3 / 4 /* 99 / 0 */
@@ -120,6 +122,15 @@ machine Probe {
   )
   assert.equal(doc.getText(separator.range), "false")
   report.fixes.push(await applyQuickFix(doc, separator))
+  const rhs = at(doc, "ctx.xx == ^0")
+  assert.ok(await editor.edit((edit) => edit.replace(rhs.range, "ctx")))
+  const conflict = await until(
+    () => errors(uri).find((d) => d.code === "incompatible-comparison"),
+    "comparison in an unsaved fact",
+  )
+  assert.ok(conflict.range.isEqual(at(doc, "ctx.xx == ^ctx").range))
+  assert.ok(await editor.edit((edit) => edit.replace(conflict.range, "0")))
+  await until(() => !errors(uri).length, "corrected comparison")
   assert.equal(doc.getText(), source.replace("failure", "fails"))
   assert.equal(fs.readFileSync(uri.fsPath, "utf8"), saved)
   assert.ok(await doc.save())

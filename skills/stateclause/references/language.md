@@ -85,6 +85,8 @@ A **condition** can use a value, a single comparison (`== != >= <= > <`) or a pa
 
 Within `where`, a positive `is` test on a captured name narrows it for later terms of a top-level `and` and the same arm's result or arguments. For example, `code is Option.Some(_) and code.value > 0` tests the variant before accessing its payload. Parentheses preserve the chain. Proofs inside `or` or `not` stay there. A fresh property read, another arm or a shadowing binding cannot reuse the proof.
 
+`==` and `!=` compare strictly, using identity for objects. Order two numbers or two strings. Facts, rules and `where` report `incompatible-comparison` when the operands have no compatible types. Compare a number with `ctx.limit` instead of the entire `ctx`. Literal ranges may differ. For unions, one compatible pair suffices, so narrow uncertain inputs with `is` first.
+
 Patterns work recursively in `is` and `match`.
 
 - `_` ignores a value. Literals such as `"blocked"`, `true` and `null` test equality.

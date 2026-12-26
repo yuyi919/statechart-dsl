@@ -120,7 +120,7 @@ ruleset needsReview -> boolean {
   - `count` requires `-> number` and at least one condition. Write `| condition` for every arm. Only the first bar is optional. Never add `=>` or a top-level `_` fallback. Each matching occurrence contributes 1, including duplicates. A miss returns 0 with no matched arms. Patterns like `is Option.Some(_)` are valid. Use `sum` for weights or a custom fallback.
   - `max`: maximum of all matching numeric arm results (**return type MUST be `number`**).
 - Every `sum` and `max` contribution and each running sum must be finite. This also applies to numbers published in facts, rule results, trace bindings, final outputs and their constructor arguments. Dynamic numeric errors include a source location and the rule ID when available. CLI `eval --json` and browser `evalStatechartSource` report `ok: false` and `error`. The CLI exits nonzero. Generated rules throw without returning partial contributions or signaling an Actor business failure.
-- Comparisons: `==`, `!=`, `>=`, `<=`, `>`, `<`.
+- `==` and `!=` use strict equality (object identity). Use `>=`, `<=`, `>`, `<` on two numbers or two strings. In facts, rules and `where`, fix `incompatible-comparison` by selecting compatible fields or narrowing with `is`. Compare a number to `ctx.limit`, never the whole `ctx`.
 - Pattern matching in rules: `<expr> is <Pattern> [where <RuleExpr>]`.
   - Patterns: `_`, literals / `null`, `{ field: pattern, shorthand }`, `Type.Variant(pos1, _)` or `Type.Variant(field: pattern)`.
   - A bare top-level `fee` cannot capture a number. Bind a payload with `Option.Some(fee)` or use record shorthand `{ fee }`. Put a nested test after a colon in a record pattern, e.g. `{ fee: 0 }`.

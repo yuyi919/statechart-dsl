@@ -370,6 +370,31 @@ export async function checkCommands(stage, dest, runtime) {
   assert.equal(relative(file, declarations), "")
   assert.equal(staticReport.ok, true)
   assert.equal(staticReport.machineName, null)
+  writeFileSync(
+    join(stage, "compare.sc"),
+    `machine Compare {
+    context { xx: number = 1 }
+    facts { wrong = ctx.xx == ctx }
+    ruleset result -> boolean { _ => facts.wrong }
+  }`,
+  )
+  for (const command of ["validate", "eval"]) {
+    const args = command === "eval" ? ["-i", "{}"] : []
+    assert.throws(
+      () => run([bin("cli"), command, "compare.sc", "--json", ...args]),
+      (err) => {
+        assert.equal(err.status, 1)
+        const report = JSON.parse(err.stdout)
+        assert.equal(report.ok, false)
+        const { diagnostics } = command === "validate" ? report.files[0] : report
+        assert.deepEqual(
+          diagnostics.map((d) => d.code),
+          ["incompatible-comparison"],
+        )
+        return true
+      },
+    )
+  }
   const scenario = {
     ...checkOrder(run, bin("cli"), stage),
     wrappedQuery,

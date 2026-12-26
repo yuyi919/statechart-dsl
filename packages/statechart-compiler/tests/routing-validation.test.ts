@@ -129,6 +129,7 @@ test("a sibling child must expose the selected output and determines its payload
   }
   expect(await diagnostics("output: Option<number>", "output Option.None")).toEqual([])
   expect(await diagnostics("output: Option<string>", "output Option.None")).toEqual([
+    expect.stringMatching(/cannot compare.*string.*number.*child.sc/),
     expect.stringMatching(/'n'.*not assignable.*number.*child.sc/),
   ])
   expect(await diagnostics("", "")).toEqual([expect.stringMatching(/event.output.*child.sc/)])

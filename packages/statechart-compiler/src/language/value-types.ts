@@ -91,6 +91,44 @@ function primitive(name: string) {
   return name
 }
 
+// Compare runtime kinds, not assignability. Two literal ranges may be
+// disjoint but still comparable, e.g. a 0.25 | 0.5 divisor against zero.
+// Keep nominal identities and stop at the outer kind of recursive values.
+function comparisonKind(atom: Atom) {
+  if (typeof atom === "string") return atom === "void" ? "undefined" : primitive(atom)
+  if ("variant" in atom) return atom.variant.owner
+  if ("fields" in atom) return atom.dataVariant?.owner ?? "Record"
+  if ("element" in atom) return "Array"
+  return widerContainers.get(atom.generic) ?? atom.generic
+}
+
+const scalars = new Set(["number", "string", "boolean", "bigint", "symbol", "null", "undefined"])
+
+export function comparisonIssue(op: string, left: ValueType, right: ValueType) {
+  const kinds = (type: ValueType) => new Set(type.filter((t) => t !== "never").map(comparisonKind))
+  const a = kinds(left)
+  const b = kinds(right)
+  for (const side of [a, b]) {
+    if (!side.size || side.has("unknown") || side.has("any")) return
+  }
+  const equality = op === "==" || op === "!="
+  for (const kind of a) {
+    if (b.has(kind) && (equality || kind === "number" || kind === "string")) return
+  }
+  if (equality) {
+    const overlapsObject = (side: Set<string>) => [...side].some((k) => !scalars.has(k))
+    if ((a.has("object") && overlapsObject(b)) || (b.has("object") && overlapsObject(a))) return
+  }
+  const describe = (side: Set<string>) =>
+    [...side].map((k) => (k === "Record" ? "record" : k.replace(/^#\d+:/, ""))).join(" | ")
+  return (
+    `Operator '${op}' cannot compare '${describe(a)}' with '${describe(b)}'. ` +
+    (equality
+      ? "Select compatible fields or narrow the values with 'is'."
+      : "Compare two numbers or two strings.")
+  )
+}
+
 export class ValueTypes {
   // Use the ordinary name for declarations visible in this machine. Child-only
   // nominal types need separate identities, including equally named private types.

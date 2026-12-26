@@ -318,7 +318,9 @@ ruleset maybeCount -> number | undefined { _ => event.n }
 条件表达式支持：
 
 - 逻辑：`or`、`and`、`!` / `not`、圆括号 `(...)`（优先级：`!` > `and` > `or`）
-- 比较：`==`、`!=`、`>=`、`<=`、`>`、`<`
+- `==`、`!=` 使用严格相等和不等，对象按引用比较。顺序比较 `>=`、`<=`、`>`、`<` 要求两边能同为数字或同为字符串。
+  - `facts`、规则条件和 `where` 在两边类型确定不相容时，对右操作数报 `incompatible-comparison`。例如 `ctx.xx` 是数字，`ctx.xx == ctx` 比较了数字和整条记录，应选择具体字段，如 `ctx.xx == ctx.limit`。
+  - 字面量按基本类型检查，`0.25 | 0.5` 可以与 `0` 比较。联合类型有可比较的分支就允许，`any`、`unknown` 不据此报错。需要保证实际取值时，先在 `where` 用 `is` 收窄。详见 [ADR 0019](adr/0019-comparison-and-constants.md)。
 - 模式匹配：`is <Pattern> [where <RuleExpr>]`
   - 模式变量只对当前 `where` 条件和顶层 `is` 规则臂的返回值可见。仅加括号仍保留绑定，例如 `(ctx.tone is Tone.Harsh(sev)) => sev`。把新绑定带到这个 `is` 外的 `and` 或 `or` 另一侧会报 `pattern-binding-out-of-scope`。把同一个模式的附加条件移进 `where`，可在其中[收窄已有绑定](#用-where-收窄本臂绑定)。独立的备选路径拆成多条规则臂。
     ```sc

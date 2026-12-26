@@ -133,11 +133,13 @@ test.each([
   })
   // Also exercise the structure check independently with type-correct consumers.
   const compatible = code
+    .replace("event.intensity >= 70", 'event.intensity >= "70"')
     .replace("=> event.intensity", "=> 1")
     .replace("ctx.token is null", "ctx.token is string")
     .replace("logDeny(reason: string)", "logDeny(reason: number)")
     .replaceAll(/Verdict\.Deny\("[^"]+"\)/g, "Verdict.Deny(1)")
   expect(await scoreStatechartCandidate(sample, compatible)).toMatchObject({
+    staticValid: true,
     structure: "failed",
     passed: false,
   })

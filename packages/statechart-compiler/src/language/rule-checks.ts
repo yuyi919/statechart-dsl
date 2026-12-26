@@ -12,7 +12,7 @@ import {
 } from "./generated/ast.js"
 import { checkMissingEventFields } from "./missing-event-field.js"
 import { resolvePatternBinding } from "./module-symbols.js"
-import { literalType } from "./value-types.js"
+import { comparisonIssue, literalType } from "./value-types.js"
 import type { MachineAnalysis } from "./machine-analysis.js"
 import { bind, matchingType } from "./value-patterns.js"
 import type { Scope, ValueChecks } from "./value-scope.js"
@@ -94,7 +94,14 @@ export function createRuleChecks(values: ValueChecks) {
     } else if (isRuleUnaryNot(expr)) condition(expr.operand, scope)
     else {
       const subject = check(expr.subject, undefined, scope)
-      if (expr.right) check(expr.right, undefined, scope)
+      if (expr.right) {
+        const right = check(expr.right, undefined, scope)
+        if (expr.compOp && subject && right) {
+          const message = comparisonIssue(expr.compOp, subject, right)
+          if (message)
+            accept("error", message, { node: expr.right, code: "incompatible-comparison" })
+        }
+      }
       if (expr.pattern) {
         const local = new Map(scope)
         bind(expr.pattern, subject ?? ["any"], local, types, accept)
