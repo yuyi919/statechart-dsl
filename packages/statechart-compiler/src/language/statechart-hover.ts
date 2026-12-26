@@ -1,0 +1,139 @@
+import { CstUtils, type AstNode, type LangiumDocument } from "langium"
+import { MultilineCommentHoverProvider } from "langium/lsp"
+import type { Hover, HoverParams } from "vscode-languageserver"
+import {
+  isInputSection,
+  isOutputSection,
+  type Param,
+  type StatechartAstType,
+  type TypeExpr,
+} from "./generated/ast.js"
+
+// Keep DSL spelling (including record commas, aliases and literal types).
+function typeText(type: TypeExpr | undefined) {
+  return type?.$cstNode?.text ?? "unknown"
+}
+
+function params(fields: readonly Param[], separator = ", ") {
+  return fields.map((p) => `${p.name}: ${typeText(p.type)}`).join(separator)
+}
+
+function args(fields: readonly Param[]) {
+  return fields.length ? "(" + params(fields) + ")" : ""
+}
+
+function fails(type?: TypeExpr) {
+  return type ? ` fails ${typeText(type)}` : ""
+}
+
+type Node = StatechartAstType[keyof StatechartAstType]
+
+function signature(node: Node) {
+  if (!("name" in node) || !node.name) return
+  const name = node.name
+  switch (node.$type) {
+    case "Machine": {
+      const input = node.sections.find(isInputSection)
+      const output = node.sections.find(isOutputSection)
+      const inputs = input ? ` input { ${params(input.fields, " ")} }` : ""
+      const result = output ? ` output: ${typeText(output.type)}` : ""
+      return `machine ${name}${inputs}${result}`
+    }
+    case "CompoundState": {
+      const where = node.refinements.length ? ` where { ${params(node.refinements, " ")} }` : ""
+      return `state ${name}${args(node.params)}${where}`
+    }
+    case "ParallelState":
+      return "parallel " + name
+    case "Region":
+      return "region " + name
+    case "ChoiceState":
+      return node.selector ? `choice ${name} { match ${node.selector} … }` : `choice ${name}`
+    case "HistoryState":
+      return `history ${node.mode} ${name} -> ${node.target?.$refText || "…"}`
+    case "FinalState":
+      return "final " + name
+    case "TypeAliasDecl":
+      return "type " + name + " = " + typeText(node.typeExpr)
+    case "NewtypeDecl":
+      return "newtype " + name + " = " + typeText(node.wrappedType)
+    case "ErrorDecl":
+      return "error " + name + args(node.params)
+    case "DataDecl":
+      return (
+        "data " + name + " { " + node.variants.map((v) => v.name + args(v.params)).join(" ") + " }"
+      )
+    case "VariantDecl":
+      return node.$container.name + "." + name + args(node.params)
+    case "ServiceDecl":
+      return "service " + name
+    case "DelayDecl":
+      return "delay " + name
+    case "FactDecl":
+      return `facts.${name} = ${node.expr?.$cstNode?.text ?? "…"}`
+    case "EventDecl": {
+      const parent = node.$container.$type
+      const kind =
+        parent === "EmittedSection"
+          ? "emitted"
+          : parent === "InternalEventsSection"
+            ? "internal event"
+            : "event"
+      return kind + " " + name + args(node.params)
+    }
+    case "ActionDecl":
+    case "ActorDecl": {
+      const operation =
+        node.$type === "ActionDecl"
+          ? `action ${name}${args(node.params)}`
+          : `actor ${name}${args(node.params)}: ${typeText(node.returnType)}${fails(node.failure)}`
+      return node.requirements.length
+        ? `${operation} requires ${node.requirements.join(", ")}`
+        : operation
+    }
+    case "GuardDecl":
+      return "guard " + name + args(node.params)
+    case "RulesetDecl":
+      return `ruleset ${name} strategy ${node.strategy ?? "first"} -> ${typeText(node.returnType)}${fails(node.failure)}`
+    case "FieldDecl":
+    case "Param":
+    case "RecordField": {
+      const suffix = node.$type === "RecordField" && node.optional ? "?" : ""
+      return `${name}${suffix}: ${typeText(node.type)}`
+    }
+    case "ConstructorPattern":
+    case "RecordPatternField":
+      return "binding " + name
+  }
+}
+
+export class StatechartHoverProvider extends MultilineCommentHoverProvider {
+  override async getHoverContent(
+    document: LangiumDocument,
+    params: HoverParams,
+  ): Promise<Hover | undefined> {
+    const { value } = document.parseResult
+    if (!value.$cstNode) return
+    const leaf = CstUtils.findLeafNodeAtOffset(
+      value.$cstNode,
+      document.textDocument.offsetAt(params.position),
+    )
+    if (!leaf || leaf.hidden) return
+    // The same reference index as F12 resolves each segment independently.
+    const [target] = this.references.findDeclarations(leaf)
+    if (!target) return
+    const content = await this.getAstNodeHoverContent(target)
+    if (content) return { range: leaf.range, contents: { kind: "markdown", value: content } }
+  }
+
+  protected override async getAstNodeHoverContent(node: AstNode) {
+    const docs = await super.getAstNodeHoverContent(node)
+    const label = signature(node as Node)
+    if (!label) return docs
+    // Quoted literals and comments may contain Markdown fences.
+    let width = 3
+    for (const run of label.matchAll(/`+/g)) width = Math.max(width, run[0].length + 1)
+    const fence = "`".repeat(width)
+    return [fence + "statechart\n" + label + "\n" + fence, docs].filter(Boolean).join("\n\n")
+  }
+}

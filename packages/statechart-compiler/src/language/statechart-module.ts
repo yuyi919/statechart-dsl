@@ -1,5 +1,7 @@
 import { StatechartDocumentValidator } from "./statechart-document-validator.js"
 import { ErrorBindingCodeActions } from "./error-binding.js"
+import { StatechartHoverProvider } from "./statechart-hover.js"
+import { StatechartSemanticTokenProvider } from "./statechart-semantic-tokens.js"
 import { StatechartCompletionProvider } from "./statechart-completion.js"
 import { StatechartDefinitionProvider, StatechartReferences } from "./editor-symbols.js"
 import { StatechartRenameProvider } from "./symbol-rename.js"
@@ -37,6 +39,8 @@ export const StatechartModule: Module<
   PartialLangiumServices & StatechartAddedServices
 > = {
   lsp: {
+    HoverProvider: (services) => new StatechartHoverProvider(services),
+    SemanticTokenProvider: (services) => new StatechartSemanticTokenProvider(services),
     DefinitionProvider: (services) => new StatechartDefinitionProvider(services),
     RenameProvider: (services) =>
       new StatechartRenameProvider(
