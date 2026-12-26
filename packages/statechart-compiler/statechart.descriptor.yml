@@ -10,7 +10,7 @@ languages:
       StateClause (.sc) is a typed statechart language with nominal ADTs (data) and constant nullary variants, newtypes, structural TS type aliases,
       built-in Option and Result types, nominal errors and first rulesets with a `fails` clause,
       finite decimal numbers, unary minus and numeric +, -, *, / with grouping,
-      acyclic derived facts that preserve optional field types, checked comparison operands, rulesets (first / collect / sum / max / count), pattern matching with where guards,
+      acyclic derived facts with checked record fields and preserved optionality, checked comparison operands, rulesets (first / collect / sum / max / count), pattern matching with where guards,
       hierarchical/parallel states, fixed and named timers (after and timeout), logical service requirements, optional `fails` types for Effect actors (default `never`), state tags, shallow and deep history,
       shared event bodies (`on A | B`), targetless transitions, explicit reentry, internal events (raise), typed notifications (emit), async actor invocations, child machines with named inputs, typed machine input and output,
       short-circuit guards mixing host calls and explicit first boolean ruleset references (not or !, and, or), required wildcard on guard rules,

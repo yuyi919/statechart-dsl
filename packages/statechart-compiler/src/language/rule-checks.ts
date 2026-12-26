@@ -128,7 +128,6 @@ export function createRuleChecks(values: ValueChecks) {
         facts.add(name, ["boolean"])
       }
     }
-    checkMissingEventFields(machine, facts, accept, analysis)
     for (const rule of machine.rulesets) {
       const returnType = rulesetReturnType(rule)
       const result = types.resolve(returnType)
@@ -153,6 +152,7 @@ export function createRuleChecks(values: ValueChecks) {
           )
       }
     }
+    checkMissingEventFields(machine, facts, accept, analysis)
   }
   return { checkRules, checkWhere }
 }

@@ -60,7 +60,7 @@ async function run() {
 machine Probe {
   events { GO }
   context { xx: number = 1 }
-  facts { same = ctx.xx == 0 }
+  facts { same = ctx.xx == 0 copy = ctx copied = facts.copy.xx == 0 }
   actors { fails: string fails Declined fetch: string failure Declined }
   ruleset ratio -> number {
     true => -1.25 + 2 * 3 / 4 /* 99 / 0 */
@@ -131,6 +131,16 @@ machine Probe {
   assert.ok(conflict.range.isEqual(at(doc, "ctx.xx == ^ctx").range))
   assert.ok(await editor.edit((edit) => edit.replace(conflict.range, "0")))
   await until(() => !errors(uri).length, "corrected comparison")
+  const field = at(doc, "facts.copy.^xx")
+  assert.ok(await editor.edit((edit) => edit.replace(field.range, "typo")))
+  const typo = await until(
+    () => errors(uri).find((d) => d.code === "unknown-fact-field"),
+    "unknown field in an unsaved fact",
+  )
+  assert.equal(errors(uri).length, 1)
+  assert.ok(typo.range.isEqual(at(doc, "facts.copy.^typo").range))
+  assert.ok(await editor.edit((edit) => edit.replace(typo.range, "xx")))
+  await until(() => !errors(uri).length, "corrected fact field")
   assert.equal(doc.getText(), source.replace("failure", "fails"))
   assert.equal(fs.readFileSync(uri.fsPath, "utf8"), saved)
   assert.ok(await doc.save())

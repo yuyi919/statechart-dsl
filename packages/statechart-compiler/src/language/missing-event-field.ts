@@ -152,7 +152,6 @@ export function checkMissingEventFields(
   const {
     events,
     registry,
-    origin,
     inferred,
     sorted: { ordered, cycles },
   } = inputs
@@ -184,6 +183,7 @@ export function checkMissingEventFields(
     .map(([node]) => node)
   if (choices.length && !triggers.has("lifecycle")) triggers.set("lifecycle", [])
   if (!triggers.size) return
+  const origin = inputs.checkedOrigins()
 
   function missingNested(event: EventDecl, path: string) {
     const present = inputs.declarations(path)

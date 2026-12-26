@@ -148,6 +148,9 @@ export class ValueTypes {
 
   private readonly mappedRecords = new Map<TypeExpr, ValueType>()
   private readonly instances = new Map<TypeExpr, Instance[]>()
+  // A union may have supplied a field through an unknown alternative. Retain
+  // that uncertainty through fact aliases without changing assignability.
+  private readonly openProjections = new WeakSet<ValueType>()
 
   // A union can contain several instantiations of the same constructor.
   payload(subject: ValueType, variant: Variant): ValueType {
@@ -287,15 +290,25 @@ export class ValueTypes {
     return field.optional ? [...type, "undefined"] : type
   }
 
+  private hasKnownFields(atom: Atom, key: string) {
+    if (typeof atom !== "string") return "fields" in atom
+    const decl = this.declarations.get(atom)
+    // A data value also carries discriminants outside the parameter list.
+    return isDataDecl(decl) && decl.variants.length === 1 && key !== "_tag" && key !== "_adt"
+  }
+
   project(
     source: ValueType,
     path: string[],
     mode: "strict" | "rule" | "match" = "strict",
+    onUnknownField?: (index: number) => void,
   ): ValueType | undefined {
     let crossedVariant = false
-    for (const key of path) {
+    let open = this.openProjections.has(source)
+    for (const [index, key] of path.entries()) {
       const next: ValueType = []
       let nullable = false
+      let known = false
       for (const atom of source) {
         if (atom === "null" || atom === "undefined") {
           nullable = true
@@ -308,15 +321,26 @@ export class ValueTypes {
           // Rule events may omit a field on some branches. Preserve the
           // remaining branches, but never discard an unguarded ADT case.
           if (mode === "strict" || variant) return
+          if (this.hasKnownFields(atom, key)) known = true
+          else open = true
           nullable = true
           continue
         }
+        open ||= this.openProjections.has(field)
         next.push(...field)
       }
-      if (!next.length) return mode === "rule" && !crossedVariant ? ["any"] : undefined
+      if (!next.length) {
+        // The first segment names the fact itself and has its own diagnostics.
+        if (onUnknownField && index > 0 && known && !open) {
+          onUnknownField(index)
+          return
+        }
+        return mode === "rule" && !crossedVariant ? ["any"] : undefined
+      }
       if (nullable) next.push("undefined")
       source = next
     }
+    if (open) this.openProjections.add(source)
     return source
   }
 

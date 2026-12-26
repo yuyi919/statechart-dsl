@@ -29,6 +29,7 @@ import {
 } from "./generated/ast.js"
 import type { FactTypes } from "./fact-types.js"
 import { collectPatternBindings, resolvePatternBinding } from "./module-symbols.js"
+import { tokens } from "./symbol-links.js"
 import { literalType, type ValueTypes, type ValueType } from "./value-types.js"
 
 export type Scope = Map<string, ValueType>
@@ -148,10 +149,15 @@ export function createValueChecks(
         !rulePath &&
         path.length &&
         !resolvePatternBinding(node, root)
+      let missing: number | undefined
+      const unknownField = (index: number) => {
+        missing = index
+      }
       const result = types.project(
         source,
         path,
         rulePath ? (match ? "match" : "rule") : projected ? "match" : "strict",
+        source === facts.shared ? unknownField : undefined,
       )
       if (result && rulePath) {
         const checked = scope.get(node.path)
@@ -182,8 +188,24 @@ export function createValueChecks(
         return result
       }
       // A legal path through the union can be wholly absent on this trigger.
-      if (!result && projected && root === "facts" && types.project(facts.shared, path, "match"))
+      if (
+        !result &&
+        projected &&
+        root === "facts" &&
+        types.project(facts.shared, path, "match", unknownField)
+      )
         return ["undefined"]
+      if (missing !== undefined) {
+        facts.invalidReads.add(node)
+        const field = path.slice(0, missing + 1).join(".")
+        const range = tokens(node, "path")[missing + 1]?.range
+        accept(
+          "error",
+          `Unknown field 'facts.${field}'. Check the field name against the declaration.`,
+          { node, code: "unknown-fact-field", ...(range && { range }) },
+        )
+        return
+      }
       if (!result) accept("error", `Unknown field '${node.path}'.`, { node, property: "path" })
       return result
     }
@@ -192,7 +214,9 @@ export function createValueChecks(
       const count = variant.payload ? 1 : 0
       if (node.args.length !== count || !!node.isCall !== !!count)
         accept("error", `Constructor '${node.path}' expects ${count} argument(s).`, { node })
-      const payload = node.args.flatMap((arg) => check(arg, undefined, scope) ?? ["never"])
+      // Keep the inferred payload itself, including open projections.
+      const args = node.args.map((arg) => check(arg, undefined, scope) ?? ["never"])
+      const payload = args.length === 1 ? args[0]! : args.flat()
       return [{ variant, payload }]
     }
     const ctor = resolveConstructor(types.declarations, node.path)

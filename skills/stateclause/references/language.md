@@ -118,6 +118,8 @@ Expect `facts.delta` to be −4 and `speed#1` to return 2. Set `seconds` to 0 an
 
 Declare each fact once inside `facts { high = event.score >= ctx.limit }`. Dependencies through `facts.name` are sorted automatically. Forward references work, missing names and cycles fail. Values are recomputed for each evaluation. Store persistent history in context.
 
+Copies retain field names. If `copy = ctx.row` and `Row` declares only `price`, use `facts.copy.price`. The first undeclared field in `facts.copy.prcie` is an error (`unknown-fact-field`). A field declared on just one possible record can still be read. Guard against `undefined` before using it in a required slot.
+
 Write `ruleset name strategy first -> T { | condition => value | _ => fallback }`. In `first`, `collect`, `sum` and `max`, put `|` before every condition after the first. The first arm and the final `_` may omit it. Newlines and comments cannot replace the separator. When migrating, check the intended boundary, as in `ctx.n > 0 => ctx.n | -1 == ctx.n => 2 _ => 0`. Each `match` and `choice` arm still allows an optional bar.
 
 Use at least one arm and a unique ruleset name. Only the four strategies with explicit results allow a single trailing fallback. Avoid `rule_contribution` and the prefix `fact_`. In [Triage](../examples/triage.sc), try inputs that satisfy both, one and neither condition.

@@ -24,14 +24,18 @@ type Origin = string | Map<string, Origin>
 // Preserve provenance through aliases and inferred Option/Result payloads.
 // A nominal constructor gives its fields a new declared type. Only the
 // selected-result warning needs to follow the value through that boundary.
-function eventOrigins(ordered: FactDecl[], constructors?: TypeRegistry["constructors"]) {
+function eventOrigins(
+  ordered: FactDecl[],
+  constructors?: TypeRegistry["constructors"],
+  invalid?: WeakSet<CallOrPathValue>,
+) {
   const copies = new Map<string, Origin>()
   function origin(node: ValueExpr, locals?: Set<string>): Origin | undefined {
     if (isGroup(node)) {
       const inner = groupValue(node)
       return inner && origin(inner, locals)
     }
-    if (!isCallOrPathValue(node)) return
+    if (!isCallOrPathValue(node) || invalid?.has(node)) return
     if (node.isCall) {
       const fields = new Map<string, Origin>()
       const ctor = constructors?.get(node.path)
@@ -65,7 +69,7 @@ export class FactTypes {
   readonly sorted
   readonly events
   readonly event: ValueType
-  readonly origin
+  readonly invalidReads = new WeakSet<CallOrPathValue>()
   readonly inferred
   private readonly fields: Fact[] = []
   private readonly projections = new Map<Trigger, ValueType>()
@@ -88,8 +92,13 @@ export class FactTypes {
     this.event = this.events.length
       ? this.events.map((e) => ({ fields: [type, ...e.params] }))
       : [{ fields: [type] }]
-    this.origin = eventOrigins(this.sorted.ordered, registry.constructors)
     this.inferred = eventOrigins(this.sorted.ordered)
+  }
+
+  // Trace required reads after checking the paths. An invalid projection
+  // and its copies cannot prove that a particular event lacks a value.
+  checkedOrigins() {
+    return eventOrigins(this.sorted.ordered, this.registry.constructors, this.invalidReads)
   }
 
   // Missing on a whole event and optional within one of its records are
@@ -144,7 +153,7 @@ export class FactTypes {
       },
     ]
     const project = (expr: ValueExpr, fallback: ValueType): ValueType => {
-      if (!isCallOrPathValue(expr)) return fallback
+      if (!isCallOrPathValue(expr) || this.invalidReads.has(expr)) return fallback
       if (expr.isCall) {
         const variant = builtinVariant(expr.path)
         if (!variant?.payload || !expr.args[0]) return fallback

@@ -261,6 +261,7 @@ facts {
 - **允许互相引用，但不能成环**：编译器会按依赖先后顺序自动排序计算；若 `a` 依赖 `b`、`b` 依赖 `a` 会直接报错。
 - **同机器内名称唯一**：重复声明同名 `fact` 会报错。
 - **只能引用已声明的 `facts.<name>`**：拼错名字会报错。
+- **转取后仍检查字段名**。若 `Row` 只声明了 `price`，写 `copy = ctx.row` 后应读 `facts.copy.price`。写成 `facts.copy.prcie` 会在 `prcie` 上报错（`unknown-fact-field`）。嵌套记录和单变体 `data` 同样检查，详见 [ADR 0020](adr/0020-fact-field-diagnostics.md)。
 - **多事件共享**。所有事实都在分臂前计算。缺失字段直接读取为 `undefined`，参与算术会报错。例如 `event.type == "MSG" and event.intensity / 100 >= 0.7` 在 `RESET` 上会短路。不要把只对 `MSG` 有效的除法单独提成无条件计算的事实。
 - **单轮计算**。跨轮保留的值写入 `context`。
 
