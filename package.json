@@ -6,6 +6,7 @@
     "example:bundles": "vp run @stateclause/effect-consumer#build:unit && node examples/bundles/measure.mjs",
     "example:effect": "vp run @stateclause/effect-consumer#demo",
     "example:patrol": "vp run @stateclause/patrol-bot#demo",
+    "example:werewolf": "vp run @stateclause/werewolf#demo",
     "dev": "vp run dev:stack",
     "build": "vp run build:workspace",
     "test": "vp run test:workspace",

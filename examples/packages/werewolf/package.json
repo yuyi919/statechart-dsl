@@ -1,0 +1,15 @@
+{
+  "name": "@stateclause/werewolf",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@xstate/effect": "catalog:",
+    "effect": "catalog:",
+    "xstate": "catalog:"
+  },
+  "devDependencies": {
+    "@stateclause/compiler": "workspace:*",
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

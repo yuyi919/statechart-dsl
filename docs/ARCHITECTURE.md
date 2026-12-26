@@ -27,6 +27,7 @@ Web 当前只展示事实种子，并未写入推理库。种子转 Term、版�
 - Web 从 [基础示例](../examples/models/basics)、[调查游戏](../examples/models/fog-harbor)和[支付查询](../examples/models/features/payment-check.sc)生成单机代码与图示。[雾港回声](../examples/models/fog-harbor/fog-harbor.sc)在机器中保存证据并判定结局。调查和查询都运行预编译的 Actor，只有打开动态调规、主备支付或 Effect 支付时才需要加载浏览器编译器。[查询宿主](../apps/web/src/payment-check.ts)实现模拟 I/O 和计时参数，重试与取消由机器控制。
 - [Effect 消费者](../examples/packages/effect-consumer)构建共享的主备支付绑定。Node 和 [Playground](../apps/web/src/effect-checkout.ts) 分别为同一份服务标识提供模拟响应。切换演示会关闭 Effect 作用域。
 - [PatrolBot](../examples/packages/patrol-bot) 是独立的私有示例包。回放模块用生成的 Pure / Effect Actor 执行巡检，用 `@stateclause/compiler/browser` 对照规则轨迹。读取模型与打印日志由 Node 入口负责。Web 不依赖该包。
+- [七人狼人杀](../examples/packages/werewolf)用五台机器处理命令。主机通过 `emitted` 发布事实，Node 宿主追加私有事件流，公屏、单席和法官投影只读事件前缀。该示例独立于 Web。
 - [结账示例包](EMIT-PKG.md#工作区结账示例)由 pnpm 的 `examples/packages/*` 匹配。Web 通过 `workspace:*` 消费根入口的 `dist` 制品。[Web 入口](../apps/web/src/main.ts)用 `?raw` 导入两份 DSL 供页面展示。[Web 宿主](../apps/web/src/checkout.ts)负责模拟扣款和响应取消信号。
 - 宿主按机器提供所声明的动作、同步守卫、同步延迟和异步 Actor。工厂检查必填实现并返回绑定后的逻辑，宿主负责创建、启动和停止实例。显式 `reenter` 重新执行退出与进入逻辑。指向已激活的参数化状态时，普通转移保留局部输入，重入则须传入完整的新参数。每个 `match` 决策复用一次求值的结果。
 - [机器输入](DSL-SYNTAX.md#机器输入上下文赋值与终态输出)参与 Actor 上下文初始化。v6 转移返回浅补丁，转移动作沿用旧上下文，目标态和终态输出使用新上下文。

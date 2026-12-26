@@ -4,7 +4,7 @@ title: 翻新订单基础示例，评估 PatrolBot 巡检、强类型子机与�
 status: Draft
 assignee: []
 created_date: '2026-12-26T07:09:41Z'
-updated_date: '2026-12-26T09:05:18Z'
+updated_date: '2026-12-26T10:07:49Z'
 labels:
   - examples
   - web
@@ -20,12 +20,11 @@ dependencies: []
 
 - 第一批 TASK-80 已完成[异步订单](../../examples/models/basics/order-flow.sc)及[订单风控](../../examples/models/basics/risk-order.sc)翻新。有限重试、成功终态和原有非重入反例由该任务跟踪。
 - 第二批 TASK-81 已实现 [PatrolBot](../../examples/models/patrol-bot/patrol-bot.sc) 与[双入口回放](../../examples/packages/patrol-bot/src/replay.ts)。`pnpm run example:patrol` 可直接运行。观测、动作掩码和进度归因见 DRAFT-16，语法需求证据见 DRAFT-17、DRAFT-18、DRAFT-19。未新增 Web 页面或 RL 训练。
+- 第三批 TASK-82 已拆出[七人狼人杀](../../examples/packages/werewolf/README.md)。[主机](../../examples/models/werewolf/werewolf-game.sc)调用四台短命裁决子机，用具名 ADT 与 `onDone -> match event.output` 接回结果。猎人待命由 `state AwaitShot where { gunner: Seat }` 约束，进入前显式赋值。双入口事件重放、领域事件隔离及 TASK-58 跨文件导航和改名由该任务覆盖。命令为 `pnpm run example:werewolf`。样板量与分层集合观察见 DRAFT-22。
 
-### 待裁定的下一批
+### 剩余候选
 
-优先评估强类型子机与状态契约示例，先使用现有语法和 XState v6。其余对照优先完善已有示例指引。
-
-- **强类型子机与状态契约。** 候选为同目录父子机，子机返回具名 ADT 或 `Result<T, E>`，父机用 `onDone -> match event.output` 解构，成功臂保存凭据后进入 `state Settled where { receipt: string }`。对照漏赋值或写入 `null` 时的诊断，展示 `where` 只约束、不赋值。业务失败与调用异常分开验证。也可为 TASK-58 提供跨文件子机、变体和字段导航样本。
+- **状态契约反例与异常路径。** 强类型子机已有正例。后续可用猎人入口或支付凭据做漏赋值、写入 `null` 的诊断对照，说明 `where` 只约束、不赋值。按需补充业务失败与调用异常对照，避免再建一套同构父子机。
 - **保留支付查询。** [payment-check.sc](../../examples/models/features/payment-check.sc) 保存完整回包供 [Web](../../apps/web/src/payment-check.ts) 展示，现有测试还覆盖容器完成和 `choice`。与只需即时分流的 [stock-reservation.sc](../../examples/models/features/stock-reservation.sc) 配对说明。
 - **优先复用已有覆盖。** [支付路由](../../examples/models/features/payment-routing.sc) 已演示并行区域汇聚，[履约](../../skills/stateclause/examples/fulfillment.sc) 同时覆盖深历史，[文档编辑器](../../examples/models/features/document-editor.sc) 可对比浅、深历史。先改善示例入口与操作指引，避免重复建模。
 

@@ -82,6 +82,7 @@ test("verification expands one workspace build and waits for all preflight tasks
       "examples/packages/effect-consumer#emit:checkout",
       "examples/packages/effect-services#build:unit",
       "examples/packages/patrol-bot#build:unit",
+      "examples/packages/werewolf#build:unit",
       "apps/server#build:unit",
       "apps/vscode#build:unit",
       "packages/reasoner#build:unit",
@@ -99,9 +100,11 @@ test("verification expands one workspace build and waits for all preflight tasks
   expect(tasks["apps/vscode#build:unit"]?.dependsOn?.map(slash)).toEqual([
     "packages/statechart-compiler#build:unit",
   ])
-  expect(tasks["examples/packages/patrol-bot#build:unit"]?.dependsOn?.map(slash)).toEqual([
-    "packages/statechart-compiler#build:unit",
-  ])
+  for (const example of ["patrol-bot", "werewolf"]) {
+    expect(tasks[`examples/packages/${example}#build:unit`]?.dependsOn?.map(slash)).toEqual([
+      "packages/statechart-compiler#build:unit",
+    ])
+  }
   const chain = [
     "packages/statechart-compiler#build:unit",
     "examples/packages/effect-services#build:unit",

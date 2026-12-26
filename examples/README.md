@@ -42,6 +42,10 @@ node packages/statechart-compiler/dist/cli/main.mjs check examples/models/checko
 
 再看 `missing` 和 `boundaries`。`Reading.value?: number | undefined` 允许省略键或显式传入 `undefined`。回放用两个独立标记保留这一区别，避免 JSON 序列化丢键。B 缺读数时仍可带着 1 点进度返航。`early` 在 A 已完成后收到越界值，保留原读数并提前返航。`failures` 区分业务拒绝与调用失败。`cancel` 在下一次探测开始后才释放上一次的成功或失败响应，检查它们不会改变当前探测。
 
+## 回放七人狼人杀
+
+从仓库根运行 `pnpm run example:werewolf`，观察[法官主机](models/werewolf/werewolf-game.sc)如何调用四台短命子机处理夜间行动、发言、投票和死亡结算。Pure 和 Effect 入口会核对同一局的事件流。运行 `node examples/packages/werewolf/demo.mjs --seq 4 --seat 3` 查看第一夜预言家的私有查验，省略 `--seat 3` 对比同一时刻的公屏。封票规则、审计证据及样板量见[示例包](packages/werewolf/README.md)。
+
 ## 观察按需打包
 
 运行 `pnpm run example:bundles`，对比[五个独立入口](bundles/README.md)与已提交基线的 JS 和 gzip 字节数。可在 `examples/bundles/dist/` 查看本次产物。

@@ -4,7 +4,7 @@ title: 评估 newtype 精化类型（where self）、is 收窄与模式匹配扩
 status: Draft
 assignee: []
 created_date: '2026-12-26T06:57:48Z'
-updated_date: '2026-12-26T09:04:50Z'
+updated_date: '2026-12-26T10:07:48Z'
 labels:
   - dsl
   - types
@@ -43,4 +43,10 @@ dependencies: []
 - [PatrolBot](../../examples/models/patrol-bot/patrol-bot.sc) 从 4 点能量开始，两处探测和一处返航都写 `ctx.energy - 1`。探测共用 `canProbe` 中唯一的 `energy > 1` 判定。只有 `Ready` 可返航，进入它时至少有 1 点。三处减法没有导致三处范围校验。
 - 读数闭区间 [0, 100] 确实检查了三次。首次写入 A、B 各一次，区分有效复测与越界又一次。复测 101 时保留 A 原值 2。把检查移到前一臂统一排除坏值并不稳妥，宿主 getter 可以先返回 40、再返回 999。实测应校验并保存同一臂捕获的值。
 - 当前用各臂的 `value is number and value >= 0 and value <= 100` 保证写入。具名精化的候选收益在于复用动态读数谓词并保留局部收窄。缺键、显式 `undefined` 和首次到达仍需各自处理。
+
+### TASK-82 实测 · 数值域与跨字段约束分开
+
+[共享类型](../../examples/models/werewolf/types.sc)已有 `Seat = 1 | … | 7`。发牌七席互异仍需 21 对比较，存活、自投、重投和当日授权都依赖其他字段。单值 `where self` 不能替代这些关系约束。发言的 1～280 个 UTF-16 码元只在 [SpeechPhase](../../examples/models/werewolf/speech-phase.sc) 校验一次，空白、非字符串、280 和 281 边界均有双入口回归。
+
+更具体的候选是选麦的 `max` 结果。七个负值显式映射回合法 Seat，0 表示本日结束。后续可对照动态数值经校验恢复具名类型的成本，需同时证明整数性、有效域和失败路径。当前用枚举分支收窄并保留终止兜底。
 <!-- SECTION:NOTES:END -->

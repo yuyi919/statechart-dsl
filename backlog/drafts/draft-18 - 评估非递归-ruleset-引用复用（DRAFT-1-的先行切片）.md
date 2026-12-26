@@ -4,7 +4,7 @@ title: 评估非递归 ruleset 引用复用（DRAFT-1 的先行切片）
 status: Draft
 assignee: []
 created_date: '2026-12-26T06:57:48Z'
-updated_date: '2026-12-26T09:04:49Z'
+updated_date: '2026-12-26T10:09:44Z'
 labels:
   - dsl
   - rule-engine
@@ -28,4 +28,10 @@ dependencies: []
 ### TASK-81 实测 · 规则集之间没有重复判断
 
 [PatrolBot](../../examples/models/patrol-bot/patrol-bot.sc) 用 `facts.visitedA`、`facts.visitedB` 表达点位是否已有读数，`progress` 只计数。能量判断只写在 `canProbe`，由两个独立转移共用。两条规则集无需互相引用。三处读数范围检查在同一 `onDone` 的不同 `where` 中，依赖本臂绑定，见 DRAFT-19。应另找确有跨规则集复用的样本再评估证据归属与缓存。
+
+### TASK-82 实测 · 同机可复用判断与跨机寻址
+
+[主机](../../examples/models/werewolf/werewolf-game.sc)的 `today` 和 `authorizedHunter` 都比较 `event.day == ctx.day`。独立副本提取 `facts.currentDay` 后 CLI、严格类型和双入口 10 组测试通过。该事实也会在不带 day 的发牌、内部推进等路径求值，交付版保留两个局部比较。[死亡结算](../../examples/models/werewolf/death-resolution.sc)已在两个连续 choice 中复用 `remove`，分别处理初次出局和毒药，同人只死亡一次。
+
+主要重复是按不同目标检查存活，分散在四台裁决机，各自的 `by`、`primary`、`poison` 和候选目标不同。同一命名空间内的无参规则引用无法消除这些展开。优先用 DRAFT-22 比对按键查询，再找确实需要跨规则引用及证据归属的案例。
 <!-- SECTION:NOTES:END -->

@@ -28,7 +28,7 @@ async function open(files: Sources, valid = true) {
 
 // Mark just one symbol. Its declaration is marked first or with an explicit '!'.
 // Re-open the edited module and check each reference in both directions.
-async function check(files: Sources, newName = "updated") {
+async function check(files: Sources, newName = "updated", ...conflicts: string[]) {
   const sources = (rename: boolean) =>
     Object.fromEntries(
       Object.entries(files).map(([key, source]) => [
@@ -85,6 +85,11 @@ async function check(files: Sources, newName = "updated") {
     }
     if (renamed) return
     for (const { doc, params } of [decl, sites.at(-1)!]) {
+      for (const conflict of conflicts)
+        expect(
+          await lsp.RenameProvider!.rename(doc, { ...params, newName: conflict }),
+          conflict,
+        ).toBeUndefined()
       const edit = await lsp.RenameProvider!.rename(doc, { ...params, newName })
       assert(edit?.changes)
       expect(Object.keys(edit.changes).sort()).toEqual([...new Set(sites.map((s) => s.uri))].sort())
@@ -113,6 +118,61 @@ test("child names include all same-directory invokes and exclude another checkou
       "other/checkout": checkout("checkout"),
     },
     "CardFlow",
+  )
+})
+
+function werewolf() {
+  const read = (name: string) =>
+    readFileSync(new URL(`../../../examples/models/werewolf/${name}.sc`, import.meta.url), "utf8")
+  return {
+    types: read("types"),
+    speech: read("speech-phase"),
+    game: read("werewolf-game"),
+    night: read("night-phase"),
+    day: read("day-phase"),
+    death: read("death-resolution"),
+  }
+}
+
+test("WerewolfGame links both SpeechPhase invokes without renaming their alias", async () => {
+  const files = werewolf()
+  await check(
+    {
+      ...files,
+      speech: files.speech.replace("machine SpeechPhase", "machine «SpeechPhase»"),
+      game: files.game.replaceAll("speech: SpeechPhase", "speech: «SpeechPhase»"),
+    },
+    "SpeakingRound",
+    "NightPhase",
+  )
+})
+
+test("SpeechPhase input keys link both parent calls but not the same-named context field", async () => {
+  const files = werewolf()
+  await check(
+    {
+      ...files,
+      speech: files.speech
+        .replace("current:", "«current»:")
+        .replace("input.current", "input.«current»"),
+      game: files.game.replaceAll("current:", "«current»:"),
+    },
+    "speaker",
+    "by",
+  )
+})
+
+test("SpeechReply.Next links the shared ADT, child constructors and parent matches", async () => {
+  const files = werewolf()
+  await check(
+    {
+      ...files,
+      types: files.types.replace("Next(", "«Next»("),
+      speech: files.speech.replaceAll("SpeechReply.Next", "SpeechReply.«Next»"),
+      game: files.game.replaceAll("SpeechReply.Next", "SpeechReply.«Next»"),
+    },
+    "Turn",
+    "Completed",
   )
 })
 
