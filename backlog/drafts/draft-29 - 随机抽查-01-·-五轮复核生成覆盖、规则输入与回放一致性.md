@@ -4,7 +4,7 @@ title: 随机抽查 01 · 五轮复核生成覆盖、规则输入与回放一致
 status: Draft
 assignee: []
 created_date: '2026-12-26T20:39:33Z'
-updated_date: '2026-12-26T20:59:44Z'
+updated_date: '2026-12-26T21:01:35Z'
 labels:
   - review
   - random-audit
@@ -69,6 +69,7 @@ machine Basket {
 
 - 用 `{"context":{"row":{"price":10}},"event":{}}` 求值。直接读 `ctx.row.prcie` 会报未知字段。经 `facts.copy` 后 CLI 校验零诊断、双入口严格编译通过，CLI、浏览器、Pure、Effect 和 `./rules` 都走 `accept#1`，结果为 false。换成 `facts.copy.price` 后都命中 `accept#0`。
 - 暂在声明处核对字段，关键路径对实际 `ruleId` 做断言。宿主多传 `prcie: 9` 时错误路径也会返回 true。建议结合 DRAFT-12 先对已知记录所有成员均未声明的字段给精准诊断，裁定 Warning 或 Error。保留开放输入、可选键、联合中部分成员缺键和惰性必填检查的边界。
+- 七人版对照（TASK-96）。将 `types.sc` 和 `day-phase.sc` 复制到同一临时目录。全员存活，1 号已投 2 号，票箱中仅 2 号有 1 票。再次让 1 号投 2 号，原模型命中 `ballot#0` 并返回 Invalid。只把 `duplicate` 中的 `facts.voted.s1` 改为 `facts.voted.s8`，CLI 仍零诊断，`eval -r ballot` 却命中 `ballot#4` 并返回 Vote，总票数升到 2。改为 `ctx.box.voted.s8` 则报未知字段。`Voted.Seats` 是单变体 ADT，此处仅用临时副本模拟拼写错误，仓内示例的查重正常。
 
 对照 ADR 0006，叶机包含一次 Actor 调用的链，正反声明顺序下 Effect 均接受 10 条调用边并拒绝 11 条，Pure 两者都能生成。
 
