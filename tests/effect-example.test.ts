@@ -14,7 +14,7 @@ test("workspace root and rules stay pure through shared JS and declaration chunk
 })
 
 test("Effect roots reject the plain XState host before invocation, including restored actors", () => {
-  execFileSync(process.execPath, ["examples/packages/effect-consumer/src/host-check.ts"], {
+  execFileSync(process.execPath, ["examples/packages/effect-consumer/tests/host-check.ts"], {
     timeout: 15000,
   })
 }, 20000)
