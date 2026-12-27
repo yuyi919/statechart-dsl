@@ -1,19 +1,30 @@
 // Run against a real desktop installation. No editor or extensions from the user's profile.
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import {
+  appendFileSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { setTimeout as delay } from "node:timers/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 
-const binary = process.argv[2]
+import { packVsix } from "./pack-vsix.mjs"
+
+const packDev = process.argv[2] === "--pack-dev"
+const [binary, ...flags] = process.argv.slice(packDev ? 3 : 2)
 assert.ok(binary, "Pass the absolute path to the VS Code desktop executable")
 const extension = resolve("apps/vscode")
 const stage = mkdtempSync(join(tmpdir(), "stateclause editor-"))
 const probe = join(stage, "probe")
 const runner = join(probe, "run.cjs")
 
-async function launch(mode) {
+async function launch(mode, vsix) {
   const root = join(stage, mode)
   const settings = join(root, "profile/User")
   mkdirSync(settings, { recursive: true })
@@ -41,16 +52,12 @@ async function launch(mode) {
       process.platform === "darwin" ? "../Resources" : "resources",
       "app/out/cli.js",
     )
-    execFileSync(
-      binary,
-      [cli, ...profile, "--install-extension", join(extension, "stateclause.vsix")],
-      {
-        cwd: root,
-        stdio: "inherit",
-        timeout: 60000,
-        env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
-      },
-    )
+    execFileSync(binary, [cli, ...profile, "--install-extension", vsix], {
+      cwd: root,
+      stdio: "inherit",
+      timeout: 60000,
+      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
+    })
   }
   const report = join(root, "result.json")
   const args = [
@@ -62,7 +69,7 @@ async function launch(mode) {
     "--disable-extension=github.copilot-chat",
     "--extensionDevelopmentPath=" + (dev ? extension : probe),
     ...(dev ? ["--extensionTestsPath=" + runner] : []),
-    ...process.argv.slice(3),
+    ...flags,
   ]
   if (dev) args.push(join(stage, "sample.code-workspace"))
   execFileSync(binary, args, {
@@ -111,7 +118,11 @@ try {
     JSON.stringify({ folders: [{ path: "checkout" }, { path: "独立 目录" }] }),
   )
   await launch("development")
-  await launch("installed")
+  const artifact = packDev ? packVsix(true) : undefined
+  await launch("installed", artifact?.file ?? join(extension, "stateclause.vsix"))
+  if (artifact && process.env.GITHUB_OUTPUT) {
+    appendFileSync(process.env.GITHUB_OUTPUT, `name=${artifact.id}\npath=${artifact.file}\n`)
+  }
 } finally {
   rmSync(stage, { recursive: true, force: true })
 }

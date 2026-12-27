@@ -7,8 +7,16 @@
   "categories": [
     "Programming Languages"
   ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yuyi919/statechart-dsl.git",
+    "directory": "apps/vscode"
+  },
   "publisher": "stateclause",
   "files": [
+    "*.md",
+    "LICENSE.txt",
     "dist/extension.cjs",
     "dist/server.mjs",
     "dist/statechart.tmLanguage.json",
@@ -16,7 +24,7 @@
   ],
   "main": "./dist/extension.cjs",
   "scripts": {
-    "vsix": "vp run build:unit && vsce package --no-dependencies --allow-missing-repository --skip-license --out stateclause.vsix"
+    "vsix": "vp run build:unit && node ../../scripts/pack-vsix.mjs"
   },
   "dependencies": {
     "@stateclause/compiler": "workspace:*",

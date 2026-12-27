@@ -1,0 +1,42 @@
+name: Development VSIX
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - "packages/statechart-compiler/**"
+      - "apps/vscode/**"
+
+permissions:
+  contents: read
+
+jobs:
+  vsix:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Prepare VS Code desktop
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl --fail --location --retry 3 --output code.tar.gz \
+            https://update.code.visualstudio.com/1.151.1/linux-x64/stable
+          echo "c1deb877948ed2fc6245ed022871e965c75111387ca7a379006008d5386e8255  code.tar.gz" | sha256sum --check
+          tar -xzf code.tar.gz
+      - name: Build, smoke-test and install the development VSIX
+        id: package
+        run: |
+          xvfb-run -a pnpm run vsix:dev "$RUNNER_TEMP/VSCode-linux-x64/code" --no-sandbox --disable-dev-shm-usage
+          git diff --exit-code -- apps/vscode/package.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.package.outputs.name }}
+          path: ${{ steps.package.outputs.path }}
+          if-no-files-found: error
+          retention-days: 21

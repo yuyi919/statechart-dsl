@@ -10,6 +10,7 @@ const DOC_FILES = [
   "CONTRIBUTING.md",
   ".changeset/README.md",
   "packages/statechart-compiler/README.md",
+  "apps/vscode/README.md",
   "examples/README.md",
   "examples/packages/werewolf/README.md",
   "examples/packages/werewolf-configurable/README.md",

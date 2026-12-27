@@ -23,3 +23,11 @@
 3. 版本 PR 合并后，只有获授权的发布者才可在干净、与远端同步的 `master` 上登录 npm，核实 `@stateclause` 权限、版本与 registry，运行 `pnpm run release`。**该命令会真实发布编译器**。扩展单独升版时跳过此步。CI 不执行发布。
 
 编译器的打包和发布均交给工作区锁定的 pnpm 处理 `catalog:` 与 `workspace:*`，直接针对编译器目录。不要用 `npm publish` 或对整个工作区递归发布。
+
+## 开发版 VSIX
+
+[Development VSIX](../.github/workflows/vsix-dev.yml) 在 `master` 收到 `packages/statechart-compiler/**` 或 `apps/vscode/**` 下的改动时运行。也可在 GitHub Actions 选择 **Development VSIX → Run workflow**，选择要验证的分支。工作流进入默认分支后才有手动入口。
+
+下载成功运行的 Artifact 并解压，按[安装说明](../apps/vscode/README.md)选取 `stateclause-<version>-dev.<short-sha>.vsix`。制品保留 21 天。开发标识只写入文件名，扩展内部仍使用清单版本。覆盖相同版本可用 `code --install-extension <文件路径> --force`。CI 不发布到 Marketplace。
+
+在仓库根目录运行 `pnpm run vsix:dev /绝对路径/VSCode-linux-x64/code` 可复现 CI。无图形会话的 Linux 在命令前加 `xvfb-run -a`。先构建编译器和扩展，在开发宿主验收后核对 `vsce ls` 和 MIT 文本，打包到 `apps/vscode/` 并在隔离配置中安装、重载和复验。只需普通本地包时用 `pnpm --dir apps/vscode run vsix`，详见[桌面验收](VSCODE.md#复现实验)。

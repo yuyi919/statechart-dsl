@@ -6,6 +6,7 @@
     "changeset": "changeset",
     "version-packages": "changeset version && pnpm install --lockfile-only",
     "check:pack": "pnpm run build:packages && node scripts/check-pack.mjs",
+    "vsix:dev": "vp run stateclause#build:unit && node scripts/smoke-vscode.mjs --pack-dev",
     "release:dry-run": "pnpm run check:pack && pnpm --dir packages/statechart-compiler publish --access public --dry-run --no-git-checks",
     "release": "pnpm run check:pack && pnpm --dir packages/statechart-compiler publish --access public --publish-branch master",
     "example:bundles": "vp run @stateclause/effect-consumer#build:unit && node examples/bundles/measure.mjs",

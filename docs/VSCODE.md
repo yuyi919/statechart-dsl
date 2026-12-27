@@ -1,6 +1,6 @@
 # StateClause 桌面扩展
 
-[安装和 F5 调试](../apps/vscode/README.md)使用本地、未签名的 VSIX。扩展只启动自带的语言服务，不会执行模型、工作区脚本或自动生成代码。首次打开本地 StateClause 文件时激活。浏览器、远程宿主和无路径缓冲区不在本版范围内。
+[安装指南](../apps/vscode/README.md)适用于本地构建和 [CI 开发版](release.md#开发版-vsix)的未签名 VSIX。扩展只启动自带的语言服务，不会执行模型、工作区脚本或自动生成代码。首次打开本地 StateClause 文件时激活。浏览器、远程宿主和无路径缓冲区不在本版范围内。
 
 ## 语义高亮
 
@@ -67,6 +67,8 @@ F2 会先在内存中重新校验模块并核对引用目标。若字段可能�
 在 `invoke` 内输入 `onDone ->` 可补全 `match`，随后补全 `event.output`。`onError` 和未声明输出的子机不会推荐这种匹配。模式之后可补全 `where`，目标状态支持跳转与查找引用。编辑未保存的分支时，只有带条件的模式仍会触发覆盖错误。补全用例见[路由校验测试](../packages/statechart-compiler/tests/routing-validation.test.ts)。
 
 ## 复现实验
+
+在仓库根目录安装好依赖后，可用 `code apps/vscode` 单独打开扩展目录并按 F5。调试任务会重建编译器、语法和扩展。在新宿主打开 `examples/models/basics/traffic-light.sc`，在 `on NEXT` 的 `NEXT` 上按 F12，再改成未声明的事件检查诊断并撤销。客户端断点设在 `src/extension.ts`，服务端通过 IPC 在独立进程中运行。
 
 在根目录用仓库固定的 Node 和 pnpm 运行。最后一条命令需要已安装的 VS Code 桌面程序，传入真正的 Electron 可执行文件路径。无图形会话的 Linux 可用 `xvfb-run -a` 启动最后一条命令。Windows 对应 `Code.exe`，未在 Windows 或 macOS 实测。
 
