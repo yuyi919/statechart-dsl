@@ -15,14 +15,18 @@ export class EventStore {
   }
 
   commit(batch: readonly Emission[]): Receipt {
-    if (batch.length === 1 && batch[0]?.type === "CommandRejected") return "Rejected"
-    if (!batch.length) throw new Error("Missing command receipt")
-    const entries = batch.map((event, index) => {
-      if (event.type === "ProtocolFailed" || event.type === "CommandRejected") {
+    const { length } = batch
+    if (!length) throw new Error("Missing command receipt")
+    const entries: Entry[] = []
+    // Array.map skips holes. Every slot must hold its own emission before we append.
+    for (let index = 0; index < length; index++) {
+      const event = Object.hasOwn(batch, index) ? batch[index] : undefined
+      if (length === 1 && event?.type === "CommandRejected") return "Rejected"
+      if (!event || event.type === "ProtocolFailed" || event.type === "CommandRejected") {
         throw new Error("Invalid command batch")
       }
-      return { seq: this.head + index + 1, event }
-    })
+      entries.push({ seq: this.head + index + 1, event })
+    }
     this.#entries.push(...structuredClone(entries))
     return "Accepted"
   }

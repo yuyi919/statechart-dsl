@@ -304,8 +304,13 @@ await test("private cursor, immutable history and atomic rejection of malformed 
   store.at()[0].event.day = 9
   assert.equal(store.at()[0].event.day, 1)
   assert.equal(store.commit([rejected]), "Rejected")
-  for (const batch of [[], [event, rejected], [event, { type: "ProtocolFailed" }]]) {
-    assert.throws(() => store.commit(batch))
+  assert.throws(() => store.commit([]), /Missing command receipt/)
+  for (const batch of [
+    [event, rejected],
+    [rejected, event],
+    [event, { type: "ProtocolFailed" }],
+  ]) {
+    assert.throws(() => store.commit(batch), /Invalid command batch/)
   }
   assert.equal(store.head, 1)
   assert.deepEqual(store.at(0), [])
@@ -316,6 +321,55 @@ await test("private cursor, immutable history and atomic rejection of malformed 
     [1, 2, 3, 4, 5, 6, 7],
   )
 })
+
+for (const target of ["pure", "effect"]) {
+  await test(`${target} rejects sparse and missing emissions before appending any prefix`, async () => {
+    await withGame(target, fixed, async (game) => {
+      const opening = game.at()
+      const store = new EventStore()
+      assert.equal(store.commit(opening.map(({ event }) => event)), "Accepted")
+      const before = checkReplay(store, fixed)
+      assert.deepEqual(before, opening)
+      assert.equal(await game.submit(night(1, Move.Kill(6))), "Accepted")
+      const next = game
+        .at()
+        .slice(opening.length)
+        .map(({ event }) => event)
+      assert.ok(next.length)
+      const [fact] = next
+
+      // Construct holes without filling them with explicit undefined values.
+      const sparse = (length, ...filled) => {
+        const batch = []
+        batch.length = length
+        for (const index of filled) batch[index] = fact
+        return batch
+      }
+      for (const batch of [
+        sparse(1),
+        sparse(3),
+        sparse(3, 1, 2),
+        sparse(3, 0, 2),
+        sparse(3, 0, 1),
+        Object.setPrototypeOf(sparse(1), [{ type: "CommandRejected" }]),
+        [undefined],
+        [null],
+        [fact, undefined, fact],
+        [fact, null],
+      ]) {
+        assert.throws(() => store.commit(batch), /Invalid command batch/)
+        assert.equal(store.head, opening.length)
+        // checkReplay checks every prefix against the public, seven private and audit views.
+        assert.deepEqual(checkReplay(store, fixed), before)
+      }
+      assert.equal(store.commit(next), "Accepted")
+      assert.deepEqual(checkReplay(store, fixed), game.at())
+      assert.deepEqual(store.at(opening.length), before)
+      before[0].event.deal.wolfA = 7
+      assert.deepEqual(store.at(opening.length), opening)
+    })
+  })
+}
 
 await test("the referee owns the clock, serializes competing requests and freezes incoming data", async () => {
   for (const target of ["pure", "effect"]) {
