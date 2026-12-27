@@ -4,7 +4,7 @@
 
 ## 安装
 
-在“扩展”视图中选择“…” → “从 VSIX 安装”。若使用 [Actions 开发版](https://github.com/yuyi919/statechart-dsl/actions/workflows/vsix-dev.yml)，先解压下载的归档，选择其中的 `.vsix`。按提示重载窗口，并确认状态栏语言模式为 **StateClause**。
+在“扩展”视图中选择“…” → “从 VSIX 安装”。若使用 [Actions 开发版](https://github.com/yuyi919/stateclause/actions/workflows/vsix-dev.yml)，先解压下载的归档，选择其中的 `.vsix`。按提示重载窗口，并确认状态栏语言模式为 **StateClause**。
 
 与 Scala 或 SuperCollider 共用 `.sc` 后缀时，可在工作区设置中为 `"files.associations"` 添加 `"**/models/**/*.sc": "statechart"`。同目录的模型共享模块，语言服务可能读取同目录其他 `.sc` 文件。请把其他语言的脚本放到模型目录以外。
 
@@ -15,4 +15,4 @@
 - 颜色跟随主题。使用 Atom One 等主题时，可在 `[statechart]` 下把 `editor.semanticHighlighting.enabled` 设为 `true`，区分路径根、参数、只读字段和变体。
 - 若没有诊断，请确认语言模式，并在“输出”面板选择 **StateClause** 查看连接日志。
 
-[高亮、调试和桌面验收](https://github.com/yuyi919/statechart-dsl/blob/master/docs/VSCODE.md) · [语言手册](https://github.com/yuyi919/statechart-dsl/blob/master/docs/DSL-SYNTAX.md)
+[高亮、调试和桌面验收](https://github.com/yuyi919/stateclause/blob/master/docs/VSCODE.md) · [语言手册](https://github.com/yuyi919/stateclause/blob/master/docs/DSL-SYNTAX.md)

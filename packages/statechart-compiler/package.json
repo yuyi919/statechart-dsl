@@ -11,12 +11,12 @@
     "stateclause",
     "xstate"
   ],
-  "homepage": "https://github.com/yuyi919/statechart-dsl#readme",
-  "bugs": "https://github.com/yuyi919/statechart-dsl/issues",
+  "homepage": "https://github.com/yuyi919/stateclause#readme",
+  "bugs": "https://github.com/yuyi919/stateclause/issues",
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/yuyi919/statechart-dsl.git",
+    "url": "git+https://github.com/yuyi919/stateclause.git",
     "directory": "packages/statechart-compiler"
   },
   "bin": {

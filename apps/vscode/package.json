@@ -10,7 +10,7 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/yuyi919/statechart-dsl.git",
+    "url": "git+https://github.com/yuyi919/stateclause.git",
     "directory": "apps/vscode"
   },
   "publisher": "stateclause",

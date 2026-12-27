@@ -59,6 +59,8 @@ function audit({ filename, size }) {
   assert.equal(pkg.name, name)
   assert.equal(pkg.private, undefined)
   assert.equal(pkg.publishConfig.access, "public")
+  assert.equal(pkg.repository.url, "git+https://github.com/yuyi919/stateclause.git")
+  assert.equal(pkg.repository.directory, "packages/statechart-compiler")
   assert.equal(pkg.license, "MIT")
   for (const field of ["dependencies", "peerDependencies", "optionalDependencies"]) {
     for (const dep of Object.keys(pkg[field] ?? {}))

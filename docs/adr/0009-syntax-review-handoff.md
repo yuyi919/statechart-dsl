@@ -10,8 +10,8 @@
 
 评审基线为 `feat/stateclause-skill` 的 `8882298`。先读 [AGENTS.md](../../AGENTS.md) 和 [语法演进 Skill](../../.agents/skills/dsl-syntax-evolution/SKILL.md)。若当前版本已变化，先核对差异。将 Issue 中的方案视为待评估的输入。
 
-- MiniMax M4 的 [#2 规则层表达力](https://github.com/yuyi919/statechart-dsl/issues/2) 与 [#3 声明歧义](https://github.com/yuyi919/statechart-dsl/issues/3) 是同一轮评审的两部分，共用一份摘要。
-- Kimi 的 [#4 构造器、模式与分支](https://github.com/yuyi919/statechart-dsl/issues/4) 优先处理静默改义，再统一分流语法。
+- MiniMax M4 的 [#2 规则层表达力](https://github.com/yuyi919/stateclause/issues/2) 与 [#3 声明歧义](https://github.com/yuyi919/stateclause/issues/3) 是同一轮评审的两部分，共用一份摘要。
+- Kimi 的 [#4 构造器、模式与分支](https://github.com/yuyi919/stateclause/issues/4) 优先处理静默改义，再统一分流语法。
 - 现行约定见 [ADR 0004](0004-rule-results-and-evidence.md)、[0005](0005-module-binding.md)、[0007](0007-builtin-adt-errors.md)、[0008](0008-reserved-names.md)。通过 Backlog CLI 回读 DRAFT-7 的保留字取舍与 DRAFT-8 的 Pure / Effect 契约边界。
 
 ## 优先复核的两件事

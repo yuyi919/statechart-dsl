@@ -25,7 +25,7 @@ pnpm exec stateclause check light.sc
 pnpm exec statechart-cli generate light.sc
 ```
 
-`stateclause` and `statechart-cli` run the same CLI. To use `generated/light.machine.ts` in your application, install `xstate@6.0.0-beta.14`. For a directory of cooperating machines, use [`emit-pkg`](https://github.com/yuyi919/statechart-dsl/blob/master/docs/EMIT-PKG.md).
+`stateclause` and `statechart-cli` run the same CLI. To use `generated/light.machine.ts` in your application, install `xstate@6.0.0-beta.14`. For a directory of cooperating machines, use [`emit-pkg`](https://github.com/yuyi919/stateclause/blob/master/docs/EMIT-PKG.md).
 
 ## Coding agents
 
@@ -39,4 +39,4 @@ Running it again reuses an identical copy. If the contents differ, move the exis
 - Configure a stdio MCP client to run `pnpm exec statechart-mcp` from the project directory.
 - In Node.js, import `validateStatechartSource` from `@stateclause/compiler`. In a browser bundle, import it from `@stateclause/compiler/browser`. Both return a promise resolving to a report with `ok` and `diagnostics`.
 
-See the [language guide](https://github.com/yuyi919/statechart-dsl/blob/master/docs/DSL-SYNTAX.md) for syntax and examples.
+See the [language guide](https://github.com/yuyi919/stateclause/blob/master/docs/DSL-SYNTAX.md) for syntax and examples.

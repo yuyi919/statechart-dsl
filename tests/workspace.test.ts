@@ -126,6 +126,20 @@ test("each workspace owns its TypeScript and Vite build config", () => {
   }
 })
 
+test("distributed packages identify the trusted GitHub repository and their own directory", () => {
+  const repo = "https://github.com/yuyi919/stateclause"
+  for (const name of ["@stateclause/compiler", "stateclause"]) {
+    const { manifest, root } = byName.get(name)!
+    expect(manifest).toMatchObject({
+      repository: { type: "git", url: `git+${repo}.git`, directory: root.replaceAll("\\", "/") },
+    })
+  }
+  expect(byName.get("@stateclause/compiler")!.manifest).toMatchObject({
+    homepage: `${repo}#readme`,
+    bugs: `${repo}/issues`,
+  })
+})
+
 test("only the compiler and the private VS Code extension participate in Changesets", () => {
   const config = JSON.parse(readFileSync(".changeset/config.json", "utf8"))
   expect(config).toMatchObject({
