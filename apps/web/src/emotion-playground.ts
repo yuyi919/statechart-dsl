@@ -291,10 +291,12 @@ export function mountEmotionIntakePlayground(
     evalBtn,
   )
 
+  const evaluationStatus = document.createElement("div")
+  evaluationStatus.setAttribute("role", "status")
   const traceBox = document.createElement("div")
   traceBox.className = "trace-box"
 
-  stimBox.append(presetRow, inputRow, traceBox)
+  stimBox.append(presetRow, inputRow, evaluationStatus, traceBox)
 
   // --- Live .sc editor + Hot-Reload + Rollback ---
   const editorBox = document.createElement("div")
@@ -439,7 +441,7 @@ export function mountEmotionIntakePlayground(
     versionBadge.textContent = snap.current
       ? `v${snap.current.version} · 可回滚 ${snap.historyDepth} 步`
       : "未加载"
-    rollbackBtn.disabled = snap.historyDepth === 0
+    rollbackBtn.disabled = llmRunBtn.disabled || snap.historyDepth === 0
   }
 
   const displayValue = (value: unknown) =>
@@ -447,7 +449,24 @@ export function mountEmotionIntakePlayground(
 
   const renderEvaluation = (bundle: RuleBundle) => {
     const input = currentInput()
-    const all = bundle.evaluateAll(input)
+    // Evaluation depends on the input. A failure leaves the installed bundle
+    // and the editor's validation diagnostics intact.
+    let all: ReturnType<RuleBundle["evaluateAll"]>
+    try {
+      all = bundle.evaluateAll(input)
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      const failure = `v${bundle.version} 求值失败`
+      host.stateEl.textContent = failure
+      host.ctxEl.textContent = ""
+      traceBox.replaceChildren()
+      evaluationStatus.className = "diag-error"
+      evaluationStatus.textContent = `${failure} · ${reason}。请调整输入后重新评估，或修改规则。`
+      host.pushLog(`${failure} · ${reason}`)
+      return
+    }
+    evaluationStatus.className = "diag-ok"
+    evaluationStatus.textContent = `v${bundle.version} 求值成功`
     const arousal = all.arousalDelta
     const peak = all.peakIntensity
     const tags = all.tags
@@ -542,19 +561,19 @@ export function mountEmotionIntakePlayground(
     updateVersionUi()
     if (!res.ok) {
       const currentVer = store.getCurrent()?.version
-      const keepText = currentVer ? `继续运行 v${currentVer}` : "尚未加载有效版本"
+      const keepText = currentVer ? `当前仍为 v${currentVer}` : "尚未加载有效版本"
       const summary = `❌ ${label} 校验失败（${res.errors.length} 处错误 · ${timeStr}），未热替换，${keepText}`
       renderDiagnostics(res.diagnostics, summary)
       host.pushLog(summary)
       return false
     }
     const warnSuffix = res.warnings.length > 0 ? `，${res.warnings.length} 条警告` : ""
-    const summary = `✅ ${label} 已热替换生效 → v${res.bundle.version}（${timeStr} · ${elapsedMs}ms${warnSuffix}）`
+    const summary = `${label} · 已安装 v${res.bundle.version}（${timeStr} · ${elapsedMs}ms${warnSuffix}）`
     renderDiagnostics(res.diagnostics, summary)
     host.dslEl.textContent = res.bundle.source
     host.showMermaid(res.bundle.mermaid)
-    renderEvaluation(res.bundle)
     host.pushLog(summary)
+    renderEvaluation(res.bundle)
     return true
   }
 
@@ -597,9 +616,9 @@ export function mountEmotionIntakePlayground(
       editorArea.value = prev.source
       host.dslEl.textContent = prev.source
       host.showMermaid(prev.mermaid)
-      renderDiagnostics(prev.warnings)
-      renderEvaluation(prev)
+      renderDiagnostics(prev.warnings, `已回滚至 v${prev.version}`)
       host.pushLog(`已回滚至 v${prev.version}`)
+      renderEvaluation(prev)
     }
   })
 
@@ -629,7 +648,7 @@ export function mountEmotionIntakePlayground(
     const setEditingLocked = (locked: boolean) => {
       llmRunBtn.disabled = locked
       applyBtn.disabled = locked
-      rollbackBtn.disabled = locked
+      updateVersionUi()
       editorArea.disabled = locked
     }
 
