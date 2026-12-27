@@ -371,7 +371,7 @@ machine Signals {
 ## 7. 状态、转移、`entry`/`exit` 与 `match` 绑定规则
 
 - 有状态的 `machine`、有子状态的 `region` 和含多个子状态的复合 `state` 必须声明 `initial <stateName>`。纯规则机器不需要 initial。统计子状态数量时忽略 `history`。只有一个无参普通子状态的复合 state 可以省略 initial，建议显式指定。initial 写在子状态和钩子之前，末尾不加分号。
-- 没有任何出边的终态应写成 `final <name>`（不要写成空的 `state <name>`）；`final` 上不能挂 `entry`/`exit`。
+- 需要结束机器或所在区域时写 `final <name>`。终态不接收状态参数，也不能挂 `entry`/`exit`。无出边的普通状态仍保持活动，若需要保留状态输入，可以保留该状态和 `dead-end-state` 警告。
 - 普通 `state` 内部可用生命周期钩子：`entry action1, action2("note")` 和 `exit cleanup`。
 - 当多个事件的处理完全相同时，可写 `on A | B -> Next`。可列举不同的公开或内部事件，共享直连转移、无目标动作或 `-> match`，同组不得重名。每个事件在原位置独立参与匹配，保留自己的 `event.type`、载荷与父态兜底。定时器、调用和完成分支不能混入列表。
 - 例如[发言轮转](../examples/models/werewolf-configurable/table.sc)的 `on SPEAK | PASS | TIMEOUT [ruleset stale or not alive(event.by)] / emit CommandRejected`。三种事件都必须提供合适的 `by`。只有 `SPEAK` 带 `text`，要读它就单写成功分支，或在规则内先检查 `event.type`。共同字段也要逐一满足目标类型，含经 `facts` 读取的可选字段。

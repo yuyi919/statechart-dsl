@@ -221,6 +221,29 @@ test.each([
 })
 
 test.each([
+  ["Accepted(0)", "Accepted(battery: number)", "Final states cannot take parameters."],
+  ["Accepted", "Accepted", "Consider marking it as 'final Accepted'"],
+])("dead-end advice respects the input contract of %s", async (target, declaration, advice) => {
+  const source = `machine Cabinet { initial ${target} state ${declaration} {} }`
+  const report = await validateStatechartSource(source)
+  const column = source.lastIndexOf("Accepted") + 1
+  expect(report).toMatchObject({
+    ok: true,
+    diagnostics: [
+      {
+        code: "dead-end-state",
+        severity: "warning",
+        message: expect.stringContaining(advice),
+        line: 1,
+        column,
+        endLine: 1,
+        endColumn: column + "Accepted".length,
+      },
+    ],
+  })
+})
+
+test.each([
   ["machine Bad { final A }", "missing-initial-state", "Bad", "error"],
   ["machine M { initial A state A { final B final C } }", "missing-initial-state", "A", "error"],
   [
@@ -231,7 +254,6 @@ test.each([
   ],
   ["machine M { initial A final A final A }", "duplicate-state", "A", "error"],
   ["machine M { initial A final A final B }", "unreachable-state", "B", "warning"],
-  ["machine M { initial A state A }", "dead-end-state", "A", "warning"],
   [
     "machine M { ruleset route -> number { true => 1 } }",
     "first-without-fallback",

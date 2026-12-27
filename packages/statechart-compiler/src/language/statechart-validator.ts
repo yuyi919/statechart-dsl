@@ -695,11 +695,14 @@ export class StatechartValidator {
     const isLeaf = state.children.length === 0
     const hasOutgoing = state.transitions.length > 0 || state.invokes.length > 0
     if (state.name && isLeaf && !hasOutgoing) {
-      accept(
-        "warning",
-        `State '${state.name}' has no outgoing transitions. Consider marking it as 'final ${state.name}' or adding transitions.`,
-        { node: state, property: "name", code: "dead-end-state" },
-      )
+      const advice = state.params.length
+        ? "Final states cannot take parameters. Keep this state if it should stay active, or add a transition."
+        : `Consider marking it as 'final ${state.name}' or adding transitions.`
+      accept("warning", `State '${state.name}' has no outgoing transitions. ${advice}`, {
+        node: state,
+        property: "name",
+        code: "dead-end-state",
+      })
     }
   }
 

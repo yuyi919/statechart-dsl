@@ -36,6 +36,8 @@ Declare parameters on ordinary states, e.g. `state Failed(reason: string) { entr
 
 State input lasts until exit and is visible only within the declaring state. Children do not inherit it. Ordinary self-transitions and transitions back to an already active parameterized ancestor take **no fresh arguments**. They retain input and do not restart that state's hooks or invocation. A retained parameterized ancestor keeps its active children. To replace the reason, write `-> Failed(event.reason) reenter`. Reentry repeats exit and entry and requires all arguments. A plain compound self-target can reset children, so prefer a targetless effect when they must stay active. Avoid `reenter` on choices and history.
 
+A leaf with no outgoing transitions can remain active and keep its input despite the `dead-end-state` warning. A `final` state cannot take arguments.
+
 Write `where { owner: string }` after optional state parameters to narrow an existing context field such as `owner: string | null`. This constrains the context and performs no write or guard check. Supply a compatible value initially or in the incoming patch. Every update must satisfy every still-active state's constraints. In [Ticket](../examples/ticket.sc), removing the write on `CONFIRM` would leave the owner nullable.
 
 ## Three places to match
@@ -49,6 +51,8 @@ Write `where { owner: string }` after optional state parameters to narrow an exi
 Evaluate the selector once per decision. After a pattern matches, check its optional `where` condition. A false condition continues to the next arm. The first passing arm wins. Its pattern binds names in the condition and right side. An inner `is` binds names only in its own `where`. Read `facts` only with a ruleset selector.
 
 Pass the captured value you checked. In [OfferDesk](../examples/offer-desk.sc), `memo is string` makes `Reviewing(cents, memo)` safe. Reading `event.offer.memo` again loses the proof. The same [narrowing rules](language.md#expressions-paths-and-patterns) apply to rule results, successful invocations and choices.
+
+For an optional numeric field in a successful reply, `Result.Ok({ battery }) where battery is number => Accepted(battery) / registerBattery(battery)` passes the same checked number to the state and the action. Follow it with `Result.Ok(_) => ManualReview` for a missing or undefined reading, and cover `Result.Err(_)` separately.
 
 Use `choice` for immediate routing on entry. Eventless `always` transitions are a non-goal. `after 0ms` still schedules a timer.
 
