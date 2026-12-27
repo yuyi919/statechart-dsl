@@ -11,6 +11,7 @@ import { evaluateLoadedRules, outlineModel, validationReport } from "../runtime/
 import { summarizeCoverage } from "../runtime/grammar-coverage.js"
 import { normalizeDiagnostics } from "../runtime/diagnostics.js"
 import { loadLiveDocument } from "../runtime/live-rules.js"
+import { version } from "../version.js"
 
 function resolveInputFiles(target: string, jsonMode = false): string[] {
   const abs = path.resolve(target)
@@ -39,7 +40,7 @@ const program = new Command()
 program
   .name("statechart-cli")
   .description("Compile StateClause (.sc) files or directories to XState v6 TypeScript")
-  .version("0.3.0")
+  .version(version)
 
 program
   .command("emit-pkg")

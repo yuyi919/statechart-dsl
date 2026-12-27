@@ -1,16 +1,35 @@
 {
   "name": "@stateclause/compiler",
   "version": "0.3.0",
-  "private": true,
+  "description": "Compile StateClause models to XState v6 TypeScript, validate .sc files and evaluate rules in Node.js or the browser.",
+  "keywords": [
+    "dsl",
+    "langium",
+    "lsp",
+    "mcp",
+    "statechart",
+    "stateclause",
+    "xstate"
+  ],
+  "homepage": "https://github.com/yuyi919/statechart-dsl#readme",
+  "bugs": "https://github.com/yuyi919/statechart-dsl/issues",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/yuyi919/statechart-dsl.git",
+    "directory": "packages/statechart-compiler"
+  },
   "bin": {
     "statechart-cli": "./dist/cli/main.mjs",
     "statechart-lsp": "./dist/language/main.mjs",
-    "statechart-mcp": "./dist/mcp/main.mjs"
+    "statechart-mcp": "./dist/mcp/main.mjs",
+    "stateclause": "./dist/cli/main.mjs"
   },
   "files": [
+    "CHANGELOG.md",
     "dist",
-    "prompts",
-    "syntaxes"
+    "prompts/statechart-system-prompt.md",
+    "syntaxes/statechart.tmLanguage.json"
   ],
   "type": "module",
   "exports": {
@@ -20,6 +39,9 @@
     "./lsp": "./dist/language/main.mjs",
     "./mcp": "./dist/mcp/main.mjs",
     "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "watch:workspace": "vp pack --watch --no-clean"
@@ -36,5 +58,8 @@
     "vscode-textmate": "9.4.1",
     "xstate": "catalog:",
     "yaml": "catalog:"
+  },
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26"
   }
 }

@@ -1,0 +1,36 @@
+# @stateclause/compiler
+
+Validate StateClause (`.sc`) models, evaluate rules and generate XState v6 TypeScript. Includes a CLI, a language server and a stdio MCP server.
+
+Use Node.js 22.22.2+ on the 22.x line, 24.15.0+ on the 24.x line, or 26+. Install the compiler in your project.
+
+```sh
+pnpm add -D @stateclause/compiler
+pnpm exec stateclause --help
+```
+
+Save this model as `light.sc`.
+
+```sc
+machine Light {
+  events { Toggle }
+  initial Off
+  state Off { on Toggle -> On }
+  state On { on Toggle -> Off }
+}
+```
+
+```sh
+pnpm exec stateclause check light.sc
+pnpm exec statechart-cli generate light.sc
+```
+
+`stateclause` and `statechart-cli` run the same CLI. To use `generated/light.machine.ts` in your application, install `xstate@6.0.0-beta.14`. For a directory of cooperating machines, use [`emit-pkg`](https://github.com/yuyi919/statechart-dsl/blob/master/docs/EMIT-PKG.md).
+
+## Integrations
+
+- Launch `pnpm exec statechart-lsp --stdio` from your editor's language client for `.sc` files.
+- Configure a stdio MCP client to run `pnpm exec statechart-mcp` from the project directory.
+- In Node.js, import `validateStatechartSource` from `@stateclause/compiler`. In a browser bundle, import it from `@stateclause/compiler/browser`. Both return a promise resolving to a report with `ok` and `diagnostics`.
+
+See the [language guide](https://github.com/yuyi919/statechart-dsl/blob/master/docs/DSL-SYNTAX.md) for syntax and examples.

@@ -43,7 +43,7 @@ export function checkMigration(report) {
   )
 }
 
-export function checkMcp(run, bin, guides, missing, scenario) {
+export function checkMcp(run, bin, guides, missing, scenario, version) {
   const { source, input, lookup, mermaid } = scenario
   const requests =
     [
@@ -94,6 +94,7 @@ export function checkMcp(run, bin, guides, missing, scenario) {
   assert.equal(hello.id, 1)
   assert.equal(hello.result.protocolVersion, "2025-03-26")
   assert.equal(hello.result.serverInfo.name, "statechart-mcp")
+  assert.equal(hello.result.serverInfo.version, version)
   assert.ok(hello.result.capabilities.tools)
   for (const [index, [format, guide]] of Object.entries(guides).entries()) {
     const response = responses[index]

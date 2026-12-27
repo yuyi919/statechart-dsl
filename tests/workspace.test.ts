@@ -134,6 +134,9 @@ test("only the compiler and the private VS Code extension participate in Changes
     privatePackages: { version: true, tag: false },
   })
   const internal = []
+  const compiler = byName.get("@stateclause/compiler")!.manifest
+  expect(compiler.private).toBeUndefined()
+  expect(compiler).toMatchObject({ license: "MIT", publishConfig: { access: "public" } })
   for (const { manifest } of packages) {
     if (manifest.name === "@stateclause/compiler") continue
     expect(manifest.private, manifest.name).toBe(true)

@@ -44,6 +44,8 @@ export function stageCompiler(stage) {
   const modules = join(stage, "node_modules")
   const dest = join(modules, pkg.name)
   for (const file of ["package.json", ...pkg.files]) {
+    // Changesets creates the changelog during the first version cut.
+    if (file === "CHANGELOG.md" && !existsSync(join(source, file))) continue
     cpSync(join(source, file), join(dest, file), { recursive: true })
   }
   // Read YAML with the workspace devDependency, never with an installed runtime dependency.
@@ -279,7 +281,7 @@ function runNode(stage, args, input) {
 }
 
 export async function checkCommands(stage, dest, runtime) {
-  const resolve = createRequire(runtime).resolve
+  const resolve = createRequire(join(stage, "package.json")).resolve
   const pkg = manifest(dest)
   function bin(name) {
     const path = pkg.bin[`statechart-${name}`]
@@ -430,11 +432,12 @@ export async function checkCommands(stage, dest, runtime) {
     ),
     "full-manual": read(join(import.meta.dirname, "../docs/DSL-SYNTAX.md")),
   }
-  const mcp = (missing) => checkMcp(run, bin("mcp"), guides, missing, scenario)
+  const mcp = (missing) => checkMcp(run, bin("mcp"), guides, missing, scenario, pkg.version)
   mcp()
   await checkLsp(stage, bin("lsp"), consumer, order, legacyOrder)
 
-  // Mutate only staged copies. The CLI, MCP and LSP share the bin resolver above.
+  // Only smoke-packages supplies a disposable copy and the multi-package runtime fixture.
+  if (!runtime) return
   for (const name of ["cli", "lsp", "mcp"]) {
     await without(bin(name), () => bin(name), /Cannot find module/)
   }

@@ -8,7 +8,13 @@
 
 - 编译器的修复选 patch，向后兼容的新功能选 minor，破坏兼容的变更明确标出迁移方式并评审版本级别。
 - 扩展内嵌语言服务，通过 `workspace:*` 依赖编译器。编译器升版时扩展会自动跟随一次 patch，日志记录依赖更新。若有面向编辑器用户的改动，同时选择 `stateclause` 并写明影响。仅改扩展时只选它。
-- 两个包使用各自的版本号和 `CHANGELOG.md`。Changesets 允许私有扩展升版但不为其打 npm 标签。相同发版中同一包的多个变更合并为一次升版。
+- 两个包使用各自的版本号和 `CHANGELOG.md`。Changesets 允许私有扩展升版但不为其打 npm 标签。相同发版中同一包的多个变更合并为一次升版。首次生成编译器日志后，后续 npm 包也会带上该文件。
+
+## npm 制品预检
+
+仓库构建使用 Node `>=26.15 <27` 和锁定的 pnpm。外部用户只安装编译器，运行时范围与 Langium 4.5 一致，支持 `^22.22.2 || ^24.15.0 || >=26`。升级 Langium 或构建目标时，在各系列的最低版本上复测已安装的包。`stateclause` 是 `statechart-cli` 的同入口别名，保留 `statechart-lsp` 和 `statechart-mcp`。命令和服务用法见[安装指南](../packages/statechart-compiler/README.md)。
+
+`pnpm run check:pack` 先构建，再用 `pnpm --filter @stateclause/compiler pack` 生成临时 tarball。需要系统 `tar` 及依赖缓存或网络。校验清单、许可证、文件范围和入口后，在隔离项目安装归档，运行两种命令名、README 模型、Node 与浏览器 API、LSP 和 MCP 冒烟。预演和正式发布都先执行此检查。
 
 ## 发版
 

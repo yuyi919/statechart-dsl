@@ -8,6 +8,8 @@ const DOC_FILES = [
   "AGENTS.md",
   "README.md",
   "CONTRIBUTING.md",
+  ".changeset/README.md",
+  "packages/statechart-compiler/README.md",
   "examples/README.md",
   "examples/packages/werewolf/README.md",
   "examples/packages/werewolf-configurable/README.md",

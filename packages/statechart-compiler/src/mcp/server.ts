@@ -7,6 +7,7 @@ import {
   validateStatechartSource,
 } from "../runtime/agent-tools.js"
 import type { LiveEvalInput } from "../runtime/live-rules.js"
+import { version } from "../version.js"
 
 export interface JsonRpcRequest {
   readonly jsonrpc?: string
@@ -188,7 +189,7 @@ function textResult(text: string, isError = false): McpToolCallResult {
 
 export class StatechartMcpServer {
   readonly name = "statechart-mcp"
-  readonly version = "0.3.0"
+  readonly version = version
 
   async handleMessage(request: JsonRpcRequest): Promise<JsonRpcResponse | null> {
     const isNotification = request.id === undefined
