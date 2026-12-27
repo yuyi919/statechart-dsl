@@ -1,13 +1,23 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { createHash } from "node:crypto"
+import {
+  appendFileSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, join, resolve } from "node:path"
 import { checkBrowser, checkCommands } from "./smoke-compiler.mjs"
+import { compiler as name, planBeta, registry } from "./beta-version.ts"
 
 const root = resolve(import.meta.dirname, "..")
 const pnpm = process.env.npm_execpath ?? "pnpm"
-const name = "@stateclause/compiler"
 const stage = mkdtempSync(join(tmpdir(), "stateclause pack-"))
 const read = (path) => readFileSync(path, "utf8")
 const run = (cmd, args, cwd = stage) =>
@@ -58,7 +68,7 @@ function audit({ filename, size }) {
   const pkg = JSON.parse(raw)
   assert.equal(pkg.name, name)
   assert.equal(pkg.private, undefined)
-  assert.equal(pkg.publishConfig.access, "public")
+  assert.deepEqual(pkg.publishConfig, { access: "public" })
   assert.equal(pkg.repository.url, "git+https://github.com/yuyi919/stateclause.git")
   assert.equal(pkg.repository.directory, "packages/statechart-compiler")
   assert.equal(pkg.license, "MIT")
@@ -126,12 +136,83 @@ async function install(filename, pkg) {
   console.log(`Installed ${name}@${pkg.version}: CLI, alias, Node, browser, LSP and MCP passed`)
 }
 
-try {
-  const packed = JSON.parse(
-    run(pnpm, ["--filter", name, "pack", "--pack-destination", stage, "--json"], root),
+function pack(cwd, ...options) {
+  return JSON.parse(run(pnpm, [...options, "pack", "--pack-destination", stage, "--json"], cwd))
+}
+
+// Start with the workspace pack so pnpm has already expanded catalog: and workspace:.
+// Only edit its temporary copy. Audit and install the final archive before exporting it.
+async function betaPack(original) {
+  const plan = join(stage, "plan.json")
+  run(pnpm, ["exec", "changeset", "status", "--output", plan], root)
+  const version = await planBeta(JSON.parse(read(plan)).releases)
+  run("tar", ["-xzf", original.filename])
+  const dir = join(stage, "package")
+  const manifest = join(dir, "package.json")
+  const pkg = JSON.parse(read(manifest))
+  pkg.version = version
+  pkg.gitHead = run("git", ["rev-parse", "HEAD"], root).trim()
+  writeFileSync(manifest, JSON.stringify(pkg, null, 2) + "\n")
+  const guide = join(dir, "README.md")
+  const command = `pnpm add -D ${name}`
+  writeFileSync(guide, read(guide).replace(command + "\n", command + "@beta\n"))
+  const candidate = pack(dir, "--ignore-workspace")
+  assert.equal(candidate.version, version)
+  assert.deepEqual(
+    candidate.files.map((f) => f.path).sort(),
+    original.files.map((f) => f.path).sort(),
   )
+  return candidate
+}
+
+function exportBeta(packed, pkg, dryRun) {
+  const file = basename(packed.filename)
+  assert.equal(file, `stateclause-compiler-${pkg.version}.tgz`)
+  assert.equal(pkg.version, packed.version)
+  assert.equal(pkg.gitHead, run("git", ["rev-parse", "HEAD"], root).trim())
+  assert.match(
+    run("tar", ["-xOf", packed.filename, "package/README.md"]),
+    /pnpm add -D @stateclause\/compiler@beta\b/,
+  )
+  if (dryRun) {
+    run(pnpm, [
+      "exec",
+      "npm",
+      "publish",
+      "./" + file,
+      "--dry-run",
+      "--ignore-scripts",
+      "--access",
+      "public",
+      "--tag",
+      "beta",
+      "--registry",
+      registry,
+    ])
+  }
+  const integrity =
+    "sha512-" + createHash("sha512").update(readFileSync(packed.filename)).digest("base64")
+  assert.equal(integrity, packed.integrity)
+  const output = join(root, "dist/beta")
+  mkdirSync(output, { recursive: true })
+  copyFileSync(packed.filename, join(output, file))
+  console.log(`dist/beta/${file} @ ${pkg.gitHead}\n${integrity}`)
+  if (process.env.GITHUB_OUTPUT) {
+    appendFileSync(
+      process.env.GITHUB_OUTPUT,
+      `version=${pkg.version}\nintegrity=${integrity}\nnode=${process.versions.node}\n`,
+    )
+  }
+}
+
+try {
+  const mode = process.argv.slice(2).join(" ")
+  assert(["", "--beta", "--beta --dry-run"].includes(mode), `Unknown pack mode: ${mode}`)
+  const original = pack(root, "--filter", name)
+  const packed = mode ? await betaPack(original) : original
   const pkg = audit(packed)
   await install(packed.filename, pkg)
+  if (mode) exportBeta(packed, pkg, mode === "--beta --dry-run")
 } finally {
   rmSync(stage, { recursive: true, force: true })
 }

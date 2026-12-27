@@ -16,13 +16,34 @@
 
 `pnpm run check:pack` 先构建，再用 `pnpm --filter @stateclause/compiler pack` 生成临时 tarball。需要系统 `tar` 及依赖缓存或网络。校验清单、许可证、文件范围和入口后，在隔离项目安装归档，运行两种命令名、README 模型、Node 与浏览器 API、LSP 和 MCP 冒烟。预演和正式发布都先执行此检查。
 
-## 发版
+## 发布编译器 Beta
+
+在 GitHub Actions 选择 [Publish compiler beta](../.github/workflows/publish.yml) → **Run workflow** → `master`。**一次手动触发就会公开发布**，无需在 npm 二次审批。推送、PR 和其他分支不会发包。同一时间只运行一次发布。工作流须先合入默认分支。
+
+### 首次配置
+
+在 npm 的 `@stateclause/compiler` 设置中添加 [GitHub Actions Trusted Publisher](https://docs.npmjs.com/trusted-publishers/)。Owner 填 `yuyi919`，Repository 填 `stateclause`，Workflow filename 填 `publish.yml`，Environment 留空。勾选 **Allow npm publish**，不用勾选 **Allow npm dist-tag**。发布时由 `--tag beta` 设置标签。无需配置长期 npm 令牌。
+
+### 本地预演
+
+- `pnpm run beta:pack` 构建、审计并隔离安装候选包，保留 `dist/beta/stateclause-compiler-<版本>.tgz`。
+- `pnpm run beta:dry-run` 还会对同一份归档执行 npm 发布预演。两个命令都要联网查版本，都不上传。预演无法验证 GitHub 的 OIDC 授权。
+
+脚本从完整的 Changesets 计划读取编译器的目标正式版，取 npm 上该版本最大的 `beta.N` 再加一。首次从 `beta.0` 开始。例如目标为 `0.4.0`、已发 `0.4.0-beta.0` 时，候选为 `0.4.0-beta.1`。没有编译器升版计划、目标已过期或无法取得版本历史时停止。只在临时副本中写入 Beta 版本、源码提交号和安装说明，保留所有 Changesets、工作区版本与日志。
+
+### 验证与失败处理
+
+工作流先运行全量验证、生成物检查和 Beta 预演。摘要列出候选版本、提交和 SHA-512，归档保留 14 天。只有发布作业拥有 `id-token: write`。它核对归档和远端 `master`，用 npm OIDC 直接发布已验收的 tarball。最后从公网安装 `@stateclause/compiler@beta`，检查完整性、CLI 版本和两个 API 入口。试用时显式安装 `pnpm add -D @stateclause/compiler@beta`，后续 Beta 不主动移动 `latest`。
+
+若发布超时或安装检查失败，先用 `npm view @stateclause/compiler@beta version dist.integrity --registry=https://registry.npmjs.org/ --prefer-online` 与运行摘要比对。已发布时只重跑失败的安装检查。重跑整条流程可能生成下一个版本。若主分支已更新且候选未上传，从最新 `master` 重新触发。
+
+## 正式发版
 
 1. 在独立的版本 PR 中运行 `pnpm run version-packages`。它消费 changeset、生成或更新对应包的日志和版本，再由 pnpm 刷新锁文件。检查差异，尤其是两份包清单、日志与被消费的记录。没有改动的包无需补空日志。
 2. 运行 `pnpm install --frozen-lockfile` 和 `pnpm run verify`。提交版本 PR 的改动后，在干净工作树运行 `node scripts/check-generated.mjs` 和 `pnpm run release:dry-run`。后者在分支上预演公开发布，不上传。
-3. 版本 PR 合并后，只有获授权的发布者才可在干净、与远端同步的 `master` 上登录 npm，核实 `@stateclause` 权限、版本与 registry，运行 `pnpm run release`。**该命令会真实发布编译器**。扩展单独升版时跳过此步。CI 不执行发布。
+3. 版本 PR 合并后，只有获授权的发布者才可在干净、与远端同步的 `master` 上登录 npm，核实 `@stateclause` 权限、版本与 registry，运行 `pnpm run release`。**该命令会真实发布编译器**。扩展单独升版时跳过此步。CI 不发布正式版。
 
-编译器的打包和发布均交给工作区锁定的 pnpm 处理 `catalog:` 与 `workspace:*`，直接针对编译器目录。不要用 `npm publish` 或对整个工作区递归发布。
+工作区锁定的 pnpm 负责解析 `catalog:` 与 `workspace:*` 并打包。仅 Beta 工作流使用 npm 上传打好的归档。不要对源码目录运行 `npm publish` 或对整个工作区递归发布。
 
 ## 开发版 VSIX
 

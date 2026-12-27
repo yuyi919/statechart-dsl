@@ -244,9 +244,15 @@ importers:
       '@types/node':
         specifier: 'catalog:'
         version: 26.6.12
+      '@types/semver':
+        specifier: 7.8.0
+        version: 7.8.0
       happy-dom:
         specifier: 21.0.4
         version: 21.0.4
+      semver:
+        specifier: 7.8.6
+        version: 7.8.6
       ts-compiler:
         specifier: npm:typescript@^6.0.3
         version: typescript@6.0.3
@@ -256,6 +262,9 @@ importers:
       vite-plus:
         specifier: 'catalog:'
         version: 1.10.0(@types/node@26.6.12)(@vitest/ui@5.1.2)(esbuild@0.28.2)(happy-dom@21.0.4)(tsx@4.23.16)(typescript@7.1.2)(yaml@2.9.1)
+      yaml:
+        specifier: 'catalog:'
+        version: 2.9.1
 
   apps/server:
     dependencies:
@@ -1522,6 +1531,9 @@ packages:
 
   '@types/node@26.6.12':
     resolution: {integrity: sha512-h66s0eBOU3ft10iH445vz5xkINr7pxStqYUwrKDsTPlSFX8cpr95NvPL7//EXRZSWHAS5lhQMp+sRWO5a3teXg==}
+
+  '@types/semver@7.8.0':
+    resolution: {integrity: sha512-1mAINjtQCXXeLkJ9ehXkwOcBpqtLxiVtKhpUf83DdRNdQKV0iXZpaHYqRr7nj+wvxuJzoAmAwXI+sCNMv1CzLQ==}
 
   '@types/vscode@1.150.0':
     resolution: {integrity: sha512-1o/yKUmMS2GUkF7dJbALShRsZT95RmYYhHgv5SVwQOO4k9owlrYprooxuzMd5KqWiUkm4lTZd7URkVu5SbFFOQ==}
@@ -3546,6 +3558,8 @@ snapshots:
   '@types/node@26.6.12':
     dependencies:
       undici-types: 8.9.0
+
+  '@types/semver@7.8.0': {}
 
   '@types/vscode@1.150.0': {}
 

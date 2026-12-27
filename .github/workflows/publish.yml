@@ -1,0 +1,113 @@
+name: Publish compiler beta
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: npm-compiler-beta
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.repository == 'yuyi919/stateclause' && github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    outputs:
+      node: ${{ steps.pack.outputs.node }}
+      version: ${{ steps.pack.outputs.version }}
+      integrity: ${{ steps.pack.outputs.integrity }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm run verify
+      - run: node scripts/check-generated.mjs
+      - id: pack
+        run: pnpm run beta:dry-run
+      - name: Check the source tree and record the candidate
+        env:
+          VERSION: ${{ steps.pack.outputs.version }}
+          INTEGRITY: ${{ steps.pack.outputs.integrity }}
+        run: |
+          changes=$(git status --porcelain)
+          test -z "$changes" || { echo "$changes"; exit 1; }
+          printf '### @stateclause/compiler@%s\n\nCommit `%s`\n\n`%s`\n' "$VERSION" "$GITHUB_SHA" "$INTEGRITY" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: compiler-${{ steps.pack.outputs.version }}
+          path: dist/beta/stateclause-compiler-${{ steps.pack.outputs.version }}.tgz
+          if-no-files-found: error
+          retention-days: 14
+
+  # No checkout, install or package lifecycle hooks in the job with OIDC access.
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      id-token: write
+    env:
+      VERSION: ${{ needs.build.outputs.version }}
+      INTEGRITY: ${{ needs.build.outputs.integrity }}
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ needs.build.outputs.node }}
+          package-manager-cache: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: compiler-${{ needs.build.outputs.version }}
+      - name: Check the archive and the current master before publishing
+        shell: bash
+        run: |
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+-beta\.[0-9]+$ ]]
+          archive="./stateclause-compiler-$VERSION.tgz"
+          digest=$(openssl dgst -sha512 -binary "$archive" | openssl base64 -A)
+          test "$INTEGRITY" = "sha512-$digest" || { echo "::error::Tarball integrity mismatch"; exit 1; }
+          tar -xOf "$archive" package/package.json | jq -e '
+            .name == "@stateclause/compiler" and .version == env.VERSION and
+            .gitHead == env.GITHUB_SHA and .publishConfig == {"access":"public"}
+          '
+          head=$(git ls-remote --exit-code https://github.com/yuyi919/stateclause.git refs/heads/master | cut -f1)
+          test "$head" = "$GITHUB_SHA" || { echo "::error::master changed since dispatch"; exit 1; }
+          npm publish "$archive" --access public --tag beta --ignore-scripts --registry=https://registry.npmjs.org/
+
+  verify:
+    needs: [build, publish]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: ${{ needs.build.outputs.node }}
+          package-manager-cache: false
+      - name: Install the public beta in a fresh project
+        shell: bash
+        env:
+          VERSION: ${{ needs.build.outputs.version }}
+          INTEGRITY: ${{ needs.build.outputs.integrity }}
+          NPM_CONFIG_REGISTRY: https://registry.npmjs.org/
+        run: |
+          cd "$(mktemp -d)"
+          echo '{"private":true}' > package.json
+          for delay in 0 3 6 12 24 48; do
+            sleep "$delay"
+            actual=$(npm view @stateclause/compiler@beta dist.integrity --prefer-online --fetch-retries=0) || continue
+            if [[ "$actual" == "$INTEGRITY" ]]; then break; fi
+          done
+          test "$actual" = "$INTEGRITY" || { echo "::error::Published beta integrity not confirmed. Check npm before retrying."; exit 1; }
+          npm install --save-exact --ignore-scripts --no-audit --no-fund --prefer-online @stateclause/compiler@beta
+          jq -e '.packages["node_modules/@stateclause/compiler"] | .version == env.VERSION and .integrity == env.INTEGRITY' package-lock.json
+          test "$(node_modules/.bin/stateclause --version)" = "$VERSION"
+          node --input-type=module -e 'await import("@stateclause/compiler"); await import("@stateclause/compiler/browser")'
+          echo "Installed and verified @stateclause/compiler@$VERSION from npm." >> "$GITHUB_STEP_SUMMARY"

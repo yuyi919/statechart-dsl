@@ -1,6 +1,6 @@
 # 开发与验证
 
-使用 `.node-version` 与 `packageManager` 固定环境。只维护一个 pnpm lockfile；CI 不修改源文件、不发布、不部署。
+使用 `.node-version` 与 `packageManager` 固定环境。只维护一个 pnpm lockfile。推送与 PR 的验证流程不发布、不部署。编译器 Beta 仅通过 [手动发布流程](docs/release.md#发布编译器-beta) 上传。
 
 ```sh
 pnpm install --frozen-lockfile

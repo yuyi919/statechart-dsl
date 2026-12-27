@@ -6,6 +6,8 @@
     "changeset": "changeset",
     "version-packages": "changeset version && pnpm install --lockfile-only",
     "check:pack": "pnpm run build:packages && node scripts/check-pack.mjs",
+    "beta:pack": "pnpm run build:packages && node --use-env-proxy scripts/check-pack.mjs --beta",
+    "beta:dry-run": "pnpm run beta:pack --dry-run",
     "vsix:dev": "vp run stateclause#build:unit && node scripts/smoke-vscode.mjs --pack-dev",
     "release:dry-run": "pnpm run check:pack && pnpm --dir packages/statechart-compiler publish --access public --dry-run --no-git-checks",
     "release": "pnpm run check:pack && pnpm --dir packages/statechart-compiler publish --access public --publish-branch master",
@@ -28,10 +30,13 @@
   "devDependencies": {
     "@changesets/cli": "3.2.0",
     "@types/node": "catalog:",
+    "@types/semver": "7.8.0",
     "happy-dom": "21.0.4",
+    "semver": "7.8.6",
     "ts-compiler": "npm:typescript@^6.0.3",
     "typescript": "catalog:",
-    "vite-plus": "catalog:"
+    "vite-plus": "catalog:",
+    "yaml": "catalog:"
   },
   "engines": {
     "node": ">=26.15 <27"
