@@ -210,9 +210,15 @@ JS
 
 ## 面向 AI Agent 的确定性工具链
 
-**只用 Skill 和本地 CLI**　将 [`skills/stateclause/`](skills/stateclause/SKILL.md) 整个目录复制到外部项目的 Skill 目录，例如 `.agents/skills/stateclause/` 或 `.claude/skills/stateclause/`。也可以让 Agent 直接读取入口 `SKILL.md`，按需打开随附的 `references/` 与 `examples/`。只需让项目能执行 `statechart-cli`，无需启动 MCP 或访问本仓库。
+**只用 Skill 和本地 CLI**　在外部项目安装 [`@stateclause/compiler`](packages/statechart-compiler/README.md) 后，即可从项目根目录安装配套的语言 Skill。
 
-已有 CLI 时可直接试用。把 Skill 内的 `examples/` 复制到空工作目录，运行 `statechart-cli check examples/triage.sc`，再按入口中的示例求值。分数 80 且重复上报时，两条规则分别贡献 10 和 2。需要本地 CLI 安装包时见[独立语言 Skill](CONTRIBUTING.md#独立语言-skill)。
+```sh
+pnpm exec stateclause install-skill
+```
+
+命令将包内的 [StateClause Skill](skills/stateclause/SKILL.md)、参考页和示例复制到当前目录的 `.agents/skills/stateclause/`，并打印一段可以直接交给 Agent 的提示。安装无需联网或 MCP，不改写 `AGENTS.md`。重复安装会复用相同内容。若目标已有不同内容，请先移走旧目录，安装后再对照合并。使用其他目录的客户端也可手动复制整份 Skill。
+
+可用 `pnpm exec statechart-cli check .agents/skills/stateclause/examples/triage.sc` 试用，再按入口中的示例求值。分数 80 且重复上报时，两条规则分别贡献 10 和 2。需要本地 CLI 安装包时见[独立语言 Skill](CONTRIBUTING.md#独立语言-skill)。
 
 - **MCP Server（stdio）**：构建后在 Claude Code / Cursor / Gemini CLI 等 MCP 客户端中配置 `node packages/statechart-compiler/dist/mcp/main.mjs` 即可调用 `validate_sc`、`outline_sc`、`eval_sc_ruleset`、`compile_mermaid` 和 `get_sc_syntax_guide`。
 - **Descriptor / System Prompt / Eval 套件**：语言描述位于 [statechart.descriptor.yml](packages/statechart-compiler/statechart.descriptor.yml)，对齐 System Prompt 位于 [statechart-system-prompt.md](packages/statechart-compiler/prompts/statechart-system-prompt.md)；运行 `pnpm exec vpx packages/statechart-compiler/evals/run-evals.ts`（默认 `--mode=reference` 离线基线；设置 `OPENAI_API_KEY` 后可加 `--mode=llm` 评测模型一次通过率）。

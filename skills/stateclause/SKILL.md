@@ -6,7 +6,7 @@ user-invocable: false
 
 # StateClause
 
-Use this directory and the local `statechart-cli`. Run `statechart-cli --version` first. The examples target CLI 0.3.0 and XState v6. All validation and generation steps work offline without MCP.
+Use this directory and the local `statechart-cli`. Run `statechart-cli --version` first to check the installed version. The examples target XState v6. All validation and generation steps work offline without MCP.
 
 Use a **machine** to describe what can happen next. A state waits for an event, timer or invocation. A transition can update shared context, pass data to the next state and request host work. For a decision that only needs the current snapshot, derive **facts** and select or aggregate results with a **ruleset**. A machine containing only rules needs no states.
 

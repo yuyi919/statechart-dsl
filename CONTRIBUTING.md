@@ -62,7 +62,7 @@ stage=$(mktemp -d)
 (cd packages/statechart-compiler && pnpm pack --out "$stage/compiler.tgz")
 ```
 
-[Skill 测试](packages/statechart-compiler/tests/skill.test.ts)校验入口元数据、路径、全部示例和模块引用。隔离包测试核对文件内容，并用随包 CLI 运行规则求值和 Effect 生成。外部项目可用 `pnpm add -D ./compiler.tgz` 安装收到的包，以 `pnpm exec statechart-cli` 运行命令。
+[Skill 测试](packages/statechart-compiler/tests/skill.test.ts)校验入口元数据、路径、全部示例和模块引用。隔离包测试通过 `install-skill` 安装并逐文件比对，再用安装后的示例验证规则求值和 Effect 生成。外部项目可在项目根目录运行 `pnpm add -D ./compiler.tgz`，然后用 `pnpm exec stateclause install-skill` 安装本地 Skill。仓内继续维护 `skills/stateclause/` 这一份源文件。
 
 做生成盲测时，将 CLI 安装在测试工作区之外，仅向两组开放相同的命令接口。一组只读系统提示词，另一组只读完整 Skill 目录。隔离仓库、安装包内其他资料和对方答案。用相同任务、模型及预算，分别记录首次校验通过率与按诊断修复后的结果。
 

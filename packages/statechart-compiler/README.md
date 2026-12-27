@@ -27,6 +27,12 @@ pnpm exec statechart-cli generate light.sc
 
 `stateclause` and `statechart-cli` run the same CLI. To use `generated/light.machine.ts` in your application, install `xstate@6.0.0-beta.14`. For a directory of cooperating machines, use [`emit-pkg`](https://github.com/yuyi919/statechart-dsl/blob/master/docs/EMIT-PKG.md).
 
+## Coding agents
+
+Run `pnpm exec stateclause install-skill` from your project root. It copies the bundled guide, references and examples to `.agents/skills/stateclause/` and prints a prompt you can give your agent. It works offline without MCP and leaves `AGENTS.md` untouched.
+
+Running it again reuses an identical copy. If the contents differ, move the existing directory aside before reinstalling and compare your edits.
+
 ## Integrations
 
 - Launch `pnpm exec statechart-lsp --stdio` from your editor's language client for `.sc` files.

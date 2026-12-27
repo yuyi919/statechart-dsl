@@ -4,6 +4,7 @@ import chalk from "chalk"
 import * as fs from "node:fs"
 import * as path from "node:path"
 import { checkedDocuments, loadDocuments, readJsonInput } from "./cli-util.js"
+import { installSkill } from "./install-skill.js"
 import { compileModuleIR } from "../ir/lower.js"
 import { writePackage } from "./write-package.js"
 import { assertGenerateCompatible, generateFromModel, type GenerateTarget } from "./generator.js"
@@ -41,6 +42,25 @@ program
   .name("statechart-cli")
   .description("Compile StateClause (.sc) files or directories to XState v6 TypeScript")
   .version(version)
+
+program
+  .command("install-skill")
+  .description(
+    "Install the bundled StateClause skill in .agents/skills/stateclause for this project",
+  )
+  .allowExcessArguments(false)
+  .action(() => {
+    try {
+      console.log(installSkill())
+      console.log(
+        "\nAgent prompt\n" +
+          "Before writing, reviewing or debugging StateClause (.sc) models or rulesets, read .agents/skills/stateclause/SKILL.md. " +
+          "After edits, run `statechart-cli check <file-or-directory>` with the local CLI.",
+      )
+    } catch (error) {
+      program.error(error instanceof Error ? error.message : String(error))
+    }
+  })
 
 program
   .command("emit-pkg")

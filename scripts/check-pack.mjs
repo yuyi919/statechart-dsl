@@ -120,6 +120,7 @@ async function install(filename, pkg) {
   ])
   await checkBrowser(stage)
   await checkCommands(stage, dest)
+  assert.match(run(pnpm, ["exec", "stateclause", "install-skill"]), /already installed/i)
   console.log(`Installed ${name}@${pkg.version}: CLI, alias, Node, browser, LSP and MCP passed`)
 }
 

@@ -280,6 +280,26 @@ function runNode(stage, args, input) {
   })
 }
 
+function checkSkillInstall(stage, dest, cli) {
+  const install = () => runNode(stage, [cli, "install-skill"])
+  const source = join(dest, "dist/skills/stateclause")
+  const skill = join(stage, ".agents/skills/stateclause")
+  const instructions = join(stage, "AGENTS.md")
+  writeFileSync(instructions, "Project instructions")
+  const message = install()
+  assert.match(message, /\.agents\/skills\/stateclause\/SKILL\.md/)
+  assert.match(message, /\.sc\b/)
+  assert.match(message, /statechart-cli check/)
+  const files = readdirSync(source, { recursive: true, withFileTypes: true })
+  for (const file of files.filter((entry) => entry.isFile())) {
+    const path = join(file.parentPath, file.name)
+    assert.equal(read(join(skill, relative(source, path))), read(path))
+  }
+  assert.match(install(), /already installed/i)
+  assert.equal(read(instructions), "Project instructions")
+  return skill
+}
+
 export async function checkCommands(stage, dest, runtime) {
   const resolve = createRequire(join(stage, "package.json")).resolve
   const pkg = manifest(dest)
@@ -290,7 +310,8 @@ export async function checkCommands(stage, dest, runtime) {
   }
   const run = (args, input) => runNode(stage, args, input)
   // Use only examples installed with the standalone skill and the local CLI.
-  const examples = join(dest, "dist/skills/stateclause/examples")
+  const skill = checkSkillInstall(stage, dest, bin("cli"))
+  const examples = join(skill, "examples")
   const fulfillment = join(examples, "fulfillment.sc")
   const resume = JSON.stringify({ event: { type: "RESUME", approved: true } })
   checkResume(JSON.parse(run([bin("cli"), "eval", fulfillment, "-i", resume, "--json"])))
@@ -438,6 +459,17 @@ export async function checkCommands(stage, dest, runtime) {
 
   // Only smoke-packages supplies a disposable copy and the multi-package runtime fixture.
   if (!runtime) return
+  const edited = join(skill, "references/language.md")
+  writeFileSync(edited, "Local notes")
+  assert.throws(
+    () => run([bin("cli"), "install-skill"]),
+    (err) => {
+      assert.equal(err.status, 1)
+      assert.match(err.stderr, /different content/i)
+      return true
+    },
+  )
+  assert.equal(read(edited), "Local notes")
   for (const name of ["cli", "lsp", "mcp"]) {
     await without(bin(name), () => bin(name), /Cannot find module/)
   }
