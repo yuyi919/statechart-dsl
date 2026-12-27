@@ -109,7 +109,7 @@ Patterns work recursively in `is` and `match`.
 [Speed](../examples/speed.sc) computes speed from two positions, a scale factor and elapsed time. Run this from the parent of the examples directory.
 
 ```sh
-statechart-cli eval examples/speed.sc -i '{"context":{"scale":0.5},"event":{"type":"SAMPLE","previous":10,"current":2,"seconds":2}}' --json
+pnpm exec stateclause eval examples/speed.sc -i '{"context":{"scale":0.5},"event":{"type":"SAMPLE","previous":10,"current":2,"seconds":2}}' --json
 ```
 
 Expect `facts.delta` to be −4 and `speed#1` to return 2. Set `seconds` to 0 and `speed#0` returns 0 without dividing. Conditions short-circuit and unused arm results are skipped. All facts run **before** any arm, so keep the division inside the rule. Omitting `scale` fails in the fact because CLI evaluation skips initializers. On a dynamic numeric error the CLI exits nonzero with `ok: false` and an `error` containing a source location and the rule ID when available.

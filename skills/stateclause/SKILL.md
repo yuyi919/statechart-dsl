@@ -6,7 +6,7 @@ user-invocable: false
 
 # StateClause
 
-Use this directory and the local `statechart-cli`. Run `statechart-cli --version` first to check the installed version. The examples target XState v6. All validation and generation steps work offline without MCP.
+Use this directory and the project's local CLI. Run `pnpm exec stateclause --version` first. The examples use pnpm and target XState v6. For another package manager, use its local runner, e.g. `npm exec -- stateclause`. The `statechart-cli` alias also works. With the compiler installed, validation and generation work offline without MCP.
 
 Use a **machine** to describe what can happen next. A state waits for an event, timer or invocation. A transition can update shared context, pass data to the next state and request host work. For a decision that only needs the current snapshot, derive **facts** and select or aggregate results with a **ruleset**. A machine containing only rules needs no states.
 
@@ -28,7 +28,7 @@ machine Gate {
 }
 ```
 
-Run `statechart-cli check gate.sc`. Expect one validated machine. The final output reads the updated context. To reopen or lock again, use an ordinary state with outgoing transitions in place of the terminal `final` and adjust the output contract.
+Run `pnpm exec stateclause check gate.sc`. Expect one validated machine. The final output reads the updated context. To reopen or lock again, use an ordinary state with outgoing transitions in place of the terminal `final` and adjust the output contract.
 
 ## Choose the next construct
 
@@ -54,16 +54,16 @@ Run `statechart-cli check gate.sc`. Expect one validated machine. The final outp
 
 ## Check the model in layers
 
-Use the local `statechart-cli` on the default v6 target. The remaining examples assume you copied the supplied `examples` directory into a writable project and run commands from its parent. Keep the directory structure. Each directory is a separate module.
+The remaining examples assume you copied the supplied `examples` directory into a writable project and run commands from its parent. Keep the directory structure. Each directory is a separate module.
 
 For `eval`, supply the full tagged shape of each variant. For instance, `Option.Some(3)` is `{"_adt":"Option","_tag":"Some","value":3}`. Omitting `_adt` can select the fallback even when `ok` is true.
 
 ```sh
-statechart-cli check examples/triage.sc
-statechart-cli validate examples --json
-statechart-cli eval examples/triage.sc -i '{"context":{"limit":70},"event":{"type":"REPORT","score":80,"repeat":true}}' --json
-statechart-cli outline examples/triage.sc --json
-statechart-cli generate examples/triage.sc -d out --impl --mermaid
+pnpm exec stateclause check examples/triage.sc
+pnpm exec stateclause validate examples --json
+pnpm exec stateclause eval examples/triage.sc -i '{"context":{"limit":70},"event":{"type":"REPORT","score":80,"repeat":true}}' --json
+pnpm exec stateclause outline examples/triage.sc --json
+pnpm exec stateclause generate examples/triage.sc -d out --impl --mermaid
 ```
 
 1. **Locate errors.** In `validate --json`, inspect `files[].file` and `diagnostics[]` on each file. Use `severity`, the optional `code`, `message` and one-based `line` and `column` through exclusive `endLine` and `endColumn`. Fix syntax first, then references, types and coverage. Revalidate the whole affected directory. Warnings can coexist with `ok: true`. A directory check skips subdirectories.

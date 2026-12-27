@@ -216,7 +216,7 @@ JS
 pnpm exec stateclause install-skill
 ```
 
-命令将包内的 [StateClause Skill](skills/stateclause/SKILL.md)、参考页和示例复制到当前目录的 `.agents/skills/stateclause/`，并打印一段可以直接交给 Agent 的提示。安装无需联网或 MCP，不改写 `AGENTS.md`。重复安装会复用相同内容。若目标已有不同内容，请先移走旧目录，安装后再对照合并。使用其他目录的客户端也可手动复制整份 Skill。
+命令将包内的 [StateClause Skill](skills/stateclause/SKILL.md)、参考页和示例复制到当前目录的 `.agents/skills/stateclause/`，并打印一段可以直接交给 Agent 的提示。这一步无需联网或 MCP，不改写 `AGENTS.md`。安装编译器本身需要网络或已缓存的依赖，即使使用本地 `.tgz` 也一样。重复安装会复用相同内容。若目标已有不同内容，请先移走旧目录，安装后再对照合并。使用其他目录的客户端也可手动复制整份 Skill。
 
 可用 `pnpm exec statechart-cli check .agents/skills/stateclause/examples/triage.sc` 试用，再按入口中的示例求值。分数 80 且重复上报时，两条规则分别贡献 10 和 2。需要本地 CLI 安装包时见[独立语言 Skill](CONTRIBUTING.md#独立语言-skill)。
 

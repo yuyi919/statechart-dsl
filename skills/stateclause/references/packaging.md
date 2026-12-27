@@ -1,11 +1,11 @@
 # Generate and run XState v6
 
-Use the local `statechart-cli` with the [example layout](../SKILL.md#check-the-model-in-layers). Emission produces source. Running it additionally requires the host dependencies. Keep generated files and host code separate. Use a new, empty destination for each output mode.
+Use the [example layout](../SKILL.md#check-the-model-in-layers). Emission produces source. Running it additionally requires the host dependencies. Keep generated files and host code separate. Use a new, empty destination for each output mode.
 
 ## One machine
 
 ```sh
-statechart-cli generate examples/triage.sc --target v6 --impl --mermaid -d out
+pnpm exec stateclause generate examples/triage.sc --target v6 --impl --mermaid -d out
 ```
 
 In [Triage](../examples/triage.sc) the only host operation is `page`. Implement it in the editable stub or supply it directly. For a TypeScript host alongside `out` using NodeNext imports and the matching XState peer, try this smoke test.
@@ -35,8 +35,8 @@ Pure and Effect share the same [numeric checks](language.md#numeric-expressions)
 Copy [dispatch.sc](../examples/delivery/dispatch.sc) and [courier.sc](../examples/delivery/courier.sc) into the same directory. Validate the directory and generate a package.
 
 ```sh
-statechart-cli validate examples/delivery --json
-statechart-cli emit-pkg examples/delivery --name @example/delivery -d delivery-pkg
+pnpm exec stateclause validate examples/delivery --json
+pnpm exec stateclause emit-pkg examples/delivery --name @example/delivery -d delivery-pkg
 ```
 
 Expect two valid machines and a package with a root entry in `src/index.ts`. The CLI selects all direct `.sc` files in the directory. A file or directory selection for `generate` containing any child call fails before writing. Generating the child file alone is possible if it invokes no children.
@@ -79,13 +79,13 @@ Bind **logic returned by the matching factory** to each child alias. Use the sam
 The plain package works without service mappings. For an Effect package with no business services, emit all standalone examples together. Directory selection skips the nested delivery module.
 
 ```sh
-statechart-cli emit-pkg examples --effect --name @example/support -d support-dual
+pnpm exec stateclause emit-pkg examples --effect --name @example/support -d support-dual
 ```
 
 For the delivery module, copy [stateclause.module.json](../examples/delivery/stateclause.module.json) next to both models. It maps the logical service `Shipping` requested by `ship` to the named value `Gateway` in a host package. The supplied `@example/shipping` name and version illustrate the mapping. They suffice to test generation. **Replace them and the export with a real service package before installing dependencies or building.** Regenerate after editing the mapping.
 
 ```sh
-statechart-cli emit-pkg examples/delivery --effect --name @example/delivery -d delivery-dual
+pnpm exec stateclause emit-pkg examples/delivery --effect --name @example/delivery -d delivery-dual
 ```
 
 Map every service in `requires` exactly once under `services`. Each entry needs `module` (distinct npm package), `export` (named service value) and `version` (SemVer optionally prefixed with `^` or `~`). Use a consistent version per package. The generated Effect entry re-exports the very same service value as `Shipping`. Define it once in the host package. Recreating it would change service identity.
@@ -126,7 +126,7 @@ console.log(output) // R-42
 
 ### Host contracts
 
-Read `files[].machines[].contracts` from a successful `statechart-cli outline examples/delivery --json`. Review machine `input` and `output`, then `events`, `internalEvents` and `emitted` with their payloads. Match `slots` by `kind` and `name`. Each actor shows ordered `input`, declared `returnType`, awaited `success`, business `failure` and the `requirements` upper bound. For `Readonly<Promise<string>>`, `success` is `Awaited<Readonly<Promise<string>>>` (`string`). Use `async () => "ok"` or `() => Effect.succeed("ok")` in the respective entry. Bind each `child` by its alias in `name` and look up the target in `machine`. Rules keep `rulesets[].returnType`, including `Result<T, E>` for `-> T fails E`. A file with errors omits contracts.
+Read `files[].machines[].contracts` from a successful `pnpm exec stateclause outline examples/delivery --json`. Review machine `input` and `output`, then `events`, `internalEvents` and `emitted` with their payloads. Match `slots` by `kind` and `name`. Each actor shows ordered `input`, declared `returnType`, awaited `success`, business `failure` and the `requirements` upper bound. For `Readonly<Promise<string>>`, `success` is `Awaited<Readonly<Promise<string>>>` (`string`). Use `async () => "ok"` or `() => Effect.succeed("ok")` in the respective entry. Bind each `child` by its alias in `name` and look up the target in `machine`. Rules keep `rulesets[].returnType`, including `Result<T, E>` for `-> T fails E`. A file with errors omits contracts.
 
 For a bound XState logic value `logic`, use `type Logic = typeof logic` and import `InputFrom`, `OutputFrom`, `EmittedFrom` and `SendableEventFromLogic` from `xstate`. Use `SendableEventFromLogic<Logic>` for `actor.send`. The broader `EventFrom<Logic>` can include internal events. Apply your own authorization to external commands.
 

@@ -55,7 +55,7 @@ program
       console.log(
         "\nAgent prompt\n" +
           "Before writing, reviewing or debugging StateClause (.sc) models or rulesets, read .agents/skills/stateclause/SKILL.md. " +
-          "After edits, run `statechart-cli check <file-or-directory>` with the local CLI.",
+          "After edits, check the changed file or module directory with the local CLI, e.g. `pnpm exec stateclause check light.sc`.",
       )
     } catch (error) {
       program.error(error instanceof Error ? error.message : String(error))

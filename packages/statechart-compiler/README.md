@@ -29,7 +29,7 @@ pnpm exec statechart-cli generate light.sc
 
 ## Coding agents
 
-Run `pnpm exec stateclause install-skill` from your project root. It copies the bundled guide, references and examples to `.agents/skills/stateclause/` and prints a prompt you can give your agent. It works offline without MCP and leaves `AGENTS.md` untouched.
+Once the compiler is installed, run `pnpm exec stateclause install-skill` from your project root. It copies the bundled guide, references and examples to `.agents/skills/stateclause/` and prints a prompt you can give your agent. This step works offline without MCP and leaves `AGENTS.md` untouched. Installing the compiler itself, even from a local tarball, requires network access or cached dependencies.
 
 Running it again reuses an identical copy. If the contents differ, move the existing directory aside before reinstalling and compare your edits.
 

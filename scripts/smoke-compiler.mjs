@@ -289,13 +289,15 @@ function checkSkillInstall(stage, dest, cli) {
   const message = install()
   assert.match(message, /\.agents\/skills\/stateclause\/SKILL\.md/)
   assert.match(message, /\.sc\b/)
-  assert.match(message, /statechart-cli check/)
+  assert.match(message, /pnpm exec stateclause check light\.sc/)
   const files = readdirSync(source, { recursive: true, withFileTypes: true })
   for (const file of files.filter((entry) => entry.isFile())) {
     const path = join(file.parentPath, file.name)
     assert.equal(read(join(skill, relative(source, path))), read(path))
   }
-  assert.match(install(), /already installed/i)
+  const repeated = install()
+  assert.match(repeated, /already installed/i)
+  assert.match(repeated, /pnpm exec stateclause check light\.sc/)
   assert.equal(read(instructions), "Project instructions")
   return skill
 }
