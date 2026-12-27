@@ -3,6 +3,10 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "changeset": "changeset",
+    "version-packages": "changeset version && pnpm install --lockfile-only",
+    "release:dry-run": "pnpm run build:packages && pnpm --dir packages/statechart-compiler publish --access public --dry-run --no-git-checks",
+    "release": "pnpm run build:packages && pnpm --dir packages/statechart-compiler publish --access public --publish-branch master",
     "example:bundles": "vp run @stateclause/effect-consumer#build:unit && node examples/bundles/measure.mjs",
     "example:effect": "vp run @stateclause/effect-consumer#demo",
     "example:patrol": "vp run @stateclause/patrol-bot#demo",
@@ -20,6 +24,7 @@
     "verify": "vp run verify:workspace"
   },
   "devDependencies": {
+    "@changesets/cli": "3.2.0",
     "@types/node": "catalog:",
     "happy-dom": "21.0.4",
     "ts-compiler": "npm:typescript@^6.0.3",

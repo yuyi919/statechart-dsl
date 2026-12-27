@@ -126,6 +126,22 @@ test("each workspace owns its TypeScript and Vite build config", () => {
   }
 })
 
+test("only the compiler and the private VS Code extension participate in Changesets", () => {
+  const config = JSON.parse(readFileSync(".changeset/config.json", "utf8"))
+  expect(config).toMatchObject({
+    access: "public",
+    baseBranch: "master",
+    privatePackages: { version: true, tag: false },
+  })
+  const internal = []
+  for (const { manifest } of packages) {
+    if (manifest.name === "@stateclause/compiler") continue
+    expect(manifest.private, manifest.name).toBe(true)
+    if (manifest.name !== "stateclause") internal.push(manifest.name)
+  }
+  expect(config.ignore.toSorted()).toEqual(internal.toSorted())
+})
+
 test("production imports respect declared dependencies, public entries and host boundaries", () => {
   for (const pkg of packages) {
     const files = globSync("src/**/*", { cwd: pkg.root }).filter((p) =>

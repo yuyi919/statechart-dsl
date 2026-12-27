@@ -16,6 +16,10 @@ pnpm run verify
 - `.gitattributes` 在 Windows 检出时也保留文本 LF；不复写 Vite+ 已有的 LF 默认值。LF 文件提交前保持 `pnpm exec vp fmt --check` 通过。
 - 维护工作区流程时先读仓内 [Vite+ Skill](.agents/skills/vite-plus-workflow/SKILL.md)。确认 `vp` 的内置命令与命名任务，以及命令实际运行的包目录。
 
+## 版本与分发
+
+涉及编译器或扩展的用户可见变更，在根目录运行 `pnpm run changeset` 并随 PR 提交记录。版本、日志、npm 预演与 VSIX 分发见[发布指南](docs/release.md)。
+
 ## 生成物与手工资产
 
 ### 由工具写入

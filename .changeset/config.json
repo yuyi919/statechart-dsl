@@ -1,0 +1,27 @@
+{
+  "$schema": "https://unpkg.com/@changesets/config@4.1.0/schema.json",
+  "baseBranch": "master",
+  "access": "public",
+  "format": "auto",
+  "changelog": "@changesets/cli/changelog",
+  "commit": false,
+  "privatePackages": { "version": true, "tag": false },
+  "ignore": [
+    "@stateclause/contract",
+    "@stateclause/reasoner",
+    "@stateclause/shared",
+    "@stateclause/web",
+    "@stateclause/server",
+    "@stateclause/npm-example",
+    "@stateclause/effect-example",
+    "@stateclause/effect-services",
+    "@stateclause/effect-consumer",
+    "@stateclause/patrol-bot",
+    "@stateclause/werewolf",
+    "@stateclause/werewolf-configurable"
+  ],
+  "fixed": [],
+  "linked": [],
+  "updateInternalDependencies": "patch",
+  "stagedPublishing": false
+}
