@@ -1,10 +1,13 @@
 # Skill 路由
 
-检出即可使用，无需重装。Git 保存全部副本，`npx skills` 只将 workflow-skills 六项写入 [skills-lock.json](../../skills-lock.json)。七项 Langium AI 本地副本和三项项目技能在 CLI 中显示为 `untracked`。本仓流程以 [AGENTS.md](../../AGENTS.md) 和[审查规则](../../docs/REVIEW.md)为准。
+检出即可使用，无需重装。Git 保存全部副本，`npx skills` 只将 workflow-skills 九项写入 [skills-lock.json](../../skills-lock.json)。七项 Langium AI 本地副本和三项项目技能在 CLI 中显示为 `untracked`。本仓流程以 [AGENTS.md](../../AGENTS.md) 和[审查规则](../../docs/REVIEW.md)为准。
 
 ## 通用工作流 · [yuyi919/workflow-skills](https://github.com/yuyi919/workflow-skills)
 
 - **查询或维护任务记录**时使用 [backlog-workflow](backlog-workflow/SKILL.md)，包括草稿、任务分派、状态变更与验收核销。只读查重可用 [inspect.mjs](backlog-workflow/scripts/inspect.mjs) 核对已有 Issue 引用。讨论与决策遵循[本仓记录分工](../../AGENTS.md#记录放在哪里)。
+- **维护外部技能**时使用 [project-skills-update](project-skills-update/SKILL.md)，核对来源、锁记录和本地修改。日常调用技能时跳过。具体命令见[检查与更新](#检查与更新-workflow-skills)。
+- **只读理解实现、判断代码归属或追溯设计理由**时使用 [codebase-exploration](codebase-exploration/SKILL.md)。先查调用链、提交与 ADR，需查历史任务时再用 Backlog。
+- **评估跨模块或契约改动**时使用 [change-impact](change-impact/SKILL.md)，追踪生成物、宿主和隐式消费方。语言变更仍按[项目清单](dsl-syntax-evolution/SKILL.md#示例同步清单)核对示例。
 - **探索多个方案**时使用 [brainstorming](brainstorming/SKILL.md)，先明确场景和验收条件。
 - **用户要求挑战已有方案**时使用 [grilling](grilling/SKILL.md)，先核实代码能回答的问题。
 - **划分领域概念**时使用 [domain-modeling](domain-modeling/SKILL.md)，例如区分规则贡献、聚合结果与推理事实。
@@ -43,6 +46,8 @@ npx skills add yuyi919/workflow-skills --list
 npx skills check backlog-workflow -p --source yuyi919/workflow-skills
 npx skills check -p --source yuyi919/workflow-skills
 ```
+
+需要机器核对时，将 `check --json` 结果交给[只读检查脚本](project-skills-update/scripts/check.mjs)，两端指定相同的来源和技能名。见[命令与返回值](project-skills-update/references/cli.md)。
 
 确认临时副本的差异后再在工作分支执行对应命令。以单项操作为例，二选一。
 

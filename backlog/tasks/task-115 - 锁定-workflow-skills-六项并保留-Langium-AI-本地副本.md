@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-28T09:01:42Z'
-updated_date: '2026-12-28T09:20:01Z'
+updated_date: '2026-12-28T09:25:43Z'
 labels:
   - tooling
   - skills
@@ -44,10 +44,12 @@ ordinal: 117000
 - pnpm run build:packages、pnpm run verify 通过（34 项任务，1332 个用例）。guides、skill 和 docs-drift 26 项，descriptor、coverage 和 eval-harness 39 项均通过。离线 coverage 样例 19/19，语法规则 118 项覆盖 100%，参考评测 5/5。
 
 后续同步（TASK-116 完成后）。维护者要求跟进 workflow-skills README 的触发边界。PR #3 已合入默认分支，先在独立克隆中比较，按名称和来源只更新 backlog-workflow 至 b70439b。其余五项的锁记录不变，未安装新的可选技能。六项 check 均为最新，空目录冻结还原与上游一致。首轮保持原样的 AGENTS.md 本次仅调整第 5、31 行，仍为 98 行。正式规划、修复、交接与任务验收要求保留，日常查阅、分析、临时讨论、单独测试和只读评审无需启动任务流程。两个工具托管区块、暂缓规则与 Issue 确认要求未变。
+
+维护者随后确认补装 project-skills-update、codebase-exploration、change-impact，按需选择。临时副本比对通过后由 CLI 新增三项（默认分支 b70439b），原六项锁记录不变。Git 共提供 19 项，九项可冻结还原且与上游逐文件一致。只读脚本的正例通过，空列表、漏项、来源或哈希不匹配返回 2，本地修改返回 1。AGENTS.md 仅追加一行路由，最终按门禁计 99 行。
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
 
 <!-- SECTION:FINAL_SUMMARY:BEGIN -->
-六项通用技能由锁文件跟踪。七项 LAI 副本和三项本仓技能由 Git 维护。兼容说明已迁入 langium-dsl-engineering，四处链接和配置键有回归测试。未动独立语言 Skill、install-skill 或外部 Issue。
+首批锁定六项通用技能，后续按维护者确认补装三项，共九项。七项 LAI 副本和三项本仓技能由 Git 维护。兼容说明已迁入 langium-dsl-engineering，四处链接和配置键有回归测试。保留审查权限和托管区块，未动独立语言 Skill、install-skill 或外部 Issue。
 <!-- SECTION:FINAL_SUMMARY:END -->

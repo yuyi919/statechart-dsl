@@ -1,0 +1,3 @@
+interface:
+  display_name: "项目技能更新"
+  short_description: "用 npx skills 按来源接入或更新项目技能，检查本地差异、锁文件与项目入口"
