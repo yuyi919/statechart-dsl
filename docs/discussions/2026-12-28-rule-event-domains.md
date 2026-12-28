@@ -52,6 +52,10 @@
 
 对 Table 再用 `emit-pkg --effect` 生成 `./rules`，直接用 JS 调用 `evalRule_verdictWithTrace` 复现相同五个结果。现行 `tsc --strict` 拒绝两种坏 REPORT，却接受两种 VOTE 变量。将实验入参改为 `Extract<原事件联合, { type: "REPORT" }>`，只剩完整 REPORT 能通过。这个类型约束不能代替对 JSON 或 JS 输入的检查。
 
+**两版狼人杀的同名表需要不同签名。** [配置版复盘](../../examples/packages/werewolf-configurable/src/views.ts)给 `Table.verdict` 传真实 REPORT。[七人版复盘](../../examples/packages/werewolf/src/audit.ts)给 `DeathResolution.verdict`、`legalMove`、`priority` 和 `accountedFor` 都填了占位事件 `xstate.init`，四表只需要上下文。不能按规则名合并输入域，也不应把初始化标签开放为公开事件。
+
+在临时副本中去掉这四处占位，运行[双入口演示](../../examples/packages/werewolf/demo.mjs)的 `--judge` 模式。Pure 和 Effect 日志相同，26 条记录含 22 条规则轨迹，删除前后 0–26 的 27 个前缀逐一深比较相等。原声明在 `tsc --strict` 下报 4 处 TS2741。只在消费端模拟 `{ context: C, event?: never }` 后通过，重新传占位则报 4 处 TS2322。建议没有公开事件的子机采用此签名。
+
 [调规页](../../apps/web/src/emotion-playground.ts)的 `currentInput()` 固定构造 STIMULUS。COOL_DOWN 来自机外探针，页面目前没有事件切换器。模拟自修复按字面文本替换 `isPositive = event.kind …`，迁移宜先用显式形参 `event: event.STIMULUS`，改用别名则一起更新模拟器和测试。
 
 **共用计算时要隔离证据。** 以同一上下文调用 `recoveryAllowed`，RESET 和 PING(90) 都命中 `#1` 返回真。单表、批量今天都把 `shouldEscalate` 带入轨迹，[推理桥](../../packages/statechart-compiler/src/runtime/reasoner-facts.ts)还导出了分别为假和真的 `fact_shouldEscalate`。迁移后该表只应看见三条公共事实。建议按声明域投影共享快照，让单表和批量的值、命中、可见事实和推理种子一致。
