@@ -17,6 +17,14 @@ Web 当前只展示事实种子，并未写入推理库。种子转 Term、版�
 - `packages/*` 统一用 `vite.config.ts` 的 `pack` 构建。默认 `unbundle: true` 保留模块结构，生成 ESM 和声明，`exports.enabled: true` 管理通用包公开出口。编译器手工声明分平台入口，配置为 `exports.enabled: false`。只有 `entry` 指定的入口公开，不把内部文件全暴露出去。应用从生成的 `dist` 消费，不配指向源码的替代导出。见 [ADR 0002](adr/0002-packed-shared-packages.md)。
 - 开发时浏览器经 Vite dev proxy 请求 Server；生产默认同源。示例服务仅绑定本机，负责 Playground 静态资源和演示 API。
 
+## 控制面与动态集合
+
+StateClause 采用路线 B（DRAFT-22）。`.sc` 编排阶段、权限、超时、取消与领域事件，并根据汇总值作有限分支决策。`sum`、`max`、`count`、`collect` 聚合声明的规则臂。动态实体表、按键更新、遍历和复杂聚合由 TypeScript / Effect 宿主管理，多实体事实与关系推理交给独立的 `@stateclause/reasoner`。
+
+[固定七人版](../examples/packages/werewolf/README.md#重复量基线)的五台机器共 573 行，五类展开去重后涉及 240 行（41.9%），其中包括业务判断。[配置版](../examples/packages/werewolf-configurable/README.md)由宿主维护席位、轮麦顺序与计票，同一份编译后的模型能服务不同人数与职业配置。
+
+动态数据集合、集合上的一阶聚合和动态子机集合均不作为 `.sc` 一等语法立项。这样可限制语言规模，保持各执行目标与规则证据一致，并为标量和有限 ADT 的静态分析保留边界。仅在产品定位改变时重议。
+
 ## 模块、生成与宿主绑定
 
 按 [ADR 0005](adr/0005-module-binding.md)，CLI 与 LSP 把同目录直接包含的 `.sc` 视为一个模块。顶层类型、逻辑服务与机器共用命名空间，机器内部声明保持私有。浏览器与 MCP 处理独立文本时只看该文本。校验后的模型经[语义 IR](../packages/statechart-compiler/src/ir/lower.ts)交给 [v6 生成器](../packages/statechart-compiler/src/v6/emit.ts)。
@@ -27,7 +35,6 @@ Web 当前只展示事实种子，并未写入推理库。种子转 Term、版�
 - Web 从 [基础示例](../examples/models/basics)、[调查游戏](../examples/models/fog-harbor)和[支付查询](../examples/models/features/payment-check.sc)生成单机代码与图示。[雾港回声](../examples/models/fog-harbor/fog-harbor.sc)在机器中保存证据并判定结局。调查和查询都运行预编译的 Actor，只有打开动态调规、主备支付或 Effect 支付时才需要加载浏览器编译器。[查询宿主](../apps/web/src/payment-check.ts)实现模拟 I/O 和计时参数，重试与取消由机器控制。
 - [Effect 消费者](../examples/packages/effect-consumer)构建共享的主备支付绑定。Node 和 [Playground](../apps/web/src/effect-checkout.ts) 分别为同一份服务标识提供模拟响应。切换演示会关闭 Effect 作用域。
 - [PatrolBot](../examples/packages/patrol-bot) 是独立的私有示例包。回放模块用生成的 Pure / Effect Actor 执行巡检，用 `@stateclause/compiler/browser` 对照规则轨迹。读取模型与打印日志由 Node 入口负责。Web 不依赖该包。
-- [配置版狼人杀](../examples/packages/werewolf-configurable)让 TypeScript 预计算集合摘要，由状态机接受或拒绝，独立于 Web。
 - [七人狼人杀](../examples/packages/werewolf)用五台机器处理命令。主机通过 `emitted` 发布事实，Node 宿主追加私有事件流，公屏、单席和法官投影只读事件前缀。该示例独立于 Web。
 - [结账示例包](EMIT-PKG.md#工作区结账示例)由 pnpm 的 `examples/packages/*` 匹配。Web 通过 `workspace:*` 消费根入口的 `dist` 制品。[Web 入口](../apps/web/src/main.ts)用 `?raw` 导入两份 DSL 供页面展示。[Web 宿主](../apps/web/src/checkout.ts)负责模拟扣款和响应取消信号。
 - 宿主按机器提供所声明的动作、同步守卫、同步延迟和异步 Actor。工厂检查必填实现并返回绑定后的逻辑，宿主负责创建、启动和停止实例。显式 `reenter` 重新执行退出与进入逻辑。指向已激活的参数化状态时，普通转移保留局部输入，重入则须传入完整的新参数。每个 `match` 决策复用一次求值的结果。
