@@ -23,6 +23,7 @@ StateClause 是使用 Node 26 和 pnpm 12 的 TypeScript 状态图语言工作�
 | --- | --- |
 | 探索方案、检验假设或校准领域术语 | 按[工作流路由](.agents/skills/README.md)选择 brainstorming、grilling 或 domain-modeling |
 | 维护技能、只读调研或评估跨模块影响 | 按[工作流路由](.agents/skills/README.md)选用 project-skills-update、codebase-exploration 或 change-impact |
+| 首次使用盲测或独立复验 | 仅在用户明确要求，或关键节点确需验证使用者能否独立完成任务时，启用 [user-validation](.agents/skills/user-validation/SKILL.md) |
 | 起步、端口、包名与命令 | [README](README.md) |
 | 构建、测试、隔离产物验证、维护提示词 | [开发与验证](CONTRIBUTING.md) 和[生成物与手工资产](CONTRIBUTING.md#生成物与手工资产)，禁止手改生成物 |
 | 跨包边界、增包、共享包导出 | [架构](docs/ARCHITECTURE.md) 和 [ADR 0002](docs/adr/0002-packed-shared-packages.md) |
