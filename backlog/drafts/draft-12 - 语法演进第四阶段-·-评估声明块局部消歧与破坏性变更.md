@@ -4,7 +4,7 @@ title: 语法演进第四阶段 · 评估声明块局部消歧与破坏性变更
 status: Draft
 assignee: []
 created_date: '2026-12-23T10:07:17Z'
-updated_date: '2026-12-26T17:00:10Z'
+updated_date: '2026-12-28T11:31:57Z'
 labels:
   - dsl
   - syntax
@@ -31,10 +31,15 @@ Q12 在同名类型可见时，20/20 份终稿均正确拆成三个 `actions` �
 - **`fails` 与可见类型**。`actions { log fails Declined }` 在没有同名类型时可表示三个动作，同目录增加 `error Declined` 后会报错。换行和注释不能消歧。实测 `actions { log } actions { fails } actions { Declined }` 在两种情况下均可用。Issue #3 同时提出区块内禁用 `fails` 和拆块绕法，二者冲突。保留独立 `actions { fails }` 作为兼容用例，分别检查守卫和延迟。
 - **`requires` 与声明终点**。`statechart.langium` 的 `FirstAction` / `TrailingRequires` 用于区分动作名与依赖子句。`actions { log requires Audit, record }` 现为一个动作请求两个服务，移除服务 `record` 会报未知服务。直接把逗号当声明分隔符可能吞掉依赖。先验证首项、中间、尾项、带参及服务列表，再判断能否减少特判。旧 `failure` 的 `LEGACY_FAILURE` 迁移诊断单独保留。暂不强制全局分隔符、换行语义或零参操作括号。
 
+## 已移交与核销
+
+- **已转 TASK-114**。`collect` 的元素类型与结果数组由 ADR 0021 四期统一。迁移须覆盖现有 `collect -> string`、`collect -> string[]` 和嵌套数组。
+- **已由 TASK-96 核销**。经 `facts` 别名读取确定未声明的字段，在首个错误段报 `unknown-fact-field`，见 [ADR 0020](../../docs/adr/0020-fact-field-diagnostics.md)。这不涵盖多事件缺键、可选字段或下文的宿主额外键问题。
+
 ## 其余有迁移成本的选择
 
 - **空命中**。DRAFT-9 已将无 `_` 的 `max` 警告提前到第一阶段。新版盲测 20 份带告警的终稿中，10 份在 Q02 有意依赖 `max` 空命中默认 `0`，另 10 份是 Q10 的旧值读取。补写 `_ => 0` 会让原本为空的 `matchedArms` 多一条命中记录。保留现有 Warning 和默认 `0`，暂不强制 `max` 显式写 `_`。后续若重议 `Option<number>` 表达缺失，仍需审计负数域、调用方、轨迹与贡献。普通 `first` 缺兜底当前为 Warning，未命中会抛错，用作 `choice` 选择器时缺兜底为 Error。先评估可证明的穷尽性再考虑收紧。保留 `sum` 和 `collect` 的默认 `0` 和 `[]`。
-- **返回类型与构造器**。`collect -> string` 和 `collect -> string[]` 当前都得到字符串数组，先推荐数组写法，迁移须覆盖嵌套数组。保留 `first` 的 `-> T fails E`，Pure 和 Effect 都返回完整 `Result<T, E>`，不隐式补 `Ok`。零参构造器统一写法另评估兼容期，保留现行 `Timeout()` 与值位置的 `Option.None`、`Mood.Calm`。
+- **构造器与失败通道**。保留 `first` 的 `-> T fails E`，Pure 和 Effect 都返回完整 `Result<T, E>`，不隐式补 `Ok`。零参构造器统一写法另评估兼容期，保留现行 `Timeout()` 与值位置的 `Option.None`、`Mood.Calm`。
 - **状态参数**。现有非重入参数化自转移省略实参，显式 `reenter` 要传全参数。对照 `input.`、候选 `param.` 和 `keep` 的绑定遮蔽、旧名称冲突及进入退出轨迹。换前缀仍可能被同名绑定遮蔽，暂不强制迁移。
 
 ## 裁定证据

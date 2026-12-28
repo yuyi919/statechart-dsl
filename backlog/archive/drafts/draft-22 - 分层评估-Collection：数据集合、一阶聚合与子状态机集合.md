@@ -4,7 +4,7 @@ title: 分层评估 Collection：数据集合、一阶聚合与子状态机集�
 status: Draft
 assignee: []
 created_date: '2026-12-26T09:39:32Z'
-updated_date: '2026-12-26T14:12:37Z'
+updated_date: '2026-12-28T11:32:00Z'
 labels:
   - dsl
   - collections
@@ -42,9 +42,15 @@ StateClause 的长期定位是**极简控制面 + 规则编排 DSL**。`.sc` 负
 <!-- SECTION:NOTES:BEGIN -->
 ### TASK-82 固定槽位基线
 
-[源码及计量方法](../../examples/packages/werewolf/README.md#重复量基线)可用 `node examples/packages/werewolf/measure.mjs` 复测。WerewolfGame 224 行，NightPhase 64，SpeechPhase 54，DayPhase 120，DeathResolution 111，共 573 行，另有 43 行共享声明。座位展开涉及 126 行，选下一麦 16，增量计票 75，已有 ADT 重建 23，跨机传递 82。五类重叠去重共 **240 / 573 行（41.9%）**，其中包含业务决策，不能直接当作可删除行数。
+[源码及计量方法](../../../examples/packages/werewolf/README.md#重复量基线)可用 `node examples/packages/werewolf/measure.mjs` 复测。WerewolfGame 224 行，NightPhase 64，SpeechPhase 54，DayPhase 120，DeathResolution 111，共 573 行，另有 43 行共享声明。座位展开涉及 126 行，选下一麦 16，增量计票 75，已有 ADT 重建 23，跨机传递 82。五类重叠去重共 **240 / 573 行（41.9%）**，其中包含业务决策，不能直接当作可删除行数。
 
 1. **数据集合**。七座发牌比较 21 对，七个计票分支每次重列 7 个计数字段，清除死亡槽位也要完整重建。重复集中在有序寻址、缺键处理和单键不可变替换。
 2. **一阶聚合**。按座号取下一人、存活掩码、并列最高票及反超都涉及聚合。当前用 7 条负数候选和兜底取 `max`，再映射回 `Seat`。固定一轮存活名单后用 7 个空槽与 7 个已投标记做 `count`，合计等于 7 时封箱。对照时需保留平票、全弃、公开时点与规则贡献证据。
 3. **子状态机集合**。当前 4 种子机共有 6 个调用点，裁决后即释放。7 个席位视角是只读投影，未出现独立常驻 Actor、各自计时、并发等待与取消恢复的需求。
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+路线 B 已记入[架构手册](../../../docs/ARCHITECTURE.md#控制面与动态集合)。TASK-86 已验证同一控制模型适配不同板子。保留 TASK-82 的 573 行基线、41.9% 重复量及三层分析，仅在产品定位改变时重议。
+<!-- SECTION:FINAL_SUMMARY:END -->

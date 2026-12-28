@@ -4,7 +4,7 @@ title: 随机抽查 01 · 五轮复核生成覆盖、规则输入与回放一致
 status: Draft
 assignee: []
 created_date: '2026-12-26T20:39:33Z'
-updated_date: '2026-12-26T21:27:43Z'
+updated_date: '2026-12-28T11:32:01Z'
 labels:
   - review
   - random-audit
@@ -21,8 +21,8 @@ dependencies: []
 | 项目 | 任务 | 范围 |
 | --- | --- | --- |
 | 2 · 高 | TASK-96 | 已完成。按 ADR 0020，经 `facts` 转取后确定未声明的字段在首个错误段报 `unknown-fact-field`。DRAFT-12 其余条目另议。 |
-| 4 · 中 | TASK-97 | Web 调规演示区分安装和求值结果，避免旧轨迹被当作新结果。 |
-| 5 · 低 | TASK-98 | 固定七人版事件库整批拒绝稀疏输入。配置版 `powers` 仍由 DRAFT-27 单独跟踪。 |
+| 4 · 中 | TASK-97 | 已完成。Web 调规演示区分安装和求值结果，避免旧轨迹被当作新结果。 |
+| 5 · 低 | TASK-98 | 已完成。固定七人版事件库整批拒绝稀疏输入。配置版 `powers` 仍由 DRAFT-27 单独跟踪。 |
 
 其余四项保留为已知问题，本轮不建修复任务。
 
@@ -105,3 +105,9 @@ machine Basket {
 
 复验环境为 Linux x64、Node 26.15.0、pnpm 12.29.0、TypeScript 7.1.2。`9c0ab0f` 上 14 份相关测试文件的 120 例、全量 `pnpm run verify` 的 1,211 例和 `node scripts/check-generated.mjs` 均通过。上述独立复现使用临时目录及合成数据，没有更改测试或示例。
 <!-- SECTION:DESCRIPTION:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+本轮排期的 TASK-96、TASK-97、TASK-98 均已完成。推理器 1a、1b 的复现和绕法已转存 DRAFT-6。3a 同名生成覆盖与 3b MCP 输入仍是已知问题，分别用改名或 `emit-pkg`、显式传 `context` 或改用 CLI 绕开。配置版发牌由 DRAFT-27 独立跟踪。
+<!-- SECTION:FINAL_SUMMARY:END -->
