@@ -210,6 +210,7 @@ function alwaysMatches(expr: RuleExprIR | undefined) {
 export function guardUsage(machine: MachineIR) {
   let checked = false
   let lifecycle = false
+  let readsField = false
   function use(guard: GuardIR, systemEvent: boolean, composed = false) {
     if ("operand" in guard) use(guard.operand, systemEvent, true)
     else if ("left" in guard) {
@@ -218,7 +219,8 @@ export function guardUsage(machine: MachineIR) {
     } else if (guard.kind === "ruleset") {
       checked = true
       lifecycle ||= systemEvent
-    } else if (!guard.kind && composed) checked = true
+    } else if (guard.kind === "literalEq") readsField = true
+    else if (!guard.kind && composed) checked = true
   }
   function visit(state: StateIR) {
     const edges = [
@@ -232,7 +234,14 @@ export function guardUsage(machine: MachineIR) {
     state.children.forEach(visit)
   }
   machine.states.forEach(visit)
-  return { checked, lifecycle }
+  return { checked, lifecycle, readsField }
+}
+
+// Strict equality is defined even for disjoint literal types (e.g. a
+// 0.25 | 0.5 divisor compared to zero), narrowed selectors and platform
+// events. Only widen this operand. Keep fact and payload types exact.
+export function comparisonOperand(expression: string) {
+  return `(${expression} as unknown)`
 }
 
 function ruleExpressions(machine: MachineIR, types: TypeDeclIR[], scope?: RuleScope) {
@@ -303,13 +312,6 @@ function ruleExpressions(machine: MachineIR, types: TypeDeclIR[], scope?: RuleSc
       },
       prefix,
     )
-  }
-
-  // Strict equality is defined even for disjoint literal types (e.g. a
-  // 0.25 | 0.5 divisor compared to zero), narrowed selectors and platform
-  // events. Only widen this operand. Keep fact and payload types exact.
-  function comparisonOperand(expression: string) {
-    return `(${expression} as unknown)`
   }
 
   // A single predicate needs neither an arm scope nor a temporary subject.
@@ -719,6 +721,7 @@ export function emitRules(
         m.events.some((event) => event.params.length) ||
         m.internalEvents ||
         m.emitted ||
+        guardUsage(m).readsField ||
         m.states.some((state) => someRouteArm(state, (arm) => !!arm.where)),
     )
       ? `

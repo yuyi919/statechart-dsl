@@ -1,8 +1,11 @@
 import { CstUtils, type AstNode, type LangiumDocument } from "langium"
 import { MultilineCommentHoverProvider } from "langium/lsp"
+import { resolveCall } from "./module-symbols.js"
+import { tokens } from "./symbol-links.js"
 import type { Hover, HoverParams } from "vscode-languageserver"
 import {
   isInputSection,
+  isPureGuardCall,
   isOutputSection,
   type Param,
   type StatechartAstType,
@@ -121,6 +124,17 @@ export class StatechartHoverProvider extends MultilineCommentHoverProvider {
       document.textDocument.offsetAt(params.position),
     )
     if (!leaf || leaf.hidden) return
+    const node = leaf.astNode
+    if (isPureGuardCall(node) && tokens(node, "path").at(-1) === leaf) {
+      const target = resolveCall(node)
+      if (target?.kind === "builtin") {
+        const label = `${node.path}(${target.spec.params.join(", ")})`
+        return {
+          range: leaf.range,
+          contents: { kind: "markdown", value: formatHover(label, target.spec.doc) },
+        }
+      }
+    }
     // The same reference index as F12 resolves each segment independently.
     const [target] = this.references.findDeclarations(leaf)
     if (!target) return
@@ -132,10 +146,14 @@ export class StatechartHoverProvider extends MultilineCommentHoverProvider {
     const docs = await super.getAstNodeHoverContent(node)
     const label = signature(node as Node)
     if (!label) return docs
-    // Quoted literals and comments may contain Markdown fences.
-    let width = 3
-    for (const run of label.matchAll(/`+/g)) width = Math.max(width, run[0].length + 1)
-    const fence = "`".repeat(width)
-    return [fence + "statechart\n" + label + "\n" + fence, docs].filter(Boolean).join("\n\n")
+    return formatHover(label, docs)
   }
+}
+
+function formatHover(label: string, docs?: string) {
+  // Quoted literals and comments may contain Markdown fences.
+  let width = 3
+  for (const run of label.matchAll(/`+/g)) width = Math.max(width, run[0].length + 1)
+  const fence = "`".repeat(width)
+  return [fence + "statechart\n" + label + "\n" + fence, docs].filter(Boolean).join("\n\n")
 }

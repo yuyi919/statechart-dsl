@@ -69,7 +69,7 @@ machine Probe {
     _ => 0
   }
   initial A
-  state A { on GO [positive(ctx.xx)] -> B }
+  state A { on GO [positive(ctx.xx) and toBe(ctx.xx, 1)] -> B }
   final B
 }`
   const saved = source.replace(" failure Declined", "")
@@ -105,6 +105,7 @@ machine Probe {
     ["machine ^Probe", "class", "declaration"],
     ["predicate ^positive", "function", "declaration"],
     ["[^positive", "function"],
+    ["and ^toBe", "function", "defaultLibrary"],
     ["{ ^n > 0", "parameter"],
     ["events { ^GO", "event", "declaration"],
     ["on ^GO", "event"],
@@ -157,6 +158,7 @@ machine Probe {
   report.hover = await checkHover(at(doc, "on ^GO"), "event GO")
   const predicate = at(doc, "[^positive")
   await checkHover(predicate, "predicate positive(n: number)")
+  await checkHover(at(doc, "and ^toBe"), "toBe(fieldPath, literal)")
   await checkDefinition(predicate, at(doc, "predicate ^positive"))
   assert.equal((await rename(predicate, "aboveZero"))?.get(uri)?.length, 2)
   report.completions = (

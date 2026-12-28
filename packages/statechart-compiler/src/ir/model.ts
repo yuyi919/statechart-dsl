@@ -127,13 +127,17 @@ export interface CallIR extends Named {
   args: ValueIR[]
 }
 
-// A bare host call keeps its original wire shape. A composite can contain both kinds of leaf.
+// A host call keeps its original wire shape. Composites can contain any guard leaf.
 export type HostGuardIR =
   | (Named & { kind?: never; args: ValueIR[] })
   | (Located & { kind: "not" | "group"; operand: GuardIR })
   | (Located & { kind: "and" | "or"; left: GuardIR; right: GuardIR })
 
-export type GuardIR = HostGuardIR | (Located & PredicateCallIR) | (Named & { kind: "ruleset" })
+export type GuardIR =
+  | HostGuardIR
+  | (Located & PredicateCallIR)
+  | (Located & { kind: "literalEq"; field: Extract<ValueIR, { kind: "path" }>; literal: LiteralIR })
+  | (Named & { kind: "ruleset" })
 
 export interface EdgeIR extends Located {
   // Canonical machine-relative path, including any enclosing regions.

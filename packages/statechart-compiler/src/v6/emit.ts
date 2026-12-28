@@ -14,7 +14,14 @@ import {
   emitInvokes,
   eventPayload,
 } from "./invoke.js"
-import { machineHelpers, emitRules, emitMatch, emitChoice, guardUsage } from "./rules.js"
+import {
+  machineHelpers,
+  emitRules,
+  emitMatch,
+  emitChoice,
+  guardUsage,
+  comparisonOperand,
+} from "./rules.js"
 import { checkedScalar } from "./numeric.js"
 import { numericLocation } from "../language/numeric.js"
 import type {
@@ -177,6 +184,10 @@ function guardExpression(
   // Keep each call and its arguments inside the corresponding lazy operand.
   const operand = (child: GuardIR) => guardExpression(machine, child, bindings, lifecycle, true)
   switch (guard.kind) {
+    case "literalEq": {
+      const field = value(guard.field, guard, machine, bindings, { operand: true })
+      return `${comparisonOperand(field)} === ${JSON.stringify(guard.literal.value)}`
+    }
     case "predicate":
       return value(guard, guard, machine, bindings)
     case "ruleset": {

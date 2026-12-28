@@ -478,3 +478,17 @@ test("an imported constructor conflicts even if the module never calls it", asyn
     expect.objectContaining({ code: "predicate-constructor-conflict" }),
   )
 })
+
+test("a built-in leaf uses the registry signature, distinct from user symbols and arguments", async () => {
+  const { hover, highlight } = await open(`machine Demo {
+    context { toBe: boolean = false }
+    events { GO }
+    initial A state A { on GO [toBe(ctx.toBe, false)] -> B } final B
+  }`)
+  const { has } = await highlight()
+  has("[^toBe", "toBe", "function", "defaultLibrary")
+  has("ctx.^toBe", "toBe", "property")
+  await hover("[^toBe", "toBe", "toBe(fieldPath, literal)")
+  await hover("[^toBe", "toBe", "Guard leaf only")
+  await hover("ctx.^toBe", "toBe", "toBe: boolean")
+})

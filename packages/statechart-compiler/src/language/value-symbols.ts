@@ -290,6 +290,7 @@ export class ValueSymbols {
       if (source) return this.project(source, tail)
     }
     const call = resolveCall(node)
+    if (call?.kind === "builtin") return []
     if (call?.kind === "predicate") {
       this.links.add(head, call.decl)
       return ["boolean"]

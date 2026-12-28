@@ -32,6 +32,8 @@ TASK-56、TASK-57 以 `a61ef65` 为基线。本决策替代 [ADR 0007](0007-buil
 
 限定路径有两处例外。`PathSegment` 还接受 `facts`，点号后的 `PathTail` 另接受 `type`，例如 `facts.ready` 和 `event.type`。路径能解析不代表一定能取到值。
 
+[ADR 0021](0021-pure-predicates.md) 仅保护内建调用名 `toBe`，禁止谓词和构造器占用。字段、动作或显式宿主守卫仍可同名，保留字清单不变。
+
 ### 可用作标识符的上下文关键字
 
 `Identifier` 通过 `ActionName` 接受 `input`、`output`、`assign`、`choice`、`tags`、`timeout`、`history`、`deep`、`shallow`、`reenter`、`internalEvents`、`emitted`、`raise`、`emit`、`services`、`fails`、`delays`、`error`、`guard`、`predicate`、`strategy`、`first`、`collect`、`sum`、`max`、`count`，另接受 `requires`。旧拼写 `failure` 经 `LEGACY_FAILURE` 仍可作名称，仅在旧失败子句位置提示改用 `fails`。

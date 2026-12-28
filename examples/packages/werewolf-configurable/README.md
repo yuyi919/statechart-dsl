@@ -38,7 +38,7 @@ const players = [
 
 ## 对照实测
 
-拒绝过期或已死亡的发言者原需六条转移。仅混合宿主和规则守卫可写三条，仅共享事件可写两条，两者结合只需一条。[四组对照](../../../packages/statechart-compiler/tests/guard-matrix.test.ts)检查短路次数和实际触发器。当前模型用 `stale(event.day, ctx.day) or not guard alive(event.by)` 拒绝过期或死亡席位，过期时不查询存活名单。保留 `verdict` 的规则证据。成功时仍区分文本、过麦和超时。
+拒绝过期或已死亡的发言者原需六条转移。仅混合宿主和规则守卫可写三条，仅共享事件可写两条，两者结合只需一条。[四组对照](../../../packages/statechart-compiler/tests/guard-matrix.test.ts)检查短路次数和实际触发器。当前模型用 `stale(event.day, ctx.day) or not guard alive(event.by)` 拒绝过期或死亡席位，过期时不查询存活名单。保留 `verdict` 的规则证据。成功时仍区分文本、过麦和超时。投票先用 `toBe(event.tally.duplicate, true)` 检查宿主的计票结果，重复票跳过目标检查。
 
 TASK-86 对照 `6a7dc9d` 的固定版与 `4065bc0` 的配置版，按 `models/<示例>/*.sc` 和 `packages/<示例>/src/*.ts` 的物理行计，含类型、空行和注释，排除生成物、命令行演示与测试。固定版含五机 573 行和类型 43 行。
 

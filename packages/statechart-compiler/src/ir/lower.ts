@@ -366,13 +366,18 @@ function guard(node: AST.Guard): GuardIR {
   switch (node.$type) {
     case "RulesetGuard":
       return { kind: "ruleset", name: node.ruleset.$refText, source: source(node) }
-    case "PureGuardCall":
-      return {
-        kind: "predicate",
-        path: node.path,
-        args: node.args.map(value),
-        source: source(node),
+    case "PureGuardCall": {
+      const target = resolveCall(node)
+      const args = node.args.map(value)
+      if (target?.kind === "predicate")
+        return { kind: "predicate", path: node.path, args, source: source(node) }
+      if (target?.kind === "builtin") {
+        const [field, literal] = args
+        if (target.spec.op === "literalEq" && field?.kind === "path" && literal?.kind === "literal")
+          return { kind: target.spec.op, field, literal, source: source(node) }
       }
+      throw new Error(`Expected a validated guard predicate '${node.path}'.`)
+    }
     case "GuardCall":
       return { name: node.guard.$refText, args: node.args.map(value), source: source(node) }
     case "GuardUnaryNot":

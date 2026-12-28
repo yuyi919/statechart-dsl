@@ -51,7 +51,7 @@ test("event lists complete remaining public and internal triggers, then a shared
 })
 
 test("guard completion distinguishes the first position from nested operands and operators", async () => {
-  const operands = ["!", "(", "guard", "not", "ruleset"]
+  const operands = ["!", "(", "guard", "not", "ruleset", "toBe"]
   expect(await complete("on GO [^] -> B")).toEqual(operands)
   expect(await complete("after 1s [ru^] -> B")).toEqual(["ruleset"])
   expect(await complete("onDone [guard canRetry and ^] -> B")).toEqual(operands)
@@ -169,8 +169,30 @@ test("predicate, parameter and field links rename only the selected declaration"
     })
     expect(TextDocument.applyEdits(doc.textDocument, edited!.changes![uri]!)).toBe(expected)
   }
-  for (const newName of ["Box", "host", "sibling"])
+  for (const newName of ["Box", "host", "sibling", "toBe"])
     expect(
       await Statechart.lsp.RenameProvider!.rename(doc, { ...at("[positive"), newName }),
     ).toBeUndefined()
+})
+
+test("a built-in only completes on an unambiguous guard leaf and has no rename target", async () => {
+  expect(await complete("on GO [not toB^] -> B")).toEqual(["toBe"])
+  expect(await complete("on GO [guard check(toB^)] -> B")).not.toContain("toBe")
+  expect(await complete("on GO [toBe(toB^)] -> B")).not.toContain("toBe")
+  const shadow = "guards { toBe(a: number, b: number) }"
+  expect(await complete("on GO [toB^] -> B", shadow)).not.toContain("toBe")
+  expect(await complete("on GO [guard toB^] -> B", shadow)).toEqual(["toBe"])
+  const source =
+    'machine M { events { GO } initial A state A { on GO [toBe(event.type, "GO")] -> B } final B }'
+  const doc = await parse(source, { validation: true, documentUri: "file:///builtin/model.sc" })
+  expect(doc.diagnostics).toEqual([])
+  const at = {
+    textDocument: { uri: doc.uri.toString() },
+    position: doc.textDocument.positionAt(source.indexOf("toBe")),
+  }
+  expect(await Statechart.lsp.RenameProvider!.prepareRename!(doc, at)).toBeUndefined()
+  expect(
+    await Statechart.lsp.RenameProvider!.rename(doc, { ...at, newName: "renamed" }),
+  ).toBeUndefined()
+  expect((await Statechart.lsp.DefinitionProvider!.getDefinition(doc, at)) ?? []).toEqual([])
 })

@@ -2,6 +2,7 @@ import { AstUtils, type AstNode, type ValidationAcceptor } from "langium"
 import { isNumericExpression, NumericChecks } from "./numeric-validation.js"
 import { protectedRuleKeys } from "./rule-values.js"
 import { unwrapRule } from "./numeric.js"
+import { checkBuiltinCall } from "./builtin-predicates.js"
 import { builtinVariant } from "./builtin-adt.js"
 import { resolveConstructor } from "./constructors.js"
 import {
@@ -125,6 +126,10 @@ export function createValueChecks(
   ): ValueType | null | undefined {
     const target = resolveCall(node)
     const at = { node, property: "path" } as const
+    if (target?.kind === "builtin") {
+      checkBuiltinCall(node, target.spec, types, scope, accept)
+      return ["boolean"]
+    }
     if (target?.kind === "predicate") {
       const { decl } = target
       if (scope === init || scope === staticScope)

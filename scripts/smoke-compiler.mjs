@@ -84,7 +84,7 @@ export const sample = `machine Sample {
   predicate high(n: number) { n > 2 }
   ruleset score -> number { | high(event.amount) => 7 | _ => 0 }
   initial idle
-  state idle { on GO -> idle }
+  state idle { on GO [toBe(event.amount, 3)] -> idle }
 }`
 const input = { context: {}, event: { type: "GO", amount: 3 } }
 
@@ -351,6 +351,8 @@ export async function checkCommands(stage, dest, runtime) {
   run([bin("cli"), "generate", "sample.sc", "--mermaid"])
   const generated = read(join(stage, "generated/sample.machine.ts"))
   assert.match(generated, /export function implementSample\(/)
+  assert.match(generated, /=== 3/)
+  assert.doesNotMatch(generated, /\$toBe/)
   assert.match(generated, /export const rulesSample/)
   assert.match(generated, /type Score = number/)
   assert.match(read(join(stage, "generated/sample.mmd")), /stateDiagram-v2/)

@@ -65,7 +65,6 @@ machine Table {
   predicate stale(sent: number, today: number) { sent != today }
   predicate atSeat(by: Seat, expected: MaybeSeat) { by == expected }
   predicate invalidText(text: string) { text.length < 1 or text.length > 280 }
-  predicate duplicate(tally: Tally) { tally.duplicate }
   predicate selfTarget(by: Seat, target: MaybeSeat) { by == target }
   predicate invalidTarget(by: Seat, target: MaybeSeat, tally: Tally) {
     selfTarget(by, target) or (target != null and not tally.targetAlive)
@@ -144,7 +143,7 @@ machine Table {
     }
     state Voting {
       on VOTE [stale(event.day, ctx.day) or not guard alive(event.by)] / emit CommandRejected
-      on VOTE [duplicate(event.tally) or invalidTarget(event.by, event.target, event.tally)] / emit CommandRejected
+      on VOTE [toBe(event.tally.duplicate, true) or invalidTarget(event.by, event.target, event.tally)] / emit CommandRejected
       on VOTE [pending(event.tally)] / emit VoteRecorded(ctx.day, event.by, event.target)
       on VOTE [noExile(event.tally)] -> Resolve assign { fromNight = false }
         / emit VoteRecorded(ctx.day, event.by, event.target), emit ExileSettled(ctx.day, null)

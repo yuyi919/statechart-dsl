@@ -50,7 +50,7 @@ node "$demo/run.ts"
 
 [完整语法示例](examples/models/features/full-syntax-tour.sc)的 `scoreDelta` 用 `(event.score + level) / 2 - level` 计算调整量。升级旧规则时，从第二臂起在每个条件前补 `|`。首臂与兜底 `_` 前仍可省略。见[数值表达式](docs/DSL-SYNTAX.md#数值表达式)与[分臂迁移](docs/DSL-SYNTAX.md#带值规则的分臂迁移)。
 
-用 [纯谓词](docs/DSL-SYNTAX.md#纯谓词) 封装判断，如 `predicate stale(sent: number, today: number) { sent != today }`。转移只组合具名判断，如 `[stale(event.day, ctx.day) or not guard alive(event.by)]`。旧宿主调用 `[online]` 需迁移为 `[guard online]`。
+用 [纯谓词](docs/DSL-SYNTAX.md#纯谓词) 封装判断，如 `predicate stale(sent: number, today: number) { sent != today }`。转移只组合具名判断，如 `[stale(event.day, ctx.day) or not guard alive(event.by)]`。单个字段与字面量判等可写 `[toBe(event.ready, true)]`。旧宿主调用 `[online]` 需迁移为 `[guard online]`。
 
 [费用审核](examples/models/features/expense-review.sc)先用组合守卫检查锁定状态和凭证，再用 `[ruleset needsReview]` 判断是否超限。见[转移守卫](docs/DSL-SYNTAX.md#转移守卫)。
 

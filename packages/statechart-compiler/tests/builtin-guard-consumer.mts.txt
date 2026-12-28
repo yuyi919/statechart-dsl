@@ -1,0 +1,32 @@
+import assert from "node:assert/strict"
+import { createActor } from "xstate"
+import { Effect } from "effect"
+import { createEffectActor, send, join } from "@xstate/effect"
+import { implementCompare } from "./src/index.js"
+import { implementCompareEffect } from "./src/effect.js"
+
+for (const target of ["pure", "effect"]) {
+  for (const skip of [false, true]) {
+    for (const memo of [null, undefined, "", "ok", false] as const) {
+      let reads = 0
+      const item = memo === false ? {} : { get memo() { reads++; return memo } }
+      let parents = 0
+      const event = { type: "GO", skip, get item() { parents++; return item } } as const
+      const expected = skip || memo === null
+      if (target === "pure") {
+        const actor = createActor(implementCompare({})).start()
+        actor.send(event)
+        assert.equal(actor.getSnapshot().output, expected)
+      } else {
+        await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+          const actor = yield* createEffectActor(implementCompareEffect({}))
+          yield* send(actor, event)
+          yield* join(actor)
+          assert.equal(actor.getSnapshot().output, expected)
+        })))
+      }
+      assert.equal(parents, skip ? 0 : 1)
+      assert.equal(reads, skip || memo === false ? 0 : 1)
+    }
+  }
+}

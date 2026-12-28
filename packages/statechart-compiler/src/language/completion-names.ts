@@ -48,6 +48,7 @@ import {
   type TopLevelDecl,
 } from "./generated/ast.js"
 import { getModuleSymbols, resolvePatternBinding, predicateParameter } from "./module-symbols.js"
+import { builtinPredicates } from "./builtin-predicates.js"
 import { hostGuard } from "./predicates.js"
 import { ValueTypes } from "./value-types.js"
 import { protectedRuleKeys } from "./rule-values.js"
@@ -244,6 +245,8 @@ export function nameCompletions(
     // At a leaf suppress QualifiedName's unrelated contextual keywords.
     if (ctx.features.some((f) => f.type === GuardCall.$type)) {
       const labels = namesOf(machine.predicates).filter((name) => !hostGuard(machine, name))
+      for (const [name, spec] of builtinPredicates)
+        if (spec.site === "guardLeaf" && !hostGuard(machine, name)) labels.push(name)
       const typed = ctx.document.textDocument.getText().slice(ctx.tokenOffset, ctx.offset)
       const tokenOffset = typed === "!" || typed === "(" ? ctx.offset : ctx.tokenOffset
       const operators = tokenOffset === ctx.offset ? ["!", "("] : []

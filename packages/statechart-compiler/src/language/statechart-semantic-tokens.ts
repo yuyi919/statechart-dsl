@@ -180,8 +180,12 @@ export class StatechartSemanticTokenProvider extends AbstractSemanticTokenProvid
       case "ConstructorPattern":
         if (bindingName(node)) return name(T.variable, M.readonly)
         return this.constructorTokens(tokens(node, "name"), node.name, T.type, accept)
-      case "PureGuardCall":
-        return mark(tokens(node, "path")[0], T.function)
+      case "PureGuardCall": {
+        const last = tokens(node, "path").at(-1)
+        return resolveCall(node)?.kind === "builtin"
+          ? mark(last, T.function, M.defaultLibrary)
+          : mark(last, T.function)
+      }
       case "CallOrPathValue": {
         const path = tokens(node, "path")
         const first = path[0]

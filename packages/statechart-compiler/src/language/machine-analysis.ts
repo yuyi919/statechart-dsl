@@ -73,10 +73,8 @@ function analyzeMachine(machine: Machine) {
     if (isAfterTransition(node)) delays.push(node)
     if (isInvoke(node) && node.child) children.push(node)
     if (isRulesetGuard(node)) guards.push(node)
-    if (
-      isNumericExpression(node) ||
-      (isCallOrPathValue(node) && node.isCall && resolveCall(node)?.kind === "predicate")
-    ) {
+    const call = isCallOrPathValue(node) && node.isCall ? resolveCall(node) : undefined
+    if (isNumericExpression(node) || (call && call.kind !== "constructor")) {
       // Numeric expressions and predicates enable only the containing slot, including the
       // original guard group or invoke subtree, never unrelated siblings.
       for (

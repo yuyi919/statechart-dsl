@@ -26,10 +26,25 @@ Read `on CLAIM [guard allowed(event.name)] -> Assigned(event.name) reenter assig
 Use one pair of brackets before the effect on a direct event transition, `after`, `timeout`, container `onDone` or an invocation branch. For `on EVENT -> match` use arm `where` conditions instead. Use named leaves only. No bare paths, literals or inline comparisons. See [Fulfillment](../examples/fulfillment.sc).
 
 - **Pure predicates.** Declare `predicate stale(sent: number, today: number) { sent != today }` in a machine. Require one or more explicitly typed parameters (unions allowed). Use strictly Boolean conditions, local bindings, constructors and acyclic calls to other predicates. Pass all dependencies explicitly. No implicit `ctx`, `context`, `event`, `input` or `facts`, host or rule calls, constructor collisions or host overrides. Use predicates in runtime expressions including facts, `where`, results, assignments, outputs and arguments, never in initializers or patterns. No narrowing or separate evidence escapes. In `[stale(event.day, ctx.day) or not guard alive(event.by)]` both arguments are evaluated left to right exactly once before the body. A stale command skips even the read of `event.by`.
+- **Field equality.** `toBe` is a built-in guard leaf. Compare a visible field path to an assignable string, finite number (including negative), Boolean or null literal. Reject `"Dusk"` on a `"Night" | "Day"` field. No `any`, `unknown`, `undefined` literal, computation, grouped arguments or nested use. The field is read once if reached. Missing and undefined never match null. No narrowing. Predicates and constructors cannot be named `toBe`. A same-named host requires `[guard toBe(...)]` or `[guard toBe]` for zero arguments and hides this built-in.
 - **Host calls.** Declare synchronous Boolean guards in `guards`. Write `[guard canRetry and not guard isLocked]` or `[(guard owner or guard admin) and !guard isLocked]`. Parentheses group calls. `!` and `not` bind equally, then `and`, then `or`. Evaluate left to right and short-circuit. Each reached occurrence runs once, including repeats. A skipped call does not evaluate its arguments. Pass [numeric expressions](language.md#numeric-expressions) as arguments, e.g. `[guard ok(1 / 2)]`. Brackets alone cannot enclose a comparison. Always use the `guard` prefix. Migrate `[online]` to `[guard online]`. A bare call sharing a host name is an error. Use `[guard guard(true)]` for a host named `guard`.
 - **Rule operands.** Write `[ruleset canResume]` without arguments or combine it with other leaves, e.g. `[!ruleset stale and (guard owner or guard admin)]`. Choose a local `first` rule (default or explicit) returning `boolean`, without `fails`. End the rule with `_` even if other arms cover every input. Each reached reference runs once. Skipping a rule also skips its facts. Other operands and actions cannot use the rule's bindings or `facts`.
 
-Event guards receive the declared public or internal event. A rule guard on a timer, container completion or invocation receives the current context and only `event.type`. Prefer checking context there, since the platform supplies the event name. To inspect the actual invocation payload use a host guard such as `onDone [guard valid(event.output)]` or `onDone -> match event.output`. Check that each required field exists for the trigger. The CLI can evaluate a rule but cannot run host calls or take transitions.
+The first check skips the amount test on an unconfirmed request.
+
+```sc
+machine Approval {
+  events { SUBMIT(ready: boolean, amount: number) }
+  predicate positive(n: number) { n > 0 }
+  initial Open
+  state Open {
+    on SUBMIT [toBe(event.ready, true) and positive(event.amount)] -> Approved
+  }
+  final Approved
+}
+```
+
+Event guards receive the declared public or internal event. A rule guard on a timer, container completion or invocation receives the current context and only `event.type`. Prefer checking context there, since the platform supplies the event name. To inspect the actual invocation payload use a predicate, a host guard such as `onDone [guard valid(event.output)]` or `onDone -> match event.output`. Check that each required field exists for the trigger. The CLI can evaluate a rule but cannot run host calls or take transitions.
 
 ### State input and constraints
 

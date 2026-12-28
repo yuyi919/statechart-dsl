@@ -7,6 +7,7 @@ import {
   type PureGuardCall,
   type RuleExpr,
 } from "./generated/ast.js"
+import { builtinPredicates, checkBuiltinPredicateName } from "./builtin-predicates.js"
 import { resolveCall, visibleConstructor } from "./module-symbols.js"
 import type { Scope, ValueChecks } from "./value-scope.js"
 
@@ -42,6 +43,7 @@ export function checkPredicates(
   }
 
   for (const node of machine.predicates) {
+    checkBuiltinPredicateName(node, accept)
     if (names.has(node.name))
       accept("error", `Duplicate predicate '${node.name}'.`, {
         node,
@@ -74,8 +76,11 @@ export function hostGuard(machine: Machine, name: string) {
   return machine.sections.some((s) => isGuardsSection(s) && s.guards.some((g) => g.name === name))
 }
 
-export function prefixMessage(name: string) {
-  return `Host guard '${name}' needs the 'guard' prefix. Write 'guard ${name}' with its arguments, or rename the host guard to use a pure predicate here.`
+export function prefixMessage(name: string, called = false) {
+  if (!called) return `Host guard '${name}' needs the 'guard' prefix. Write '[guard ${name}]'.`
+  if (builtinPredicates.has(name))
+    return `Ambiguous guard '${name}'. Write '[guard ${name}(...)]' for the host guard or rename it to enable the built-in predicate.`
+  return `Host guard '${name}' needs the 'guard' prefix. Write '[guard ${name}(...)]' with its arguments, or rename the host guard to use a pure predicate here.`
 }
 
 export function requireExplicitHost(
@@ -84,6 +89,10 @@ export function requireExplicitHost(
   accept: ValidationAcceptor,
 ) {
   if (!hostGuard(machine, node.path)) return false
-  accept("error", prefixMessage(node.path), { node, property: "path", code: "explicit-host-guard" })
+  accept("error", prefixMessage(node.path, true), {
+    node,
+    property: "path",
+    code: "explicit-host-guard",
+  })
   return true
 }

@@ -1,5 +1,6 @@
 import { eventReferences } from "./event-references.js"
 import { checkDuration, checkNumberLiteral } from "./numeric-validation.js"
+import { checkBuiltinPredicateName } from "./builtin-predicates.js"
 import { builtinVariant } from "./builtin-adt.js"
 import { checkErrorBinding } from "./error-binding.js"
 import { checkRulesetGuard } from "./ruleset-guard.js"
@@ -129,6 +130,7 @@ export function registerValidationChecks(services: StatechartServices): void {
 }
 
 function checkBuiltinTypeName(node: TopLevelDecl, accept: ValidationAcceptor) {
+  checkBuiltinPredicateName(node, accept)
   if (builtinTypeArity.has(node.name))
     accept("error", `Cannot redeclare built-in type '${node.name}'. Choose a different name.`, {
       node,

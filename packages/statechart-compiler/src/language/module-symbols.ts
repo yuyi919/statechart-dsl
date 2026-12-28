@@ -1,3 +1,4 @@
+import { builtinPredicates } from "./builtin-predicates.js"
 import { builtinArities, builtinVariant } from "./builtin-adt.js"
 import { unwrapRule } from "./numeric.js"
 import { bindingName, constructors } from "./constructors.js"
@@ -172,6 +173,8 @@ export function visibleConstructor(machine: Machine, path: string) {
 // call are resolved by the same complete name, independently of arity.
 export function resolveCall(node: PureGuardCall | CallOrPathValue) {
   if (!node.path || (isCallOrPathValue(node) && !node.isCall)) return
+  const spec = builtinPredicates.get(node.path)
+  if (spec) return { kind: "builtin", spec } as const
   const machine = AstUtils.getContainerOfType(node, isMachine)
   if (!machine) return
   const decl = machine.predicates.find((p) => p.name === node.path)
@@ -188,7 +191,10 @@ export function referencedTypeName(node: AstNode): string | undefined {
   if (!isCallOrPathValue(node)) return undefined
   const name = node.path?.split(".")[0]
   // Calls resolve constructors even when a pattern binding shadows the value path.
-  if (node.isCall) return resolveCall(node)?.kind === "predicate" ? undefined : name
+  if (node.isCall) {
+    const target = resolveCall(node)
+    return target && target.kind !== "constructor" ? undefined : name
+  }
   if (name && predicateParameter(node, name)) return undefined
   if (!name || valueRoots.has(name) || resolvePatternBinding(node, name)) return undefined
   return name
