@@ -2,6 +2,8 @@
 
 状态 `Accepted`
 
+> 宿主守卫调用语法已由 [ADR 0021](0021-pure-predicates.md) 更新，现须写显式 `guard` 前缀。
+
 [ADR 0017](0017-mixed-guards-and-shared-events.md) 已解除下文首版的规则守卫独占限制，显式 `_` 等要求继续适用。
 
 ## 动机与约束
