@@ -21,8 +21,14 @@ description: 提议、评审或实施 StateClause .sc 语法、保留字、上�
 
 ## 3. 逐项同步
 
-- 按影响更新 [DSL-SYNTAX.md](../../../docs/DSL-SYNTAX.md)、[SEMANTICS.md](../../../docs/SEMANTICS.md)、[EMIT-PKG.md](../../../docs/EMIT-PKG.md)、[XSTATE-COVERAGE.md](../../../docs/XSTATE-COVERAGE.md)、[示例](../../../examples/models/)和[独立语言 Skill](../../../skills/stateclause/SKILL.md)。仓内流程变化时同步 [write-statechart](../write-statechart/SKILL.md)。
+- 按影响更新 [DSL-SYNTAX.md](../../../docs/DSL-SYNTAX.md)、[SEMANTICS.md](../../../docs/SEMANTICS.md)、[EMIT-PKG.md](../../../docs/EMIT-PKG.md)、[XSTATE-COVERAGE.md](../../../docs/XSTATE-COVERAGE.md) 和[独立语言 Skill](../../../skills/stateclause/SKILL.md)。仓内流程变化时同步 [write-statechart](../write-statechart/SKILL.md)。
 - 手工同步 [statechart.descriptor.yml](../../../packages/statechart-compiler/statechart.descriptor.yml) 和 [statechart-system-prompt.md](../../../packages/statechart-compiler/prompts/statechart-system-prompt.md)。按[生成物与手工资产](../../../CONTRIBUTING.md#生成物与手工资产)刷新 Langium 生成物和 [syntaxes/statechart.tmLanguage.json](../../../packages/statechart-compiler/syntaxes/statechart.tmLanguage.json)。复核 LSP 诊断、补全和引用，按需验证 [VS Code 扩展](../../../docs/VSCODE.md)的高亮与未保存编辑。
+
+### 示例同步清单
+
+- **迁移存量示例**。有破坏性变更或推荐写法调整时，必须检查 [examples/models/](../../../examples/models/) 和 [examples/packages/](../../../examples/packages/)，迁移所有受影响的模型与调用代码。按生成命令刷新示例包，确认没有残留的过时用法。CLI `validate` 只检查当前目录的直属文件，须逐模块运行并核对返回的文件清单。
+- **补充最小正例**。每项新增的面向用户的语法特性或内建能力，至少在 `examples/models/` 或独立示例目录补一个可校验、可运行、采用推荐写法的最小正例。在 [DSL-SYNTAX.md](../../../docs/DSL-SYNTAX.md) 对应小节直接链接该示例，按需附 CLI、LSP 或真实 Actor 验证入口。
+- **交付自检**。在 PR 或任务总结中列明迁移了哪些存量示例、新增了哪个正例、实际运行的校验和演示命令及结果。没有存量迁移时写明检查范围。确实无需新增示例时写明理由，例如仅修复内部实现且用户写法不变。
 
 ## 4. 验收与记录
 

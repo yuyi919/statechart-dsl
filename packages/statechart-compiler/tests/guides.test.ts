@@ -184,6 +184,43 @@ test("semicolon after initial is invalid", async () => {
   ).toBeGreaterThan(0)
 })
 
+test("ParcelLocker reuses a predicate and skips the host guard for ineligible parcels", async () => {
+  const source = readFileSync(
+    resolve(import.meta.dirname, "../../../examples/models/features/parcel-locker.sc"),
+    "utf8",
+  )
+  expect((await validateStatechartSource(source)).diagnostics).toEqual([])
+  const { implementParcelLocker } = await compileFixture<{
+    implementParcelLocker: (impl: {
+      guards: { available(locker: string): boolean }
+    }) => AnyActorLogic
+  }>(source)
+  const calls: string[] = []
+  const logic = implementParcelLocker({
+    guards: {
+      available(locker) {
+        calls.push(locker)
+        return locker === "A1"
+      },
+    },
+  })
+  function deposit(sealed: boolean, width: number, height: number, locker = "A1") {
+    const actor = createActor(logic).start()
+    actor.send({ type: "DEPOSIT", sealed, width, height, locker })
+    const snapshot = actor.getSnapshot()
+    expect(snapshot.status).toBe("done")
+    return snapshot.value
+  }
+
+  expect(deposit(false, 30, 40)).toBe("Rejected")
+  expect(deposit(true, 0, 40)).toBe("Rejected")
+  expect(deposit(true, 30, 61)).toBe("Rejected")
+  expect(calls).toEqual([])
+  expect(deposit(true, 30, 40, "B2")).toBe("Rejected")
+  expect(deposit(true, 60, 60)).toBe("Stored")
+  expect(calls).toEqual(["B2", "A1"])
+})
+
 test("the order guide routes discounts and preserves both business failures", async () => {
   const source = readFileSync(
     resolve(import.meta.dirname, "../../../examples/models/features/order-check.sc"),

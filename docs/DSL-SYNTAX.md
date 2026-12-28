@@ -420,6 +420,8 @@ parallel Session {
 
 ### 转移守卫
 
+[包裹入柜](../examples/models/features/parcel-locker.sc)把三种判断写在同一条转移上。`toBe(event.sealed, true)` 先检查封箱标记，纯谓词 `fits` 分别检查宽和高。只有包裹已封箱，宽和高都在 `(0, 60]` 厘米内，才调用宿主守卫 `guard available(event.locker)` 查询柜子是否空闲。任一判断失败就走下一条 `on DEPOSIT` 转移。
+
 [费用审核](../examples/models/features/expense-review.sc)按源码顺序尝试三条 `SUBMIT` 转移。已锁定，或既无凭证又不符合豁免条件时，进入 `Blocked`。其余申请中，超过 500 的交给人工审核，刚好 500 的直接通过。
 
 ```sc
