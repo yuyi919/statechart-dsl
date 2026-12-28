@@ -4,6 +4,7 @@ title: 引入 event.VOTE 本机事件类型与显式求值输入域（ADR 0021 �
 status: To Do
 assignee: []
 created_date: '2026-12-28T07:48:47Z'
+updated_date: '2026-12-28T11:44:29Z'
 labels:
   - dsl
   - language
@@ -13,6 +14,8 @@ references:
   - https://github.com/yuyi919/stateclause/issues/6
 documentation:
   - docs/adr/0021-pure-predicates.md
+  - docs/adr/0022-rule-event-domains.md
+  - docs/discussions/2026-12-28-rule-event-domains.md
 priority: medium
 type: feature
 ordinal: 114000
