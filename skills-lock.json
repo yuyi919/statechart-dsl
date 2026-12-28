@@ -1,0 +1,53 @@
+{
+  "skills": {
+    "backlog-workflow": {
+      "commit": "cb88f0cefe3067e9c27fd1c2f06074b6e8f87c98",
+      "computedHash": "3185c18fa7bf180e0f110bdb3ce66b570577af282b4276c3c41e1b6e6f7f25a0",
+      "installMode": "copy",
+      "skillPath": "skills/backlog-workflow/SKILL.md",
+      "source": "yuyi919/workflow-skills",
+      "sourceType": "github"
+    },
+    "brainstorming": {
+      "commit": "cb88f0cefe3067e9c27fd1c2f06074b6e8f87c98",
+      "computedHash": "de01801b9888acd9c2fb109a09c9a37c5afafc2a80348dc83ba967b517ae5d1a",
+      "installMode": "copy",
+      "skillPath": "skills/brainstorming/SKILL.md",
+      "source": "yuyi919/workflow-skills",
+      "sourceType": "github"
+    },
+    "domain-modeling": {
+      "commit": "cb88f0cefe3067e9c27fd1c2f06074b6e8f87c98",
+      "computedHash": "7542cabe5ae13b139434a6e962f527db99235f6561955322fcdcfdb82e960b90",
+      "installMode": "copy",
+      "skillPath": "skills/domain-modeling/SKILL.md",
+      "source": "yuyi919/workflow-skills",
+      "sourceType": "github"
+    },
+    "effect-ts": {
+      "commit": "cb88f0cefe3067e9c27fd1c2f06074b6e8f87c98",
+      "computedHash": "b9f701e07febd6da7176095964a80dda062bc23641dd1d1823cb22e1876bd7d1",
+      "installMode": "copy",
+      "skillPath": "skills/effect-ts/SKILL.md",
+      "source": "yuyi919/workflow-skills",
+      "sourceType": "github"
+    },
+    "grilling": {
+      "commit": "cb88f0cefe3067e9c27fd1c2f06074b6e8f87c98",
+      "computedHash": "0a0e6d66373b78bdfd7b2e5184b457d63e63db977452dc3b71c0fb06a4ab4bb2",
+      "installMode": "copy",
+      "skillPath": "skills/grilling/SKILL.md",
+      "source": "yuyi919/workflow-skills",
+      "sourceType": "github"
+    },
+    "vite-plus-workflow": {
+      "commit": "cb88f0cefe3067e9c27fd1c2f06074b6e8f87c98",
+      "computedHash": "6b0c495b39e99f5552276a7976ba24cda8bde892d563531529238db2db030571",
+      "installMode": "copy",
+      "skillPath": "skills/vite-plus-workflow/SKILL.md",
+      "source": "yuyi919/workflow-skills",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}

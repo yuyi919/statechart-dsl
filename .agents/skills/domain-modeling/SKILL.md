@@ -1,6 +1,6 @@
 ---
 name: domain-modeling
-description: "用于领域建模（domain modeling）、统一业务术语、辨析同名概念、划分限界上下文（bounded contexts）、维护词汇表或记录架构决策（ADR）。仅沿用已有词汇阅读代码时跳过。"
+description: "用于领域建模（domain modeling）、统一业务术语、辨析同名概念、划分限界上下文（bounded contexts）、明确状态所有权、维护词汇表或记录架构决策（ADR）。仅沿用已有词汇阅读代码或只读查阅历史决策（用 codebase-exploration）时跳过。"
 license: MIT
 ---
 
@@ -13,6 +13,7 @@ license: MIT
 若项目已有术语索引、词汇表、架构决策记录或相关模块说明，先核对它们的适用范围。缺少文档时，沿用户操作、接口契约、测试和业务规则追踪同一概念。分别列出已观察到的行为、文档承诺和期望变化，避免把代码中的偶然命名当成业务定义。
 
 多个上下文共用一个词时，查明谁能创建和变更对象、谁决定状态、其他模块依赖什么信息。允许各自保留有意义的局部定义。跨边界时说明传递的标识、事件及其含义。目录结构只能提供线索。
+检验边界是否清晰的三条标准：每份状态的写入责任是否清楚、每条业务规则是否有权威实现、调用方是否只需了解必要信息。RPC、CLI 与事件消费者可以从不同入口调用同一规则，各自处理协议与身份校验。
 
 ## 用反例检验定义
 
@@ -35,6 +36,6 @@ license: MIT
 
 最后用一个正常场景和一个反例复述结论，检查不同读者能否据此预测同一结果。
 
-若术语已明确，剩余分歧在于如何选择方案，可参考 `brainstorming` 比较方向，或用 `grilling` 检验既有方案。
+若术语已明确，剩余分歧在于方案比较可参考 `brainstorming`，检验已有方案用 `grilling`，将领域模型落地为复杂 TypeScript 类型时参考 `typescript-design`。
 
 参考 [Matt Pocock 的 Domain Modeling](https://github.com/mattpocock/skills/tree/6634aff3416b6cd9cc6ac825ab68349096ff35eb/skills/engineering/domain-modeling) · [MIT 许可](LICENSE)

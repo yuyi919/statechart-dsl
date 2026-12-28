@@ -1,6 +1,7 @@
 ---
 name: vite-plus-workflow
 description: "配置、审计、迁移、升级或排查 Vite+（vp）工作区。用于 Vite+ setup、audit、migration、任务图与缓存（task graph and caching）、检查、测试、构建、Git hooks 和 CI。仅使用 Vite 或 Vitest 不触发。"
+license: MIT
 ---
 
 # Vite+ 工作流
@@ -40,3 +41,5 @@ description: "配置、审计、迁移、升级或排查 Vite+（vp）工作区�
 1. 在干净环境中按锁文件安装，执行项目约定的静态检查、测试和实际应用或包的构建脚本。
 2. 版本支持时用 `vp test list --filesOnly` 核对测试收集范围，用 `vp run --dry-run` 核对任务、工作目录和依赖。
 3. 冒烟验证实际交付物，包括自定义制品和公开导出。分别说明本地结果、CI 观察和未执行的验证。
+
+[MIT 许可](LICENSE)

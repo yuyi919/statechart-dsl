@@ -4,7 +4,7 @@ description: Expand and refine the evaluation suite for a Langium DSL project. G
 user-invocable: true
 ---
 
-> 本仓 LAI 0.5.2 的配置、路径检查和模板重建限制见[兼容说明](../lai/statechart.md)。本仓离线评测有独立入口。
+> 本仓 LAI 0.5.2 的配置、路径检查和模板重建限制见[兼容说明](../langium-dsl-engineering/references/lai-statechart.md)。本仓离线评测有独立入口。
 
 
 # Generate and Expand Evaluations

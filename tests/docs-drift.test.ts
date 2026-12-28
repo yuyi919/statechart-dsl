@@ -4,6 +4,7 @@ import { dirname, resolve } from "node:path"
 import { expect, test } from "vite-plus/test"
 
 const ROOT = resolve(import.meta.dirname, "..")
+const laiGuide = "langium-dsl-engineering/references/lai-statechart.md"
 const DOC_FILES = [
   "AGENTS.md",
   "README.md",
@@ -20,6 +21,7 @@ const DOC_FILES = [
   ".agents/skills/write-statechart/SKILL.md",
   ".agents/skills/dsl-syntax-evolution/SKILL.md",
   ".agents/skills/langium-dsl-engineering/SKILL.md",
+  `.agents/skills/${laiGuide}`,
 ]
 
 test("multi-harness entry files forward cleanly to AGENTS.md", () => {
@@ -42,6 +44,20 @@ test("repository docs contain no broken relative Markdown links", () => {
       if (!target || /^(https?:|mailto:)/.test(target)) continue
       const resolved = resolve(dirname(abs), target)
       expect(existsSync(resolved), `${rel} has broken link -> ${match[1]}`).toBe(true)
+    }
+  }
+})
+
+test("refreshing LAI skills preserves the four local guide links and descriptor spelling", () => {
+  const skills = resolve(ROOT, ".agents/skills")
+  const index = readFileSync(resolve(skills, "README.md"), "utf8")
+  expect(index).toContain(`](${laiGuide})`)
+  for (const name of ["lai", "lai-gen-descriptor", "lai-gen-evals"]) {
+    const text = readFileSync(resolve(skills, name, "SKILL.md"), "utf8")
+    expect(text, name).toContain(`](../${laiGuide})`)
+    if (name !== "lai-gen-evals") {
+      expect(text, name).toContain("langiumConfig")
+      expect(text, name).not.toContain("langium_config")
     }
   }
 })
