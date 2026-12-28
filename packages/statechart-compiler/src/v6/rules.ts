@@ -22,6 +22,7 @@ import {
   type Bindings,
   type RuleScope,
   constructorName,
+  predicateName,
   builtinDeclaration,
   typeName,
   declaration,
@@ -78,6 +79,7 @@ function hasPatternReads(ir: ModuleIR): boolean {
       }
     }
     return (
+      m.predicates.some((p) => condition(p.body)) ||
       m.facts.some((f) => condition(f.expr)) ||
       m.rulesets.some((r) => r.arms.some((a) => a.condition && condition(a.condition))) ||
       m.states.some((state) => someRouteArm(state, arm))
@@ -204,16 +206,20 @@ function alwaysMatches(expr: RuleExprIR | undefined) {
   return !expr || (expr.kind === "is" && isCatchAll(expr.pattern) && !expr.where)
 }
 
-function hasRuleGuard(guard: GuardIR): boolean {
-  if ("operand" in guard) return hasRuleGuard(guard.operand)
-  if ("left" in guard) return hasRuleGuard(guard.left) || hasRuleGuard(guard.right)
-  return guard.kind === "ruleset"
-}
-
 // Keep the private event adapter and the generated comparisons in sync.
 export function guardUsage(machine: MachineIR) {
   let checked = false
   let lifecycle = false
+  function use(guard: GuardIR, systemEvent: boolean, composed = false) {
+    if ("operand" in guard) use(guard.operand, systemEvent, true)
+    else if ("left" in guard) {
+      use(guard.left, systemEvent, true)
+      use(guard.right, systemEvent, true)
+    } else if (guard.kind === "ruleset") {
+      checked = true
+      lifecycle ||= systemEvent
+    } else if (!guard.kind && composed) checked = true
+  }
   function visit(state: StateIR) {
     const edges = [
       ...state.transitions.filter((t) => t.kind !== "match"),
@@ -221,9 +227,7 @@ export function guardUsage(machine: MachineIR) {
       ...state.invokes.flatMap((i) => i.branches),
     ]
     for (const edge of edges) {
-      if (!edge.guard?.kind) continue
-      checked = true
-      if (!("event" in edge) && hasRuleGuard(edge.guard)) lifecycle = true
+      if (edge.guard) use(edge.guard, !("event" in edge))
     }
     state.children.forEach(visit)
   }
@@ -356,6 +360,12 @@ ${check}
       case "not":
         return `!(${condition(expr.operand, b)})`
       case "value":
+        if (scope?.kind === "predicate") {
+          const result = read(expr.subject, b)
+          if (expr.subject.kind === "predicate" || expr.subject.kind === "literal") return result
+          scope.helpers.checkBoolean = true
+          return `$predicateBoolean(${result})`
+        }
         return `globalThis.Boolean(${read(expr.subject, b)})`
       case "is":
         return (
@@ -515,7 +525,12 @@ const aggregateValue = {
   max: "$aggregate",
 }
 
-function emitMachineRules(machine: MachineIR, types: TypeDeclIR[], numeric: Set<NumericHelper>) {
+function emitMachineRules(
+  machine: MachineIR,
+  types: TypeDeclIR[],
+  numeric: Set<NumericHelper>,
+  helpers: { checkBoolean: boolean },
+) {
   const { name } = machine
   const context = `$${name}Context`
   const publicInput = `$${name}RuleInput`
@@ -527,6 +542,23 @@ function emitMachineRules(machine: MachineIR, types: TypeDeclIR[], numeric: Set<
   const input = routed ? `$${name}RouterInput` : publicInput
   const declarations = machine.types.map((t) => declaration(t, machine))
   declarations.push(`type ${context} = ${fields(machine.context, machine)}`)
+  for (const predicate of machine.predicates) {
+    const scope: RuleScope = {
+      kind: "predicate",
+      helpers,
+      at: numericLocation(predicate.source),
+      numeric,
+    }
+    const names = new Map(predicate.params.map((p) => [p.name, "$arg$" + p.name]))
+    const params = predicate.params.map(
+      (p) => `${names.get(p.name)}: ${emitType(p.type, p, machine)}`,
+    )
+    const { condition } = ruleExpressions(machine, types, scope)
+    const body = condition(predicate.body, names)
+    declarations.push(`function ${predicateName(machine, predicate.name)}(${params.join(", ")}, $ruleSuffix = ""): boolean {
+  return ${body}
+}`)
+  }
   if (!machine.rulesets.length && !machine.facts.length) return declarations.join("\n")
   const events = eventUnion(machine.events, machine)
   declarations.push(
@@ -673,12 +705,14 @@ export function emitRules(
   sharedReads = hasPatternReads(ir),
 ) {
   const numeric = new Set(entry)
-  const machines = ir.machines.map((m) => emitMachineRules(m, ir.types, numeric))
+  const predicates = { checkBoolean: false }
+  const machines = ir.machines.map((m) => emitMachineRules(m, ir.types, numeric, predicates))
   const required =
     entry.has("$finite") ||
     hasChildren ||
     ir.machines.some(
       (m) =>
+        m.predicates.length ||
         m.rulesets.length ||
         m.facts.length ||
         m.slots.length ||
@@ -709,6 +743,14 @@ type $Arm<T> = { armIndex: number, ruleId: string, wildcard: boolean, bindings: 
     : ""
   return [
     required + numericHelpers(numeric),
+    ...(predicates.checkBoolean
+      ? [
+          `function $predicateBoolean(value: unknown): boolean {
+  if (typeof value !== "boolean") throw new globalThis.TypeError("Expected a boolean in predicate.")
+  return value
+}`,
+        ]
+      : []),
     helpers,
     ...(ir.builtins ?? []).map(builtinDeclaration),
     ...emitErrorGuards(ir, sharedReads),
@@ -781,6 +823,7 @@ export function emitPackageRules(ir: ModuleIR) {
     factories.add("implement" + machine.name)
     factories.add("implement" + machine.name + "Effect")
     internal.push("type $" + machine.name + "Context")
+    for (const p of machine.predicates) internal.push(predicateName(machine, p.name))
     for (const type of machine.types) add(type, machine)
     if (machine.rulesets.length || machine.facts.length) {
       visible.push("rules" + machine.name)

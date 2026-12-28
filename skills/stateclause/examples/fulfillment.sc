@@ -11,7 +11,7 @@ machine Fulfillment {
   state Active {
     initial Work
     history deep last -> Work
-    on PAUSE [canPause and !isLocked] -> Paused
+    on PAUSE [guard canPause and !guard isLocked] -> Paused
     parallel Work {
       tags "busy"
       region warehouse {

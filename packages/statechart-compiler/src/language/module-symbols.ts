@@ -1,6 +1,6 @@
-import { builtinArities } from "./builtin-adt.js"
+import { builtinArities, builtinVariant } from "./builtin-adt.js"
 import { unwrapRule } from "./numeric.js"
-import { bindingName } from "./constructors.js"
+import { bindingName, constructors } from "./constructors.js"
 import type { CancellationToken } from "vscode-languageserver"
 import {
   AstUtils,
@@ -15,6 +15,9 @@ import {
 } from "langium"
 import {
   isCallOrPathValue,
+  isPredicateDecl,
+  type CallOrPathValue,
+  type PureGuardCall,
   isMatchArm,
   isInvoke,
   isInputSection,
@@ -149,6 +152,33 @@ export function resolvePatternBinding(node: AstNode, name: string) {
   }
 }
 
+export function predicateParameter(node: AstNode, name: string) {
+  return AstUtils.getContainerOfType(node, isPredicateDecl)?.params.find((p) => p.name === name)
+}
+
+export function visibleConstructor(machine: Machine, path: string) {
+  const owner = path.split(".")[0]!
+  const local = machine.typeDecls.find((t) => t.name === owner)
+  const candidates = local
+    ? [local]
+    : (getModuleSymbols(machine.$container).byName.get(owner) ?? [])
+  return (
+    candidates.some((d) => isTopLevelDecl(d) && constructors(d).some((c) => c.name === path)) ||
+    !!builtinVariant(path)
+  )
+}
+
+// No type imports or linker side effects here. A value call and a guard
+// call are resolved by the same complete name, independently of arity.
+export function resolveCall(node: PureGuardCall | CallOrPathValue) {
+  if (!node.path || (isCallOrPathValue(node) && !node.isCall)) return
+  const machine = AstUtils.getContainerOfType(node, isMachine)
+  if (!machine) return
+  const decl = machine.predicates.find((p) => p.name === node.path)
+  if (decl) return { kind: "predicate", decl } as const
+  if (visibleConstructor(machine, node.path)) return { kind: "constructor" } as const
+}
+
 const valueRoots = new Set(["ctx", "context", "event", "facts"])
 
 export function referencedTypeName(node: AstNode): string | undefined {
@@ -158,7 +188,8 @@ export function referencedTypeName(node: AstNode): string | undefined {
   if (!isCallOrPathValue(node)) return undefined
   const name = node.path?.split(".")[0]
   // Calls resolve constructors even when a pattern binding shadows the value path.
-  if (node.isCall) return name
+  if (node.isCall) return resolveCall(node)?.kind === "predicate" ? undefined : name
+  if (name && predicateParameter(node, name)) return undefined
   if (!name || valueRoots.has(name) || resolvePatternBinding(node, name)) return undefined
   return name
 }

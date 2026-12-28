@@ -50,7 +50,7 @@ machine Local {
   actors { lookup: string fails unknown }
   initial waiting
   state waiting {
-    after retry [allowed] / raise FINISH
+    after retry [guard allowed] / raise FINISH
     timeout deadline -> expired
     on FINISH -> done
     invoke lookup { onDone -> done }

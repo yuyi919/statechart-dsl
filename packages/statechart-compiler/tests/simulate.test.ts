@@ -46,8 +46,8 @@ const gate = `machine Gate {
   initial closed
   state closed {
     exit leave
-    on OPEN [blocked] -> closed
-    on OPEN [permit(event.allowed)] -> opened / audit, notify
+    on OPEN [guard blocked] -> closed
+    on OPEN [guard permit(event.allowed)] -> opened / audit, notify
   }
   state opened {
     entry enter

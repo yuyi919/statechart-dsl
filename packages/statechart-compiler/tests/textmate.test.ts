@@ -56,6 +56,7 @@ test("TextMate colors names across the example corpus independently of semantic 
     ["RecordField", "variable.other.constant.ts"],
     ["FactDecl", "variable.other.constant.ts"],
     ["DelayDecl", "variable.other.constant.ts"],
+    ["PredicateDecl", "entity.name.function"],
     ["Param", "variable.parameter"],
     ["ChildInput", "variable.parameter"],
     ["Assignment", "variable.object.property"],

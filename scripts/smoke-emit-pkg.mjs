@@ -74,7 +74,7 @@ machine Gate {
   guards { canPass(note: string) }
   initial locked
   state locked {
-    on OPEN [canPass(event.note)] -> unlocked / logTransition(event.note)
+    on OPEN [guard canPass(event.note)] -> unlocked / logTransition(event.note)
   }
   final unlocked
 }
@@ -95,7 +95,7 @@ machine Session {
     on OPEN -> denied / trace("parent")
     state ready {
       exit trace("exit ready")
-      on OPEN [allowed(event.level, ctx.limit)] -> running / trace(ctx.label)
+      on OPEN [guard allowed(event.level, ctx.limit)] -> running / trace(ctx.label)
     }
   }
   state denied {

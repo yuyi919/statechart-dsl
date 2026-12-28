@@ -1,0 +1,62 @@
+import assert from "node:assert/strict"
+import { createActor } from "xstate"
+import { Effect } from "effect"
+import { createEffectActor, send, join } from "@xstate/effect"
+import { implementGate, implementStandalone } from "./src/index.js"
+import { implementGateEffect, implementStandaloneEffect } from "./src/effect.js"
+import { rulesCalc } from "./src/rules.js"
+
+const run = (n: number, divisor: number) =>
+  rulesCalc.evalRule_okWithTrace({ context: {}, event: { type: "RUN", n, divisor } })
+assert.deepEqual([run(1, 2), run(0, 0)], JSON.parse(process.argv[2]!))
+assert.throws(() => run(1, 0), new RangeError(process.argv[3]))
+
+for (const target of ["pure", "effect"]) {
+  const go = { type: "GO", n: 1 } as const
+  if (target === "pure") {
+    const actor = createActor(implementStandalone({})).start()
+    actor.send(go)
+    assert.equal(actor.getSnapshot().output, true)
+  } else {
+    await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+      const actor = yield* createEffectActor(implementStandaloneEffect({}))
+      yield* send(actor, go)
+      yield* join(actor)
+      assert.equal(actor.getSnapshot().output, true)
+    })))
+  }
+  for (const stop of ["a", "b", "c", "enabled", "none"]) {
+    const log: string[] = []
+    function read(name: string) {
+      log.push(name)
+      return name !== stop
+    }
+    const event = { type: "GO" as const, packet: {
+      get a() { return read("a") },
+      get b() { return read("b") },
+      get c() { return read("c") },
+      get enabled() { return read("enabled") },
+    } }
+    const impl = {
+      actions: { record(ok: boolean) { log.push("record=" + ok) } },
+      guards: { guard(ok: boolean) { log.push("guard=" + ok); return ok } },
+    }
+    const expected = stop === "none"
+    if (target === "pure") {
+      const actor = createActor(implementGate(impl)).start()
+      actor.send(event)
+      assert.equal(actor.getSnapshot().context.stored, expected)
+      actor.stop()
+    } else {
+      await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+        const actor = yield* createEffectActor(implementGateEffect(impl))
+        yield* send(actor, event)
+        yield* join(actor)
+        assert.equal(actor.getSnapshot().context.stored, expected)
+      })))
+    }
+    const all = ["a", "b", "guard=true", "c", "c", "enabled", "record=true", "record=true"]
+    const end = stop === "a" || stop === "b" ? 2 : stop === "c" ? 4 : stop === "enabled" ? 6 : all.length
+    assert.deepEqual(log, all.slice(0, end), target + " " + stop)
+  }
+}

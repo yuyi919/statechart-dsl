@@ -35,6 +35,8 @@ import {
   isMatchTransitionBody,
   isModel,
   isOutputSection,
+  isPredicateDecl,
+  GuardCall,
   isRuleArm,
   isServiceDecl,
   isStateNode,
@@ -45,7 +47,9 @@ import {
   type ServiceDecl,
   type TopLevelDecl,
 } from "./generated/ast.js"
-import { getModuleSymbols, resolvePatternBinding } from "./module-symbols.js"
+import { getModuleSymbols, resolvePatternBinding, predicateParameter } from "./module-symbols.js"
+import { hostGuard } from "./predicates.js"
+import { ValueTypes } from "./value-types.js"
 import { protectedRuleKeys } from "./rule-values.js"
 import { builtinTypeArity } from "./value-types.js"
 
@@ -152,6 +156,7 @@ function members(
     return root === "input"
       ? namesOf(machine.sections.flatMap((s) => (isInputSection(s) ? s.fields : [])))
       : []
+  if (AstUtils.hasContainerOfType(node, isPredicateDecl)) return []
   if (root === "ctx")
     return namesOf(machine.sections.flatMap((s) => (isContextSection(s) ? s.fields : [])))
   if (root === "event") return eventFields(node, machine, documents)
@@ -185,6 +190,18 @@ function dotted(ctx: CompletionContext, machine: Machine, documents: LangiumDocu
       ? { tokenOffset: tail.offset, tokenEndOffset: tail.end }
       : { tokenOffset: offset, tokenEndOffset: offset }
   const root = head.text
+  const param = predicateParameter(node, root)
+  if (param && isCallOrPathValue(node) && !node.isCall && !resolvePatternBinding(node, root)) {
+    const types = new ValueTypes(new Map()).resolve(param.type)
+    const records = types.flatMap((t) =>
+      typeof t !== "string" && "fields" in t ? [namesOf(t.fields)] : [],
+    )
+    const fields =
+      records.length === types.length
+        ? (records[0] ?? []).filter((key) => records.every((r) => r.includes(key)))
+        : []
+    return { ...range, ...suggestions(fields, CompletionItemKind.Field, root) }
+  }
   if (isChoiceState(node)) {
     const fields = machine.sections.filter(isContextSection).flatMap((s) => s.fields)
     return {
@@ -223,6 +240,25 @@ export function nameCompletions(
   if (machine) {
     const path = dotted(ctx, machine, documents)
     if (path) return path
+    // The second "guard" in "guard guard(x)" is a native cross-reference.
+    // At a leaf suppress QualifiedName's unrelated contextual keywords.
+    if (ctx.features.some((f) => f.type === GuardCall.$type)) {
+      const labels = namesOf(machine.predicates).filter((name) => !hostGuard(machine, name))
+      const typed = ctx.document.textDocument.getText().slice(ctx.tokenOffset, ctx.offset)
+      const tokenOffset = typed === "!" || typed === "(" ? ctx.offset : ctx.tokenOffset
+      const operators = tokenOffset === ctx.offset ? ["!", "("] : []
+      return {
+        tokenOffset,
+        suggestions: [
+          ...suggestions(
+            [...operators, "guard", "not", "ruleset"],
+            CompletionItemKind.Keyword,
+            "Guard",
+          ).suggestions,
+          ...suggestions(labels, CompletionItemKind.Function, "Predicate").suggestions,
+        ],
+      }
+    }
     if (id.property === "delay")
       return suggestions(
         namesOf(machine.sections.filter(isDelaysSection).flatMap((s) => s.delays)),

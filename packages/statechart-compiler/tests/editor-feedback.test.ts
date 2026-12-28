@@ -83,7 +83,7 @@ const order = `machine Checkout {
   state Flow {
     initial Pending
     state Pending {
-      on GO | RETRY [ready and ruleset ready] -> Flow.Pending / raise NEXT
+      on GO | RETRY [guard ready and ruleset ready] -> Flow.Pending / raise NEXT
       on NEXT -> Pay / record(ctx.order.amount), emit DONE
       after wait -> End
     }
@@ -121,7 +121,7 @@ test("tokens use declaration identity, dotted ranges, mixed guards and event nam
   has("facts { ^cost", "cost", "property", "declaration", "readonly")
   has("boolean { ^facts.cost", "facts", "keyword")
   has("facts.^cost", "cost", "property", "readonly")
-  has("[^ready and", "ready", "function")
+  has("[guard ^ready and", "ready", "function")
   has("and ruleset ^ready", "ready", "function")
   has("/ ^record", "record", "function")
   has("record(^ctx.", "ctx", "keyword")
@@ -144,7 +144,7 @@ test("hover reuses the resolved declaration across files and returns only the se
   await hover("fails ^Timeout", "Timeout", "error Timeout")
   await hover("number) requires ^Audit", "Audit", "service Audit")
   await hover("actors { ^load", "load", "load: Promise<string> fails Timeout requires Audit")
-  await hover("[^ready and", "ready", "guard ready")
+  await hover("[guard ^ready and", "ready", "guard ready")
   await hover("and ruleset ^ready", "ready", "ruleset ready strategy first -> boolean")
   const position = doc.textDocument.positionAt(order.indexOf(".Pending"))
   expect(await HoverProvider!.getHoverContent(doc, { textDocument, position })).toBeUndefined()
@@ -164,7 +164,7 @@ machine count {
     | _ => Option.None
   }
   initial choice
-  state choice { on input [failure] -> End assign { sum = Tone.first(event.n) } }
+  state choice { on input [guard failure] -> End assign { sum = Tone.first(event.n) } }
   final End
 }`
   const { hover, highlight } = await open(code, undefined, false)
@@ -176,7 +176,7 @@ machine count {
   has("sum: ^Tone", "Tone", "enum")
   has("Tone.^max", "max", "enumMember", "readonly")
   has("guards { ^failure", "failure", "function", "declaration")
-  has("[^failure]", "failure", "function")
+  has("[guard ^failure]", "failure", "function")
   has("string> ^failure", "failure", "keyword", "deprecated")
   has("is ^Tone", "Tone", "enum")
   has("is Tone.^first", "first", "type")
@@ -363,7 +363,7 @@ machine Bot {
   }
   ruleset reset -> boolean { Timeout() is Timeout() => true | _ => false }
   initial Start
-  state Start { on GO [ok(event.n)] -> Running(event.n) }
+  state Start { on GO [guard ok(event.n)] -> Running(event.n) }
   state Running(id: Id) {
     invoke check(input.id) { onDone -> Done }
   }
@@ -444,4 +444,37 @@ test("null and linked nullary variants are constants across files, patterns and 
 test("hover fences quoted type literals, including long sequences of backticks", async () => {
   const { hover } = await open('type Label = "````' + "a`".repeat(130000) + '"')
   await hover("type ^Label", "Label", '`````statechart\ntype Label = "````')
+})
+
+test("pure guard and value calls share hover and link parameter reads", async () => {
+  const { hover, highlight } = await open(
+    `machine G {
+    events { GO(req: Req) }
+    predicate accepts(row: Req) { row.count > 0 }
+    facts { yes = accepts(event.req) }
+    initial A state A { on GO [accepts(event.req)] -> B } final B
+  }`,
+    "type Req = { count: number }",
+  )
+  const { has } = await highlight()
+  has("predicate ^accepts", "accepts", "function", "declaration")
+  has("[^accepts", "accepts", "function")
+  has("= ^accepts", "accepts", "function")
+  has("{ ^row.count", "row", "parameter")
+  has("row.^count", "count", "property", "readonly")
+  for (const mark of ["[^accepts", "= ^accepts"])
+    await hover(mark, "accepts", "predicate accepts(row: Req)")
+  await hover("{ ^row.count", "row", "row: Req")
+  await hover("row.^count", "count", "count: number")
+})
+
+test("an imported constructor conflicts even if the module never calls it", async () => {
+  const { doc } = await open(
+    "machine G { predicate Duplicate(x: boolean) { x } initial Done final Done }",
+    "error Duplicate",
+    false,
+  )
+  expect(doc.diagnostics).toContainEqual(
+    expect.objectContaining({ code: "predicate-constructor-conflict" }),
+  )
 })

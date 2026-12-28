@@ -75,7 +75,7 @@ type Payload = Row`
 // Ordinary host calls must be checked even without ADTs, compound guards or match bindings.
 test.each([
   ['-> Review("ok") / show(event.row.memo)', "event.row.memo"],
-  ['[accepts(event.row.alternative)] -> Review("ok")', "event.row.alternative"],
+  ['[guard accepts(event.row.alternative)] -> Review("ok")', "event.row.alternative"],
   ['-> match take { _ => Review("ok") / show(facts.copy) }', "facts.copy"],
   ["-> match take { _ => Review(facts.row.alternative) }", "facts.row.alternative"],
   ["-> match take { _ => Review(facts.info.text) }", "facts.info.text"],
@@ -143,7 +143,7 @@ machine Checked {
   }
   initial Start
   state Start {
-    on GO [blocked(event.payload.row.memo)] -> Skipped
+    on GO [guard blocked(event.payload.row.memo)] -> Skipped
     on GO -> match checked {
       Option.Some(text) => Shown / show(text), observe(facts.saved.value)
       Option.None => Skipped / observe(facts.saved.value)

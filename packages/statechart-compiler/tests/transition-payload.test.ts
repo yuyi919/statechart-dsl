@@ -27,7 +27,7 @@ machine Delay {
      Decision.Wait(info) => waiting / show(event.q), record(info.nested.n), record(event.info.nested.n)
    }
  }
- state waiting { after 1s [missing(event.q)] -> idle / show(event.q) }
+ state waiting { after 1s [guard missing(event.q)] -> idle / show(event.q) }
 }`,
   )
   const [doc] = await loadDocuments([source])

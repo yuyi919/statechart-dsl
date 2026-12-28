@@ -87,7 +87,7 @@ const completion = `machine M {
       onDone -> Child
     }
     final Child
-    onDone [valid(input.p)] -> Saved(input.p) assign { id = input.p } / report(input.p)
+    onDone [guard valid(input.p)] -> Saved(input.p) assign { id = input.p } / report(input.p)
   }
   state Saved(id: string) where { id: string } { after 1s -> End }
   final End

@@ -58,7 +58,7 @@ machine Demo {
       onDone -> Settled(input.reason) assign { receipt = event.output }
       onError -> Idle / log(input.reason)
     }
-    on SELF [valid(input.reason)] -> Failed assign { saved = input.reason } / log(input.reason)
+    on SELF [guard valid(input.reason)] -> Failed assign { saved = input.reason } / log(input.reason)
     on SILENT -> Idle assign { receipt = null }
     on PAY -> Settled(input.reason)
     state Child(reason: string) {

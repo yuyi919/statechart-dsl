@@ -185,11 +185,14 @@ function inputLabel(args: ValueExpr[], separator: string): string {
   return args.length ? `${separator}input(${args.map(valueLabel).join(", ")})` : ""
 }
 
-// Keep legacy single-call labels. Never copy comments or arbitrary strings into a diagram.
+// Never copy comments or arbitrary strings into a diagram.
 function guardLabel(guard: Guard, nested = false): string {
   switch (guard.$type) {
+    case "PureGuardCall":
+      return guard.path + "(" + guard.args.map(valueLabel).join(", ") + ")"
     case "GuardCall":
       return (
+        "guard " +
         guard.guard.$refText +
         (nested && guard.args.length ? `(${guard.args.map(valueLabel).join(", ")})` : "")
       )

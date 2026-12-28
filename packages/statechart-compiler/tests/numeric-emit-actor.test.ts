@@ -24,7 +24,7 @@ machine Checkout {
   output: number
   initial Idle
   state Idle {
-    on GO [accepts(event.n / 2) or accepts(event.n / event.d)] -> Work(event.n / 2)
+    on GO [guard accepts(event.n / 2) or guard accepts(event.n / event.d)] -> Work(event.n / 2)
       assign { amount = ctx.amount + event.n * 2, divisor = event.d } / record(ctx.amount - 0.5)
   }
   state Work(start: number) {

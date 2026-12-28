@@ -1,6 +1,6 @@
 # StateClause (`.sc`) 语法与使用手册
 
-`.sc` 是本仓库的轻量状态图与规则脚本语言：用来描述**类型、单轮派生事实（`facts`）、多策略规则表（`ruleset`）和状态机流转**。既可编译为 XState v6 TypeScript 代码，也可在浏览器里零 `eval` 实时校验与热替换。
+`.sc` 是本仓库的轻量状态图与规则脚本语言：用来描述**类型、纯谓词（`predicate`）、单轮派生事实（`facts`）、多策略规则表（`ruleset`）和状态机流转**。既可编译为 XState v6 TypeScript 代码，也可在浏览器里零 `eval` 实时校验与热替换。
 
 ## 1. 1 分钟上手：最小完整样例
 
@@ -26,8 +26,10 @@ machine Greeting {
     logMood(note: string)
   }
 
+  predicate strong(n: number) { n >= 70 }
+
   facts {
-    isStrong = event.intensity >= 70
+    isStrong = event.type == "MSG" and strong(event.intensity)
     isNice   = event.kind == "praise"
     isHurt   = event.kind == "insult" and facts.isStrong
   }
@@ -106,7 +108,7 @@ machine Stats {
 
 - **优先级**从高到低为一元负号、乘除 `* /`、加减 `+ -`、比较或 `is`、`not` 或 `!`、`and`、`or`。同级二元算术左结合，`8 / 4 / 2` 得 1。可写 `-ctx.n`、`-(ctx.n + 1)`。`ctx.n--1` 表示 `ctx.n - (-1)`。
 - **运行时**可在 `facts`、规则条件、分支 `where`、规则右值、`assign` 右值、转移目标实参、调用实参和终态 `output` 中计算。普通值位置只允许对数值分组，不能写 `assign { ready = (ctx.n > 0) }`。条件仍可用括号组合布尔表达式。
-- **守卫与转移**。宿主守卫可接收数值实参，如 `[ok(1 / 2)]`，方括号内不能直接写比较式。`-> Review(ctx.total / 2) / log, audit(ctx.total)` 中第一个 `/` 是除法，第二个引出动作列表。多动作用逗号分隔。`//` 和 `/* ... */` 仍是注释。
+- **守卫与转移**。宿主守卫可接收数值实参，如 `[guard ok(1 / 2)]`，方括号内不能直接写比较式。`-> Review(ctx.total / 2) / log, audit(ctx.total)` 中第一个 `/` 是除法，第二个引出动作列表。多动作用逗号分隔。`//` 和 `/* ... */` 仍是注释。
 - **静态位置**。数值字面量类型和数值模式都可写 `-0.5`，不能写算式。`initial` 实参和 `context` 默认值允许带负号的数字字面量，禁止算术与数值分组，嵌套的构造参数也一样。例如可写 `initial Start(-0.5)`，不能写 `initial Start(1 / 2)` 或 `context { x: Option<number> = Option.Some((1)) }`。
 - **选择器与时长**。需要按计算结果分流时，先用规则集返回结果，再用 `match` 选择该规则集。固定时长只接受无符号整数紧跟 `ms`、`s`、`m` 或 `h`。半秒写 `500ms`，不能写 `0.5s`。一千写 `1000`，不能写 `1_000`。
 
@@ -149,14 +151,14 @@ machine Stats {
 
 ## 4. `machine` 内部声明块
 
-所有声明区块（`input`、`output`、`context`、`events`、`internalEvents`、`emitted`、`actions`、`guards`、`actors`、`delays`、`facts`、`ruleset` 和机内类型声明）必须放在 `initial` 和所有状态（`state`、`choice`、`parallel`、`final`）之前。脚本中的 `ctx.*` 对应 CLI `eval -i` 输入的 `context` 对象，顶层键不能写成 `ctx`。
+所有声明区块（`input`、`output`、`context`、`events`、`internalEvents`、`emitted`、`actions`、`guards`、`actors`、`delays`、`predicate`、`facts`、`ruleset` 和机内类型声明）必须放在 `initial` 和所有状态（`state`、`choice`、`parallel`、`final`）之前。脚本中的 `ctx.*` 对应 CLI `eval -i` 输入的 `context` 对象，顶层键不能写成 `ctx`。
 
 - `context { name: type = defaultValue }`：每个 Actor 独立初始化。v6 对直接声明的 `string`、`number`、`boolean` 分别补 `""`、`0`、`false`。允许 `undefined` 的类型（包括多层 `type` 别名）可省略并初始化为 `undefined`。其他类型须显式给出初值，可以用机器输入、字面量或构造器，例如 `tone: Tone = Tone.Harsh(1)`。缺少默认值可能通过语法校验，但会导致 v6 生成失败。
 - `events { EVENT_NAME(param: type, ...) }`：外部输入事件及载荷字段。
 - `internalEvents { EVENT_NAME(param: type) }`：由本机 `raise` 触发、用 `on` 处理的内部事件。
 - `emitted { EventName(param: type) }`：由 `emit` 发给宿主订阅者的通知。
 - `actions { actionName(param: type, ...) }`：转移或进入/退出时触发的动作（只能传声明过的参数个数）。
-- `guards { guardName(param: type, ...) }`：用于直连转移 `[guard(arg)]` 的守卫函数（真实实现在宿主 TypeScript 中提供）。
+- `guards { guardName(param: type, ...) }`：用于直连转移 `[guard guardName(arg)]` 的守卫函数（真实实现在宿主 TypeScript 中提供）。
 - `actors { actorName(param: type): returnType }`：用于 `invoke` 异步调用的声明。
 - `delays { retry deadline }`：为本机的 `after` 或 `timeout` 声明[命名延迟](#操作契约与命名延迟)。
 
@@ -374,11 +376,11 @@ machine Signals {
 - 需要结束机器或所在区域时写 `final <name>`。终态不接收状态参数，也不能挂 `entry`/`exit`。无出边的普通状态仍保持活动，若需要保留状态输入，可以保留该状态和 `dead-end-state` 警告。
 - 普通 `state` 内部可用生命周期钩子：`entry action1, action2("note")` 和 `exit cleanup`。
 - 当多个事件的处理完全相同时，可写 `on A | B -> Next`。可列举不同的公开或内部事件，共享直连转移、无目标动作或 `-> match`，同组不得重名。每个事件在原位置独立参与匹配，保留自己的 `event.type`、载荷与父态兜底。定时器、调用和完成分支不能混入列表。
-- 例如[发言轮转](../examples/models/werewolf-configurable/table.sc)的 `on SPEAK | PASS | TIMEOUT [ruleset stale or not alive(event.by)] / emit CommandRejected`。三种事件都必须提供合适的 `by`。只有 `SPEAK` 带 `text`，要读它就单写成功分支，或在规则内先检查 `event.type`。共同字段也要逐一满足目标类型，含经 `facts` 读取的可选字段。
+- 例如[发言轮转](../examples/models/werewolf-configurable/table.sc)的 `on SPEAK | PASS | TIMEOUT [stale(event.day, ctx.day) or not guard alive(event.by)] / emit CommandRejected`。三种事件都必须提供合适的 `day` 和 `by`。只有 `SPEAK` 带 `text`，要读它就单写成功分支，或在规则内先检查 `event.type`。共同字段也要逐一满足目标类型，含经 `facts` 读取的可选字段。
 - 普通状态常用以下四种写法
-  1. **直连转移**：`on EVENT [guard(arg)] -> target / action1, action2(arg)`（详见[转移守卫](#转移守卫)）
+  1. **直连转移**：`on EVENT [guard guardName(arg)] -> target / action1, action2(arg)`（详见[转移守卫](#转移守卫)）
   2. **定时转移**：`after 24h -> target / action`（单位：`ms`、`s`、`m`、`h`）
-  3. **异步调用**：`invoke actor(ctx.id) { onDone -> ok  onError [canRetry] -> retry / inc }`
+  3. **异步调用**：`invoke actor(ctx.id) { onDone -> ok  onError [guard canRetry] -> retry / inc }`
   4. **规则集分流（`match`）**：
      ```sc
      on MSG -> match pickMood {
@@ -408,6 +410,14 @@ parallel Session {
 }
 ```
 
+### 纯谓词
+
+在机内声明 `predicate stale(sent: number, today: number) { sent != today }`。至少给一个形参并逐一标注类型，可写内联联合。返回类型固定为 `boolean`，主体和逻辑操作数都须为布尔值。只读形参和局部模式绑定，允许构造值和无环调用本机其他谓词。把上下文、事件、状态输入或事实作为实参传入，禁止在函数体内隐式捕获它们、调用宿主或求值规则表。名字不得与可见构造器冲突。`predicate` 和 `guard` 均可用作标识符。
+
+- 调用可出现在守卫、事实、规则条件和结果、分支 `where`、赋值、状态或其他调用的实参和终态输出。静态初值、模式和类型位置不接受调用。谓词不导出收窄证明或绑定。如 [PatrolBot](../examples/models/patrol-bot/patrol-bot.sc) 先用 `value is number` 收窄，再调用 `inRange(value)`。
+- `[stale(event.day, ctx.day) or not guard alive(event.by)]` 先按值从左到右各读取一次两个实参，再执行 `stale`。若日期过期，连 `event.by` 也不会读。函数体内的短路无法延迟已经传入的实参，需要延迟时拆为两个叶子。
+- `facts` 是每轮规则求值的派生值，纯谓词可复用且不允许宿主覆盖。需要宿主决策用 `guards`。需要 `matchedArms` 和 `ruleId` 时保留 `ruleset`。谓词调用沿用所在规则的证据，不另建轨迹。
+
 ### 转移守卫
 
 [费用审核](../examples/models/features/expense-review.sc)按源码顺序尝试三条 `SUBMIT` 转移。已锁定，或既无凭证又不符合豁免条件时，进入 `Blocked`。其余申请中，超过 500 的交给人工审核，刚好 500 的直接通过。
@@ -426,12 +436,12 @@ machine ExpenseReview {
 
   initial Editing
   state Editing {
-    on SUBMIT [isLocked or not (hasReceipt or exempt(event.amount))] -> Blocked
+    on SUBMIT [guard isLocked or not (guard hasReceipt or guard exempt(event.amount))] -> Blocked
     on SUBMIT [ruleset needsReview] -> Manual
     on SUBMIT -> Approved
   }
   state Blocked {
-    on RETRY [canRetry and !isLocked] -> Editing
+    on RETRY [guard canRetry and !guard isLocked] -> Editing
   }
   final Manual
   final Approved
@@ -440,11 +450,12 @@ machine ExpenseReview {
 
 直接事件转移、`after`、`timeout`、容器 `onDone` 和 `invoke` 的 `onDone`、`onError` 都可在效果前写一对方括号。守卫为假就继续尝试下一条，最后可写无守卫的转移兜底。事件 `on EVENT -> match` 要筛选分支时用臂上的 `where`。
 
-- **组合宿主守卫**。`[canRetry and not isLocked]` 等价于 `[canRetry and !isLocked]`。可用括号分组。优先级从高到低为 `not` 或 `!`、`and`、`or`。从左到右短路，实际到达的每次调用只执行一次。上例中 `isLocked` 返回真便跳过其余调用，`hasReceipt` 返回真也会跳过 `exempt` 及其实参。重复写同一调用会按到达次数分别执行。无参守卫只写名称，不加空括号。
-- **规则守卫与混合短路**。`ruleset needsReview` 可单独使用，也可写 `[ruleset needsReview and (senior or !isLocked)]` 或 `[not ruleset needsReview]`。与宿主调用遵循相同的优先级和短路规则，每个到达的引用求值一次，未到达时连规则事实也跳过，显式重复不缓存。只允许本机默认或显式 `first`、返回 `boolean` 且无 `fails` 的规则集。即使能证明所有输入都已覆盖，规则本身也必须显式写 `_`，否则引用处报 Error。规则引用不传参，同名裸标识符仍指宿主守卫。其他操作数和右侧不能读取规则内部的 `facts` 和模式绑定。
-- **输入边界**。规则读取此次转移前的上下文。`on EVENT` 传入本次公开或内部事件。定时器、容器完成和调用分支只传 `event.type`，以免把系统的 `output`、`error` 等当成同名业务字段。规则声明处的 `missing-event-field` 是警告。若本次触发必然读到缺失的必填值，守卫引用处会报错 `missing-guard-event-field`。要检查调用结果，可用宿主守卫 `onDone [valid(event.output)]` 或下节的直接匹配。
+- **仅组合具名判断**。方括号内可用 `stale(event.day, ctx.day)`、`guard name` 和 `ruleset name`，禁止裸路径、内联比较和字面量。旧 `[online]` 改为 `[guard online]`。带参宿主也要加前缀，即使同名谓词可用，裸调用也会报错。若宿主名为 `guard`，写 `[guard guard(true)]`。
+- **组合宿主守卫**。`[guard canRetry and not guard isLocked]` 等价于 `[guard canRetry and !guard isLocked]`。可用括号分组。优先级从高到低为 `not` 或 `!`、`and`、`or`。从左到右短路，实际到达的每次调用只执行一次。上例中 `isLocked` 返回真便跳过其余调用，`hasReceipt` 返回真也会跳过 `exempt` 及其实参。重复写同一调用会按到达次数分别执行。无参宿主写 `guard 名称`，省略空括号。
+- **规则守卫与混合短路**。`ruleset needsReview` 可单独使用，也可写 `[ruleset needsReview and (guard senior or !guard isLocked)]` 或 `[not ruleset needsReview]`。与宿主调用遵循相同的优先级和短路规则，每个到达的引用求值一次，未到达时连规则事实也跳过，显式重复不缓存。只允许本机默认或显式 `first`、返回 `boolean` 且无 `fails` 的规则集。即使能证明所有输入都已覆盖，规则本身也必须显式写 `_`，否则引用处报 Error。规则引用不传参，与宿主同名时按前缀区分。其他操作数和右侧不能读取规则内部的 `facts` 和模式绑定。
+- **输入边界**。规则读取此次转移前的上下文。`on EVENT` 传入本次公开或内部事件。定时器、容器完成和调用分支只传 `event.type`，以免把系统的 `output`、`error` 等当成同名业务字段。规则声明处的 `missing-event-field` 是警告。若本次触发必然读到缺失的必填值，守卫引用处会报错 `missing-guard-event-field`。要检查调用结果，可用宿主守卫 `onDone [guard valid(event.output)]` 或下节的直接匹配。
 
-使用组合或规则守卫时，各条转移的实参按实际触发器校验，相邻分支也不能借用其他事件的字段。若动态输入让组合中的某个调用或规则守卫实际返回字符串 `"false"` 等非布尔值，生成代码会抛出 `TypeError`。原有单个 `[ready]` 保持宿主布尔签名。详见 [ADR 0012](adr/0012-guard-composition.md) 与 [ADR 0017](adr/0017-mixed-guards-and-shared-events.md)。
+使用组合或规则守卫时，各条转移的实参按实际触发器校验，相邻分支也不能借用其他事件的字段。若动态输入让组合中的某个调用或规则守卫实际返回字符串 `"false"` 等非布尔值，生成代码会抛出 `TypeError`。单个 `[guard ready]` 保持宿主布尔签名。详见 [ADR 0021](adr/0021-pure-predicates.md)。
 
 ### 调用结果与分支条件
 
@@ -496,7 +507,7 @@ machine StockReservation {
 }
 ```
 
-- **选择值**。`on ACCEPT -> match offer` 选择规则集，`choice` 可选规则集或 `ctx.*`。`invoke` 的 `onDone` 只允许直接匹配 `event.output`，类型取 Actor 成功值或子机声明的输出。可在箭头前加[转移守卫](#转移守卫)，如 `onDone [ready and !locked] -> match event.output`。先判守卫，再读一次选择值。`onError`、无输出的子机和容器完成不提供这种匹配。
+- **选择值**。`on ACCEPT -> match offer` 选择规则集，`choice` 可选规则集或 `ctx.*`。`invoke` 的 `onDone` 只允许直接匹配 `event.output`，类型取 Actor 成功值或子机声明的输出。可在箭头前加[转移守卫](#转移守卫)，如 `onDone [guard ready and !guard locked] -> match event.output`。先判守卫，再读一次选择值。`onError`、无输出的子机和容器完成不提供这种匹配。
 - **分支条件**。三处都可以写 `模式 where 条件 => 目标`。先匹配，再用本臂绑定计算条件。条件为假便继续尝试下一臂。外层模式绑定可在本臂条件和右侧读取。条件内部 `is` 新引入的绑定只供它自己的 `where` 使用。分支条件不会改写上下文，也不替代状态进入约束。
 - **可选字段**。用 `{ memo } where memo is string` 将本次捕获的 `memo` 作为必填字符串传给目标或动作。详见[本臂收窄](#用-where-收窄本臂绑定)。
 - **覆盖与执行**。带条件的分支不计入穷尽性证明，连 `_ where ...` 也要有后备分支。删掉第二个 `Result.Ok(n)` 或 `Availability` 中的无条件 `_` 都会报错。传参、赋值和动作实参读取本次决策前的快照，进入目标后才读到更新。两种转移 `match` 允许动作，`choice` 禁止动作和重入。
@@ -568,7 +579,7 @@ machine PaymentRouting {
 - **确定目标**。路由分支须覆盖所有可能结果。布尔值可列出 `true` 和 `false`，开放的数值或可选字段需在最后加 `_`。限定载荷的模式如 `Outcome.Fail("timeout")` 只覆盖该变体的一部分。校验器拒绝没有出口的路由环。
 - **传参与赋值**。可写 `| Outcome.Fail(reason) => Failed(reason) assign { lastError = reason }`。目标实参和补丁右值共享本次路由开始时的快照，原子应用浅补丁后须满足目标及其他激活状态的 `where`。纯路由禁止 `/ 动作`。需要动作时可用事件 `on MSG -> match pickMood` 或容器完成转移。
 - **完成条件**。复合态 `Check` 进入自己的直接终态 `Accepted` 时才走 `onDone`，拒绝则直接退出到 `Rejected`。金额为零时直接完成。其余订单需等待 `Processing` 的两个区域都到达终态，`CHARGED` 与 `ARCHIVED` 先后顺序不限，最后才执行 `notify`。
-- **完成转移**。可写 `onDone [guard] -> Target(arg) assign { key = value } / action`。按声明顺序尝试，无守卫分支须放最后。原子态不可声明 `onDone`。容器完成没有 `invoke` 成功时的 `event.output`，嵌套终态也不能声明输出。
+- **完成转移**。可写 `onDone [guard ready] -> Target(arg) assign { key = value } / action`。按声明顺序尝试，无守卫分支须放最后。原子态不可声明 `onDone`。容器完成没有 `invoke` 成功时的 `event.output`，嵌套终态也不能声明输出。
 
 Mermaid 用 `<<choice>>` 标记路由节点，出边列出选择值和模式，容器完成边标出 `onDone`。这两种语法仅支持 v6。
 
@@ -675,7 +686,7 @@ machine DocumentEditor {
 | 从 `Paused` 发送 `RESUME_PAGE` | 浅历史恢复直接子态 `Draft`，从其初态 `Write` 开始                   |
 | 从 `Paused` 发送 `RESUME_STEP` | 深历史恢复到暂停前的 `Draft.Check`，再次运行 `review`               |
 
-- **计时**。普通 `state` 最多声明一次 `timeout`，可与多条 `after` 共存。两者都在进入时开始计时，离开时取消，重新进入时重新计时。写法如 `timeout 30s [expired] -> Paused`。守卫只在到期时判断一次。此处是状态超时，不能写在 `invoke` 内。
+- **计时**。普通 `state` 最多声明一次 `timeout`，可与多条 `after` 共存。两者都在进入时开始计时，离开时取消，重新进入时重新计时。写法如 `timeout 30s [guard expired] -> Paused`。守卫只在到期时判断一次。此处是状态超时，不能写在 `invoke` 内。
 - **计时事件**。XState v6 生成代码向守卫、转移动作和状态钩子提供的 `after` 事件名为 `xstate.after.<延迟>.<状态路径>`。延迟取毫秒数或声明的名称，路径包含机器名，例如 `xstate.after.5.Clock.top.a`。
 - **无目标转移**。省去整个 `-> 目标`，直接写 `assign`、`/ 动作` 或两者。直连事件、`after`、`timeout`、容器完成和调用分支均可使用。命中后不退出当前活动状态，赋值仍要满足它们的 `where`。普通无参复合态指向自身时，子态可能回到初态。若只想执行动作并保留活动子态，用无目标转移。所有 `match` 和 `choice` 的分支必须有目标。
 - **显式重入**。在目标和实参之后、赋值与动作之前写 `reenter`。例如把 `on RESTART -> Check reenter` 改为普通自转移 `on RESTART -> Check`，就不会重新执行 `review`。重入参数化状态必须传全参数。不能用 `reenter` 指向 `choice` 或 `history`，也不能在纯路由分支上使用。

@@ -12,6 +12,7 @@ import {
   collectPatternBindings,
   resolvePatternBinding,
   referencedTypeName,
+  resolveCall,
   machineTypes,
   getModuleSymbols,
   sharedTypes,
@@ -27,6 +28,7 @@ import {
 import {
   isAssignment,
   isFieldDecl,
+  isPredicateDecl,
   isCallOrPathValue,
   isNumberLiteral,
   isCompoundState,
@@ -320,6 +322,7 @@ export class StatechartValidator {
       }
     }
     for (const node of eventPaths) {
+      if (AstUtils.hasContainerOfType(node, isPredicateDecl)) continue
       if (!node.isCall && resolvePatternBinding(node, "event")) continue
       if (
         AstUtils.getContainerOfType(node, isActionCall)?.kind ||
@@ -787,11 +790,11 @@ function validateActionValueExpr(
 ): void {
   if (!isCallOrPathValue(expr)) return
   const root = expr.path.split(".")[0] ?? ""
-  if (root && !allowedRoots.has(root) && !builtinVariant(expr.path)) {
+  if (root && !allowedRoots.has(root) && !builtinVariant(expr.path) && !resolveCall(expr)) {
     accept(
       "error",
       `Unbound identifier '${root}' in action '${call.action?.ref?.name ?? "action"}' argument.${hint}`,
-      { node: expr },
+      { node: expr, code: "unbound-action-value" },
     )
   }
   if (expr.isCall) {

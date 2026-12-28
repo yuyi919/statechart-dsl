@@ -208,6 +208,7 @@ grammar.repository.names = {
       captures: { 1: keyword, 2: { patterns: [{ ...event, match: word }, normal] } },
     },
     send,
+    { match: "\\b(guard|predicate)\\s+(" + word + ")\\b", captures: { 1: keyword, 2: call } },
     // Calls such as input.ready(0) take priority over a root with the same
     // spelling. Only bare variants need a case hint without symbol links.
     { match: `${qualified}(?=\\s*\\()`, captures: { 1: owner, 2: call } },

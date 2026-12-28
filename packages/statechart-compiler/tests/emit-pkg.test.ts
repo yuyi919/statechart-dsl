@@ -201,7 +201,7 @@ machine Clock {
     initial a
     state a {
       exit log(event.type)
-      after 5ms [allow(event.type)] -> b / log(event.type)
+      after 5ms [guard allow(event.type)] -> b / log(event.type)
     }
     state b { entry log(event.type) }
   }

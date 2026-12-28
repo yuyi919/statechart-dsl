@@ -83,7 +83,7 @@ machine Dispatch {
  ruleset choose -> number { | facts.active and event.user.name == "A" => event.amount _ => 0 }
  initial idle
  state idle {
-   on GO [valid(event.user.name)] -> idle / save(event)
+   on GO [guard valid(event.user.name)] -> idle / save(event)
    invoke fetchUser {
      onDone -> idle / save(event.output)
      onError -> idle / save(event.error)

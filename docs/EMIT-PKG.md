@@ -49,7 +49,7 @@ light.stop()
 
 公开入口导出每台机器的 `implement<Name>` 工厂、共享类型与构造器，以及有事实或规则的机器对应的 `rules<Name>`。按声明顺序传递动作与守卫的位置参数。机器声明上下文字段时，最后追加一个包含只读 `context` 和 `event` 的对象，便于无参守卫读取上下文。动作返回 void，守卫同步返回 boolean。没有槽位时传入空对象。
 
-[组合守卫](DSL-SYNTAX.md#转移守卫)只需绑定表达式中声明的各个宿主函数，Pure 与 Effect 都按从左到右的顺序短路。`[ruleset needsReview and !locked]` 中只给 `locked` 提供宿主绑定。`ruleset needsReview` 直接运行编译后的规则。内部事件与生命周期触发不会扩展公开规则入口的事件类型。
+[组合守卫](DSL-SYNTAX.md#转移守卫)只需绑定表达式中声明的各个宿主函数，Pure 与 Effect 都按从左到右的顺序短路。`[ruleset needsReview and !guard locked]` 中只给 `locked` 提供宿主绑定。`ruleset needsReview` 直接运行编译后的规则。机内 `predicate` 编译为内部布尔函数，调用前依次求值实参。`outline --json` 在 `predicates` 列出签名，不增加 `contracts.slots` 或独立规则入口。内部事件与生命周期触发不会扩展公开规则入口的事件类型。
 
 按需打包时，建议用 ESM 具名导入。生成器在可安全丢弃结果的调用前写入 `/*#__PURE__*/`，包括构造器、规则对象、类型描述和机器的初始化。打包器可以移除未使用的调用，仍会保留参数中的副作用。动作入队、子机登记、运行时校验和宿主回调保持原有行为。运行 `node scripts/smoke-effect-pkg.mjs` 可验证安装后的示例包只导入 `./rules` 的 `Option` 时，产物中不含 `Result`、错误构造器或其他规则。
 

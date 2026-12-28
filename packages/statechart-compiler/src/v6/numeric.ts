@@ -6,6 +6,7 @@ export type NumericHelper = "$finite" | "$numericResult" | "$divisor"
 
 export interface ScalarScope {
   at: string
+  kind: "fact" | "rule" | "output" | "predicate"
   numeric?: Set<NumericHelper>
   checkedFacts?: ReadonlySet<string>
 }
@@ -30,7 +31,7 @@ export function checkedScalar(
 ) {
   if (!dynamicScalar(expr, bindings, scope.checkedFacts)) return code
   scope.numeric?.add("$numericResult")
-  return `$numericResult(${code}, "${scope.at}")`
+  return `$numericResult(${code}, "${scope.at}"${scope.kind === "predicate" ? " + $ruleSuffix" : ""})`
 }
 
 // Only these calls cross the private core/entry boundary. Rules and facts
@@ -50,7 +51,7 @@ export function machineNumeric(ir: ModuleIR) {
   }
   function output(expr: ValueIR, scalar = true) {
     if (scalar && dynamicScalar(expr)) used.add("$numericResult")
-    if (expr.kind === "call") expr.args.forEach((arg) => output(arg))
+    if (expr.kind === "call" || expr.kind === "predicate") expr.args.forEach((arg) => output(arg))
     if (expr.kind === "negated") output(expr.operand, false)
     if (expr.kind === "arithmetic") {
       output(expr.left, false)
@@ -106,8 +107,10 @@ export function emitArithmetic(
   expr: Operation,
   render: (arg: ValueIR) => string,
   ruleId?: string,
+  inPredicate = false,
 ): string {
-  const at = JSON.stringify(numericLocation(expr.source, ruleId))
+  const at =
+    JSON.stringify(numericLocation(expr.source, ruleId)) + (inPredicate ? " + $ruleSuffix" : "")
   function operand(arg: ValueIR) {
     const code = render(arg)
     return arg.kind === "arithmetic" ||

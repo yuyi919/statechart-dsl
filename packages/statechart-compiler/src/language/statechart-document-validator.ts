@@ -10,6 +10,7 @@ import {
   type ValidationOptions,
 } from "langium"
 import type { CancellationToken, Diagnostic, Range } from "vscode-languageserver"
+import { hostGuard, prefixMessage } from "./predicates.js"
 import { isArithmetic, isCallOrPathValue, isModel } from "./generated/ast.js"
 
 type ParserError = ParseResult["parserErrors"][number]
@@ -59,13 +60,43 @@ export class StatechartDocumentValidator extends DefaultDocumentValidator {
 
     // Recovery can discard the next arrow, especially after a record pattern.
     // Reuse the lexer so strings and comments cannot manufacture a boundary.
-    const boundaries = this.services.parser.Lexer.tokenize(source).tokens.filter(
-      (token) => token.image === "=>" || token.image === "|",
-    )
+    const tokens = this.services.parser.Lexer.tokenize(source).tokens
+    const boundaries = tokens.filter((token) => token.image === "=>" || token.image === "|")
     const rules = model.machines.flatMap((machine) => machine.rulesets)
     const reported = new Set<number>()
     for (const error of result.parserErrors) {
       const offset = error.token.startOffset
+      // A former parameterless host leaf now expects an opening parenthesis.
+      // Diagnose only names declared by this machine, never arbitrary paths.
+      const index = tokens.findIndex((t) => t.startOffset === offset)
+      const at = error.token.image === "guard" ? index : index - 1
+      const name = tokens[at]
+      if (
+        name &&
+        ["[", "(", "!", "not", "and", "or"].includes(tokens[at - 1]?.image ?? "") &&
+        ["]", ")", "and", "or"].includes(tokens[at + 1]?.image ?? "")
+      ) {
+        const machine = model.machines.find(
+          (m) =>
+            m.$cstNode &&
+            m.$cstNode.offset <= name.startOffset &&
+            name.startOffset < m.$cstNode.end,
+        )
+        if (
+          machine &&
+          hostGuard(machine, name.image) &&
+          tokens.slice(0, at).findLast((t) => t.image === "[" || t.image === "]")?.image === "["
+        ) {
+          diagnostics.push({
+            severity: 1,
+            source: this.metadata.languageId,
+            code: "explicit-host-guard",
+            message: prefixMessage(name.image),
+            range: CstUtils.tokenToRange(name),
+          })
+          continue
+        }
+      }
       // Recovery can mistake 'facts.x' for a new facts section and truncate
       // the unclosed ruleset just before this error. Still require a complete
       // value and a complete condition at the proposed boundary below.

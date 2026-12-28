@@ -21,10 +21,10 @@ const sample = `machine M {
     initial B
     tags "ready", "busy"
     on RESET -> A(event.id) reenter assign { name = "ok" }
-    on KEEP [valid(input.n)] / log(input.n)
+    on KEEP [guard valid(input.n)] / log(input.n)
     on PATCH assign { name = "ok" }
     after 1s -> A
-    timeout 15m [valid(input.n)] -> A(input.n) reenter assign { name = "ok" }
+    timeout 15m [guard valid(input.n)] -> A(input.n) reenter assign { name = "ok" }
     state B where { name: string } {
       on KEEP -> A
       on RESET -> A(event.id) reenter

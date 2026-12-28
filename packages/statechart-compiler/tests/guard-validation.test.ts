@@ -53,8 +53,8 @@ test("a guard cannot use a ruleset from a sibling machine", async () => {
 })
 
 test.each([
-  "ready and ruleset ready",
-  "ruleset ready or ready",
+  "guard ready and ruleset ready",
+  "ruleset ready or guard ready",
   "not ruleset ready",
   "!(ruleset ready)",
 ])("eligible ruleset leaves can mix with homonymous host guards in [%s]", async (expr) => {
@@ -71,12 +71,12 @@ const calls = `machine M {
   actors { load: Promise<{ n: number }> }
   initial A(1)
   state A(limit: number) {
-    on GO [enabled or not (valid(event.n) and !valid(input.limit))] -> B
-    after 2s [enabled and valid(input.limit)] -> B
-    timeout 3s [!valid(input.limit)] -> B
+    on GO [guard enabled or not (guard valid(event.n) and !guard valid(input.limit))] -> B
+    after 2s [guard enabled and guard valid(input.limit)] -> B
+    timeout 3s [!guard valid(input.limit)] -> B
     invoke load {
-      onDone [enabled and valid(event.output.n)] -> B
-      onError [enabled and failed(event.error)] -> B
+      onDone [guard enabled and guard valid(event.output.n)] -> B
+      onError [guard enabled and guard failed(event.error)] -> B
     }
   }
   final B
@@ -90,13 +90,17 @@ test.each([
   ["valid(event.n)", "valid", /Guard 'valid' expects 1/],
   ["valid(event.n)", 'valid("bad")', /not assignable.*number/],
   ["valid(event.n)", "valid(event.message)", /Unknown field 'event.message'/],
-  ["!valid(input.limit)", "!valid(input.other)", /Unknown field 'input.other'/],
+  ["!guard valid(input.limit)", "!guard valid(input.other)", /Unknown field 'input.other'/],
   [
-    "after 2s [enabled and valid(input.limit)",
-    "after 2s [enabled and valid(event.n)",
+    "after 2s [guard enabled and guard valid(input.limit)",
+    "after 2s [guard enabled and guard valid(event.n)",
     /Unknown field 'event.n'/,
   ],
-  ["timeout 3s [!valid(input.limit)", "timeout 3s [!valid(event.n)", /Unknown field 'event.n'/],
+  [
+    "timeout 3s [!guard valid(input.limit)",
+    "timeout 3s [!guard valid(event.n)",
+    /Unknown field 'event.n'/,
+  ],
   ["valid(event.output.n)", "valid(event.n)", /Unknown field 'event.n'/],
   ["valid(event.output.n)", "valid(event.error)", /Unknown field 'event.error'/],
   ["failed(event.error)", "valid(event.error)", /not assignable.*number/],
@@ -106,10 +110,10 @@ test.each([
 })
 
 test("container completion has neither application payload nor invoke output", async () => {
-  const source = guarded("", "final Inner onDone [ready and valid(event.type)] -> B").replace(
-    "guards { ready }",
-    "guards { ready valid(value: string) }",
-  )
+  const source = guarded(
+    "",
+    "final Inner onDone [guard ready and guard valid(event.type)] -> B",
+  ).replace("guards { ready }", "guards { ready valid(value: string) }")
   expect(await errors(source)).toEqual([])
   for (const path of ["event.ok", "event.output"])
     expect(await errors(source.replace("event.type", path))).toEqual([`Unknown field '${path}'.`])
@@ -121,8 +125,8 @@ test("a child success guard reads only the declared output before match binds na
       guards { enabled valid(n: number) }
       initial A
       state A { invoke job: Child {
-        onDone [enabled and valid(event.output)] -> match event.output { _ => B }
-        onError [enabled and !valid(1)] -> B
+        onDone [guard enabled and guard valid(event.output)] -> match event.output { _ => B }
+        onError [guard enabled and !guard valid(1)] -> B
       } }
       final B
     }`
@@ -134,7 +138,7 @@ test("a child success guard reads only the declared output before match binds na
     .replace("_ => B", "{ n } => B")
     .replace("valid(event.output)", "valid(n)")
   expect(await errors(withBinding)).toEqual([expect.stringMatching(/unavailable value 'n'.*Child/)])
-  expect(await errors(source.replace("!valid(1)", "!valid(event.output)"))).toEqual([
+  expect(await errors(source.replace("!guard valid(1)", "!guard valid(event.output)"))).toEqual([
     expect.stringMatching(/Unknown field 'event.output'.*Child/),
   ])
 })
@@ -153,7 +157,7 @@ test("rule bindings and facts stay inside the guard, even for ordinary action ca
 })
 
 test("grouping one host call still checks its argument against the exact event", async () => {
-  const model = guarded("", "on GO [((valid(event.bad)))] -> B")
+  const model = guarded("", "on GO [((guard valid(event.bad)))] -> B")
     .replace("guards { ready }", "guards { valid(n: number) }")
     .replace("GO(ok: boolean)", "GO(ok: boolean) OTHER(bad: number)")
   expect(await errors(model)).toEqual([expect.stringMatching(/Unknown field 'event.bad'/)])
@@ -165,17 +169,17 @@ test("grouping one host call still checks its argument against the exact event",
 test("composing a guard does not make rule facts available in the same or next handler", async () => {
   const source = guarded(
     "actions { log(ok: boolean) } facts { available = event.ok }",
-    "on GO [ready and ready] -> B / log(facts.available) on GO / log(facts.available)",
+    "on GO [guard ready and guard ready] -> B / log(facts.available) on GO / log(facts.available)",
   )
   expect(await errors(source)).toEqual(
     Array(2).fill("Unknown or unavailable value 'facts.available'."),
   )
 })
 
-test.each(["not (", "enabled or", "!valid(event.", "ruleset", "ruleset ready and"])(
+test.each(["not (", "guard enabled or", "!guard valid(event.", "ruleset", "ruleset ready and"])(
   "diagnoses an unfinished editor guard ending in %s without throwing",
   async (fragment) => {
-    const messages = await errors(calls.slice(0, calls.indexOf("[enabled") + 1) + fragment)
+    const messages = await errors(calls.slice(0, calls.indexOf("[guard enabled") + 1) + fragment)
     expect(messages.length).toBeGreaterThan(0)
     expect(messages.join()).not.toMatch(/exception|TypeError|failed to validate/i)
   },
@@ -218,11 +222,13 @@ test.each([
   expect(source.split("\n")[issue.line - 1]!.slice(issue.column - 1, issue.endColumn - 1)).toBe(
     "ready",
   )
-  const nested = source.replace("[ruleset ready]", "[ready or !(not ruleset ready)]")
+  const nested = source.replace("[ruleset ready]", "[guard ready or !(not ruleset ready)]")
   expect(await errors(nested)).toEqual([expect.stringMatching(/ready.*event.ok/)])
   const gated = source.replace("_ => facts.copied", 'event.type == "GO" => facts.copied _ => false')
   expect(await errors(gated)).toEqual([])
-  expect(await errors(gated.replace("[ruleset ready]", "[ready and ruleset ready]"))).toEqual([])
+  expect(await errors(gated.replace("[ruleset ready]", "[guard ready and ruleset ready]"))).toEqual(
+    [],
+  )
 })
 
 test.each([

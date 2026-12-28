@@ -67,7 +67,7 @@ test("a pre-guard runs before selection and all successful arm reads share the o
     initial Wait(3)
     state Wait(limit: number) {
       invoke load {
-        onDone [enabled] -> match event.output {
+        onDone [guard enabled] -> match event.output {
           | _ where event.output is Option.Some(event) where event.output < input.limit => Low
           | Option.Some(row) => High(row.output) assign { saved = event.output }
           | Option.None => Skip

@@ -98,7 +98,7 @@ test("contracts preserve declaration order, nested types, default failure and se
       delays { wait }
       actors { get(x:{ note?:string }): Promise<number> fails unknown requires Cache
         plain: boolean wrapped: (Promise<(number | null)[]>) aliased: AsyncName }
-      initial A state A { on GO [ready(1)] / emit Seen(event.id), raise NEXT on NEXT -> B after wait -> B }
+      initial A state A { on GO [guard ready(1)] / emit Seen(event.id), raise NEXT on NEXT -> B after wait -> B }
       final B
     }`)
   expect(report.diagnostics).toEqual([])

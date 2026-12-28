@@ -80,7 +80,7 @@ function bindings(expr: RuleExpr | undefined, outer?: Set<string>) {
   return names
 }
 
-// The same constructor in a selected arm result keeps its lazy contract.
+// The same call in a selected arm result keeps its lazy contract.
 function eagerOwner(node: CallOrPathValue) {
   const owner = AstUtils.getContainerOfType(
     node,
@@ -93,7 +93,7 @@ function eagerOwner(node: CallOrPathValue) {
     return owner
 }
 
-// Unknown branches may run a constructor. Only definite reads can also
+// Unknown branches may run a call. Only definite reads can also
 // prove that an arithmetic operand or selected result will be missing.
 function condition(expr: RuleExpr, value: Read, locals?: Set<string>, definite = true): Truth {
   expr = unwrapRule(expr)
@@ -156,7 +156,7 @@ export function checkMissingEventFields(
     sorted: { ordered, cycles },
   } = inputs
   if (cycles.length || (!machine.rulesets.length && !ordered.length)) return
-  if (!registry.expectedPaths.size && !analysis.numeric.size) return
+  if (!registry.expectedPaths.size && !analysis.checkedValues.size) return
   const fields = new Set(events.flatMap((event) => event.params.map((p) => p.name)))
   if (!fields.size) return
   // Evaluate each trigger shape once, preserving the existing declaration
@@ -207,7 +207,7 @@ export function checkMissingEventFields(
         warned.add(node)
         accept(
           "error",
-          `Event '${event.name}' lacks '${path}', required by a constructor in ${site}. Check event.type before constructing the value.`,
+          `Event '${event.name}' lacks '${path}', required by a call in ${site}. Check event.type before the call.`,
           {
             node,
             property: "path",
@@ -218,7 +218,7 @@ export function checkMissingEventFields(
       }
       // Every evaluation computes all facts. Only the selected rule's
       // conditions can run, even when it shares facts with other rules.
-      const reason = `can evaluate ${site}, whose constructor requires '${path}'. This lifecycle event provides only event.type.`
+      const reason = `can evaluate ${site}, whose call requires '${path}'. This lifecycle event provides only event.type.`
       for (const guard of guards) {
         const ref = guard.ruleset.ref
         if (!ref || (rule && ref !== rule)) continue

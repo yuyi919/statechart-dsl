@@ -53,7 +53,7 @@ test.each([
   {
     label: "division in a guard",
     body: `events { GO(n: number) } guards { ok(x: number) }
-      initial A state A { on GO [ok(1 / event.n)] -> End } final End`,
+      initial A state A { on GO [guard ok(1 / event.n)] -> End } final End`,
     core: divide,
     entry: divide,
   },

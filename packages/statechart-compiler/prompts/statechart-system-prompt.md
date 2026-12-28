@@ -10,7 +10,7 @@ You write valid, idiomatic **StateClause (`.sc`)** programs that parse cleanly w
 - Durations use unsigned integer digits immediately followed by `ms`, `s`, `m` or `h`. Write half a second as `500ms`.
 - Booleans: `true`, `false`. Strings: `"..."` or `'...'`. Null: `null`.
 - Reserved words and symbols include `machine`, `data`, `newtype`, `type`, `context`, `events`, `actions`, `guards`, `actors`, `facts`, `ruleset`, `initial`, `state`, `parallel`, `region`, `final`, `entry`, `exit`, `on`, `after`, `invoke`, `onDone`, `onError`, `match`, `is`, `where`, `and`, `or`, `not`, `null`, `true`, `false`, and `_`.
-- `strategy`, `first`, `collect`, `sum`, `max`, and `count` are contextual keywords. You can use them as names, as in `actions { log first }` or `ruleset max strategy first -> number { _ => ctx.first }` with a numeric context field named `first`. Keep `event.type` for the event tag and `facts.name` for derived facts.
+- `guard`, `predicate`, `strategy`, `first`, `collect`, `sum`, `max`, and `count` are contextual keywords. You can use them as names, as in `actions { log first }` or `ruleset max strategy first -> number { _ => ctx.first }` with a numeric context field named `first`. Keep `event.type` for the event tag and `facts.name` for derived facts.
 
 ## 2. Type Declarations (Top-Level or Inside `machine`)
 
@@ -42,7 +42,7 @@ data Decision {
 
 Inside `machine Name { ... }`, sections MUST come **before** `initial` and states:
 
-1. Declarations in any order: `data`/`error`/`newtype`/`type`, `input`, `output`, `context`, `events`, `internalEvents`, `emitted`, `actions`, `guards`, `actors`, `delays`, `facts`, `ruleset`.
+1. Declarations in any order: `data`/`error`/`newtype`/`type`, `input`, `output`, `context`, `events`, `internalEvents`, `emitted`, `actions`, `guards`, `actors`, `delays`, `predicate`, `facts`, `ruleset`.
 2. Optional `initial <stateName>` (required whenever the machine has states; must reference a direct child state).
 3. States: `state Name { ... }`, `choice Name { match ctx.amount { _ => Next } }`, `parallel Name { region R { ... } }`, `final Name`.
 
@@ -77,15 +77,16 @@ actors {
 ## 5. Numeric expressions and `facts`
 
 - In decreasing precedence use unary minus, `* /`, `+ -`, comparison or `is`, `not` or `!`, `and`, then `or`. Binary arithmetic associates left. Write `-ctx.n`, `-(ctx.n + 1)` or `ctx.n - (-1)`.
-- Compute in facts, conditions, branch `where`, rule results, `assign` values, transition target arguments, call arguments and final `output`. Only numbers can be grouped in value positions. Boolean grouping belongs in conditions. A host guard may take a numeric argument such as `[ok(1 / 2)]`. Keep selectors and duration slots free of arithmetic.
+- Compute in facts, conditions, branch `where`, rule results, `assign` values, transition target arguments, call arguments and final `output`. Only numbers can be grouped in value positions. Boolean grouping belongs in conditions. A host guard may take a numeric argument such as `[guard ok(1 / 2)]`. Keep selectors and duration slots free of arithmetic.
 - Numeric patterns and literal types take literals only. Negative decimals are valid there, in `initial` arguments and in `context` defaults. Keep arithmetic and numeric groups out of both initializers, even inside constructors.
 - Arithmetic requires finite IEEE 754 double-precision numbers. No coercion. Normalize `-0` to `0`. Non-finite literals and statically known zero divisors fail validation. At runtime a zero divisor, invalid operand or non-finite result stops evaluation. Guard division with `ctx.parts != 0 => ctx.total / ctx.parts`. Short-circuited operands and unselected results are skipped.
 
 ```sc
+predicate strong(n: number) { n / 100 >= 0.7 }
 facts {
   escalated = facts.isHostile and facts.isStrong
   isHostile = event.kind == "insult" or event.kind == "threat"
-  isStrong = event.type == "STIMULUS" and event.intensity / 100 >= 0.7
+  isStrong = event.type == "STIMULUS" and strong(event.intensity)
 }
 ```
 
@@ -139,21 +140,23 @@ ruleset needsReview -> boolean {
 state idle {
   entry logNote("enter")
   exit logNote("exit")
-  on STIMULUS [not accepts(event.kind)] -> rejected
+  on STIMULUS [not guard accepts(event.kind)] -> rejected
   on STIMULUS [ruleset needsReview] -> review / logNote("escalated")
   on STIMULUS -> match pickDecision {
     | Decision.Approve => done
     | Decision.Review(reason) => review / logNote(reason)
     | Decision.Reject(reason, _) => rejected / logNote(reason)
   }
-  after 10s [canRetry and not isLocked] -> idle
+  after 10s [guard canRetry and not guard isLocked] -> idle
 }
 ```
 
 - Share an identical direct, targetless or `-> match` body with `on A | B`. List distinct public or internal events only. Each keeps its `event.type` and payload. Every trigger must satisfy required fields, including through `facts`. Split handlers for different payloads or narrow inside the rule.
 - Direct `on` transitions, `after`, `timeout`, container `onDone` and invocation branches allow one bracketed guard. Try transitions in order. Put an unguarded fallback last. For `on EVENT -> match`, filter arms with `where`.
-- Compose synchronous Boolean host calls with parentheses and `not` or `!`, then `and`, then `or` in decreasing precedence. `[canRetry and !isLocked]` short-circuits left to right. Each reached occurrence runs once. Pass arguments in declared order, as in `accepts(event.kind)`. Use bare names for zero-argument calls.
-- Use `ruleset name` as a Boolean operand, e.g. `[ruleset needsReview and (senior or override)]` or `[!ruleset stale]`. Choose a local default or explicit `first` returning `boolean` with a final `_` and no `fails`. Each reached occurrence evaluates once without arguments or exported bindings or `facts`. Short-circuiting skips the entire rule, including its facts. The rule sees context and the public or internal event. On timers, completion and invocation branches it sees only `event.type` alongside context. Use a host guard or success `match` to inspect an invocation result.
+- Declare machine-local `predicate strong(n: number) { n / 100 >= 0.7 }` with one or more typed parameters and a strictly Boolean body. Read only parameters and local pattern bindings. Pass fields explicitly. No implicit context, event, input or facts, host calls, ruleset calls, cycles or constructor name collisions. Use constructors and other pure predicates. Call in runtime expressions (including facts, `where`, assignments, outputs and arguments), never initializers or patterns. No narrowing, bindings or new trace escape a call.
+- Brackets allow named leaves only. Use `[strong(event.intensity) and guard canRetry]`. Never inline a comparison, path or literal. A reached call evaluates every argument once from left to right before entering its body. Skipping the leaf skips its arguments.
+- Compose synchronous Boolean host calls with parentheses and `not` or `!`, then `and`, then `or` in decreasing precedence. `[guard canRetry and !guard isLocked]` short-circuits left to right. Each reached occurrence runs once. Pass arguments in declared order, as in `guard accepts(event.kind)`. Always prefix host calls, including `guard online` without parentheses. A host named `guard` takes the form `[guard guard(true)]`. A bare call sharing a host name is an error.
+- Use `ruleset name` as a Boolean operand, e.g. `[ruleset needsReview and (guard senior or guard override)]` or `[!ruleset stale]`. Choose a local default or explicit `first` returning `boolean` with a final `_` and no `fails`. Each reached occurrence evaluates once without arguments or exported bindings or `facts`. Short-circuiting skips the entire rule, including its facts. The rule sees context and the public or internal event. On timers, completion and invocation branches it sees only `event.type` alongside context. Use a host guard or success `match` to inspect an invocation result.
 - Every ADT variant returned by a `ruleset` MUST be covered in `on EVENT -> match <ruleset>` (unless a wildcard `| _ => ...` arm is present).
 - Event `match`, invocation success `match` and `choice` accept `Pattern where condition => Target`. Read the selector once. Check the pattern first, then the condition. On false, try the next arm. The pattern binds only inside that arm's condition and right side. Bindings from a nested `is` stay inside its own `where`.
 - Only unconditional arms prove coverage. Supply an unguarded fallback or cover all cases without conditions. Even `_ where ...` needs a later alternative.
@@ -394,7 +397,7 @@ machine DocumentEditor {
 }
 ```
 
-- Use at most one `timeout` per ordinary state, alongside any `after` transitions. Both start on entry and cancel on exit. On `after` expiry, guards, actions and state hooks see `event.type` as `xstate.after.<delay>.<statePath>`, using milliseconds or the delay name and the machine-qualified state path. A guard such as `timeout 5m [expired] -> Paused` runs once at expiry.
+- Use at most one `timeout` per ordinary state, alongside any `after` transitions. Both start on entry and cancel on exit. On `after` expiry, guards, actions and state hooks see `event.type` as `xstate.after.<delay>.<statePath>`, using milliseconds or the delay name and the machine-qualified state path. A guard such as `timeout 5m [guard expired] -> Paused` runs once at expiry.
 - Omit the entire arrow and destination for a targetless assignment or action. Keep at least one effect. Direct events, timers, container completion and invoke branches support this form. All match and choice arms require a target. Keep all active state constraints valid.
 - Put `reenter` after target arguments and before assignment or actions. Here `RESTART` repeats the entry action without resetting the parent timer. Never use `reenter` on a choice arm or when targeting choice or history.
 - Declare history in a compound state or region. Give a direct non-history sibling as fallback. Shallow history restores a direct child and follows its initial path. Deep history restores the previous active descendants. Neither restores state inputs or rolls back context. Keep direct children parameterless for shallow history and all descendants parameterless for deep history. Respect ancestor inputs and all possible restored states' `where` constraints.

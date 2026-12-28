@@ -25,7 +25,7 @@ import {
   type RulesetGuard,
   type TopLevelDecl,
 } from "./generated/ast.js"
-import { referencedBuiltin, usedBuiltins } from "./module-symbols.js"
+import { referencedBuiltin, usedBuiltins, resolveCall } from "./module-symbols.js"
 import { isNumericExpression } from "./numeric-validation.js"
 
 export type MachineAnalysis = ReturnType<typeof analyzeMachine>
@@ -59,7 +59,7 @@ function analyzeMachine(machine: Machine) {
   const guards: RulesetGuard[] = []
   const delays: AfterTransition[] = []
   const children: Invoke[] = []
-  const numeric = new Set<AstNode>()
+  const checkedValues = new Set<AstNode>()
   let hasBuiltin = false
   let armConditions = false
   let strictTransitions = false
@@ -73,15 +73,18 @@ function analyzeMachine(machine: Machine) {
     if (isAfterTransition(node)) delays.push(node)
     if (isInvoke(node) && node.child) children.push(node)
     if (isRulesetGuard(node)) guards.push(node)
-    if (isNumericExpression(node)) {
-      // Numeric checks enable only the containing slot, including the
+    if (
+      isNumericExpression(node) ||
+      (isCallOrPathValue(node) && node.isCall && resolveCall(node)?.kind === "predicate")
+    ) {
+      // Numeric expressions and predicates enable only the containing slot, including the
       // original guard group or invoke subtree, never unrelated siblings.
       for (
         let parent: AstNode | undefined = node;
-        parent && !numeric.has(parent);
+        parent && !checkedValues.has(parent);
         parent = parent.$container
       ) {
-        numeric.add(parent)
+        checkedValues.add(parent)
         if (parent === machine) break
       }
     }
@@ -102,7 +105,7 @@ function analyzeMachine(machine: Machine) {
     guards,
     delays,
     children,
-    numeric,
+    checkedValues,
     hasBuiltin,
     armConditions,
     strictTransitions,
@@ -122,7 +125,7 @@ export function validationPolicy(analysis: MachineAnalysis, declarations: readon
     checkOperations,
     checkInit: checkOperations || analysis.initializers,
     strictTransitions: analysis.strictTransitions,
-    usesNumericValues: (node: AstNode) => analysis.numeric.has(node),
+    usesCheckedValues: (node: AstNode) => analysis.checkedValues.has(node),
   }
 }
 

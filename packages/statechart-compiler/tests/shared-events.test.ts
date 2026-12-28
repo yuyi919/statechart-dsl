@@ -27,8 +27,8 @@ async function errors(source: string) {
 }
 
 test("ordered IR expansion keeps each trigger, including a match and an internal command", async () => {
-  const source = sample(`on B [positive(event.n)] / log(1)
- on A | B [ruleset valid and positive(event.n)] -> T(event.n) assign {last=event.n}
+  const source = sample(`on B [guard positive(event.n)] / log(1)
+ on A | B [ruleset valid and guard positive(event.n)] -> T(event.n) assign {last=event.n}
  on A | B | INTERNAL -> match valid { true => T(facts.copied) | false => End }`).replace(
     "initial S",
     "internalEvents { INTERNAL(n:number) } initial S",
@@ -62,7 +62,7 @@ test("structure exposes all simple events", async () => {
   })
 })
 test.each([
-  "on A | B [positive(event.n)] -> End",
+  "on A | B [guard positive(event.n)] -> End",
   "on A | B / log(event.n)",
   "on A | B -> T(event.n)",
   "on B | A assign { last=event.n }",
@@ -79,7 +79,7 @@ test.each([
 })
 test("shared guards see per-event missing results, never another branch's proof", async () => {
   const source = sample(
-    "on A | B [positive(1) and !ruleset valid] -> End",
+    "on A | B [guard positive(1) and !ruleset valid] -> End",
     "A(n:boolean) B",
   ).replace("facts.copied > 0 => true | _ => false", "_ => facts.copied")
   expect(await errors(source)).toMatchObject([{ code: "missing-guard-event-field" }])
@@ -91,7 +91,7 @@ test("shared guards see per-event missing results, never another branch's proof"
 })
 test("shared duplicate and shadow diagnostics point to the offending name", async () => {
   for (const [edge, name] of [
-    ["on A | B | A [positive(1)] -> End", "A"],
+    ["on A | B | A [guard positive(1)] -> End", "A"],
     ["on B -> End on A | B -> End", "B"],
   ] as const) {
     const source = sample(edge)

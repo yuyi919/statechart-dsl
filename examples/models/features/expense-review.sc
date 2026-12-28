@@ -11,12 +11,12 @@ machine ExpenseReview {
 
   initial Editing
   state Editing {
-    on SUBMIT [isLocked or not (hasReceipt or exempt(event.amount))] -> Blocked
+    on SUBMIT [guard isLocked or not (guard hasReceipt or guard exempt(event.amount))] -> Blocked
     on SUBMIT [ruleset needsReview] -> Manual
     on SUBMIT -> Approved
   }
   state Blocked {
-    on RETRY [canRetry and !isLocked] -> Editing
+    on RETRY [guard canRetry and !guard isLocked] -> Editing
   }
   final Manual
   final Approved

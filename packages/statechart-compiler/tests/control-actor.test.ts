@@ -50,7 +50,7 @@ machine Countdown {
     on PICK -> match choose {
       Decision.Replace(next) => Busy(next) reenter
     }
-    timeout 1s [ready(input.value)] -> Expired / elapsed(input.value)
+    timeout 1s [guard ready(input.value)] -> Expired / elapsed(input.value)
     state First(label: string) { on NEXT -> Second }
     state Second {
       tags "second"
@@ -117,7 +117,7 @@ machine Split {
         state A { on NEXT -> B }
         state B {
           exit log("leaveB")
-          on PING [accept] assign { handled = "child" } / log("child")
+          on PING [guard accept] assign { handled = "child" } / log("child")
         }
       }
     }

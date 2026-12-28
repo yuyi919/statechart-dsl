@@ -40,10 +40,10 @@ test("control flow preserves timed edges, absent targets and canonical history p
       tags "busy", "visible"
       history deep last -> First
       state First {
-        on TICK [ready] / log
+        on TICK [guard ready] / log
         on RESET -> First reenter
         after 5s / log
-        timeout 15m [ready] -> End
+        timeout 15m [guard ready] -> End
       }
     }
     final End

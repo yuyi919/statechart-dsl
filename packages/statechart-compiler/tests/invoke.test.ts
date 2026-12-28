@@ -63,7 +63,7 @@ machine Lookup {
   initial fetching
   state fetching {
     invoke search("a", 3) {
-      onDone [valid(event.output)] -> found / save(event.output)
+      onDone [guard valid(event.output)] -> found / save(event.output)
       onDone -> empty
     }
   }
@@ -80,7 +80,7 @@ machine NoReentry {
     entry start
     invoke attempt {
       onDone -> done
-      onError [retry] -> working / mark, record(event.error)
+      onError [guard retry] -> working / mark, record(event.error)
       onError -> done
     }
   }

@@ -24,7 +24,7 @@ import { builtinVariant } from "./builtin-adt.js"
 import { bindingName } from "./constructors.js"
 import { symbolsFor } from "./editor-symbols.js"
 import { isDataDecl, isVariantDecl, type StatechartAstType } from "./generated/ast.js"
-import { resolvePatternBinding } from "./module-symbols.js"
+import { resolvePatternBinding, predicateParameter, resolveCall } from "./module-symbols.js"
 import { segments, tokens } from "./symbol-links.js"
 import { builtinTypeArity } from "./value-types.js"
 
@@ -149,6 +149,7 @@ export class StatechartSemanticTokenProvider extends AbstractSemanticTokenProvid
       case "EventDecl":
         return name(T.event)
       case "ActionDecl":
+      case "PredicateDecl":
       case "GuardDecl":
       case "ActorDecl":
       case "RulesetDecl":
@@ -179,12 +180,20 @@ export class StatechartSemanticTokenProvider extends AbstractSemanticTokenProvid
       case "ConstructorPattern":
         if (bindingName(node)) return name(T.variable, M.readonly)
         return this.constructorTokens(tokens(node, "name"), node.name, T.type, accept)
+      case "PureGuardCall":
+        return mark(tokens(node, "path")[0], T.function)
       case "CallOrPathValue": {
         const path = tokens(node, "path")
         const first = path[0]
         if (!first) return
         if (!node.isCall && resolvePatternBinding(node, first.text))
           return this.valuePath(path, accept, true)
+        if (!node.isCall && predicateParameter(node, first.text)) {
+          mark(first, T.parameter)
+          for (const field of path.slice(1)) mark(field, T.property, M.readonly)
+          return
+        }
+        if (resolveCall(node)?.kind === "predicate") return mark(first, T.function)
         // "input" can also name an ADT. Resolve a bare input.Empty by
         // its declaration before treating it as a parameter access.
         if (

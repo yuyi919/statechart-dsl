@@ -25,7 +25,7 @@ export const routing = `machine Route {
   initial Query
   state Query {
     invoke load {
-      onDone [allowed and not locked] -> match event.output {
+      onDone [guard allowed and not guard locked] -> match event.output {
         Option.Some(n) where n > 0 => Positive
         _ => Other
       }

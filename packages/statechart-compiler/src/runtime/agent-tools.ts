@@ -1,7 +1,12 @@
 import { EmptyFileSystem, URI } from "langium"
 import { rulesetReturnType } from "../language/ruleset-result.js"
 import { renderTypeExpr } from "../language/render-type.js"
-import { outlineContracts, type MachineContracts } from "./outline-contracts.js"
+import {
+  outlineContracts,
+  signature,
+  type SignatureOutline,
+  type MachineContracts,
+} from "./outline-contracts.js"
 import { inspectStructure, type StructureReport } from "./structure.js"
 import { normalizeDiagnostics } from "./diagnostics.js"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
@@ -79,6 +84,7 @@ export interface MachineOutline {
   readonly emitted?: readonly string[]
   readonly actions: readonly string[]
   readonly guards: readonly string[]
+  readonly predicates: readonly SignatureOutline[]
   readonly delays?: readonly string[]
   readonly actors: readonly string[]
   readonly facts: readonly string[]
@@ -245,6 +251,7 @@ function summarizeMachine(machine: Machine, error?: LiveDiagnostic): MachineOutl
     ...(emitted.length ? { emitted: Object.freeze(emitted) } : {}),
     actions: Object.freeze(actions),
     guards: Object.freeze(guards),
+    predicates: Object.freeze(machine.predicates.map(signature)),
     actors: Object.freeze(actors),
     ...(delays.length ? { delays: Object.freeze(delays) } : {}),
     facts: Object.freeze(factNames),

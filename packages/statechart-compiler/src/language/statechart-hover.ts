@@ -91,6 +91,8 @@ function signature(node: Node) {
         ? `${operation} requires ${node.requirements.join(", ")}`
         : operation
     }
+    case "PredicateDecl":
+      return "predicate " + name + args(node.params)
     case "GuardDecl":
       return "guard " + name + args(node.params)
     case "RulesetDecl":

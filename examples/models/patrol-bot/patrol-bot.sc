@@ -17,6 +17,8 @@ machine PatrolBot {
   guards { online locked }
   actors { probe(point: Point): Promise<Result<Reading, Refused>> fails unknown }
 
+  predicate inRange(n: number) { n >= 0 and n <= 100 }
+
   facts {
     visitedA = ctx.a is Option.Some(_)
     visitedB = ctx.b is Option.Some(_)
@@ -35,7 +37,7 @@ machine PatrolBot {
 
   initial Docked
   state Docked {
-    on START [online and not locked] -> Ready
+    on START [guard online and not guard locked] -> Ready
   }
 
   state Ready {
@@ -50,12 +52,12 @@ machine PatrolBot {
       onDone -> match event.output {
         // Check the same captured value that will be stored. Another arm can read it again.
         | Result.Ok({ value }) where input.point == "A" and ctx.a is Option.None
-            and value is number and value >= 0 and value <= 100
+            and value is number and inRange(value)
             => Ready assign { a = Option.Some(value), last = "accepted" }
         | Result.Ok({ value }) where input.point == "B" and ctx.b is Option.None
-            and value is number and value >= 0 and value <= 100
+            and value is number and inRange(value)
             => Ready assign { b = Option.Some(value), last = "accepted" }
-        | Result.Ok({ value }) where value is number and value >= 0 and value <= 100
+        | Result.Ok({ value }) where value is number and inRange(value)
             and ((input.point == "A" and ctx.a is Option.Some(_))
               or (input.point == "B" and ctx.b is Option.Some(_)))
             => Ready assign { last = "repeat" }

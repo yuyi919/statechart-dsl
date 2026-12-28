@@ -7,7 +7,7 @@ const { Statechart } = createStatechartServices(EmptyFileSystem)
 const parse = parseHelper<Model>(Statechart)
 let moduleId = 0
 
-async function complete(marked: string) {
+async function complete(marked: string, extra = "") {
   const source = `type Flag = boolean
     machine Other { guards { foreignGuard } ruleset foreignRule -> boolean { _ => false } }
     machine M {
@@ -20,6 +20,7 @@ async function complete(marked: string) {
       ruleset missing -> boolean { true => true }
       ruleset list strategy collect -> boolean { _ => true }
       ruleset fallible -> boolean fails unknown { _ => Result.Ok(true) }
+      ${extra}
       initial A
       state A { ${marked} }
       final B
@@ -50,24 +51,24 @@ test("event lists complete remaining public and internal triggers, then a shared
 })
 
 test("guard completion distinguishes the first position from nested operands and operators", async () => {
-  const operands = ["!", "(", "canRetry", "check", "isLocked", "not", "ruleset"]
+  const operands = ["!", "(", "guard", "not", "ruleset"]
   expect(await complete("on GO [^] -> B")).toEqual(operands)
   expect(await complete("after 1s [ru^] -> B")).toEqual(["ruleset"])
-  expect(await complete("onDone [canRetry and ^] -> B")).toEqual(operands)
+  expect(await complete("onDone [guard canRetry and ^] -> B")).toEqual(operands)
   expect(await complete("invoke load { onDone [!(^)] -> B }")).toEqual(operands)
-  expect(await complete("on GO [canRetry or not is^] -> B")).toEqual(["isLocked"])
+  expect(await complete("on GO [guard canRetry or not guard is^] -> B")).toEqual(["isLocked"])
   expect(await complete("on GO [!^")).toEqual(operands)
-  expect(await complete("on GO [(check(1) or isLocked) ^] -> B")).toEqual(["and", "or"])
-  expect(await complete("on GO [canRetry a^] -> B")).toEqual(["and"])
-  expect(await complete("on GO [check(^)] -> B")).not.toContain("canRetry")
-  expect(await complete("on GO [canRetry and !isLocked] -> ^")).toEqual(["A", "B"])
+  expect(await complete("on GO [(guard check(1) or guard isLocked) ^] -> B")).toEqual(["and", "or"])
+  expect(await complete("on GO [guard canRetry a^] -> B")).toEqual(["and"])
+  expect(await complete("on GO [guard check(^)] -> B")).not.toContain("canRetry")
+  expect(await complete("on GO [guard canRetry and !guard isLocked] -> ^")).toEqual(["A", "B"])
 })
 
 test("ruleset leaves propose only eligible local rules at any depth", async () => {
   expect(await complete("on GO [ruleset ^] -> B")).toEqual(["first", "needsReview"])
   expect(await complete("timeout 1s [ruleset ne^")).toEqual(["needsReview"])
   expect(await complete("on GO [ruleset needsReview ^] -> B")).toEqual(["and", "or"])
-  expect(await complete("on GO [ruleset needsReview and ^] -> B")).toContain("canRetry")
+  expect(await complete("on GO [ruleset needsReview and ^] -> B")).toContain("guard")
   expect(await complete("on GO [not ruleset ^] -> B")).toEqual(["first", "needsReview"])
   expect(await complete("on GO -> match ^ { _ => B }")).toContain("count")
 })
@@ -79,8 +80,8 @@ test("LSP definition, references and rename separate same-named host and ruleset
     ruleset ${rule} -> boolean { _ => true }
     initial A
     state A {
-      on GO [ready and not (${host} or !${host})] -> B
-      on GO [ruleset ${rule} and (${host} or !ruleset ${rule})] -> B
+      on GO [guard ready and not (guard ${host} or !guard ${host})] -> B
+      on GO [ruleset ${rule} and (guard ${host} or !ruleset ${rule})] -> B
     }
     final B
   }`
@@ -89,7 +90,7 @@ test("LSP definition, references and rename separate same-named host and ruleset
   expect(doc.diagnostics).toEqual([])
   const uri = doc.uri.toString()
   for (const [use, declaration, renamed] of [
-    ["!review", "guards { ready review", model("updated", "review")],
+    ["!guard review", "guards { ready review", model("updated", "review")],
     ["[ruleset review", "ruleset review", model("review", "updated")],
   ] as const) {
     const params = {
@@ -112,4 +113,64 @@ test("LSP definition, references and rename separate same-named host and ruleset
     })
     expect(TextDocument.applyEdits(doc.textDocument, rename!.changes![uri]!)).toBe(renamed)
   }
+})
+
+test("predicate completions follow the local machine and host namespace", async () => {
+  const extra = "predicate canRetry(a: boolean) { a } predicate accepts(a: boolean) { a }"
+  expect(await complete("on GO [^] -> B", extra)).toContain("accepts")
+  expect(await complete("on GO [^] -> B", extra)).not.toContain("canRetry")
+  expect(await complete("on GO [guard ^] -> B", extra)).toEqual(["canRetry", "check", "isLocked"])
+  expect(await complete("on GO [accepts(true) or ac^] -> B", extra)).toEqual(["accepts"])
+  expect(await complete("on GO [accepts(ac^)] -> B", extra)).toEqual(["accepts"])
+})
+
+test("predicate, parameter and field links rename only the selected declaration", async () => {
+  const model = (name: string, x: string, field: string) => `type Request = { ${field}: number }
+    machine M {
+      events { GO(dataIn: Request) }
+      guards { host }
+      newtype Box = number
+      predicate ${name}(${x}: Request) { ${x}.${field} > 0 }
+      predicate sibling(row: Request) { ${name}(row) }
+      facts { qualified = ${name}(event.dataIn) }
+      initial A state A { on GO [${name}(event.dataIn)] -> B } final B
+    }`
+  const src = model("positive", "row", "total")
+  const doc = await parse(src, { validation: true, documentUri: "file:///predicate/editor.sc" })
+  expect(doc.diagnostics).toEqual([])
+  const uri = doc.uri.toString()
+  const at = (marker: string) => ({
+    textDocument: { uri },
+    position: doc.textDocument.positionAt(src.indexOf(marker) + marker.length - 1),
+  })
+  for (const [use, decl, expected] of [
+    ["[positive", "predicate positive", model("updated", "row", "total")],
+    ["{ row", "(row", model("positive", "updated", "total")],
+    [".total", "{ total", model("positive", "row", "updated")],
+  ] as const) {
+    const params = at(use)
+    const definition = await Statechart.lsp.DefinitionProvider!.getDefinition(doc, params)
+    expect(definition?.map((link) => link.targetSelectionRange.end)).toEqual([
+      doc.textDocument.positionAt(src.indexOf(decl) + decl.length),
+    ])
+    const refs = await Statechart.lsp.ReferencesProvider!.findReferences(doc, {
+      ...params,
+      context: { includeDeclaration: true },
+    })
+    expect(
+      TextDocument.applyEdits(
+        doc.textDocument,
+        refs.map(({ range }) => ({ range, newText: "updated" })),
+      ),
+    ).toBe(expected)
+    const edited = await Statechart.lsp.RenameProvider!.rename(doc, {
+      ...params,
+      newName: "updated",
+    })
+    expect(TextDocument.applyEdits(doc.textDocument, edited!.changes![uri]!)).toBe(expected)
+  }
+  for (const newName of ["Box", "host", "sibling"])
+    expect(
+      await Statechart.lsp.RenameProvider!.rename(doc, { ...at("[positive"), newName }),
+    ).toBeUndefined()
 })

@@ -240,7 +240,7 @@ test("choice arms and container completions have distinct edges and canonical ta
       choice Route { match ctx.choice { | 0 => Retry(ctx.choice) assign { choice = 1 } | _ => Done } }
       state Retry(n: number) { after 1s -> Done }
       final Done
-      onDone [allowed] -> Join / log
+      onDone [guard allowed] -> Join / log
       onDone -> End
     }
     parallel Join {

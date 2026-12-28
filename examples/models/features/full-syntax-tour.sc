@@ -89,6 +89,12 @@ machine FullSyntaxTour {
     _ => Alert.None
   }
 
+  ruleset recoveryAllowed -> boolean {
+    | ctx.locked => false
+    | ctx.mode == "auto" => true
+    _ => false
+  }
+
   initial active
 
   state active {
@@ -101,7 +107,7 @@ machine FullSyntaxTour {
         | Alert.Elevated(_, tag) => escalated / logAlert(tag)
         | _ => monitoring
       }
-      after 10s [canAutoRecover] -> idle
+      after 10s [ruleset recoveryAllowed and guard canAutoRecover] -> idle
     }
 
     state escalated {

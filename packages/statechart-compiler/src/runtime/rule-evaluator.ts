@@ -30,6 +30,7 @@ import {
   type Machine,
   type Model,
   type Pattern,
+  type PredicateDecl,
   type RuleArm,
   type RuleCompareOrMatch,
   type RuleExpr,
@@ -68,6 +69,7 @@ function tick(budget: StepBudget): void {
 }
 
 interface LiveTypes extends TypeRegistry {
+  readonly predicates: ReadonlyMap<string, PredicateDecl>
   readonly errors: ReturnType<typeof liveErrorGuards>
   readonly constants: ReadonlyMap<string, object>
 }
@@ -79,7 +81,7 @@ interface EvaluationScope {
   readonly types: LiveTypes
   readonly budget: StepBudget
   readonly ruleId?: string
-  readonly owner: RuleArm | FactDecl
+  readonly owner: RuleArm | FactDecl | PredicateDecl
 }
 
 export function createImmutableRuleBundle(
@@ -101,6 +103,7 @@ export function createImmutableRuleBundle(
   }
   const types: LiveTypes = {
     ...registry,
+    predicates: new Map(machine.predicates.map((p) => [p.name, p])),
     constants,
     errors: liveErrorGuards(machine, declarations),
   }
@@ -326,6 +329,8 @@ function evaluateRuleExpr(condition: RuleExpr, scope: EvaluationScope): boolean 
   const subject = evaluateValueExpr(expr.subject, scope)
   if (expr.compOp && expr.right)
     return compareRuleValues(expr.compOp, subject, evaluateValueExpr(expr.right, scope))
+  if (scope.owner.$type === "PredicateDecl" && typeof subject !== "boolean")
+    throw new TypeError(`Expected a boolean in predicate '${scope.owner.name}'.`)
   return Boolean(subject)
 }
 
@@ -439,6 +444,12 @@ function evaluateValueExpr(expr: ValueExpr, scope: EvaluationScope): unknown {
     const rawPath = expr.path
     if (expr.isCall) {
       const argVals = expr.args.map((a) => checkedScalar(evaluateValueExpr(a, scope), scope))
+      const predicate = types.predicates.get(rawPath)
+      if (predicate) {
+        // Call by value. Keep the budget and rule identity, never caller bindings.
+        const locals = Object.fromEntries(predicate.params.map((p, i) => [p.name, argVals[i]]))
+        return evaluateRuleExpr(predicate.body, { ...scope, locals, owner: predicate })
+      }
       const ctor = types.constructors.get(rawPath)
       if (ctor) {
         const tag = rawPath.split(".")[1]
@@ -456,6 +467,7 @@ function evaluateValueExpr(expr: ValueExpr, scope: EvaluationScope): unknown {
     const [root = "", ...fields] = rawPath.split(".")
     let value: unknown
     if (Object.hasOwn(locals, root)) value = readPath(locals[root], fields)
+    else if (scope.owner.$type === "PredicateDecl") value = types.constants.get(rawPath)
     else if (root === "ctx" || root === "context") value = readPath(input.context, fields)
     else if (root === "event") value = readPath(input.event, fields)
     else if (root === "facts") value = readPath(facts, fields)

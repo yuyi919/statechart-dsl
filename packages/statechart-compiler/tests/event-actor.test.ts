@@ -42,7 +42,7 @@ machine Bounded {
   initial Run
   state Run {
     entry raise LOOP
-    on LOOP [budget] / raise LOOP
+    on LOOP [guard budget] / raise LOOP
   }
 }
 machine OwnFields {

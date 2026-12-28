@@ -1,10 +1,12 @@
 import { AstUtils, type AstNode } from "langium"
+import { requireExplicitHost } from "./predicates.js"
 import { resolveConstructor } from "./constructors.js"
 import {
   isActionCall,
   isCallOrPathValue,
   isEventsSection,
   isGuardCall,
+  isPureGuardCall,
   isInternalEventsSection,
   isInvoke,
   isLifecycleHook,
@@ -24,7 +26,7 @@ export function createCallChecks(
   stateScope: (owner: StateNode) => Scope,
 ) {
   const { machine, types, facts, check, checkAssignment } = values
-  const { checkOperations, usesNumericValues } = policy
+  const { checkOperations, usesCheckedValues } = policy
   const ruleEvent = facts.event
 
   // Hooks can run during startup or timers, so even a field shared by every
@@ -89,13 +91,16 @@ export function createCallChecks(
 
   function checkAction(action: ActionCall, scope: Scope, strict: boolean) {
     const params = action.action.ref?.params
-    const full = strict || !!action.kind || usesNumericValues(action)
+    const full = strict || !!action.kind || usesCheckedValues(action)
     action.args.forEach((arg, i) => checkSlot(arg, params?.[i]?.type, scope, full))
   }
 
   function checkGuard(guard: Guard, scope: Scope, strict: boolean) {
-    const full = strict || usesNumericValues(guard)
-    for (const call of AstUtils.streamAst(guard).filter(isGuardCall)) {
+    const full = strict || usesCheckedValues(guard)
+    for (const call of AstUtils.streamAst(guard)) {
+      if (isPureGuardCall(call) && !requireExplicitHost(machine, call, values.accept))
+        values.checkCall(call, scope)
+      if (!isGuardCall(call)) continue
       const params = call.guard.ref?.params
       call.args.forEach((arg, i) => checkSlot(arg, params?.[i]?.type, scope, full))
     }
@@ -111,7 +116,7 @@ export function createCallChecks(
       const scope = stateScope(node.$container)
       scope.set("event", (hookPayload ??= mergedEvent()))
       const params = node.actor.ref.params
-      const full = checkOperations || usesNumericValues(node)
+      const full = checkOperations || usesCheckedValues(node)
       node.args.forEach((arg, i) => checkSlot(arg, params[i]?.type, scope, full))
     }
   }

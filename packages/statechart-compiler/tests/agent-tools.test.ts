@@ -309,7 +309,7 @@ test("Mermaid shows initial choices, container completion, event actions and nat
       } }
       state Waiting(n: number) { on GO -> match pick { _ => Ready / log } }
       final Ready
-      onDone [allowed] -> Join assign { count = 2 } / log
+      onDone [guard allowed] -> Join assign { count = 2 } / log
       onDone -> End
     }
     parallel Join {
@@ -330,7 +330,7 @@ test("Mermaid shows initial choices, container completion, event actions and nat
         Waiting --> Ready : GO [pick => _] / action log
         Ready --> [*]
     }
-    Work --> Join : onDone [allowed] / assign count / action log
+    Work --> Join : onDone [guard allowed] / assign count / action log
     Work --> End : onDone
     state Join {
         [*] --> Sent
@@ -408,7 +408,7 @@ const controls = `machine Editor {
       on TOUCH / log
       on RETRY -> Edit reenter
       after 5s / log
-      timeout 1m [stale] -> Paused
+      timeout 1m [guard stale] -> Paused
     }
   }
   state Paused {
@@ -429,7 +429,7 @@ test("Mermaid separates targetless effects from self transitions and labels hist
     "Edit : Edit (targetless TOUCH / action log / targetless after 5s / action log)",
   )
   expect(report.mermaid).toContain("Edit --> Edit : RETRY / reenter")
-  expect(report.mermaid).toContain("Edit --> Paused : timeout 1m [stale]")
+  expect(report.mermaid).toContain("Edit --> Paused : timeout 1m [guard stale]")
   expect(report.mermaid).not.toContain("Edit --> Edit : TOUCH")
 })
 

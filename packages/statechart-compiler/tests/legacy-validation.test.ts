@@ -43,7 +43,7 @@ const legacy = `machine M {
   initial Start
   state Start {
     entry show(2)
-    on GO [ok] -> Done / show(event.n)
+    on GO [guard ok] -> Done / show(event.n)
     on OTHER -> Done / show(3)
   }
   final Done
@@ -56,7 +56,7 @@ const mismatch = (value: string): Issue => [
 
 test("guard grouping, declarations and inputs enable distinct sets of checks", async () => {
   await check(legacy)
-  await check(legacy.replace("[ok]", "[(ok)]"), mismatch("event.n"), mismatch("3"))
+  await check(legacy.replace("[guard ok]", "[(guard ok)]"), mismatch("event.n"), mismatch("3"))
   const all = ["1", "2", "event.n", "3"].map(mismatch)
   await check("error Timeout\n" + legacy, ...all)
   await check("type Unused = Option<string>\n" + legacy, ...all)
@@ -92,12 +92,15 @@ test("a missing field can belong to the event pass, the value pass, or both", as
     expect.stringContaining("may be undefined"),
     { code: "possibly-undefined" },
   ])
-  await check(extra.replace("[ok]", "[(ok)]"), ["event.extra", "Unknown field 'event.extra'."])
+  await check(extra.replace("[guard ok]", "[(guard ok)]"), [
+    "event.extra",
+    "Unknown field 'event.extra'.",
+  ])
   const missing = clean.replace("event.n", "event.bad")
   const global: Issue = ["event.bad", "Unknown event field 'event.bad' in machine 'M'."]
   const local: Issue = ["event.bad", "Unknown field 'event.bad'."]
   await check(missing, global)
-  await check(missing.replace("[ok]", "[(ok)]"), local)
+  await check(missing.replace("[guard ok]", "[(guard ok)]"), local)
   await check("error Timeout\n" + missing, local, global)
   const init = clean.replace('= ""', "= event.bad").replace("event.n", "event.text")
   const unavailable: Issue = ["event.bad", "Unknown or unavailable value 'event.bad'."]
@@ -137,7 +140,7 @@ test("editing a child output alias and recovering a parent rechecks the same wor
   const worker = URI.file(join(dir, "worker.sc"))
   const types = URI.file(join(dir, "types.sc"))
   const invoke = "invoke job: Worker { onDone -> Done / show(event.output) }"
-  const parent = legacy.replace("on GO [ok] -> Done / show(event.n)", invoke)
+  const parent = legacy.replace("on GO [guard ok] -> Done / show(event.n)", invoke)
   writeFileSync(main.fsPath, parent)
   writeFileSync(
     worker.fsPath,

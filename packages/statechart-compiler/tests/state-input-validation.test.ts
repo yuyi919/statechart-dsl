@@ -22,7 +22,7 @@ const sample = `machine Checkout {
     entry audit(input.reason)
     exit audit(input.reason)
     invoke log(input.reason) {
-      onDone [valid(input.reason)] -> Failed assign { receipt = event.output }
+      onDone [guard valid(input.reason)] -> Failed assign { receipt = event.output }
       onError -> idle / audit(input.reason)
     }
     on RETRY -> Failed assign { receipt = input.reason }

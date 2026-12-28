@@ -4,6 +4,10 @@ import { numericLocation } from "../language/numeric.js"
 import { builtinArities, builtinVariant, variants, type Variant } from "../language/builtin-adt.js"
 import type { MachineIR, TypeDeclIR, ParamIR, SourceSpan, TypeIR, ValueIR } from "../ir/model.js"
 
+export function predicateName(machine: MachineIR, name: string) {
+  return `$predicate$${machine.name}$${name}`
+}
+
 export function unsupported(node: { source: SourceSpan }, feature: string): never {
   throw new Error(
     `${node.source.uri}:${node.source.line}: XState v6 generation does not support ${feature}`,
@@ -195,10 +199,10 @@ function fieldAccess(
   if (base) return keys.reduce((ref, key) => `$field(${ref}, "${key}")`, base)
 }
 
-export interface RuleScope extends ScalarScope {
-  kind: "fact" | "rule" | "output"
-  ruleId?: string
-}
+export type RuleScope = ScalarScope & { ruleId?: string } & (
+    | { kind: "fact" | "rule" | "output" }
+    | { kind: "predicate"; helpers: { checkBoolean: boolean } }
+  )
 
 interface ValueOptions {
   resolvePath?: (path: string) => string | undefined
@@ -221,7 +225,9 @@ export function value(
       ...options,
       operand: true,
     })
-    const at = JSON.stringify(numericLocation(expr.numericGroup, options.scope?.ruleId))
+    const at =
+      JSON.stringify(numericLocation(expr.numericGroup, options.scope?.ruleId)) +
+      (options.scope?.kind === "predicate" ? " + $ruleSuffix" : "")
     return `$finite(${raw}, ${at})`
   }
   if (expr.kind === "arithmetic" || expr.kind === "negated") {
@@ -232,17 +238,24 @@ export function value(
       expr,
       (arg) => value(arg, owner, machine, bindings, operand),
       options.scope?.ruleId,
+      options.scope?.kind === "predicate",
     )
   }
   const [root, ...path] = pathSegments(expr.path, expr.kind === "path" ? bindings : undefined)
   if (!root) return unsupported(owner, "empty expression")
-  if (expr.kind === "call") {
+  if (expr.kind === "call" || expr.kind === "predicate") {
     const suffix = path.length ? "." + path.join(".") : ""
     const args = expr.args.map((arg, i) => {
       const rendered =
         options.renderArgument?.(arg, i) ?? value(arg, owner, machine, bindings, options)
       return options.scope ? checkedScalar(arg, rendered, options.scope, bindings) : rendered
     })
+    if (expr.kind === "predicate") {
+      if (!machine) return unsupported(owner, "predicate without machine")
+      if (options.scope?.kind === "predicate") args.push("$ruleSuffix")
+      else if (options.scope?.ruleId) args.push(JSON.stringify(" (" + options.scope.ruleId + ")"))
+      return `${predicateName(machine, expr.path)}(${args.join(", ")})`
+    }
     return `/*#__PURE__*/ ${constructorName(root, machine)}${suffix}(${args.join(", ")})`
   }
   const resolved =
@@ -291,10 +304,13 @@ export function typedValue(
         : access
     },
   }
-  if (expr.kind !== "call") return value(expr, machine, machine, bindings, options)
+  if (expr.kind !== "call" && expr.kind !== "predicate")
+    return value(expr, machine, machine, bindings, options)
   const [type, variant] = expr.path.split(".")
   const decl = visibleTypes.find((t) => t.name === type)
-  const builtin = !decl && builtinVariant(expr.path)
+  const predicate =
+    expr.kind === "predicate" && machine.predicates.find((p) => p.name === expr.path)
+  const builtin = !predicate && !decl && builtinVariant(expr.path)
   const params =
     decl?.kind === "error"
       ? decl.params
@@ -306,11 +322,13 @@ export function typedValue(
       arg,
       machine,
       visibleTypes,
-      builtin && expected
-        ? payloadType(resolveOuterType(expected, expectedTypes), builtin)
-        : decl?.kind === "newtype"
-          ? decl.type
-          : params?.[i]?.type,
+      predicate
+        ? predicate.params[i]?.type
+        : builtin && expected
+          ? payloadType(resolveOuterType(expected, expectedTypes), builtin)
+          : decl?.kind === "newtype"
+            ? decl.type
+            : params?.[i]?.type,
       label,
       bindings,
       scope,

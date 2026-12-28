@@ -29,12 +29,11 @@ test("descriptor corpus covers grammar rules independently of domain features", 
     expect(report.scope.excluded).toContain(fragment)
     expect(report.grammar.usage).not.toHaveProperty(fragment)
   }
-  // HostGuard is now an AST alias, not a separate parser rule.
-  expect(report.grammar.total).toBe(116)
+  expect(report.grammar.total).toBe(118)
   expect(report.grammar.diversity.entropy).toBeGreaterThan(0)
-  expect(report.domain.totalConstructs).toBe(97)
+  expect(report.domain.totalConstructs).toBe(99)
   const table = report.domain.perFile.find((f) => f.name.endsWith("werewolf-configurable/table.sc"))
-  expect(table?.covered).toContain("ComposedRulesetGuard")
+  expect(table?.covered).toEqual(expect.arrayContaining(["PredicateDecl", "PureGuardCall"]))
   expect(table?.covered).toContain("SharedEventTransition")
   const expense = report.domain.perFile.find((f) => f.name.endsWith("expense-review.sc"))
   expect(expense?.covered).toEqual(
@@ -63,6 +62,7 @@ test("descriptor corpus covers grammar rules independently of domain features", 
     ]),
   )
   const tour = report.domain.perFile.find((f) => f.name.endsWith("full-syntax-tour.sc"))
+  expect(tour?.covered).toContain("ComposedRulesetGuard")
   expect(tour?.covered).toEqual(
     expect.arrayContaining([
       "RulesetStrategyCount",
@@ -173,7 +173,7 @@ test("a guarded timeout is distinct from after and control keywords used as name
       source: `machine history {
       guards { tags }
       initial reenter
-      state reenter { timeout 5s [tags] -> deep }
+      state reenter { timeout 5s [guard tags] -> deep }
       final deep
     }`,
     },

@@ -60,6 +60,7 @@ async function run() {
 machine Probe {
   events { GO }
   context { xx: number = 1 }
+  predicate positive(n: number) { n > 0 }
   facts { same = ctx.xx == 0 copy = ctx copied = facts.copy.xx == 0 }
   actors { fails: string fails Declined fetch: string failure Declined }
   ruleset ratio -> number {
@@ -68,7 +69,7 @@ machine Probe {
     _ => 0
   }
   initial A
-  state A { on GO -> B }
+  state A { on GO [positive(ctx.xx)] -> B }
   final B
 }`
   const saved = source.replace(" failure Declined", "")
@@ -102,6 +103,9 @@ machine Probe {
   )
   report.semanticTokens = await checkSemanticTokens(doc, [
     ["machine ^Probe", "class", "declaration"],
+    ["predicate ^positive", "function", "declaration"],
+    ["[^positive", "function"],
+    ["{ ^n > 0", "parameter"],
     ["events { ^GO", "event", "declaration"],
     ["on ^GO", "event"],
     ["actors { ^fails:", "function", "declaration"],
@@ -151,6 +155,10 @@ machine Probe {
   report.refs = (await command("vscode.executeReferenceProvider", uri, pos)).length
   report.symbols = (await command("vscode.executeDocumentSymbolProvider", uri)).length
   report.hover = await checkHover(at(doc, "on ^GO"), "event GO")
+  const predicate = at(doc, "[^positive")
+  await checkHover(predicate, "predicate positive(n: number)")
+  await checkDefinition(predicate, at(doc, "predicate ^positive"))
+  assert.equal((await rename(predicate, "aboveZero"))?.get(uri)?.length, 2)
   report.completions = (
     await command("vscode.executeCompletionItemProvider", uri, pos)
   ).items.length

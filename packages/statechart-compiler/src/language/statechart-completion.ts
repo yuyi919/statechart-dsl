@@ -18,7 +18,10 @@ import {
 import type { Position } from "vscode-languageserver"
 import {
   EventTransition,
-  GuardDecl,
+  Group,
+  isMachine,
+  isFieldDecl,
+  isPredicateDecl,
   RuleArm,
   isEventTransition,
   isInvokeBranch,
@@ -85,6 +88,23 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
       for (const item of context.suggestions) accept(context, item)
       return
     }
+    if (
+      GrammarAST.isRuleCall(next.feature) &&
+      next.feature.rule.ref?.name === "ID" &&
+      context.features.some((f) => f.type === Group.$type) &&
+      !AstUtils.hasContainerOfType(
+        context.node,
+        (n) => isFieldDecl(n) || n.$containerProperty === "initialArgs",
+      )
+    ) {
+      const machine = AstUtils.getContainerOfType(context.node, isMachine)
+      const current = AstUtils.getContainerOfType(context.node, isPredicateDecl)
+      for (const pred of machine?.predicates ?? [])
+        if (pred !== current && pred.name)
+          accept(context, { label: pred.name, detail: "Predicate" })
+      for (const param of current?.params ?? [])
+        if (param.name) accept(context, { label: param.name, detail: "Predicate parameter" })
+    }
     return super.completionFor(context, next, accept)
   }
 
@@ -111,17 +131,6 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
         rule !== undefined &&
         [RuleArm.$type, EventTransition.$type].some(
           (type) => GrammarUtils.getTypeName(rule) === type,
-        )
-      )
-    }
-    if (keyword.value === "!" || keyword.value === "(") {
-      // Offer punctuation only where a host call could start. After typing
-      // "!" or "(", complete the next operand instead of replacing the symbol.
-      return (
-        context.tokenOffset === context.offset &&
-        context.features.some(
-          ({ feature }) =>
-            GrammarAST.isCrossReference(feature) && feature.type.$refText === GuardDecl.$type,
         )
       )
     }

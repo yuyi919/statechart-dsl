@@ -17,7 +17,8 @@ async function guide(format: "system-prompt" | "full-manual", file: string) {
   expect(text).toContain("`Array<string>`")
   expect(text).toContain("`onDone -> match event.output`")
   expect(text).toContain("[ruleset needsReview]")
-  expect(text).toContain("[canRetry and !isLocked]")
+  expect(text).toContain("[guard canRetry and !guard isLocked]")
+  expect(text).toContain("predicate strong(n: number)")
   return Array.from(text.matchAll(/^\s*`{3}sc\n([\s\S]*?)^\s*`{3}/gm), (match) => match[1])
 }
 async function checkExample(source: string, file: string, factory: string) {

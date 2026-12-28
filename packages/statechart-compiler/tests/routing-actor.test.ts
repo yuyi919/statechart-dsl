@@ -21,7 +21,7 @@ machine Query {
   initial Loading(3)
   state Loading(minimum: number) {
     invoke query {
-      onDone [permit] -> match event.output {
+      onDone [guard permit] -> match event.output {
         | Result.Ok(Option.Some(n)) where n >= input.minimum and
             (event.output is Result.Ok(Option.Some(m)) where (m == n and Id(m) is Id(5)))
           => Report(n) assign { amount = n } / mark(ctx.amount, n)

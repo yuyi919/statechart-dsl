@@ -16,6 +16,9 @@ import {
   isLiteralValue,
   isMatchArm,
   isNullValue,
+  isPredicateDecl,
+  isPureGuardCall,
+  type PureGuardCall,
   isRuleArm,
   isRuleBinaryExpr,
   isRuleCompareOrMatch,
@@ -28,7 +31,12 @@ import {
   type ValueExpr,
 } from "./generated/ast.js"
 import type { FactTypes } from "./fact-types.js"
-import { collectPatternBindings, resolvePatternBinding } from "./module-symbols.js"
+import {
+  collectPatternBindings,
+  predicateParameter,
+  resolvePatternBinding,
+  resolveCall,
+} from "./module-symbols.js"
 import { tokens } from "./symbol-links.js"
 import { literalType, type ValueTypes, type ValueType } from "./value-types.js"
 
@@ -111,8 +119,49 @@ export function createValueChecks(
   if (input) init.set("input", [{ fields: input.fields }])
   const ruleEvent = facts.event
 
+  function checkCall(
+    node: CallOrPathValue | PureGuardCall,
+    scope: Scope,
+  ): ValueType | null | undefined {
+    const target = resolveCall(node)
+    const at = { node, property: "path" } as const
+    if (target?.kind === "predicate") {
+      const { decl } = target
+      if (scope === init || scope === staticScope)
+        accept("error", "Predicates cannot run in initial arguments or context defaults.", {
+          ...at,
+          code: "static-predicate-call",
+        })
+      if (node.args.length !== decl.params.length)
+        accept(
+          "error",
+          `Predicate '${node.path}' expects ${decl.params.length} argument(s), but got ${node.args.length}.`,
+          { ...at, code: "predicate-arity" },
+        )
+      node.args.forEach((arg, i) => {
+        const actual = check(arg, undefined, scope)
+        const expected = decl.params[i]?.type
+        if (actual && expected) checkAssignment(arg, actual, expected, "predicate-argument-type")
+      })
+      return ["boolean"]
+    }
+    if (isPureGuardCall(node) || (!target && AstUtils.hasContainerOfType(node, isPredicateDecl))) {
+      const message = target
+        ? `Constructor '${node.path}' cannot be a guard leaf.`
+        : `Unknown or unavailable predicate '${node.path}'. Host guards require 'guard' in a transition. Rulesets cannot be called as predicates.`
+      accept("error", message, { ...at, code: "predicate-call-unavailable" })
+      return
+    }
+    // Only constructors continue through the payload and ADT checks below.
+    return null
+  }
+
   function infer(node: CallOrPathValue, scope: Scope, operand = false): ValueType | undefined {
     if (!node.path) return
+    if (node.isCall) {
+      const result = checkCall(node, scope)
+      if (result !== null) return result
+    }
     const [root, ...path] = node.path.split(".")
     const source = scope.get(root!)
     if (source && !node.isCall) {
@@ -130,7 +179,10 @@ export function createValueChecks(
       }
       if (
         path.some((key) => protectedRuleKeys.has(key)) &&
-        AstUtils.hasContainerOfType(node, (n) => isRuleArm(n) || isFactDecl(n))
+        AstUtils.hasContainerOfType(
+          node,
+          (n) => isRuleArm(n) || isFactDecl(n) || isPredicateDecl(n),
+        )
       ) {
         accept(
           "error",
@@ -146,6 +198,7 @@ export function createValueChecks(
         path.length > 1 && (required || (isRuleCompareOrMatch(parent) && parent.isMatch))
       const projected =
         (root === "facts" || root === "event") &&
+        !predicateParameter(node, root) &&
         !rulePath &&
         path.length &&
         !resolvePatternBinding(node, root)
@@ -208,6 +261,18 @@ export function createValueChecks(
       }
       if (!result) accept("error", `Unknown field '${node.path}'.`, { node, property: "path" })
       return result
+    }
+    if (
+      !node.isCall &&
+      ["ctx", "context", "event", "input", "facts"].includes(root!) &&
+      AstUtils.hasContainerOfType(node, isPredicateDecl)
+    ) {
+      accept("error", `Predicates cannot capture '${root}'. Pass the value as a typed parameter.`, {
+        node,
+        property: "path",
+        code: "predicate-capture",
+      })
+      return
     }
     const variant = !types.declarations.has(root!) && builtinVariant(node.path)
     if (variant) {
@@ -276,7 +341,7 @@ export function createValueChecks(
     return actual
   }
 
-  function checkAssignment(node: ValueExpr, actual: ValueType, expected: TypeExpr) {
+  function checkAssignment(node: ValueExpr, actual: ValueType, expected: TypeExpr, code?: string) {
     const target = types.resolve(expected)
     if (!types.accepts(target, actual)) {
       const missing = actual.includes("undefined") && !types.accepts(target, ["undefined"])
@@ -284,7 +349,7 @@ export function createValueChecks(
         "error",
         `Value '${node.$cstNode?.text}' is not assignable to type '${expected.$cstNode?.text}'.` +
           (missing ? " It may be undefined. Check the value first or accept undefined here." : ""),
-        missing ? { node, code: "possibly-undefined" } : { node },
+        { node, ...(missing ? { code: "possibly-undefined" } : code ? { code } : {}) },
       )
     }
   }
@@ -298,6 +363,7 @@ export function createValueChecks(
     check,
     infer,
     checkAssignment,
+    checkCall,
     numbers,
     runtime,
     init,

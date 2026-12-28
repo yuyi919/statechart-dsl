@@ -88,7 +88,7 @@ test("count remains a name and renaming the rule leaves its strategy and other s
     ruleset ${name} strategy count -> number { | facts.count }
     initial count
     state count {
-      on count [count] -> count / count
+      on count [guard count] -> count / count
       on count -> match ${name} { _ => Done }
       after count -> Done
     }

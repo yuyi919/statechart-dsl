@@ -10,6 +10,7 @@ import {
   isGuardCall,
   isInvoke,
   isOutputSection,
+  isPredicateDecl,
   isRegion,
   isRuleArm,
   type CallOrPathValue,
@@ -29,7 +30,7 @@ export function createInitialChecks(
   entry: StateEntry,
 ) {
   const { machine, runtime, check, init, staticScope, accept } = values
-  const { checkInit, usesNumericValues } = policy
+  const { checkInit, usesCheckedValues } = policy
   const output = machine.sections.find(isOutputSection)
   if (output && !machine.states.some(isFinalState)) {
     accept("error", "Machine output requires a top-level final state.", { node: output })
@@ -66,7 +67,7 @@ export function createInitialChecks(
     if (
       isFieldDecl(node) &&
       node.defaultValue &&
-      (checkInit || usesNumericValues(node.defaultValue))
+      (checkInit || usesCheckedValues(node.defaultValue))
     )
       initialValues.set(node.name, check(node.defaultValue, node.type, init) ?? ["never"])
   }
@@ -86,14 +87,18 @@ export function checkInputRead(
   policy: ValidationPolicy,
 ) {
   const { runtime, check, infer, accept } = values
-  const { checkOperations, checkInit, strictTransitions, usesNumericValues } = policy
+  const { checkOperations, checkInit, strictTransitions, usesCheckedValues } = policy
   if (
     node.isCall ||
     !(node.path === "input" || node.path?.startsWith("input.")) ||
     referencedTypeName(node) !== "input" ||
     AstUtils.hasContainerOfType(
       node,
-      (owner) => isRuleArm(owner) || isFactDecl(owner) || isCompletionTransition(owner),
+      (owner) =>
+        isRuleArm(owner) ||
+        isPredicateDecl(owner) ||
+        isFactDecl(owner) ||
+        isCompletionTransition(owner),
     ) ||
     childInvoke(node) ||
     isRoutingValue(node, strictTransitions)
@@ -109,7 +114,7 @@ export function checkInputRead(
   const arg = outerValue(node)
   const call = arg.$container
   if (isActionCall(call) || isGuardCall(call) || isInvoke(call)) {
-    if ((isActionCall(call) && call.kind) || checkOperations || usesNumericValues(call)) return
+    if ((isActionCall(call) && call.kind) || checkOperations || usesCheckedValues(call)) return
     const owner = AstUtils.getContainerOfType(call, isCompoundState)
     const scope = new Map(runtime)
     if (owner?.params.length) scope.set("input", [{ fields: owner.params }])

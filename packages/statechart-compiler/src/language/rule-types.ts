@@ -4,7 +4,7 @@ import { collectMachineFacts } from "./facts-utils.js"
 import { constructors } from "./constructors.js"
 import { groupValue } from "./numeric.js"
 import { variants, builtinVariant } from "./builtin-adt.js"
-import { referencedTypeName } from "./module-symbols.js"
+import { referencedTypeName, resolveCall } from "./module-symbols.js"
 import { ValueTypes, type ValueType } from "./value-types.js"
 import {
   isCallOrPathValue,
@@ -48,9 +48,10 @@ export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): Type
         requiredPaths.set(expr, `Missing required value: ${ruleId} ${expr.path}`)
       return
     }
-    // Even when the whole result is optional, each constructor parameter
+    // Even when the whole result is optional, each typed parameter
     // has its own declaration, including those in nested calls.
     const ctor = index.get(expr.path)
+    const target = resolveCall(expr)
     const variant = !ctor && builtinVariant(expr.path)
     // A branch that accepts the whole object imposes no payload contract.
     const payload =
@@ -58,18 +59,19 @@ export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): Type
         ? types.payload(expected, variant)
         : undefined
     expr.args.forEach((arg, i) => {
-      const type = ctor?.params[i]?.type
+      const type = (target?.kind === "predicate" ? target.decl : ctor)?.params[i]?.type
       visit(arg, ruleId, type ? types.resolve(type) : payload)
     })
   }
 
-  // Facts and conditions have no expected result type. Only an actual
-  // constructor signature can require a value, including in a nested call.
+  // In predicates, facts and conditions only a nested call signature can require a value.
   function visitCalls(expr: RuleExpr, label: string) {
     for (const node of AstUtils.streamAllContents(expr))
       if (isCallOrPathValue(node) && node.isCall && !isCallOrPathValue(node.$container))
         visit(node, label)
   }
+  for (const predicate of machine.predicates)
+    if (predicate.body) visitCalls(predicate.body, machine.name)
   for (const fact of collectMachineFacts(machine)) visitCalls(fact.expr, machine.name)
   for (const rule of machine.rulesets) {
     let expected = types.resolve(rulesetReturnType(rule))

@@ -78,7 +78,10 @@ test("input, context and facts observe static, state and rule boundaries", async
 
 test("event payloads follow the trigger including internal and multiple events", async () => {
   expect(await complete("state A { on GO / log(event.^) }")).toEqual(["id", "n", "type"])
-  expect(await complete("state A { on GO | NEXT [check(event.^)] -> B }")).toEqual(["id", "type"])
+  expect(await complete("state A { on GO | NEXT [guard check(event.^)] -> B }")).toEqual([
+    "id",
+    "type",
+  ])
   expect(
     await complete("state A { on GO | STOP -> match route { _ => B / log(event.^) } }"),
   ).toEqual(["type"])

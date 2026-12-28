@@ -13,7 +13,7 @@ languages:
       acyclic derived facts with checked record fields and preserved optionality, checked comparison operands, rulesets (first / collect / sum / max / count), pattern matching with where guards,
       hierarchical/parallel states, fixed and named timers (after and timeout), logical service requirements, optional `fails` types for Effect actors (default `never`), state tags, shallow and deep history,
       shared event bodies (`on A | B`), targetless transitions, explicit reentry, internal events (raise), typed notifications (emit), async actor invocations, child machines with named inputs, typed machine input and output,
-      short-circuit guards mixing host calls and explicit first boolean ruleset references (not or !, and, or), required wildcard on guard rules,
+      machine-local typed pure predicates without captures, short-circuit guards mixing predicate calls, explicit `guard` host calls and `ruleset` first boolean references (not or !, and, or), required wildcard on guard rules,
       direct onDone matching of event.output, local narrowing of captured values along positive where conjunctions in rules, match and choice,
       transient choices, container completion, state inputs, context refinements and explicit context assignments. It compiles to XState v6 TypeScript.
     caseInsensitive: false
@@ -59,11 +59,11 @@ examples:
     file: ../../examples/models/fog-harbor/fog-harbor.sc
     tags: [advanced, Option, Result, error, fails, count, choice, assign]
   - name: Configurable Werewolf
-    description: Share rejection policy across `on SPEAK | PASS | TIMEOUT` with short-circuit ruleset and host guards. One model handles configurable factions and powers. The host supplies ordered seats, candidate tallies and survivor counts.
+    description: Share rejection policy across `on SPEAK | PASS | TIMEOUT` with short-circuit predicates and host guards. Keep multi-arm verdicts in a traced ruleset. One model handles configurable factions and powers. The host supplies ordered seats, candidate tallies and survivor counts.
     file: ../../examples/models/werewolf-configurable/table.sc
-    tags: [advanced, guards, ruleset, events, emit]
+    tags: [advanced, predicate, guards, ruleset, events, emit]
   - name: Full Syntax Tour (Grammar Coverage Fixture)
-    description: Calculates the change in score with decimal arithmetic and compares weighted `sum` with `count` on the same conditions. Exercises machine-scoped type declarations, array/parenthesized/optional record types, `null` values/patterns, `not` negation, named pattern args, nested compound states, `exit` hooks, and guarded `after` transitions.
+    description: Calculates the change in score with decimal arithmetic and compares weighted `sum` with `count` on the same conditions. Exercises machine-scoped type declarations, array/parenthesized/optional record types, `null` values/patterns, `not` negation, named pattern args, nested compound states, `exit` hooks, and `after` transitions combining rulesets with host guards.
     file: ../../examples/models/features/full-syntax-tour.sc
     tags: [advanced, coverage, nested-states, named-patterns, hooks, arithmetic]
   - name: Expense Review

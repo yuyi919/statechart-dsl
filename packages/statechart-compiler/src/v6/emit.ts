@@ -177,6 +177,8 @@ function guardExpression(
   // Keep each call and its arguments inside the corresponding lazy operand.
   const operand = (child: GuardIR) => guardExpression(machine, child, bindings, lifecycle, true)
   switch (guard.kind) {
+    case "predicate":
+      return value(guard, guard, machine, bindings)
     case "ruleset": {
       const rule = `${machine.internalEvents ? "$" : ""}rules${machine.name}.evalRule_${guard.name}`
       const result = lifecycle

@@ -10,6 +10,7 @@ import {
   getModuleSymbols,
   hasModuleValidation,
   machineTypes,
+  resolveCall,
   resolvePatternBinding,
   usedBuiltins,
 } from "../language/module-symbols.js"
@@ -94,7 +95,13 @@ function param(node: AST.Param | AST.FieldDecl | AST.RecordField): ParamIR {
 }
 
 function signature(
-  node: AST.EventDecl | AST.ActionDecl | AST.GuardDecl | AST.ActorDecl | AST.VariantDecl,
+  node:
+    | AST.EventDecl
+    | AST.ActionDecl
+    | AST.GuardDecl
+    | AST.PredicateDecl
+    | AST.ActorDecl
+    | AST.VariantDecl,
 ): SignatureIR {
   return { ...named(node), params: node.params.map(param) }
 }
@@ -188,7 +195,12 @@ function value(node: AST.ValueExpr): ValueIR {
     case "NullValue":
       return literal()
     case "CallOrPathValue": {
-      if (node.isCall) return { kind: "call", path: node.path, args: node.args.map(value) }
+      if (node.isCall)
+        return {
+          kind: resolveCall(node)?.kind === "predicate" ? "predicate" : "call",
+          path: node.path,
+          args: node.args.map(value),
+        }
       const path = node.path
       // A legacy host slot can accept undefined when its source field
       // is declared on a sibling event only. Keep normal typed reads direct.
@@ -275,6 +287,7 @@ function machineIR(node: AST.Machine, types = node.typeDecls.map(declaration)): 
     context: [],
     events: [],
     slots: [],
+    predicates: node.predicates.map((p) => ({ ...signature(p), body: rule(p.body) })),
     facts: facts.map((f) => ({ ...named(f), expr: rule(f.expr) })),
     rulesets: node.rulesets.map((rs) => ({
       ...named(rs),
@@ -353,6 +366,13 @@ function guard(node: AST.Guard): GuardIR {
   switch (node.$type) {
     case "RulesetGuard":
       return { kind: "ruleset", name: node.ruleset.$refText, source: source(node) }
+    case "PureGuardCall":
+      return {
+        kind: "predicate",
+        path: node.path,
+        args: node.args.map(value),
+        source: source(node),
+      }
     case "GuardCall":
       return { name: node.guard.$refText, args: node.args.map(value), source: source(node) }
     case "GuardUnaryNot":

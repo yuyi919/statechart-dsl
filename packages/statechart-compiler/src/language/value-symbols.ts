@@ -27,6 +27,7 @@ import {
   isNamedPatternArg,
   isOutputSection,
   isParam,
+  isPureGuardCall,
   isPatternArg,
   isNamedTypeRef,
   isRecordPatternField,
@@ -47,7 +48,13 @@ import {
   type RuleCompareOrMatch,
   type RuleExpr,
 } from "./generated/ast.js"
-import { getModuleSymbols, machineTypes, resolvePatternBinding } from "./module-symbols.js"
+import {
+  getModuleSymbols,
+  machineTypes,
+  resolvePatternBinding,
+  predicateParameter,
+  resolveCall,
+} from "./module-symbols.js"
 import { unwrapRule } from "./numeric.js"
 import { selectorResult } from "./pattern-coverage.js"
 import { StateEntry } from "./state-entry.js"
@@ -128,7 +135,10 @@ export class ValueSymbols {
       )
     else if (isNamedTypeRef(node)) this.types.protectKeys(node, this.links)
     else if (isChoiceState(node)) this.choice(node)
-    else if (isCallOrPathValue(node)) this.value(node)
+    else if (isPureGuardCall(node)) {
+      const target = resolveCall(node)
+      if (target?.kind === "predicate") this.links.add(tokens(node, "path")[0], target.decl)
+    } else if (isCallOrPathValue(node)) this.value(node)
     else if (isConstructorPattern(node) && !bindingName(node))
       this.constructorPath(node.name, tokens(node, "name"))
     else if (isRecordPatternField(node)) this.recordField(node)
@@ -271,8 +281,18 @@ export class ValueSymbols {
         this.links.add(head, target)
         return this.project(source, tail)
       }
+      const param = predicateParameter(node, head.text)
+      if (param) {
+        this.links.add(head, param)
+        return this.project(this.types.resolve(param.type), tail)
+      }
       const source = this.root(node, head.text)
       if (source) return this.project(source, tail)
+    }
+    const call = resolveCall(node)
+    if (call?.kind === "predicate") {
+      this.links.add(head, call.decl)
+      return ["boolean"]
     }
     const ctor = this.constructorPath(node.path, path)
     if (ctor?.name.includes("."))

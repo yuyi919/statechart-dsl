@@ -30,6 +30,7 @@ export interface MachineIR extends Named {
   internalEvents?: SignatureIR[]
   emitted?: SignatureIR[]
   slots: SlotIR[]
+  predicates: (SignatureIR & { body: RuleExprIR })[]
   facts: (Named & { expr: RuleExprIR })[]
   rulesets: RulesetIR[]
   initial?: string
@@ -91,7 +92,10 @@ export function operationContract(actor: Extract<SlotIR, { kind: "actor" }>): Op
   }
 }
 
+export type PredicateCallIR = { kind: "predicate"; path: string; args: ValueIR[] }
+
 export type ValueIR =
+  | PredicateCallIR
   | LiteralIR
   | { kind: "path"; path: string; numericGroup?: SourceSpan; absentOnTrigger?: true }
   | { kind: "call"; path: string; args: ValueIR[] }
@@ -129,7 +133,7 @@ export type HostGuardIR =
   | (Located & { kind: "not" | "group"; operand: GuardIR })
   | (Located & { kind: "and" | "or"; left: GuardIR; right: GuardIR })
 
-export type GuardIR = HostGuardIR | (Named & { kind: "ruleset" })
+export type GuardIR = HostGuardIR | (Located & PredicateCallIR) | (Named & { kind: "ruleset" })
 
 export interface EdgeIR extends Located {
   // Canonical machine-relative path, including any enclosing regions.

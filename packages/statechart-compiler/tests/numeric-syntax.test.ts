@@ -195,7 +195,7 @@ test("division stays inside value slots beside action separators and comments", 
     ruleset decide -> number { _ => ctx.a }
     initial A
     state A {
-      on GO [ok(1 / 2)] -> S(ctx.a /* split */ / ctx.b) / log
+      on GO [guard ok(1 / 2)] -> S(ctx.a /* split */ / ctx.b) / log
       on MOVE assign { x = ctx.a / ctx.b } / log
       on ROUTE -> match decide {
         _ where ctx.a / ctx.b > 0 => S(ctx.a / ctx.b) / log, audit(ctx.a / ctx.b)
@@ -245,7 +245,7 @@ test("the arithmetic validator reaches plain host slots without special machine 
     initial A
     state A {
       entry save(4 / 2)
-      on NEXT [ok(4 / 2)] -> B / save(4 / 2)
+      on NEXT [guard ok(4 / 2)] -> B / save(4 / 2)
       invoke run(4 / 2) { onDone -> B / save(event.output / 2) }
     }
     final B

@@ -81,7 +81,8 @@ export function stageCompiler(stage) {
 
 export const sample = `machine Sample {
   events { GO(amount: number) }
-  ruleset score -> number { | event.amount > 2 => 7 | _ => 0 }
+  predicate high(n: number) { n > 2 }
+  ruleset score -> number { | high(event.amount) => 7 | _ => 0 }
   initial idle
   state idle { on GO -> idle }
 }`
@@ -319,7 +320,7 @@ export async function checkCommands(stage, dest, runtime) {
   checkResume(JSON.parse(run([bin("cli"), "eval", fulfillment, "-i", resume, "--json"])))
   run([bin("cli"), "generate", fulfillment, "--mermaid", "-d", "guards"])
   const guards = read(join(stage, "guards/fulfillment.mmd"))
-  assert.ok(guards.includes("PAUSE [canPause and !isLocked]"))
+  assert.ok(guards.includes("PAUSE [guard canPause and !guard isLocked]"))
   assert.ok(guards.includes("RESUME [ruleset canResume]"))
   const route = join(examples, "route-result.sc")
   run([bin("cli"), "check", route])
@@ -386,6 +387,10 @@ export async function checkCommands(stage, dest, runtime) {
   const outlineReport = JSON.parse(run([bin("cli"), "outline", "sample.sc", "--json"]))
   assert.equal(outlineReport.ok, true)
   assert.equal(outlineReport.files[0].machines[0].structure.definition, null)
+  assert.deepEqual(outlineReport.files[0].machines[0].predicates, [
+    { name: "high", input: [{ name: "n", type: "number" }] },
+  ])
+  assert.deepEqual(outlineReport.files[0].machines[0].contracts.slots, [])
   mkdirSync(join(stage, "shared"))
   const declarations = join(stage, "shared", "types.sc")
   writeFileSync(declarations, sharedTypes)

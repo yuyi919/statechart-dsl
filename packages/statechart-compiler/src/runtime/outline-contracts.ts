@@ -59,7 +59,7 @@ function parameters(params: readonly Param[]) {
     params.map((p) => Object.freeze({ name: p.name, type: renderTypeExpr(p.type) })),
   )
 }
-function signature(decl: { name: string; params: Param[] }) {
+export function signature(decl: { name: string; params: Param[] }) {
   return Object.freeze({ name: decl.name, input: parameters(decl.params) })
 }
 function input(machine: Machine) {

@@ -33,7 +33,7 @@ machine OrderFlow {
   initial idle
 
   state idle {
-    on SUBMIT [isHighValue(event.amount)] -> awaitingApproval
+    on SUBMIT [guard isHighValue(event.amount)] -> awaitingApproval
     on SUBMIT -> charging
   }
 

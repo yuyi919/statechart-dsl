@@ -55,7 +55,7 @@ machine Join {
   guards { admit(text: string) }
   initial Both
   parallel Both {
-    onDone [admit(ctx.stage)] -> Closing(ctx.stage) assign { stage = "joined" } / log(ctx.stage)
+    onDone [guard admit(ctx.stage)] -> Closing(ctx.stage) assign { stage = "joined" } / log(ctx.stage)
     onDone -> Rejected
     region Left {
       initial Open

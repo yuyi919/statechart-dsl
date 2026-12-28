@@ -96,7 +96,7 @@ machine Gate {
   delays { wait }
   events { GO }
   initial idle
-  state idle { on GO [ready] -> ok / audit }
+  state idle { on GO [guard ready] -> ok / audit }
   final ok
 }`,
   )

@@ -66,6 +66,7 @@ export type StatechartKeywordNames =
   | "false"
   | "final"
   | "first"
+  | "guard"
   | "guards"
   | "history"
   | "initial"
@@ -85,6 +86,7 @@ export type StatechartKeywordNames =
   | "or"
   | "output"
   | "parallel"
+  | "predicate"
   | "raise"
   | "reenter"
   | "region"
@@ -160,10 +162,12 @@ export type ActionName =
   | "emitted"
   | "error"
   | "fails"
+  | "guard"
   | "history"
   | "input"
   | "internalEvents"
   | "output"
+  | "predicate"
   | "raise"
   | "reenter"
   | "services"
@@ -196,6 +200,8 @@ export function isActionName(item: unknown): item is ActionName {
     item === "delays" ||
     item === "error" ||
     item === "strategy" ||
+    item === "guard" ||
+    item === "predicate" ||
     (typeof item === "string" && (/[_a-zA-Z][\w_]*/.test(item) || /failure\b/.test(item)))
   )
 }
@@ -313,6 +319,7 @@ export interface Arithmetic extends langium.AstNode {
     | InvokeBranch
     | Machine
     | MatchArm
+    | PureGuardCall
     | Region
     | RuleArm
     | RuleCompareOrMatch
@@ -397,6 +404,7 @@ export interface CallOrPathValue extends langium.AstNode {
     | Machine
     | MatchArm
     | Negated
+    | PureGuardCall
     | Region
     | RuleArm
     | RuleCompareOrMatch
@@ -837,6 +845,7 @@ export interface Group extends langium.AstNode {
     | Machine
     | MatchArm
     | Negated
+    | PureGuardCall
     | Region
     | RuleArm
     | RuleCompareOrMatch
@@ -853,7 +862,13 @@ export function isGroup(item: unknown): item is Group {
   return reflection.isInstance(item, Group.$type)
 }
 
-export type Guard = GuardBinaryExpr | GuardCall | GuardGroup | GuardUnaryNot | RulesetGuard
+export type Guard =
+  | GuardBinaryExpr
+  | GuardCall
+  | GuardGroup
+  | GuardUnaryNot
+  | PureGuardCall
+  | RulesetGuard
 
 export const Guard = {
   $type: "Guard",
@@ -1198,6 +1213,7 @@ export interface LiteralValue extends langium.AstNode {
     | InvokeBranch
     | Machine
     | MatchArm
+    | PureGuardCall
     | Region
     | RuleArm
     | RuleCompareOrMatch
@@ -1221,6 +1237,7 @@ export interface Machine extends langium.AstNode {
   initial?: langium.Reference<StateNode>
   initialArgs: Array<ValueExpr>
   name: Identifier
+  predicates: Array<PredicateDecl>
   rulesets: Array<RulesetDecl>
   sections: Array<Section>
   states: Array<RootState>
@@ -1233,6 +1250,7 @@ export const Machine = {
   initial: "initial",
   initialArgs: "initialArgs",
   name: "name",
+  predicates: "predicates",
   rulesets: "rulesets",
   sections: "sections",
   states: "states",
@@ -1358,6 +1376,7 @@ export interface Negated extends langium.AstNode {
     | InvokeBranch
     | Machine
     | MatchArm
+    | PureGuardCall
     | Region
     | RuleArm
     | RuleCompareOrMatch
@@ -1412,6 +1431,7 @@ export interface NullValue extends langium.AstNode {
     | InvokeBranch
     | Machine
     | MatchArm
+    | PureGuardCall
     | Region
     | RuleArm
     | RuleCompareOrMatch
@@ -1490,6 +1510,7 @@ export interface Param extends langium.AstNode {
     | EventDecl
     | GuardDecl
     | InputSection
+    | PredicateDecl
     | VariantDecl
   readonly $type: "Param"
   name: Identifier
@@ -1585,6 +1606,25 @@ export function isPostfixType(item: unknown): item is PostfixType {
   return reflection.isInstance(item, PostfixType.$type)
 }
 
+export interface PredicateDecl extends langium.AstNode {
+  readonly $container: Machine
+  readonly $type: "PredicateDecl"
+  body: RuleExpr
+  name: Identifier
+  params: Array<Param>
+}
+
+export const PredicateDecl = {
+  $type: "PredicateDecl",
+  body: "body",
+  name: "name",
+  params: "params",
+} as const
+
+export function isPredicateDecl(item: unknown): item is PredicateDecl {
+  return reflection.isInstance(item, PredicateDecl.$type)
+}
+
 export type PrimaryType = LiteralType | NamedTypeRef | ParenType | RecordType
 
 export const PrimaryType = {
@@ -1593,6 +1633,30 @@ export const PrimaryType = {
 
 export function isPrimaryType(item: unknown): item is PrimaryType {
   return reflection.isInstance(item, PrimaryType.$type)
+}
+
+export interface PureGuardCall extends langium.AstNode {
+  readonly $container:
+    | AfterTransition
+    | CompletionTransition
+    | DirectTransitionBody
+    | GuardBinaryExpr
+    | GuardGroup
+    | GuardUnaryNot
+    | InvokeBranch
+  readonly $type: "PureGuardCall"
+  args: Array<ValueExpr>
+  path: QualifiedName
+}
+
+export const PureGuardCall = {
+  $type: "PureGuardCall",
+  args: "args",
+  path: "path",
+} as const
+
+export function isPureGuardCall(item: unknown): item is PureGuardCall {
+  return reflection.isInstance(item, PureGuardCall.$type)
 }
 
 export type QualifiedName = string
@@ -1729,6 +1793,7 @@ export interface RuleBinaryExpr extends langium.AstNode {
     | FactDecl
     | Group
     | MatchArm
+    | PredicateDecl
     | RuleArm
     | RuleBinaryExpr
     | RuleCompareOrMatch
@@ -1756,6 +1821,7 @@ export interface RuleCompareOrMatch extends langium.AstNode {
     | FactDecl
     | Group
     | MatchArm
+    | PredicateDecl
     | RuleArm
     | RuleBinaryExpr
     | RuleCompareOrMatch
@@ -1852,6 +1918,7 @@ export interface RuleUnaryNot extends langium.AstNode {
     | FactDecl
     | Group
     | MatchArm
+    | PredicateDecl
     | RuleArm
     | RuleBinaryExpr
     | RuleCompareOrMatch
@@ -2121,7 +2188,9 @@ export type StatechartAstType = {
   PatternArg: PatternArg
   PositionalPatternArg: PositionalPatternArg
   PostfixType: PostfixType
+  PredicateDecl: PredicateDecl
   PrimaryType: PrimaryType
+  PureGuardCall: PureGuardCall
   RecordField: RecordField
   RecordPattern: RecordPattern
   RecordPatternField: RecordPatternField
@@ -3014,6 +3083,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         name: {
           name: Machine.name,
         },
+        predicates: {
+          name: Machine.predicates,
+          defaultValue: [],
+          optional: true,
+        },
         rulesets: {
           name: Machine.rulesets,
           defaultValue: [],
@@ -3268,10 +3342,39 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
       },
       superTypes: [],
     },
+    PredicateDecl: {
+      name: PredicateDecl.$type,
+      properties: {
+        body: {
+          name: PredicateDecl.body,
+        },
+        name: {
+          name: PredicateDecl.name,
+        },
+        params: {
+          name: PredicateDecl.params,
+          defaultValue: [],
+        },
+      },
+      superTypes: [],
+    },
     PrimaryType: {
       name: PrimaryType.$type,
       properties: {},
       superTypes: [],
+    },
+    PureGuardCall: {
+      name: PureGuardCall.$type,
+      properties: {
+        args: {
+          name: PureGuardCall.args,
+          defaultValue: [],
+        },
+        path: {
+          name: PureGuardCall.path,
+        },
+      },
+      superTypes: [Guard.$type],
     },
     RecordField: {
       name: RecordField.$type,

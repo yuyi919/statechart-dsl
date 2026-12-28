@@ -62,24 +62,19 @@ machine Table {
     alive(seat: Seat) packLeader(seat: Seat) wolf(seat: Seat)
     hasAntidote(seat: Seat) hasPoison(seat: Seat)
   }
-  ruleset stale -> boolean { event.day != ctx.day => true | _ => false }
-  ruleset outOfTurn -> boolean { event.by != ctx.mic => true | _ => false }
-  ruleset invalidText -> boolean {
-    event.text.length < 1 or event.text.length > 280 => true
-    _ => false
+  predicate stale(sent: number, today: number) { sent != today }
+  predicate atSeat(by: Seat, expected: MaybeSeat) { by == expected }
+  predicate invalidText(text: string) { text.length < 1 or text.length > 280 }
+  predicate duplicate(tally: Tally) { tally.duplicate }
+  predicate selfTarget(by: Seat, target: MaybeSeat) { by == target }
+  predicate invalidTarget(by: Seat, target: MaybeSeat, tally: Tally) {
+    selfTarget(by, target) or (target != null and not tally.targetAlive)
   }
-  ruleset invalidVote -> boolean {
-    event.tally.duplicate or event.by == event.target => true
-    | event.target != null and not event.tally.targetAlive => true
-    _ => false
+  predicate pending(tally: Tally) { tally.remaining > 0 }
+  predicate noExile(tally: Tally) { tally.tied or tally.leader == null }
+  predicate canSave(by: Seat, target: MaybeSeat) {
+    target != null and not selfTarget(by, target)
   }
-  ruleset pending -> boolean { event.tally.remaining > 0 => true | _ => false }
-  ruleset noExile -> boolean { event.tally.tied or event.tally.leader == null => true | _ => false }
-  ruleset seerTurn -> boolean { event.by == ctx.seer and event.by != event.target => true | _ => false }
-  ruleset wrongWitch -> boolean { event.by != ctx.witch => true | _ => false }
-  ruleset canSave -> boolean { event.target != null and event.by != event.target => true | _ => false }
-  ruleset selfTarget -> boolean { event.by == event.target => true | _ => false }
-  ruleset gunnerTurn -> boolean { event.by == ctx.gunner => true | _ => false }
 
   // Poison suppresses gun rights even when the knife hit the very same seat.
   ruleset verdict -> Verdict {
@@ -104,22 +99,24 @@ machine Table {
 
     state Pack {
       entry emit NightStarted(ctx.day)
-      on KILL [not ruleset stale and packLeader(event.by) and alive(event.target) and !wolf(event.target)]
+      on KILL [not stale(event.day, ctx.day)
+        and guard packLeader(event.by) and guard alive(event.target) and !guard wolf(event.target)]
         -> NextSeer assign { seer = event.firstSeer, witch = event.firstWitch }
           / emit NightActionRecorded(ctx.day, event.by, event.target)
     }
     choice NextSeer { match ctx.seer { null => NextWitch | _ => Inspecting } }
     state Inspecting {
-      on INSPECT [not ruleset stale and ruleset seerTurn and alive(event.target)]
+      on INSPECT [not stale(event.day, ctx.day) and atSeat(event.by, ctx.seer)
+        and not selfTarget(event.by, event.target) and guard alive(event.target)]
         -> NextSeer assign { seer = event.next }
           / emit SeerInspected(ctx.day, event.by, event.target, event.wolf)
     }
     choice NextWitch { match ctx.witch { null => Dawn | _ => Brewing } }
     state Brewing {
-      on SAVE | POISON | SKIP [ruleset stale or ruleset wrongWitch] / emit CommandRejected
-      on SAVE [ruleset canSave and hasAntidote(event.by)] -> NextWitch assign { witch = event.next }
+      on SAVE | POISON | SKIP [stale(event.day, ctx.day) or not atSeat(event.by, ctx.witch)] / emit CommandRejected
+      on SAVE [canSave(event.by, event.target) and guard hasAntidote(event.by)] -> NextWitch assign { witch = event.next }
         / emit WitchActed(ctx.day, event.by, "save", event.target)
-      on POISON [!ruleset selfTarget and alive(event.target) and hasPoison(event.by)]
+      on POISON [!selfTarget(event.by, event.target) and guard alive(event.target) and guard hasPoison(event.by)]
         -> NextWitch assign { witch = event.next }
           / emit WitchActed(ctx.day, event.by, "poison", event.target)
       on SKIP -> NextWitch assign { witch = event.next }
@@ -132,9 +129,9 @@ machine Table {
     }
 
     state Talking {
-      on SPEAK | PASS | TIMEOUT [ruleset stale or not alive(event.by)] / emit CommandRejected
-      on SPEAK | PASS | TIMEOUT [ruleset outOfTurn] / emit CommandRejected
-      on SPEAK [ruleset invalidText] / emit CommandRejected
+      on SPEAK | PASS | TIMEOUT [stale(event.day, ctx.day) or not guard alive(event.by)] / emit CommandRejected
+      on SPEAK | PASS | TIMEOUT [not atSeat(event.by, ctx.mic)] / emit CommandRejected
+      on SPEAK [invalidText(event.text)] / emit CommandRejected
       on SPEAK -> Rotate assign { mic = event.next }
         / emit SpeechRecorded(ctx.day, event.by, "speak", event.text, event.next)
       on PASS -> Rotate assign { mic = event.next }
@@ -146,10 +143,10 @@ machine Table {
       match ctx.mic { null => Voting | _ => Talking }
     }
     state Voting {
-      on VOTE [ruleset stale or not alive(event.by)] / emit CommandRejected
-      on VOTE [ruleset invalidVote] / emit CommandRejected
-      on VOTE [ruleset pending] / emit VoteRecorded(ctx.day, event.by, event.target)
-      on VOTE [ruleset noExile] -> Resolve assign { fromNight = false }
+      on VOTE [stale(event.day, ctx.day) or not guard alive(event.by)] / emit CommandRejected
+      on VOTE [duplicate(event.tally) or invalidTarget(event.by, event.target, event.tally)] / emit CommandRejected
+      on VOTE [pending(event.tally)] / emit VoteRecorded(ctx.day, event.by, event.target)
+      on VOTE [noExile(event.tally)] -> Resolve assign { fromNight = false }
         / emit VoteRecorded(ctx.day, event.by, event.target), emit ExileSettled(ctx.day, null)
       on VOTE -> Resolve assign { fromNight = false }
         / emit VoteRecorded(ctx.day, event.by, event.target), emit ExileSettled(ctx.day, event.tally.leader)
@@ -165,8 +162,8 @@ machine Table {
       }
     }
     state Shooting {
-      on FIRE | HOLSTER [ruleset stale or not ruleset gunnerTurn] / emit CommandRejected
-      on FIRE [alive(event.target)] -> Resolve assign { gunner = null }
+      on FIRE | HOLSTER [stale(event.day, ctx.day) or not atSeat(event.by, ctx.gunner)] / emit CommandRejected
+      on FIRE [guard alive(event.target)] -> Resolve assign { gunner = null }
         / emit HunterShotSettled(ctx.day, event.by, event.target)
       on HOLSTER -> Resolve assign { gunner = null }
         / emit HunterShotSettled(ctx.day, event.by, null)

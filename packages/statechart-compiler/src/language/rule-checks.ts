@@ -1,3 +1,5 @@
+import { AstUtils } from "langium"
+import { checkPredicates } from "./predicates.js"
 import { unwrapRule } from "./numeric.js"
 import { rulesetReturnType } from "./ruleset-result.js"
 import { renderTypeExpr } from "./render-type.js"
@@ -5,6 +7,7 @@ import {
   isCallOrPathValue,
   isConstructorPattern,
   isLiteralValue,
+  isPredicateDecl,
   isRuleBinaryExpr,
   isRuleCompareOrMatch,
   isRuleUnaryNot,
@@ -94,6 +97,19 @@ export function createRuleChecks(values: ValueChecks) {
     } else if (isRuleUnaryNot(expr)) condition(expr.operand, scope)
     else {
       const subject = check(expr.subject, undefined, scope)
+      if (
+        !expr.pattern &&
+        !expr.compOp &&
+        subject &&
+        AstUtils.hasContainerOfType(expr, isPredicateDecl) &&
+        (!subject.length || subject.some((t) => t !== "true" && t !== "false" && t !== "boolean"))
+      ) {
+        accept(
+          "error",
+          "A predicate condition must be boolean. Compare explicitly or use a type test.",
+          { node: expr.subject, code: "predicate-boolean" },
+        )
+      }
       if (expr.right) {
         const right = check(expr.right, undefined, scope)
         if (expr.compOp && subject && right) {
@@ -113,6 +129,7 @@ export function createRuleChecks(values: ValueChecks) {
   }
 
   function checkRules(analysis: MachineAnalysis) {
+    checkPredicates(values, condition)
     const rules: Scope = new Map(runtime)
     rules.set("event", ruleEvent)
     rules.set("facts", facts.shared)

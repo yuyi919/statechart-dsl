@@ -19,7 +19,7 @@ machine Query {
   initial Run(1)
   state Run(minimum: number) {
     invoke load {
-      onDone [ready(event.output)] -> match event.output {
+      onDone [guard ready(event.output)] -> match event.output {
         | Result.Ok(n) where n >= input.minimum and (event.output is Result.Ok(inner) where inner == n)
           => Accepted(n) assign { last = n } / audit(n), show(event.output)
         | Result.Ok(n) => Run(n) reenter
@@ -47,7 +47,7 @@ test("invoke arms see the awaited success, state input and local bindings and ma
 })
 
 test.each([
-  ["onDone [ready(event.output)]", "onError", /onError.*onDone/],
+  ["onDone [guard ready(event.output)]", "onError", /onError.*onDone/],
   ["match event.output", "match event.output.value", /selector.*event.output/i],
   ["match event.output", "match ctx.last", /selector.*event.output/i],
   ["match event.output", "match load", /selector.*event.output/i],
@@ -76,8 +76,8 @@ test("a record binding stays local with no built-in ADTs or nominal errors", asy
   initial A
   state A {
     invoke load {
-      onDone [enabled] -> match event.output { { n } where n > 0 => B _ => B }
-      onDone [valid(n)] -> B / use(n)
+      onDone [guard enabled] -> match event.output { { n } where n > 0 => B _ => B }
+      onDone [guard valid(n)] -> B / use(n)
       onError -> B / use(n)
     }
   }
@@ -93,7 +93,7 @@ test("the pre-guard cannot read an arm binding even for a plain success type", a
     actors { load: Promise<{ n: number }> }
     guards { valid(value: number) }
     initial A
-    state A { invoke load { onDone [valid(n)] -> match event.output { { n } => B } } }
+    state A { invoke load { onDone [guard valid(n)] -> match event.output { { n } => B } } }
     final B
   }`
   expect(await errors(source)).toEqual([expect.stringMatching(/unavailable value 'n'/)])

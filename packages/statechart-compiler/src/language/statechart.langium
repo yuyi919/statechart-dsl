@@ -66,6 +66,7 @@ Machine:
             | sections+=Section
             | factsSections+=FactsSection
             | rulesets+=RulesetDecl
+            | predicates+=PredicateDecl
         )*
         InitialState?
         states+=RootState*
@@ -133,6 +134,9 @@ fragment ActionParams:
 
 TrailingRequires infers ActionDecl:
     name='requires';
+
+PredicateDecl:
+    'predicate' name=Identifier '(' params+=Param (',' params+=Param)* ')' '{' body=RuleExpr '}';
 
 GuardDecl:
     name=Identifier ('(' params+=Param (',' params+=Param)* ')')?;
@@ -412,7 +416,11 @@ GuardAndExpr infers Guard:
     GuardNotExpr ({infer GuardBinaryExpr.left=current} op='and' right=GuardNotExpr)*;
 
 GuardNotExpr infers Guard:
-    GuardUnaryNot | GuardGroup | GuardCall | RulesetGuard;
+    GuardUnaryNot | GuardGroup | GuardCall | RulesetGuard | PureGuardCall;
+
+// Resolve the complete call name after parsing. A bare path is never a guard.
+PureGuardCall:
+    path=QualifiedName '(' args+=ValueExpr (',' args+=ValueExpr)* ')';
 
 GuardGroup:
     '(' operand=Guard ')';
@@ -421,7 +429,7 @@ GuardUnaryNot:
     op=('!' | 'not') operand=GuardNotExpr;
 
 GuardCall:
-    guard=[GuardDecl:Identifier] ('(' args+=ValueExpr (',' args+=ValueExpr)* ')')?;
+    'guard' guard=[GuardDecl:Identifier] ('(' args+=ValueExpr (',' args+=ValueExpr)* ')')?;
 
 Literal:
     StringLiteral | NumberLiteral | BooleanLiteral;
@@ -444,7 +452,7 @@ Identifier returns string:
 ActionName returns string:
     ID | 'input' | 'output' | 'assign' | 'choice' | 'tags' | 'timeout' | 'history' | 'deep' | 'shallow' | 'reenter'
     | 'internalEvents' | 'emitted' | 'raise' | 'emit' | 'services' | 'fails' | LEGACY_FAILURE | 'delays' | 'error'
-    | 'strategy' | RuleStrategy;
+    | 'strategy' | 'guard' | 'predicate' | RuleStrategy;
 
 PathSegment returns string:
     Identifier | 'facts';

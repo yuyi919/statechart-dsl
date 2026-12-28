@@ -11,7 +11,7 @@
     },
     {
       "name": "keyword.control.statechart",
-      "match": "\\b(internalEvents|parallel|requires|services|strategy|actions|collect|context|emitted|history|initial|machine|newtype|onError|reenter|ruleset|shallow|timeout|actors|assign|choice|delays|events|guards|invoke|onDone|output|region|after|count|entry|error|facts|fails|false|final|first|input|match|raise|state|where|data|deep|emit|exit|null|tags|true|type|and|max|not|sum|is|on|or)\\b"
+      "match": "\\b(internalEvents|predicate|parallel|requires|services|strategy|actions|collect|context|emitted|history|initial|machine|newtype|onError|reenter|ruleset|shallow|timeout|actors|assign|choice|delays|events|guards|invoke|onDone|output|region|after|count|entry|error|facts|fails|false|final|first|guard|input|match|raise|state|where|data|deep|emit|exit|null|tags|true|type|and|max|not|sum|is|on|or)\\b"
     },
     {
       "name": "string.quoted.double.statechart",
@@ -748,6 +748,17 @@
             },
             "2": {
               "name": "variable.other.event.statechart"
+            }
+          }
+        },
+        {
+          "match": "\\b(guard|predicate)\\s+([A-Za-z_][A-Za-z_0-9]*)\\b",
+          "captures": {
+            "1": {
+              "name": "keyword.control.statechart"
+            },
+            "2": {
+              "name": "entity.name.function.statechart"
             }
           }
         },

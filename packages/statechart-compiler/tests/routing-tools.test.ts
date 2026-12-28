@@ -80,7 +80,7 @@ test("Mermaid retains invocation guards and nested conditions without copying co
     actors { load: Option<number> }
     initial A
     state A { invoke load {
-      onDone [ready] -> match event.output {
+      onDone [guard ready] -> match event.output {
         _ where not (event.output is Option.Some(n) where n /* hidden */ > 2) => B
         _ => C
       }
@@ -91,7 +91,7 @@ test("Mermaid retains invocation guards and nested conditions without copying co
   }`
   const { mermaid } = await compileStatechartSourceToMermaid(source)
   expect(mermaid).toContain(
-    "A --> B : onDone [ready] [event.output => _ where not (event.output is Option.Some(n) where n > 2)]",
+    "A --> B : onDone [guard ready] [event.output => _ where not (event.output is Option.Some(n) where n > 2)]",
   )
   expect(mermaid).not.toContain("hidden")
 })

@@ -11,8 +11,8 @@ const forms = ["Expanded", "Mixed", "Shared", "Combined"]
 function model(name: string) {
   const guards =
     name === "Mixed" || name === "Combined"
-      ? ["ruleset stale or not alive(event.by)"]
-      : ["ruleset stale", "not alive(event.by)"]
+      ? ["ruleset stale or not guard alive(event.by)"]
+      : ["ruleset stale", "not guard alive(event.by)"]
   const triggers = name === "Shared" || name === "Combined" ? [events.join(" | ")] : events
   const reject = triggers.flatMap((event) =>
     guards.map((guard) => `on ${event} [${guard}] / emit Rejected`),

@@ -1,6 +1,6 @@
 stateDiagram-v2
     [*] --> idle
-    idle --> awaitingApproval : SUBMIT [isHighValue]
+    idle --> awaitingApproval : SUBMIT [guard isHighValue]
     idle --> charging : SUBMIT
     awaitingApproval --> charging : APPROVE
     awaitingApproval --> cancelled : CANCEL
