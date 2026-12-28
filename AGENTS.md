@@ -2,7 +2,7 @@
 
 StateClause 是使用 Node 26 和 pnpm 12 的 TypeScript 状态图语言工作区。版本以 `.node-version` 和 `package.json` 为准。使用 `pnpm install --frozen-lockfile` 和项目本地 `pnpm exec vp`；下方 Vite+ 通用说明不覆盖本仓约定。
 
-即使没有编号，规划、修复或交接前也先按[任务工作流](.agents/skills/backlog-workflow/SKILL.md)查重。有编号先查看，复用匹配任务，开工后先记录实施与验证计划。问答和只读评审不改任务。交付前回读 `backlog task view TASK-N --plain`，核对生成文件的差异，报告实际编号、状态、验证结果与未完成项。CLI 失败时说明未同步项，未完成的任务保持开放。
+日常问答、查阅分析、临时讨论、单独跑测试或只读评审，若无需查询任务记录，跳过[任务工作流](.agents/skills/backlog-workflow/SKILL.md)。问答和只读评审不改记录。正式规划、修复或任务交接前即使无编号也先查重。有编号先查看，复用匹配任务，开工时记录实施与验证计划。交付前回读 `backlog task view TASK-N --plain`，核对生成物差异，报告编号、状态、实测与未完成项。CLI 失败时说明未同步项，未完成的任务保持开放。
 
 ## 记录放在哪里
 
@@ -28,7 +28,7 @@ StateClause 是使用 Node 26 和 pnpm 12 的 TypeScript 状态图语言工作�
 | 提议、评审或实施 `.sc` 语法、保留字、上下文词、类型或语义变更 | [dsl-syntax-evolution](.agents/skills/dsl-syntax-evolution/SKILL.md)，实施前先写[短提案](docs/adr/0000-template.md) |
 | Langium 工程、编译、LSP、`.sc` 示例或 AI 工具链 | [Skill 路由](.agents/skills/README.md) 和 [DSL 语法手册](docs/DSL-SYNTAX.md) |
 | Vite+、锁文件、任务编排、CI | [Vite+ Skill](.agents/skills/vite-plus-workflow/SKILL.md) 和 [任务图](docs/TASKS.md) |
-| 查找、分派或交接内部任务 | [Backlog.md Skill](.agents/skills/backlog-workflow/SKILL.md) |
+| 查询、创建、认领、分派、交接或核销内部任务 | [Backlog.md Skill](.agents/skills/backlog-workflow/SKILL.md) |
 | 分诊 GitHub Issue 或审查 PR | [外环检查规则](docs/REVIEW.md)，关联或新建 GitHub Issue 前取得维护者确认 |
 | 记录架构取舍 | [讨论记录](docs/discussions/README.md) 和相关 ADR |
 

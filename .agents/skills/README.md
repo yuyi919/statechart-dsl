@@ -4,7 +4,7 @@
 
 ## 通用工作流 · [yuyi919/workflow-skills](https://github.com/yuyi919/workflow-skills)
 
-- **草稿、任务与归档**使用 [backlog-workflow](backlog-workflow/SKILL.md)。只读查重可用 [inspect.mjs](backlog-workflow/scripts/inspect.mjs) 核对已有 Issue 引用。讨论与决策遵循[本仓记录分工](../../AGENTS.md#记录放在哪里)。
+- **查询或维护任务记录**时使用 [backlog-workflow](backlog-workflow/SKILL.md)，包括草稿、任务分派、状态变更与验收核销。只读查重可用 [inspect.mjs](backlog-workflow/scripts/inspect.mjs) 核对已有 Issue 引用。讨论与决策遵循[本仓记录分工](../../AGENTS.md#记录放在哪里)。
 - **探索多个方案**时使用 [brainstorming](brainstorming/SKILL.md)，先明确场景和验收条件。
 - **用户要求挑战已有方案**时使用 [grilling](grilling/SKILL.md)，先核实代码能回答的问题。
 - **划分领域概念**时使用 [domain-modeling](domain-modeling/SKILL.md)，例如区分规则贡献、聚合结果与推理事实。

@@ -1,6 +1,6 @@
 ---
 name: backlog-workflow
-description: "在已采用 Backlog.md 的项目中查重、分诊 GitHub Issue、登记范围外发现、区分实验草稿 Draft 与正式 Task、管理依赖、计划、决策、并行分派、跨端交接、验收与归档（triage, task tracking, handoff）。无编号也先查重。问答和只读评审仅查询。"
+description: "仅在采用 Backlog.md 的仓库中，需要查询或维护任务管理记录时使用。包括路线图与里程碑管理、Issue/Draft/Task 分诊与流转、任务建单与状态更新、基于任务的并行分派与交接、AC/DoD 核销，以及追溯 Backlog 中的历史任务与决策（Backlog.md, TASK-*, DRAFT-*）。仅执行代码修改、技术分析、文档查阅、测试验证、代码或 PR 评审、常规问答时跳过，除非用户或仓库规则明确要求关联或更新任务记录。"
 license: MIT
 ---
 
@@ -8,7 +8,7 @@ license: MIT
 
 ## 确认项目与命令
 
-- 先确认项目已采用 Backlog.md，未采用时跳过，不主动初始化或更改接入配置。
+- 先确认项目已采用 Backlog.md，且当前请求或仓库规则需要查询或维护任务记录。否则跳过，不运行 Backlog 命令，不主动初始化或更改接入配置。
 - 阅读仓库和目标目录适用的 `AGENTS.md`。按项目的分诊、评审与验收约定操作，例如从中链接的 `docs/REVIEW.md`。文档缺失时，从项目脚本、配置和 CI 确认实际做法。
 - 确认任务前缀、状态、负责人约定、自动提交和远程同步设置。下文 ID 和状态均为示例，使用 CLI 返回的实际值。
 - 在仓库根目录使用项目指定的 CLI，首次使用时读 `backlog instructions overview`。示例基于 1.57.4。若项目未指定版本且没有兼容命令，可将下文所有 `backlog` 替换为 `pnpm --silent dlx backlog.md@1.57.4`。

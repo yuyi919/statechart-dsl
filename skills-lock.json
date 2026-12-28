@@ -1,8 +1,8 @@
 {
   "skills": {
     "backlog-workflow": {
-      "commit": "cb88f0cefe3067e9c27fd1c2f06074b6e8f87c98",
-      "computedHash": "3185c18fa7bf180e0f110bdb3ce66b570577af282b4276c3c41e1b6e6f7f25a0",
+      "commit": "b70439b684f94c0a417327654d139c75e8521e64",
+      "computedHash": "e06cc7d9ccc5a8942b5a732eedd266518fcbb028edab6eb5e5e7b436d39a9cca",
       "installMode": "copy",
       "skillPath": "skills/backlog-workflow/SKILL.md",
       "source": "yuyi919/workflow-skills",

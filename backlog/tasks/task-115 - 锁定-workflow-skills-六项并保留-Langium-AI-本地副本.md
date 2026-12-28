@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-28T09:01:42Z'
-updated_date: '2026-12-28T09:09:48Z'
+updated_date: '2026-12-28T09:20:01Z'
 labels:
   - tooling
   - skills
@@ -42,6 +42,8 @@ ordinal: 117000
 - LAI 以 4f882ba 为基准。与上游逐文件比对，差异只有三个兼容入口、四处 langiumConfig 和从上游根复制的 MIT 许可。临时副本用 langium_config 两次报缺键却退出 0。仓内配置通过 schema，随后官方 CLI 0.5.2 将 validators 数组当路径，退出 1。核对输出，并用仓内 descriptor 测试逐项验证。等上游修正键名或采用自有 fork 再评估锁跟踪。
 - 对完整 task list --json 只读查重，登记前无匹配，登记后唯一命中 TASK-115。两次查重前后 Backlog 哈希分别一致，GitHub #8 内容、评论和状态未变。独立导出检出可发现 16 项，离线安装后 vp fmt 未改技能或锁。仓库无生效的提交钩子。AGENTS.md 内容未改，按门禁计 98 行。
 - pnpm run build:packages、pnpm run verify 通过（34 项任务，1332 个用例）。guides、skill 和 docs-drift 26 项，descriptor、coverage 和 eval-harness 39 项均通过。离线 coverage 样例 19/19，语法规则 118 项覆盖 100%，参考评测 5/5。
+
+后续同步（TASK-116 完成后）。维护者要求跟进 workflow-skills README 的触发边界。PR #3 已合入默认分支，先在独立克隆中比较，按名称和来源只更新 backlog-workflow 至 b70439b。其余五项的锁记录不变，未安装新的可选技能。六项 check 均为最新，空目录冻结还原与上游一致。首轮保持原样的 AGENTS.md 本次仅调整第 5、31 行，仍为 98 行。正式规划、修复、交接与任务验收要求保留，日常查阅、分析、临时讨论、单独测试和只读评审无需启动任务流程。两个工具托管区块、暂缓规则与 Issue 确认要求未变。
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
