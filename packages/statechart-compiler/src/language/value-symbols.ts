@@ -39,7 +39,6 @@ import {
   isRuleCompareOrMatch,
   isStateNode,
   isStringLiteral,
-  type CallOrPathValue,
   type ChoiceState,
   type ConstructorPattern,
   type Invoke,
@@ -73,19 +72,16 @@ type Binding = ConstructorPattern | RecordPatternField
 function* precedingChecks(
   condition: RuleExpr | undefined,
   read: AstNode,
+  includeGuards = false,
 ): Iterable<RuleCompareOrMatch> {
   if (!condition) return
   const expr = unwrapRule(condition)
   if (isRuleBinaryExpr(expr) && expr.op === "and") {
-    yield* precedingChecks(expr.left, read)
-    yield* precedingChecks(expr.right, read)
-  } else if (
-    isRuleCompareOrMatch(expr) &&
-    expr.$cstNode &&
-    read.$cstNode &&
-    expr.$cstNode.end <= read.$cstNode.offset
-  ) {
-    yield expr
+    yield* precedingChecks(expr.left, read, includeGuards)
+    yield* precedingChecks(expr.right, read, includeGuards)
+  } else if (isRuleCompareOrMatch(expr)) {
+    if (includeGuards && expr.whereClause) yield* precedingChecks(expr.whereClause, read, true)
+    if (expr.$cstNode && read.$cstNode && expr.$cstNode.end <= read.$cstNode.offset) yield expr
   }
 }
 
@@ -263,7 +259,7 @@ export class ValueSymbols {
       if (owner?.domain?.wrapper) return optionalEventType(events)
       const arm = AstUtils.getContainerOfType(node, isRuleArm)
       const condition = arm?.condition ?? AstUtils.getContainerOfType(node, isFactDecl)?.expr
-      for (const { subject, compOp, right } of precedingChecks(condition, node)) {
+      for (const { subject, compOp, right } of precedingChecks(condition, node, true)) {
         if (compOp !== "==") continue
         const [path, literal] = isLiteralValue(subject) ? [right, subject] : [subject, right]
         if (
@@ -381,7 +377,7 @@ export class ValueSymbols {
     return param ? this.types.resolve(param.type) : []
   }
 
-  captured(binding: Binding, read: CallOrPathValue): ValueType {
+  captured(binding: Binding, read: AstNode): ValueType {
     let source = isRecordPatternField(binding) ? this.recordField(binding) : this.subject(binding)
     // Only completed conjuncts of this binder's own guard can select an
     // individual ADT variant. Do not leak a proof from another arm or shadow.

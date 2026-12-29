@@ -33,6 +33,17 @@ import {
   type StateNode,
 } from "./generated/ast.js"
 
+export function inputEvents(machine: Machine) {
+  return machine.sections
+    .filter((s) => isEventsSection(s) || isInternalEventsSection(s))
+    .flatMap((section) => section.events)
+}
+
+export function eventTargets(machine: Machine, kind: "raise" | "emit") {
+  const section = kind === "raise" ? isInternalEventsSection : isEmittedSection
+  return machine.sections.flatMap((s) => (section(s) ? s.events : []))
+}
+
 export class StatechartScopeProvider extends DefaultScopeProvider {
   override getScope(context: ReferenceInfo): Scope {
     const container = context.container
@@ -48,19 +59,11 @@ export class StatechartScopeProvider extends DefaultScopeProvider {
       property === "event" ||
       property === "additionalEvents"
     ) {
-      const events = machine.sections
-        .filter((s) => isEventsSection(s) || isInternalEventsSection(s))
-        .flatMap((section) => section.events)
-      return this.createScopeForNodes(events)
+      return this.createScopeForNodes(inputEvents(machine))
     }
 
     if (isActionCall(container) && property === "action") {
-      if (container.kind) {
-        const section = container.kind === "raise" ? isInternalEventsSection : isEmittedSection
-        return this.createScopeForNodes(
-          machine.sections.flatMap((s) => (section(s) ? s.events : [])),
-        )
-      }
+      if (container.kind) return this.createScopeForNodes(eventTargets(machine, container.kind))
       const actions = machine.sections
         .filter(isActionsSection)
         .flatMap((section) => section.actions)

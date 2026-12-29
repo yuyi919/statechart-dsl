@@ -37,6 +37,7 @@ import {
   isRulesetGuard,
   isStateNode,
   isTopLevelDecl,
+  type ActionCall,
   type CallOrPathValue,
   type ChoiceState,
   type InvokeBranch,
@@ -258,7 +259,7 @@ export function fieldNames(type: ValueType, types: SymbolTypes): string[] {
 }
 
 export function members(
-  node: CallOrPathValue | ChoiceState,
+  node: ActionCall | CallOrPathValue | ChoiceState,
   root: string,
   steps: string[],
   machine: Machine,

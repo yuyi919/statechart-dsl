@@ -365,3 +365,159 @@ test("optional arms and conditional slots never suggest illegal keywords", async
     (await propose("ruleset r(event: Option<GO>) strategy count { Some(_) | ^ }")).labels,
   ).toEqual(["None"])
 })
+
+test("on and event domains exclude already listed events on either side of the edit", async () => {
+  for (const site of [
+    "state A {on GO | ^ | BACK -> A}",
+    "state A {on ^ | GO | BACK -> A}",
+    "ruleset r(event: GO | ^ | BACK) { _=>1 }",
+    "ruleset r(event: ^ | GO | BACK) { _=>1 }",
+    "facts(event: GO | ^ | BACK) { x=true }",
+    "facts(event: Option<GO | ^ | BACK>) { x=true }",
+  ]) {
+    const { labels, marked, apply } = await propose(site)
+    expect(labels, site).toEqual(["TICK"])
+    expect(apply("TICK")).toBe(marked.replace("^", "TICK"))
+  }
+  const part = await propose("state A { on GO | T^wrong | BACK -> A }")
+  expect(part.labels).toEqual(["TICK"])
+  expect(part.apply("TICK")).toBe(part.marked.replace("T^wrong", "TICK"))
+  expect((await propose("state A {on ^ -> A}")).labels).toEqual(["BACK", "GO", "TICK"])
+  expect((await propose("ruleset r(event: Option<^>) { }")).labels).toEqual(["BACK", "GO", "TICK"])
+  expect((await propose("facts(event: ^){x=true}")).labels).toEqual([
+    "BACK",
+    "GO",
+    "Option",
+    "TICK",
+  ])
+  const option = "events { Option } "
+  expect((await propose(option + "facts(event: ^){x=true}")).labels).toEqual([
+    "BACK",
+    "GO",
+    "Option",
+    "Option<…>",
+    "TICK",
+  ])
+  expect((await propose(option + "ruleset r(event: Option<^>) { }")).labels).toEqual([
+    "BACK",
+    "GO",
+    "Option",
+    "TICK",
+  ])
+})
+
+const actionHeader = `machine Sender {
+  events { GO STOP }
+  internalEvents { TICK TickAgain }
+  emitted { PAID REFUSED }
+  actions { raise emit log(n: number) TICK PAID }
+  initial A
+`
+test("raise and emit select disjoint event namespaces, including after recovery and comments", async () => {
+  const ask = (site: string) => propose("state A { " + site + " }", {}, actionHeader)
+  for (const site of [
+    "on GO / raise ^",
+    "entry raise /* internal */ ^",
+    "exit raise T^",
+    "on GO / log(1), raise ^\n on STOP -> A",
+  ]) {
+    const { labels, marked, apply } = await ask(site)
+    expect(labels, site).toEqual(["TICK", "TickAgain"])
+    expect(apply("TICK")).toBe(marked.replace(/T?\^/, "TICK"))
+  }
+  for (const site of [
+    "on GO / emit ^",
+    "entry emit ^",
+    "exit emit /* recipient */ ^",
+    "on GO / log(1), emit ^",
+  ]) {
+    const { labels, marked, apply } = await ask(site)
+    expect(labels, site).toEqual(["PAID", "REFUSED"])
+    expect(apply("PAID")).toBe(marked.replace("^", "PAID"))
+  }
+  const partial = await ask("on GO / emit RE^typo")
+  expect(partial.labels).toEqual(["REFUSED"])
+  expect(partial.apply("REFUSED")).toBe(partial.marked.replace("RE^typo", "REFUSED"))
+  for (const site of [
+    "on GO / raise TICK ^",
+    "on GO / log(1) ^",
+    "on GO / raise\n ^",
+    "on GO / emit\n ^",
+  ]) {
+    const { labels } = await ask(site)
+    expect(labels, site).toContain("on")
+    expect(labels, site).not.toContain("TICK")
+    expect(labels, site).not.toContain("PAID")
+  }
+})
+test("no-argument host actions and event verbs are unambiguous edits and link to different declarations", async () => {
+  const query = await propose("state A { on GO / ^ }", {}, actionHeader)
+  expect(query.labels).toEqual([
+    "PAID",
+    "TICK",
+    "emit",
+    "emit PAID",
+    "emit REFUSED",
+    "log",
+    "raise",
+    "raise TICK",
+    "raise TickAgain",
+  ])
+  for (const [label, kind, name] of [
+    ["raise TICK", "raise", "TICK"],
+    ["emit PAID", "emit", "PAID"],
+    ["raise", "", "raise"],
+    ["emit", "", "emit"],
+    ["TICK", "", "TICK"],
+    ["PAID", "", "PAID"],
+  ] as const) {
+    const text = query.apply(label)
+    expect(text).toBe(query.marked.replace("^", label))
+    const doc = await parse(text, {
+      validation: true,
+      documentUri: "file:///dispatch-" + ++serial + "/sender.sc",
+    })
+    expect(doc.diagnostics?.filter((d) => d.severity === 1).map((d) => d.message)).toEqual([])
+    const first = doc.parseResult.value.machines[0]!.states[0]!
+    assert(first.$type === "CompoundState")
+    const edge = first.transitions[0]!
+    assert(edge.$type === "EventTransition" && edge.body.$type === "DirectTransitionBody")
+    const action = edge.body.actions[0]!
+    expect(action.kind ?? "").toBe(kind)
+    expect(action.action.ref?.$type).toBe(kind ? "EventDecl" : "ActionDecl")
+    expect(action.action.ref?.name).toBe(name)
+  }
+})
+
+test("incomplete dispatch arguments retain their enclosing transition and local pattern bindings", async () => {
+  for (const site of [
+    "state A { on GO / raise SEND(event.box.destination.^) }",
+    "state A { on GO / raise SEND(event.box.destination.^",
+    "state A { on GO / emit Sent(event.id, ctx.order.destination. /* slot */ ^) }",
+    "state A(p: Box) { on GO -> match route { Stage.Waiting => B / emit Sent(1, input.p.destination.^) } }",
+    "state A { on GO -> match route { Stage.Accepted(v) => B / emit Sent(1, v.destination.^) } }",
+    "state A { invoke load { onDone -> match event.output { Result.Ok(Stage.Accepted(v)) => B / emit Sent(1, v.destination.^) } } }",
+  ]) {
+    const { labels, marked, apply } = await propose(
+      "internalEvents { SEND(x:unknown) } emitted { Sent(id:number,x:unknown) } " + site,
+    )
+    expect(labels, site).toEqual(["city", "note", "zip"])
+    expect(apply("city")).toBe(marked.replace("^", "city"))
+  }
+  expect((await propose("state A {on GO / raise TICK(event.nope.^) }")).labels).toEqual([])
+})
+
+test("a positive event tag in a pattern guard can prove later event reads on the same rule arm", async () => {
+  const arm = (body: string) =>
+    propose(
+      "ruleset check(event: GO | BACK) { ctx.phase is Stage.Accepted(p) if " + body + " _ => 0 }",
+    )
+  expect((await arm('event.type == "GO" => event.^')).labels).toEqual(["a", "box", "id", "type"])
+  expect((await arm('event.type == "GO" and event.a.^ => 1')).labels).toEqual([
+    "city",
+    "note",
+    "zip",
+  ])
+  expect((await arm('event.type == "GO" or event.^ => 1')).labels).toEqual(["box", "id", "type"])
+  expect((await arm('not (event.type == "GO") => event.^')).labels).toEqual(["box", "id", "type"])
+})

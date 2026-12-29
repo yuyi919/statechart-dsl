@@ -42,6 +42,7 @@ import {
   isRulesetDecl,
   isRulesetGuard,
 } from "./generated/ast.js"
+import { dispatchTarget, domainStart, verbItems } from "./completion-events.js"
 import { nameCompletions } from "./completion-names.js"
 import { canMatch, completionTypes, visibleRoots } from "./completion-values.js"
 import { collectPatternBindings, isConditionDeclaration } from "./module-symbols.js"
@@ -65,15 +66,28 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
     const offset = document.textDocument.offsetAt(position)
     const leaf = cst && CstUtils.findLeafNodeAtOffset(cst, offset - 1)
     if (leaf?.hidden && (offset < leaf.end || leaf.tokenType.name === "SL_COMMENT")) return
+    const snippets = !!this.clientCapabilities?.completionItem?.snippetSupport
     for (const context of super.buildContexts(document, position)) {
       const id = context.features.find(
         ({ feature }) => GrammarAST.isRuleCall(feature) && feature.rule.ref?.name === "ID",
       )
+      const first = context.features[0]
+      if (!first) continue
+      const targets = dispatchTarget(context, this.lexer, snippets)
+      if (targets) {
+        yield { ...context, features: [first], replaceSegment: true, suggestions: targets }
+        return
+      }
       const rule = AstUtils.getContainerOfType(context.node, isRulesetDecl)
       // The first slot after 'event:' is never a business type. Recovery
       // can also offer TypeExpr until the closing parenthesis is present.
       if (context.features.some((f) => f.type === EventDomain.$type && f.property === "wrapper")) {
-        yield { ...context, features: context.features.filter((f) => f.type === EventDomain.$type) }
+        yield {
+          ...context,
+          features: [first],
+          replaceSegment: true,
+          suggestions: domainStart(context, this.lexer, snippets),
+        }
         return
       }
       if (rule?.strategy === "count") {
@@ -93,20 +107,22 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
           continue
         }
       }
-      const feature = id ?? context.features[0]
-      if (feature && (id || isRecordPattern(context.node) || isRecordPatternField(context.node))) {
-        const names = nameCompletions(
-          context,
-          id,
-          this.services,
-          !!this.clientCapabilities?.completionItem?.snippetSupport,
-        )
+      if (id || isRecordPattern(context.node) || isRecordPatternField(context.node)) {
+        const names = nameCompletions(context, id, this.services, snippets)
         if (names) {
-          yield { ...context, ...names, features: [feature] }
+          yield { ...context, ...names, features: [id ?? first] }
           return
         }
       }
-      yield context
+      if (
+        context.features.some(
+          (f) =>
+            GrammarAST.isCrossReference(f.feature) &&
+            ["event", "additionalEvents", "events", "action"].includes(f.property ?? ""),
+        )
+      ) {
+        yield { ...context, replaceSegment: true }
+      } else yield context
     }
   }
 
@@ -237,7 +253,11 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
     if (isEventTransition(info.container) || isEventDomain(info.container)) {
       const used = new Set(
         (isEventDomain(info.container) ? info.container.events : eventReferences(info.container))
-          .filter((ref) => ref.$refNode && ref.$refNode.end <= context.tokenOffset)
+          .filter(
+            (ref) =>
+              ref.$refNode &&
+              (ref.$refNode.end <= context.tokenOffset || ref.$refNode.offset > context.offset),
+          )
           .map((ref) => ref.$refText),
       )
       return candidates.filter(({ name }) => !used.has(name))
@@ -303,6 +323,18 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
     keyword: GrammarAST.Keyword,
     accept: CompletionAcceptor,
   ) {
+    if (
+      (keyword.value === "raise" || keyword.value === "emit") &&
+      AstUtils.getContainerOfType(keyword, GrammarAST.isParserRule)?.name === "ActionCall"
+    ) {
+      for (const item of verbItems(
+        context,
+        keyword.value,
+        !!this.clientCapabilities?.completionItem?.snippetSupport,
+      ))
+        accept(context, item)
+      return
+    }
     // The grammar accepts both invocation triggers for targeted diagnostics.
     const branch = context.node
     if (isInvokeBranch(branch)) {

@@ -5,6 +5,7 @@ import { variants } from "./builtin-adt.js"
 import { builtinPredicates } from "./builtin-predicates.js"
 import { hostGuard } from "./predicates.js"
 import { builtinTypeArity } from "./value-types.js"
+import { dispatchPath } from "./completion-events.js"
 import { choiceSelectors } from "./completion-rules.js"
 import { constructorItems, patternCompletions } from "./completion-patterns.js"
 import {
@@ -95,6 +96,19 @@ export function nameCompletions(
   const machine = AstUtils.getContainerOfType(ctx.node, isMachine)
   const lookup = () => moduleNames(ctx.document, documents)
   if (machine) {
+    const recovered = dispatchPath(ctx, services)
+    if (recovered) {
+      const { call, root, steps } = recovered
+      return {
+        tokenOffset: ctx.offset,
+        tokenEndOffset: ctx.offset,
+        ...suggestions(
+          members(call, root, steps, machine, documents) ?? [],
+          CompletionItemKind.Field,
+          root,
+        ),
+      }
+    }
     const path = dotted(ctx, machine, documents)
     const call = AstUtils.getContainerOfType(ctx.node, isPureGuardCall)
     const builtin = call && builtinPredicates.get(call.path)
