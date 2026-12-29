@@ -110,6 +110,7 @@ export class StatechartSemanticTokenProvider extends AbstractSemanticTokenProvid
         mark(segments(ref)[0], T.interface)
 
     switch (node.$type) {
+      case "RuleArm":
       case "RuleCompareOrMatch":
       case "MatchArm":
       case "ChoiceArm":
@@ -157,6 +158,7 @@ export class StatechartSemanticTokenProvider extends AbstractSemanticTokenProvid
       case "ServiceDecl":
         return name(T.interface)
       case "EventDomain":
+        if (node.wrapper) mark(tokens(node, "wrapper")[0], T.type, M.defaultLibrary)
         return mark(segments(GrammarUtils.findNodeForKeyword(node.$cstNode, "event"))[0], T.keyword)
       case "EventDecl":
         return name(T.event)
@@ -190,6 +192,11 @@ export class StatechartSemanticTokenProvider extends AbstractSemanticTokenProvid
         if (node.pattern) return mark(tokens(node, "name")[0], T.property, M.readonly)
         return name(T.variable, M.readonly)
       case "ConstructorPattern":
+        if (node.$container.$type === "RuleArm") {
+          const head = tokens(node, "name")[0]
+          if (node.name === "Some") return mark(head, T.type, M.defaultLibrary)
+          if (node.name === "None") return mark(head, T.enumMember, M.defaultLibrary, M.readonly)
+        }
         if (bindingName(node)) return name(T.variable, M.readonly)
         return this.constructorTokens(tokens(node, "name"), node.name, T.type, accept)
       case "PureGuardCall": {

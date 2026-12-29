@@ -869,3 +869,44 @@ test("domain links, typed field uses and event renames respect the local event n
  }`,
   })
 })
+test("optional event arm names never capture a predicate or the outer event, and fields follow the domain", async () => {
+  await check(
+    {
+      main: `machine M {
+    events { A(n:number) }
+    predicate «Some»(x:number) { x > 0 }
+    ruleset ordinary { «Some»(1) => true | _ => false }
+    ruleset r(event: Option<A>) {
+      Some(n) if «Some»(n.n) => n.n
+      | Some(_) => 1 | None => 0
+    }
+  }`,
+    },
+    "positive",
+  )
+  await check(
+    {
+      main: `machine M {
+    events { A(n:number) }
+    ruleset r(event: Option<A>) {
+      Some(«event») if «event».n > 0 => «event».n
+      | Some(event) => event.n | None => 0
+    }
+  }`,
+    },
+    "bid",
+  )
+  await check(
+    {
+      main: `machine M {
+    events { A(«qty»:number) B(qty:string) }
+    facts(event: Option<A>) { hit = event is Option.Some(e) if e.«qty» > 0 }
+    ruleset r(event: Option<A>) {
+      Some({«qty»}) if facts.hit => «qty»
+      | Some(e) => e.«qty» | None => 0
+    }
+  }`,
+    },
+    "amount",
+  )
+})

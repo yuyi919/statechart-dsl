@@ -11,7 +11,7 @@
     },
     {
       "name": "keyword.control.statechart",
-      "match": "\\b(internalEvents|predicate|parallel|requires|services|strategy|actions|collect|context|emitted|history|initial|machine|newtype|onError|reenter|ruleset|shallow|timeout|actors|assign|choice|delays|events|guards|invoke|onDone|output|region|after|count|entry|error|event|facts|fails|false|final|first|guard|input|match|raise|state|where|data|deep|emit|exit|null|tags|true|type|and|max|not|sum|if|is|on|or)\\b"
+      "match": "\\b(internalEvents|predicate|parallel|requires|services|strategy|actions|collect|context|emitted|history|initial|machine|newtype|onError|reenter|ruleset|shallow|timeout|actors|assign|choice|delays|events|guards|invoke|onDone|Option|output|region|after|count|entry|error|event|facts|fails|false|final|first|guard|input|match|raise|state|where|data|deep|emit|exit|null|tags|true|type|and|max|not|sum|if|is|on|or)\\b"
     },
     {
       "name": "string.quoted.double.statechart",
@@ -423,6 +423,10 @@
                           "include": "#comments"
                         },
                         {
+                          "name": "entity.name.type.statechart",
+                          "match": "\\bOption(?=\\s*<)"
+                        },
+                        {
                           "name": "variable.other.event.statechart",
                           "match": "[A-Za-z_][A-Za-z_0-9]*"
                         }
@@ -440,6 +444,113 @@
                           "include": "#nested"
                         }
                       ]
+                    }
+                  ]
+                },
+                {
+                  "begin": "\\b(ruleset)\\s+([A-Za-z_][A-Za-z_0-9]*)(?=\\s*\\(\\s*event\\s*:\\s*Option\\s*<)",
+                  "beginCaptures": {
+                    "1": {
+                      "name": "keyword.control.statechart"
+                    },
+                    "2": {
+                      "name": "entity.name.function.statechart"
+                    }
+                  },
+                  "end": "\\}|(?=\\bmachine\\b)",
+                  "patterns": [
+                    {
+                      "include": "#comments"
+                    },
+                    {
+                      "begin": "(?=\\(\\s*event\\s*:)",
+                      "end": "(?<=\\))|(?=\\b(?:machine|data|newtype|type)\\b)",
+                      "patterns": [
+                        {
+                          "include": "#comments"
+                        },
+                        {
+                          "begin": "\\(\\s*(event)\\s*:",
+                          "beginCaptures": {
+                            "1": {
+                              "name": "keyword.control.statechart"
+                            }
+                          },
+                          "end": "\\)|(?=[{},])",
+                          "patterns": [
+                            {
+                              "include": "#comments"
+                            },
+                            {
+                              "name": "entity.name.type.statechart",
+                              "match": "\\bOption(?=\\s*<)"
+                            },
+                            {
+                              "name": "variable.other.event.statechart",
+                              "match": "[A-Za-z_][A-Za-z_0-9]*"
+                            }
+                          ]
+                        },
+                        {
+                          "name": "variable.parameter.statechart",
+                          "match": "\\b[A-Za-z_][A-Za-z_0-9]*(?=\\s*\\??\\s*:)"
+                        },
+                        {
+                          "include": "#nested"
+                        }
+                      ]
+                    },
+                    {
+                      "begin": "\\{",
+                      "end": "(?=\\})|(?=\\b(?:machine|data|newtype|type)\\b)",
+                      "patterns": [
+                        {
+                          "begin": "(?:^|(?<=[{|]))\\s*(Some)\\s*\\(",
+                          "beginCaptures": {
+                            "1": {
+                              "name": "entity.name.type.variant.statechart"
+                            }
+                          },
+                          "end": "\\)|(?=\\b(?:machine|data|newtype|type)\\b)",
+                          "patterns": [
+                            {
+                              "match": "\\b([A-Za-z_][A-Za-z_0-9]*)\\s*:(?:\\s*(string|number|boolean)\\b)?",
+                              "captures": {
+                                "1": {
+                                  "name": "variable.other.constant.ts.statechart"
+                                },
+                                "2": {
+                                  "name": "entity.name.type.statechart"
+                                }
+                              }
+                            },
+                            {
+                              "include": "#pattern"
+                            },
+                            {
+                              "name": "variable.other.constant.ts.statechart",
+                              "match": "\\b(?!true\\b|false\\b|null\\b|_\\b)[A-Za-z_][A-Za-z_0-9]*\\b"
+                            },
+                            {
+                              "include": "$self"
+                            }
+                          ]
+                        },
+                        {
+                          "match": "(?:^|(?<=[{|]))\\s*(None)\\b",
+                          "captures": {
+                            "1": {
+                              "name": "variable.other.constant.ts.statechart"
+                            }
+                          }
+                        },
+                        {
+                          "include": "#nested"
+                        }
+                      ]
+                    },
+                    {
+                      "include": "#nested"
                     }
                   ]
                 },
@@ -469,6 +580,10 @@
                       "patterns": [
                         {
                           "include": "#comments"
+                        },
+                        {
+                          "name": "entity.name.type.statechart",
+                          "match": "\\bOption(?=\\s*<)"
                         },
                         {
                           "name": "variable.other.event.statechart",

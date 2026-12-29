@@ -48,6 +48,22 @@ const ruleset = (body: string) =>
   `machine M { context { n: number = 1 } ruleset r -> number { ${body} _ => 0 } }`
 
 test.each([
+  ["Some(_) => 1", "None => 0"],
+  ["None => 0", "Some({x}) if x > 0 => x | Some(_) => -1"],
+])("a missing optional-event separator before %s / %s keeps the pattern intact", async (a, b) => {
+  const source = `machine M { events { A(x:number) } ruleset r(event: Option<A>) { ${a} ${b} } }`
+  const { doc, fixes } = await open(source)
+  const diagnostic = issue(doc, separator)
+  expect(diagnostic.message).toContain("Some")
+  expect(diagnostic.message).not.toContain("'_'")
+  const actions = await fixes(diagnostic)
+  expect(actions).toHaveLength(1)
+  const fixed = apply(doc, actions[0]!)
+  expect(fixed).toBe(source.replace(b, "| " + b))
+  expect((await open(fixed)).doc.diagnostics).toEqual([])
+})
+
+test.each([
   ruleset("ctx.n is number /* where */ where ctx.n > 0 => 42"),
   `machine M {
      context { s: string | null = "where" }

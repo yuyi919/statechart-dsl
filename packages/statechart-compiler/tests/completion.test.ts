@@ -324,3 +324,23 @@ test("advertises the dot trigger and keeps insert/replace edits inside the membe
     )
   }
 })
+test("optional event slots offer only event names, arm heads and visible fields", async () => {
+  expect(await complete("ruleset r(event: ^) { }")).toEqual(["GO", "NEXT", "Option", "STOP"])
+  expect(await complete("ruleset r(event: Option<GO | ^>) { }")).toEqual(["NEXT", "STOP"])
+  const r = (arms: string) => `ruleset r(event: Option<GO | NEXT>) { ${arms} }`
+  expect(await complete(r("^"))).toEqual(["None", "Some"])
+  expect(await complete(r("None => true | ^"))).toEqual(["Some"])
+  expect(await complete(r("So^"))).toEqual(["Some"])
+  expect(await complete(r("Some(payload) if ^ => true"))).toContain("payload")
+  expect(await complete(r("Some(payload) => ^"))).toContain("payload")
+  expect(await complete(r("Some(payload) => payload.^"))).toEqual(["id", "type"])
+  expect(await complete(r("Some(event) if event.^ => true"))).toEqual(["id", "type"])
+  expect(await complete(r("Some(_) => event.^"))).toEqual(["_adt", "_tag"])
+  const blocks = "facts(event: GO | NEXT) { raw = 1 } facts(event: Option<GO | NEXT>) { opt = 1 } "
+  expect(await complete(blocks + r("Some(_) => facts.^"))).toEqual(["high", "opt", "ready"])
+  expect(await complete(blocks + "ruleset r(event: GO) { _ => facts.^ }")).toEqual([
+    "high",
+    "raw",
+    "ready",
+  ])
+})

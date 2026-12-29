@@ -361,3 +361,14 @@ test("ruleset input references support scoped renames without capturing a root o
   for (const newName of ["ctx", "input", "event"])
     expect(await Statechart.lsp.RenameProvider!.rename(doc, { ...params, newName })).toBeUndefined()
 })
+test("guard and match completion insert an explicit optional input for the trigger", async () => {
+  const extra = "ruleset present(event: Option<GO>) { Some(_) => true | None => false }"
+  for (const site of ["on GO [ruleset pre^] -> B", "on GO -> match pre^ { _ => B }"])
+    expect(await complete(site, extra, { present: "present(Option.Some(event))" })).toEqual([
+      "present",
+    ])
+  expect(
+    await complete("after 2ms [ruleset pre^] -> B", extra, { present: "present(Option.None)" }),
+  ).toEqual(["present"])
+  expect(await complete("on RETRY [ruleset pre^] -> B", extra)).not.toContain("present")
+})

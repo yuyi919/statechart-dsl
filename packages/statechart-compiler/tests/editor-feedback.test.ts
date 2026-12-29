@@ -570,3 +570,32 @@ machine M {
   )
   await hover("^policy.min", "policy", "policy: Policy")
 })
+test("optional event heads and bindings have separate semantic tokens, hover and scopes", async () => {
+  const { hover, highlight } = await open(`machine Offers {
+    events { BID(amount:number) }
+    predicate Some(n:number) { n > 0 }
+    ruleset old { Some(1) => true | _ => false }
+    ruleset pick(event: Option<BID>) {
+      Some(event) if event.amount > 0 => event.amount
+      | Some(_) => -1
+      | None => 0
+    }
+    initial A
+    state A { on BID -> match pick(Option.Some(event)) { _ => A } }
+  }`)
+  const { has } = await highlight()
+  has("event: ^Option<BID>", "Option", "type", "defaultLibrary")
+  has("Option<^BID>", "BID", "event")
+  has("^Some(1)", "Some", "function")
+  has("^Some(event) if", "Some", "type", "defaultLibrary")
+  has("Some(^event) if", "event", "variable", "declaration", "readonly")
+  has("if ^event.amount", "event", "variable", "readonly")
+  has("Some(event) ^if", "if", "keyword")
+  has("| ^None =>", "None", "enumMember", "defaultLibrary", "readonly")
+  await hover("event: ^Option", "Option", "event: Option<BID>")
+  await hover("^Some(event) if", "Some", "Some(pattern)")
+  await hover("| ^None =>", "None", "Option.None")
+  await hover("if ^event.amount", "event", "binding event")
+  await hover("if event.^amount", "amount", "amount: number")
+  await hover("match ^pick", "pick", "pick(event: Option<BID>)")
+})

@@ -58,7 +58,7 @@ async function run() {
   const uri = file(reloaded ? "独立 目录" : "checkout", "probe.sc")
   const source = `error Declined
 machine Probe {
-  events { GO }
+  events { GO UPDATE(n: number) }
   context { xx: number = 1 }
   predicate positive(n: number) { n > 0 }
   guards { enabled { ctx.xx > 0 } within(cap: number) { ctx.xx <= cap } }
@@ -70,6 +70,11 @@ machine Probe {
     _ => 0
   }
   ruleset allowed(event: GO, limit: number) { ctx.xx <= limit => true _ => false }
+  ruleset present(event: Option<UPDATE>) {
+    Some(event) if event.n > 0 => true
+    | Some(_) => false
+    | None => false
+  }
   initial A
   state A { on GO [positive(ctx.xx) and toBe(ctx.xx, 1) and guard enabled and guard within(2) and ruleset allowed(event, 3)] -> B }
   final B
@@ -100,6 +105,9 @@ machine Probe {
   assert.ok(
     tokens.some((t) => t.c === "enabled" && t.t.includes("entity.name.function.statechart")),
   )
+  assert.ok(
+    tokens.some((t) => t.c === "Some" && t.t.includes("entity.name.type.variant.statechart")),
+  )
   for (const operator of ["+", "-", "*", "/"]) {
     assert.ok(tokens.some((t) => t.c === operator && t.t.includes("keyword.operator.statechart")))
   }
@@ -115,6 +123,12 @@ machine Probe {
     ["guard ^within(2)", "function"],
     ["ctx.xx <= ^cap", "parameter"],
     ["event: ^GO, limit", "event"],
+    ["event: ^Option<UPDATE>", "type", "defaultLibrary"],
+    ["Option<^UPDATE>", "event"],
+    ["^Some(event) if", "type", "defaultLibrary"],
+    ["Some(^event) if", "variable", "declaration", "readonly"],
+    ["if ^event.n", "variable", "readonly"],
+    ["| ^None =>", "enumMember", "defaultLibrary", "readonly"],
     ["GO, ^limit: number", "parameter", "declaration"],
     ["ctx.xx <= ^limit", "parameter"],
     ["number ^if ctx.xx", "keyword"],
@@ -149,6 +163,14 @@ machine Probe {
   )
   assert.equal(doc.getText(separator.range), "false")
   report.fixes.push(await applyQuickFix(doc, separator))
+  const absent = at(doc, "| ^None =>")
+  assert.ok(await editor.edit((edit) => edit.replace(absent.range, "_")))
+  await until(
+    () => errors(uri).some((d) => d.code === "optional-event-pattern"),
+    "no silent absence",
+  )
+  assert.ok(await editor.edit((edit) => edit.replace(at(doc, "| ^_ => false").range, "None")))
+  await until(() => !errors(uri).length, "explicit absence restored")
   const rhs = at(doc, "ctx.xx == ^0")
   assert.ok(await editor.edit((edit) => edit.replace(rhs.range, "ctx")))
   const conflict = await until(
@@ -191,6 +213,10 @@ machine Probe {
   await checkHover(predicate, "predicate positive(n: number)")
   await checkHover(at(doc, "and ^toBe"), "toBe(fieldPath, literal)")
   await checkHover(at(doc, "guard ^within(2)"), "optional host override")
+  await checkHover(at(doc, "^Some(event) if"), "Some(pattern)")
+  await checkHover(at(doc, "| ^None =>"), "Option.None")
+  await checkDefinition(at(doc, "if ^event.n"), at(doc, "Some(^event) if"))
+  assert.equal((await rename(at(doc, "if ^event.n"), "update"))?.get(uri)?.length, 2)
   await checkHover(
     at(doc, "and ruleset ^allowed"),
     "ruleset allowed(event: GO, limit: number) strategy first -> boolean",

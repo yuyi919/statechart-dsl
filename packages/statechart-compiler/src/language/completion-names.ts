@@ -9,7 +9,8 @@ import {
 import type { CompletionContext, NextFeature } from "langium/lsp"
 import { CompletionItemKind } from "vscode-languageserver"
 import { variants } from "./builtin-adt.js"
-import { covers, businessTags, domainNames, eventContract } from "./event-domains.js"
+import { eventCase } from "./optional-events.js"
+import { covers, businessTags, domainKeys, eventContract } from "./event-domains.js"
 import { choiceTriggers } from "./choice.js"
 import { eventReferences } from "./event-references.js"
 import { collectMachineFacts, sortFactsTopologically } from "./facts-utils.js"
@@ -157,6 +158,7 @@ function eventFields(node: CallOrPathValue, documents: LangiumDocuments) {
   if (AstUtils.hasContainerOfType(node, (n) => isFactDecl(n) || isRuleArm(n))) {
     const domain = eventContract(node)?.domain
     if (!domain) return []
+    if (domain.wrapper) return ["_adt", "_tag"]
     return ["type", ...domain.events.flatMap((r) => namesOf(r.ref?.params ?? []))]
   }
   return fields
@@ -184,8 +186,8 @@ function visibleFacts(node: CallOrPathValue, machine: Machine) {
     ? businessTags(choiceTriggers(machine).get(choice))
     : edge
       ? eventReferences(edge).map((r) => r.$refText)
-      : domainNames(eventContract(node)?.domain)
-  const visible = facts.filter((f) => covers(domainNames(f.$container.domain), domain))
+      : domainKeys(eventContract(node)?.domain)
+  const visible = facts.filter((f) => covers(domainKeys(f.$container.domain), domain))
   if (!current) return namesOf(visible)
   // Referencing a later fact is valid unless it depends on the one being edited.
   const { ordered, dependencies } = sortFactsTopologically(facts)
@@ -246,7 +248,25 @@ function dotted(ctx: CompletionContext, machine: Machine, documents: LangiumDocu
       : { tokenOffset: offset, tokenEndOffset: offset }
   const root = head.text
   const param = lexicalParameter(node, root)
-  if (param && isCallOrPathValue(node) && !node.isCall && !resolvePatternBinding(node, root)) {
+  const binding = resolvePatternBinding(node, root)
+  if (binding && isCallOrPathValue(node) && !node.isCall) {
+    const arm = AstUtils.getContainerOfType(binding, isRuleArm)
+    if (arm && eventCase(arm)?.inner === binding) {
+      const events = arm.$container.domain?.events.map((r) => r.ref) ?? []
+      const common = events[0]?.params.filter((p) =>
+        events.every((e) => e?.params.some((other) => other.name === p.name)),
+      )
+      return {
+        ...range,
+        ...suggestions(
+          ["type", ...namesOf(common ?? [])].filter((n) => !protectedRuleKeys.has(n)),
+          CompletionItemKind.Field,
+          root,
+        ),
+      }
+    }
+  }
+  if (param && isCallOrPathValue(node) && !node.isCall && !binding) {
     const types = completionTypes(machine, documents).resolve(param.type)
     const records = types.flatMap((t) =>
       typeof t !== "string" && "fields" in t ? [namesOf(t.fields)] : [],

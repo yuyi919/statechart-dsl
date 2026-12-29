@@ -1,9 +1,12 @@
 import { CstUtils, type AstNode, type LangiumDocument } from "langium"
 import { MultilineCommentHoverProvider } from "langium/lsp"
+import { renderDomain } from "./event-domains.js"
 import { resolveCall } from "./module-symbols.js"
 import { tokens } from "./symbol-links.js"
 import type { Hover, HoverParams } from "vscode-languageserver"
 import {
+  isConstructorPattern,
+  isEventDomain,
   isInputSection,
   isPureGuardCall,
   isOutputSection,
@@ -141,6 +144,37 @@ export class StatechartHoverProvider extends MultilineCommentHoverProvider {
     )
     if (!leaf || leaf.hidden) return
     const node = leaf.astNode
+    if (isEventDomain(node) && node.wrapper && tokens(node, "wrapper")[0] === leaf)
+      return {
+        range: leaf.range,
+        contents: {
+          kind: "markdown",
+          value: formatHover(
+            "event: " + renderDomain(node),
+            "Pass Option.Some(event) or Option.None explicitly.",
+          ),
+        },
+      }
+    if (
+      isConstructorPattern(node) &&
+      node.$container.$type === "RuleArm" &&
+      tokens(node, "name")[0] === leaf &&
+      (node.name === "Some" || node.name === "None")
+    ) {
+      const label = node.name === "Some" ? "Some(pattern)" : "None"
+      return {
+        range: leaf.range,
+        contents: {
+          kind: "markdown",
+          value: formatHover(
+            label,
+            node.name === "Some"
+              ? "Matches a present business event. Bindings are local to this arm."
+              : "Matches explicit Option.None only. This arm cannot have a guard.",
+          ),
+        },
+      }
+    }
     if (isPureGuardCall(node) && tokens(node, "path").at(-1) === leaf) {
       const target = resolveCall(node)
       if (target?.kind === "builtin") {

@@ -117,7 +117,7 @@ export class StatechartDocumentValidator extends DefaultDocumentValidator {
       if (arrow !== undefined && reported.has(arrow)) continue
       const range =
         value && arrow !== undefined && value.offset < offset
-          ? this.separatorRange(value, error, arrow)
+          ? this.separatorRange(value, error, arrow, !!rule?.domain?.wrapper)
           : undefined
       if (!range || arrow === undefined) {
         super.processParsingErrors({ ...result, parserErrors: [error] }, diagnostics, options)
@@ -132,8 +132,9 @@ export class StatechartDocumentValidator extends DefaultDocumentValidator {
           code: DocumentValidator.ParsingError,
           ...(range === "ambiguous" && { ambiguous: true }),
         },
-        message:
-          "Start each subsequent ruleset condition with '|', for example '| -1 == ctx.n => 2'. The first arm and '_' fallback may omit it.",
+        message: rule?.domain?.wrapper
+          ? "Start every Some or None arm after the first with '|', for example '| None => 0'."
+          : "Start each subsequent ruleset condition with '|', for example '| -1 == ctx.n => 2'. The first arm and '_' fallback may omit it.",
         range: range === "ambiguous" ? CstUtils.tokenToRange(error.token) : range,
       })
     }
@@ -143,11 +144,20 @@ export class StatechartDocumentValidator extends DefaultDocumentValidator {
     value: CstNode,
     { token }: ParserError,
     arrow: number,
+    optional: boolean,
   ): Range | "ambiguous" | undefined {
     const source = value.root.fullText
-    const parses = (text: string, rule: "RuleExpr" | "ValueExpr") => {
+    const parses = (text: string, rule: "RuleExpr" | "ValueExpr" | "MatchArm") => {
       const parsed = this.services.parser.LangiumParser.parse(text, { rule, buildCst: false })
       return !parsed.lexerErrors.length && !parsed.parserErrors.length
+    }
+    // A pattern plus its guard is a match head, not a boolean expression.
+    // Only the complete, reparsed document may enable an edit.
+    if (optional) {
+      if (token.startOffset < value.end || !["Some", "None"].includes(token.image)) return
+      const head = source.slice(token.startOffset, arrow)
+      if (parses(head + "=> Target", "MatchArm")) return CstUtils.tokenToRange(token)
+      return
     }
     const fits = (start: number) =>
       start > value.offset &&

@@ -274,3 +274,35 @@ machine Desk {
     [...ranges.values()].filter((scope) => scope === "entity.name.type.variant.statechart"),
   ).toHaveLength(1)
 })
+test("the optional slot selects bare arm heads without reinterpreting ordinary Some calls", () => {
+  const source = `machine M {
+    events { GO AGAIN Option }
+    facts(event: Option<GO>) { valid = true }
+    ruleset old(event: Option) { Some(1) => true | _ => false }
+    ruleset choose(event: Option<GO | AGAIN>, policy: {min:number}) {
+      Some(event) if Some(policy.min) => true
+      | Some(_) => false | None => false
+    }
+    ruleset stillOld { Some(2) => true | _ => false }
+  }`
+  const tokens = tokenize(source)
+  function scope(mark: string, name: string) {
+    const pos = source.indexOf(mark.replace("^", "")) + mark.indexOf("^")
+    const parts = source.slice(0, pos).split("\n")
+    const word = source.slice(pos).match(/^\w+/)?.[0]
+    expect(tokens.get(`${parts.length - 1}:${parts.at(-1)!.length}:${word}`), mark).toBe(
+      name + ".statechart",
+    )
+  }
+  scope("facts(event: ^Option", "entity.name.type")
+  scope("old(event: ^Option", "variable.other.event")
+  scope("choose(event: ^Option", "entity.name.type")
+  scope("GO | ^AGAIN", "variable.other.event")
+  scope(">, ^policy:", "variable.parameter")
+  scope("^Some(event)", "entity.name.type.variant")
+  scope("Some(^event)", "variable.other.constant.ts")
+  scope("| ^Some(_)", "entity.name.type.variant")
+  scope("| ^None =>", "variable.other.constant.ts")
+  for (const call of ["^Some(1)", "if ^Some(policy", "^Some(2)"])
+    scope(call, "entity.name.function")
+})

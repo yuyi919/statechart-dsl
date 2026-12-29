@@ -103,7 +103,7 @@ const domain = {
   begin: "\\(\\s*(event)\\s*:",
   beginCaptures: { 1: keyword },
   end: "\\)|(?=[{},])",
-  patterns: [comments, { ...event, match: word }],
+  patterns: [comments, { ...type, match: /\bOption(?=\s*<)/.source }, { ...event, match: word }],
 }
 const send = { match: `\\b(emit|raise)\\s+(${word})\\b`, captures: { 1: keyword, 2: event } }
 const owner = scope("entity.name.type.enum")
@@ -158,6 +158,36 @@ grammar.repository.names = {
           comments,
           domain,
           { begin: "\\{", end: "(?=\\})|" + recover, patterns: [write(constant), nested] },
+        ],
+      },
+      // A bare Some is a pattern only at the head of an optional table
+      // arm. Calls in its guard, result and ordinary rules stay functions.
+      {
+        begin: `\\b(ruleset)\\s+(${word})(?=\\s*\\(\\s*event\\s*:\\s*Option\\s*<)`,
+        beginCaptures: { 1: keyword, 2: call },
+        end: endBlock,
+        patterns: [
+          comments,
+          {
+            begin: "(?=\\(\\s*event\\s*:)",
+            end: "(?<=\\))|" + recover,
+            patterns: [comments, domain, label(parameter), nested],
+          },
+          {
+            begin: "\\{",
+            end: "(?=\\})|" + recover,
+            patterns: [
+              {
+                begin: /(?:^|(?<=[{|]))\s*(Some)\s*\(/.source,
+                beginCaptures: { 1: member },
+                end: "\\)|" + recover,
+                patterns: bindings,
+              },
+              { match: /(?:^|(?<=[{|]))\s*(None)\b/.source, captures: { 1: constant } },
+              nested,
+            ],
+          },
+          nested,
         ],
       },
       {

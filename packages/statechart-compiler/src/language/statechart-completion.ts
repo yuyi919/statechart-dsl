@@ -28,6 +28,7 @@ import {
   isGuardDecl,
   isContextSection,
   RuleArm,
+  isRuleArm,
   isEventTransition,
   isInvokeBranch,
   isRuleCompareOrMatch,
@@ -60,6 +61,28 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
         ({ feature }) => GrammarAST.isRuleCall(feature) && feature.rule.ref?.name === "ID",
       )
       const rule = AstUtils.getContainerOfType(context.node, isRulesetDecl)
+      // The first slot after 'event:' is never a business type. Recovery
+      // can also offer TypeExpr until the closing parenthesis is present.
+      if (context.features.some((f) => f.type === EventDomain.$type && f.property === "wrapper")) {
+        yield { ...context, features: context.features.filter((f) => f.type === EventDomain.$type) }
+        return
+      }
+      if (
+        id &&
+        rule?.domain?.wrapper &&
+        context.features.some((f) => f.property === "eventPattern")
+      ) {
+        const hasNone = rule.arms.some(
+          (a) =>
+            a.eventPattern?.$type === "ConstructorPattern" &&
+            a.eventPattern.name === "None" &&
+            a.eventPattern.$cstNode?.offset !== context.tokenOffset,
+        )
+        const suggestions = [{ label: "Some", detail: "Some(pattern)" }]
+        if (!hasNone) suggestions.push({ label: "None", detail: "Explicit absence" })
+        yield { ...context, features: [id], suggestions }
+        return
+      }
       if (rule?.strategy === "count") {
         const arrow = GrammarUtils.findNodeForKeyword(rule.$cstNode, "->")
         const open = GrammarUtils.findNodeForKeyword(rule.$cstNode, "{")
@@ -111,8 +134,13 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
       const table = AstUtils.getContainerOfType(context.node, isRulesetDecl)
       const guard = isGuardDecl(current)
       const locals = new Set<string>()
-      if (current || table?.parameter) {
+      if (current || table?.parameter || table?.domain?.wrapper) {
         for (let n = context.node; n && n !== current && n !== table; n = n.$container) {
+          if (isRuleArm(n) && n.eventPattern) {
+            const end = n.eventPattern.$cstNode?.end
+            if (end !== undefined && end <= context.tokenOffset)
+              collectPatternBindings(n.eventPattern, locals)
+          }
           if (!isRuleCompareOrMatch(n)) continue
           // Immediately after "if" the clause itself can still be missing.
           const guardToken =
@@ -161,9 +189,14 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
       !context.textDocument.getText().slice(context.tokenEndOffset).trimStart().startsWith("(")
     ) {
       const { parameter, domain } = candidate.node
+      const event = domain?.wrapper
+        ? AstUtils.hasContainerOfType(info.container, isEventTransition)
+          ? "Option.Some(event)"
+          : "Option.None"
+        : "event"
       if (parameter) {
         const detail = parameter.$cstNode?.text
-        const prefix = domain ? "event, " : ""
+        const prefix = domain ? event + ", " : ""
         const hint = candidate.name + "(" + prefix + detail + ")"
         if (!this.clientCapabilities?.completionItem?.snippetSupport)
           return { ...item, detail: hint }
@@ -174,7 +207,7 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
           insertText: candidate.name + "(" + prefix + "${1:" + parameter.name + "})",
         }
       }
-      if (domain) return { ...item, insertText: candidate.name + "(event)" }
+      if (domain) return { ...item, insertText: candidate.name + "(" + event + ")" }
     }
     return item
   }
@@ -200,7 +233,7 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
       ({ node }) =>
         isRulesetDecl(node) &&
         (!guard || (!!types && isEligibleRulesetGuard(node, types))) &&
-        covers(domainNames(node.domain), domain),
+        ((!edge && !!node.domain?.wrapper) || covers(domainNames(node.domain), domain)),
     )
   }
 
