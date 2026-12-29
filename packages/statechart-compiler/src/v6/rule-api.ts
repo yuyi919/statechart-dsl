@@ -1,4 +1,4 @@
-import { inputShapes, scalarShapes } from "../ir/error-guards.js"
+import { inputShapes, ruleInputPlan } from "../ir/error-guards.js"
 import type { MachineIR, ModuleIR, RuleInputIR, TypeDeclIR } from "../ir/model.js"
 import optionSource from "../runtime/rule-option.ts?raw"
 import { covers, dispatchKeys } from "../language/event-domains.js"
@@ -42,8 +42,17 @@ export function usesIdentity(m: MachineIR) {
   return publicOptional(m) || complexInputs(m)
 }
 
+function publicInputs(m: MachineIR) {
+  const events = payloadEvents(m)
+  const parameters = publicParameters(m)
+  const domains = [...m.facts, ...m.rulesets].flatMap((d) =>
+    d.optionalEvent && d.eventDomain ? [d.eventDomain] : [],
+  )
+  return { events, parameters, ...ruleInputPlan(events, parameters, domains) }
+}
+
 function complexInputs(m: MachineIR) {
-  return !scalarShapes(payloadEvents(m), publicParameters(m))
+  return !publicInputs(m).flat
 }
 
 // Use the same source in the zero-eval interpreter and the emitted TS module.
@@ -224,11 +233,9 @@ export function publicRuleAPI(machine: MachineIR, shared: TypeDeclIR[]) {
         ) ?? null,
       ] as const,
   )
-  const events = payloadEvents(machine)
+  const { events, parameters, flat, unions } = publicInputs(machine)
   const typed = events.length > 0
-  const parameters = publicParameters(machine)
   const hasArgs = parameters.length > 0
-  const flat = scalarShapes(events, parameters)
   const factTags = [...new Set(tagsByFact.flatMap(([, keys]) => keys ?? []))]
   const schemas = flat?.events ?? inputShapes(shared, { ...machine, events, parameters })
   const shapeType = flat
@@ -238,7 +245,7 @@ export function publicRuleAPI(machine: MachineIR, shared: TypeDeclIR[]) {
   const expected = `consumer??null,$domains.find(([n])=>n===consumer)?.[1]??${JSON.stringify(tags)}`
   const capture = flat
     ? `$scalarEvent(event,tag,$shapes,${expected}${optional ? ",key" : ""})`
-    : `reader.readEvent(${expected})`
+    : `reader.readEvent(${expected}${unions.length ? "," + JSON.stringify(unions) : ""})`
   const needsPayload = `onlyFacts && ${optional ? "key && " : ""}(${JSON.stringify(factTags)} as readonly string[]).includes(${domainKey})`
   const read = typed
     ? `const snapshot = (event && tag && (consumer || (${needsPayload}))

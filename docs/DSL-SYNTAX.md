@@ -304,6 +304,7 @@ ruleset settle(event: Option<BID | REVISE>, reserve: number) {
 
 - **传值**。`settle(Option.Some(event), 50)` 要求所有可达触发都有域内业务事件。`settle(Option.None, 50)` 在任何入口都可以用，包括超时和初始进入。不要求有生命周期调用点。不能省略、直接传 `event` 或让运行时自动包装。
 - **绑定**。只有这种表的臂首可写 `Some(模式)` 和 `None`。`Some(event)` 让本臂的 `if` 与右值读取内部事件，`Some({ amount })` 只绑定字段，`Some(_)` 只匹配有值事件。联合域有的事件没有此字段时，用 `Some({ amount }) if amount is number` 验证后再按数值使用。未遮蔽的 `event` 仍是整个 Option。内部沿用普通模式，如 `Some({ reading: Option.Some(n) })`。普通表中的 `Some(x)` 仍按调用解析。
+- **字段与标签**。记录模式按自有键匹配。若联合里只有 `BID` 声明了 `amount`，宿主传来的 `KEEP` 也可能带这个键。只接受报价事件时，写 `Some(e) if e.type == "BID"`。
 - **穷尽**。每张可选表必须恰好写一个无条件 `None` 臂。拒绝 `None if …`、顶层 `_`、裸绑定及任意条件臂。`first` 还必须用无条件 `Some(_)` 或 `Some(名字)` 覆盖有值输入，通常放在更具体的有值模式之后。
 - **多命中**。`Some(_)` 会和其他匹配的有值臂一起贡献。没有命中的有值输入得到 `[]`（`collect`）或 `0`（`sum`、`max`、`count`）。`max` 缺少全覆盖的有值臂时会警告。显式缺席只命中 `None`，所以 `count` 计 1。想让缺席贡献零，用 `sum` 写 `None => 0`。
 - **事实**。`facts(event: Option<BID | REVISE>) { valid = event is Option.Some({ amount }) if amount >= 0 }` 用完整限定名。除公共事实外，只能引用同种形式且覆盖消费域的事实。外层路由分支仍按真实触发读取普通事实，不继承表内绑定。

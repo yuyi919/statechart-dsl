@@ -66,6 +66,27 @@ assert.equal(nested.evalRule_field(submitted), 4)
 assert.equal(nested.evalRule_field({ context, event: Option.Some({ type: "EMPTY" }) }), -1)
 assert.equal(nested.evalRule_field(absent), 0)
 
+// Structural host records can carry another member's field.
+const keep = { type: "KEEP", note: "ok", amount: 9 } as const
+for (const api of [pure, effects, standalone]) {
+  assert.equal(api.rulesOpenBid.evalRule_amount({ context, event: api.Option.Some(keep) }), 9)
+}
+const opened = createActor(pure.implementOpenBid({})).start()
+opened.send(keep)
+assert.equal(await toPromise(opened), true)
+assert.equal(
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const actor = yield* createEffectActor(effects.implementOpenBidEffect({}))
+        yield* send(actor, keep)
+        return yield* join(actor)
+      }),
+    ),
+  ),
+  true,
+)
+
 for (const api of [pure, effects, standalone]) {
   const context = { standing: 80 }
   const arg = 50

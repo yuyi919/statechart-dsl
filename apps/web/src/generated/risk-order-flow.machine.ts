@@ -262,27 +262,28 @@ function $payloadReader(
   // member. Follow the schema, never the input's enumerable keys. Extra getters
   // stay lazy and share the validation cache, even for nested or aliased rows.
   const exposed = new globalThis.WeakMap<object, globalThis.Set<$InputShape>>()
-  function expose(g: $InputShape, raw: unknown, view: unknown) {
+  function expose(g: $InputShape, raw: unknown, view: unknown, enumerable = true) {
     if (!raw || !view || raw === view || typeof raw !== "object" || typeof view !== "object") return
     const seen = exposed.get(view) ?? new globalThis.Set<$InputShape>()
     if (seen.has(g)) return
     seen.add(g)
     exposed.set(view, seen)
-    if (g.kind === "ref") expose(shapes[g.name]!, raw, view)
-    else if (g.kind === "union") for (const member of g.members) expose(member, raw, view)
-    else if (g.kind === "nonNullable") expose(g.inner, raw, view)
+    if (g.kind === "ref") expose(shapes[g.name]!, raw, view, enumerable)
+    else if (g.kind === "union")
+      for (const member of g.members) expose(member, raw, view, enumerable)
+    else if (g.kind === "nonNullable") expose(g.inner, raw, view, enumerable)
     else if (g.kind === "array" && globalThis.Array.isArray(view)) {
       for (let i = 0; i < view.length; i++)
-        expose(g.element, read(raw, globalThis.String(i)), view[i])
+        expose(g.element, read(raw, globalThis.String(i)), view[i], enumerable)
     } else if (g.kind === "object" && !globalThis.Array.isArray(view) && !("_tag" in view)) {
       for (const { name, guard } of g.fields) {
         const field = globalThis.Object.getOwnPropertyDescriptor(view, name)
         if (field) {
           if ("value" in field && field.value && typeof field.value === "object")
-            expose(guard, read(raw, name), field.value)
+            expose(guard, read(raw, name), field.value, enumerable)
         } else if (globalThis.Object.hasOwn(raw, name)) {
           globalThis.Object.defineProperty(view, name, {
-            enumerable: true,
+            enumerable,
             get: () => read(raw, name),
           })
         }
@@ -463,10 +464,21 @@ function $payloadReader(
       )
     return result
   }
-  function readEvent(rule: string | null, expected: readonly string[]) {
+  function readEvent(
+    rule: string | null,
+    expected: readonly string[],
+    unions?: readonly (readonly string[])[],
+  ) {
     if (!event || !tag) return
     const payload = capture("event." + tag, event, option ? "event.value" : "event", rule, expected)
     const value = { type: tag, ...(payload as object) }
+    // The actual tag alone validates the payload. Other public members
+    // only supply lazy pattern keys, invisible to trace serialization.
+    if (option && unions)
+      for (const group of unions)
+        if (group.includes(tag))
+          for (const other of group)
+            if (other !== tag) expose(shapes["event." + other]!, event, value, false)
     origins.set(value, event)
     return value
   }

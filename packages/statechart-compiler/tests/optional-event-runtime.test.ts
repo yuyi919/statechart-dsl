@@ -389,11 +389,114 @@ test("only pattern bindings shadow a parameter, and only in the matched arm", as
   }
 })
 
+const open = `machine OpenBid {
+  events { BID(amount: number) KEEP(note: string) }
+  ruleset amount(event: Option<BID | KEEP>) -> number {
+    Some({amount}) if amount is number and amount > 0 => amount
+    | Some(event) if event.type == "KEEP" => -1
+    | Some(_) => 0
+    | None => -2
+  }
+  ruleset repeat(event: Option<KEEP | BID>) -> number {
+    Some({amount}) if amount is number => amount
+    | Some(_) => -1
+    | None => -2
+  }
+  ruleset tag(event: Option<BID | KEEP>) -> string { Some(e) => e.type | None => "empty" }
+  output: boolean
+  initial Wait
+  state Wait {
+    on BID | KEEP -> match amount(Option.Some(event)) { 9 => Won | _ => Lost }
+  }
+  final Won output true
+  final Lost output false
+}`
+
+test("open event unions retain peer keys lazily and read them once across optional tables", async () => {
+  const live = await load(open)
+  const built = await compileFixture<
+    Pick<typeof live, "evaluateAll"> & {
+      reportRule_tag: (input: LiveEvalInput) => unknown
+    }
+  >(open, "rules")
+  for (const engine of [live, built]) {
+    let reads = 0
+    const keep = {
+      type: "KEEP",
+      note: "ok",
+      get amount() {
+        return 9 * ++reads
+      },
+      get unused() {
+        throw Error("undeclared")
+      },
+    }
+    const input = { context, event: some(keep) }
+    const report =
+      "reportRuleset" in engine ? engine.reportRuleset("tag", input) : engine.reportRule_tag(input)
+    expect(report).toMatchObject({ ok: true, results: { tag: { value: "KEEP" } } })
+    expect(JSON.stringify(report)).not.toContain('"amount"')
+    expect(reads).toBe(0)
+    expect(engine.evaluateAll({ context, event: some(keep) })).toMatchObject({
+      ok: true,
+      results: { amount: { value: 9 }, repeat: { value: 9 } },
+    })
+    expect(reads).toBe(1)
+    expect(
+      engine.evaluateAll({ context, event: some({ type: "KEEP", note: "ok" }) }),
+    ).toMatchObject({
+      ok: true,
+      results: { amount: { value: -1 }, repeat: { value: -1 } },
+    })
+    expect(engine.evaluateAll({ context, event: some({ type: "KEEP", amount: 9 }) })).toMatchObject(
+      {
+        ok: false,
+        inputError: { path: "event.value.note" },
+      },
+    )
+  }
+})
+
+test("nested open fields are shared by optional facts and patterns without reading foreign getters", async () => {
+  const source = `type Item = { amount: number }
+  type Memo = { note: string }
+  machine Entries {
+    events { BID(row: Item) KEEP(row: Memo) }
+    facts(event: Option<BID | KEEP>) { valid = event is Option.Some({ row: { amount } }) if amount is number }
+    ruleset read(event: Option<BID | KEEP>) -> number {
+      Some({row: {amount}}) if amount is number => amount
+      | Some(_) => 0
+      | None => -1
+    }
+  }`
+  const live = await load(source)
+  for (const engine of [
+    live,
+    await compileFixture<Pick<typeof live, "evaluateAll">>(source, "rules"),
+  ]) {
+    let reads = 0
+    const row = {
+      note: "open",
+      get amount() {
+        return ++reads
+      },
+      get other() {
+        throw Error("foreign")
+      },
+    }
+    expect(engine.evaluateAll({ context, event: some({ type: "KEEP", row }) })).toMatchObject({
+      ok: true,
+      results: { read: { value: 1, facts: { valid: true } } },
+    })
+    expect(reads).toBe(1)
+  }
+})
+
 test("strict TS checks domain visibility and both actor targets handle explicit Some and None", async ({
   onTestFinished,
 }) => {
   const dest = await compileDualFixture(
-    [source, example, guarded, nested].join("\n"),
+    [source, example, guarded, nested, open].join("\n"),
     onTestFinished,
     readFileSync(new URL("./optional-event-consumer.mts.txt", import.meta.url), "utf8"),
   )

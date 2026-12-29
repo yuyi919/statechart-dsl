@@ -1,5 +1,5 @@
 import { declaration, signature, typeIR } from "../ir/lower.js"
-import { inputShapes, scalarShapes } from "../ir/error-guards.js"
+import { inputShapes, ruleInputPlan } from "../ir/error-guards.js"
 import { $optionFrame, $readOption } from "./rule-option.js"
 import { covers, dispatchKeys, domainKeys, domainNames } from "../language/event-domains.js"
 import { $dispatch, $failedReport } from "./rule-dispatch.js"
@@ -158,7 +158,11 @@ export function createImmutableRuleBundle(
   const parameters = [...rulesetMap.values()].flatMap(({ name, parameter }) =>
     parameter ? [{ name, type: typeIR(parameter.type) }] : [],
   )
-  const flat = scalarShapes(events, parameters)
+  const { flat, unions } = ruleInputPlan(
+    events,
+    parameters,
+    contracts.flatMap((domain) => (domain?.wrapper ? [domainNames(domain)!] : [])),
+  )
   const shapes = flat
     ? undefined
     : inputShapes(declarations.filter((d) => d.$container !== machine).map(declaration), {
@@ -191,7 +195,7 @@ export function createImmutableRuleBundle(
       tag && event && (consumer || (onlyFacts && key && onDemand.has(key)))
         ? flat
           ? $scalarEvent(event, tag, flat.events, consumer ?? null, expected, key)
-          : reader!.readEvent(consumer ?? null, expected)
+          : reader!.readEvent(consumer ?? null, expected, unions)
         : undefined
     const wrapped =
       option &&

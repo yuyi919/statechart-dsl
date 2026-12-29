@@ -9,7 +9,7 @@ type Field = Extract<Guard, { kind: "object" }>["fields"][number]
 
 // These scalar shapes require no structural or nominal checks. Keep the
 // selection shared with the emitter so both paths use the very same reader.
-export function scalarShapes(events: SignatureIR[], parameters: RuleInput[]) {
+function scalarShapes(events: SignatureIR[], parameters: RuleInput[]) {
   const args: [string, string][] = []
   for (const { name, type } of parameters) {
     // A parameter that can alias an object must share the structural reader.
@@ -39,6 +39,35 @@ export function scalarShapes(events: SignatureIR[], parameters: RuleInput[]) {
 }
 
 type RuleInput = { name: string; type: TypeIR }
+
+// Some({ field }) can match an open host record even when another event
+// in the union declares field. Reuse the structural reader for such views.
+// Flat unions with identical keys already snapshot every observable field.
+export function ruleInputPlan(
+  events: SignatureIR[],
+  parameters: RuleInput[],
+  optionalDomains: string[][],
+) {
+  const flat = scalarShapes(events, parameters)
+  if (!optionalDomains.length) return { flat, unions: [] }
+  const groups = new Map<string, string[]>()
+  const keys = new Map(
+    events.map((e) => [
+      e.name,
+      e.params
+        .map((p) => p.name)
+        .sort()
+        .join(","),
+    ]),
+  )
+  for (const domain of optionalDomains) {
+    const names = domain.filter((tag) => keys.has(tag)).sort()
+    if (names.length < 2 || (flat && names.every((tag) => keys.get(tag) === keys.get(names[0]!))))
+      continue
+    groups.set(names.join(","), names)
+  }
+  return { flat: groups.size ? undefined : flat, unions: [...groups.values()] }
+}
 
 export function inputShapes(
   shared: TypeDeclIR[],
