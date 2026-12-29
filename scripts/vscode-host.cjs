@@ -61,6 +61,7 @@ machine Probe {
   events { GO }
   context { xx: number = 1 }
   predicate positive(n: number) { n > 0 }
+  guards { enabled { ctx.xx > 0 } within(cap: number) { ctx.xx <= cap } }
   facts { same = ctx.xx == 0 copy = ctx copied = facts.copy.xx == 0 }
   actors { fails: string fails Declined fetch: string failure Declined }
   ruleset ratio -> number {
@@ -69,7 +70,7 @@ machine Probe {
     _ => 0
   }
   initial A
-  state A { on GO [positive(ctx.xx) and toBe(ctx.xx, 1)] -> B }
+  state A { on GO [positive(ctx.xx) and toBe(ctx.xx, 1) and guard enabled and guard within(2)] -> B }
   final B
 }`
   const saved = source.replace(" failure Declined", "")
@@ -95,6 +96,9 @@ machine Probe {
   for (const literal of ["1.25", "0.5"]) {
     assert.ok(tokens.some((t) => t.c === literal && t.t.includes("constant.numeric.statechart")))
   }
+  assert.ok(
+    tokens.some((t) => t.c === "enabled" && t.t.includes("entity.name.function.statechart")),
+  )
   for (const operator of ["+", "-", "*", "/"]) {
     assert.ok(tokens.some((t) => t.c === operator && t.t.includes("keyword.operator.statechart")))
   }
@@ -106,6 +110,9 @@ machine Probe {
     ["predicate ^positive", "function", "declaration"],
     ["[^positive", "function"],
     ["and ^toBe", "function", "defaultLibrary"],
+    ["guards { ^enabled", "function", "declaration"],
+    ["guard ^within(2)", "function"],
+    ["ctx.xx <= ^cap", "parameter"],
     ["{ ^n > 0", "parameter"],
     ["events { ^GO", "event", "declaration"],
     ["on ^GO", "event"],
@@ -146,6 +153,15 @@ machine Probe {
   assert.ok(typo.range.isEqual(at(doc, "facts.copy.^typo").range))
   assert.ok(await editor.edit((edit) => edit.replace(typo.range, "xx")))
   await until(() => !errors(uri).length, "corrected fact field")
+  const guardField = at(doc, "ctx.^xx <= cap")
+  assert.ok(await editor.edit((edit) => edit.replace(guardField.range, "badLimit")))
+  const guardError = await until(
+    () => errors(uri).find((d) => d.code === "unknown-guard-field"),
+    "unsaved guard default",
+  )
+  assert.equal(doc.getText(guardError.range), "ctx.badLimit")
+  assert.ok(await editor.edit((edit) => edit.replace(guardError.range, "ctx.xx")))
+  await until(() => !errors(uri).length, "corrected guard default")
   assert.equal(doc.getText(), source.replace("failure", "fails"))
   assert.equal(fs.readFileSync(uri.fsPath, "utf8"), saved)
   assert.ok(await doc.save())
@@ -159,6 +175,9 @@ machine Probe {
   const predicate = at(doc, "[^positive")
   await checkHover(predicate, "predicate positive(n: number)")
   await checkHover(at(doc, "and ^toBe"), "toBe(fieldPath, literal)")
+  await checkHover(at(doc, "guard ^within(2)"), "optional host override")
+  await checkDefinition(at(doc, "ctx.xx <= ^cap"), at(doc, "within(^cap:"))
+  assert.equal((await rename(at(doc, "ctx.xx <= ^cap"), "ceiling"))?.get(uri)?.length, 2)
   await checkDefinition(predicate, at(doc, "predicate ^positive"))
   assert.equal((await rename(predicate, "aboveZero"))?.get(uri)?.length, 2)
   report.completions = (

@@ -345,6 +345,33 @@
                   ]
                 },
                 {
+                  "begin": "\\b(?:guards)\\b(?=\\s*(?:\\{|/|$))",
+                  "beginCaptures": {
+                    "0": {
+                      "name": "keyword.control.statechart"
+                    }
+                  },
+                  "end": "\\}|(?=[^\\s/{])",
+                  "patterns": [
+                    {
+                      "include": "#comments"
+                    },
+                    {
+                      "begin": "\\{",
+                      "end": "(?=\\}|\\bmachine\\b)",
+                      "patterns": [
+                        {
+                          "name": "entity.name.function.statechart",
+                          "match": "\\b[A-Za-z_][A-Za-z_0-9]*\\b"
+                        },
+                        {
+                          "include": "#nested"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
                   "begin": "\\b(?:actors)\\b(?=\\s*(?:\\{|/|$))",
                   "beginCaptures": {
                     "0": {

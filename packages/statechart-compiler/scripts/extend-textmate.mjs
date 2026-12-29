@@ -147,6 +147,8 @@ grammar.repository.names = {
       section("input", label(parameter)),
       section("context", label(field)),
       section("events|internalEvents|emitted", { ...event, match: `\\b${word}\\b` }),
+      // Only the outer names are slots. Nested braces re-enter the expression grammar.
+      section("guards", { ...call, match: `\\b${word}\\b` }),
       section("actors", { ...call, match: `\\b${word}(?=\\s*[:(])` }),
       {
         begin: "\\bfacts(?=\\s*\\()",
