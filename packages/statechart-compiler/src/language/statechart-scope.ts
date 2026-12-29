@@ -18,6 +18,7 @@ import {
   isInternalEventsSection,
   isEmittedSection,
   isEventsSection,
+  isEventDomain,
   isGuardCall,
   isGuardDecl,
   isGuardsSection,
@@ -42,7 +43,11 @@ export class StatechartScopeProvider extends DefaultScopeProvider {
       return EMPTY_SCOPE
     }
 
-    if (property === "event" || property === "additionalEvents") {
+    if (
+      (isEventDomain(container) && property === "events") ||
+      property === "event" ||
+      property === "additionalEvents"
+    ) {
       const events = machine.sections
         .filter((s) => isEventsSection(s) || isInternalEventsSection(s))
         .flatMap((section) => section.events)

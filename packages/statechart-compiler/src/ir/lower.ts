@@ -4,6 +4,7 @@ import { groupValue, normalizeNumber, unwrapRule } from "../language/numeric.js"
 import { bindingName } from "../language/constructors.js"
 import { AstUtils, type AstNode } from "langium"
 import * as AST from "../language/generated/ast.js"
+import { domainNames } from "../language/event-domains.js"
 import { choiceTriggers } from "../language/choice.js"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
 import {
@@ -94,7 +95,7 @@ function param(node: AST.Param | AST.FieldDecl | AST.RecordField): ParamIR {
   return { ...named(node), type: typeIR(node.type) }
 }
 
-function signature(
+export function signature(
   node:
     | AST.EventDecl
     | AST.ActionDecl
@@ -288,8 +289,13 @@ function machineIR(node: AST.Machine, types = node.typeDecls.map(declaration)): 
     events: [],
     slots: [],
     predicates: node.predicates.map((p) => ({ ...signature(p), body: rule(p.body) })),
-    facts: facts.map((f) => ({ ...named(f), expr: rule(f.expr) })),
+    facts: facts.map((f) => ({
+      ...named(f),
+      ...(f.$container.domain && { eventDomain: domainNames(f.$container.domain)! }),
+      expr: rule(f.expr),
+    })),
     rulesets: node.rulesets.map((rs) => ({
+      ...(rs.domain && { eventDomain: domainNames(rs.domain)! }),
       ...named(rs),
       strategy: rs.strategy ?? "first",
       returnType: typeIR(rulesetReturnType(rs)),
@@ -399,7 +405,8 @@ function states(machine: AST.Machine): StateIR[] {
   let triggers: ReturnType<typeof choiceTriggers> | undefined
 
   function projectedTriggers(node: AST.ChoiceState) {
-    if (node.selector.startsWith("ctx.") || !machine.factsSections.length) return {}
+    if (node.selector.startsWith("ctx.") || (!node.args.length && !machine.factsSections.length))
+      return {}
     const readsFacts = AstUtils.streamAllContents(node).some(
       (n) =>
         AST.isCallOrPathValue(n) &&
@@ -407,7 +414,7 @@ function states(machine: AST.Machine): StateIR[] {
         (n.path === "facts" || n.path.startsWith("facts.")) &&
         !resolvePatternBinding(n, "facts"),
     )
-    if (!readsFacts) return {}
+    if (!readsFacts && !node.args.length) return {}
     const incoming = (triggers ??= choiceTriggers(machine)).get(node)
     if (!incoming?.size) return {}
     const events = [...incoming].flatMap((t) => (t === "lifecycle" ? [] : [t.name]))

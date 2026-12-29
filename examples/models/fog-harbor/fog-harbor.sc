@@ -56,7 +56,7 @@ machine FogHarbor {
   }
 
   // 即使猜中频率，也需核实两组识别码。已收到的电文不会被杂音覆盖。
-  ruleset decode -> Option<string> fails RadioError {
+  ruleset decode(event: TUNE) -> Option<string> fails RadioError {
     | ctx.message is Option.Some(_) => Result.Ok(Option.None)
     | ctx.dockClue is Option.None => Result.Err(MissingClue("先去码头核对浮标号。"))
     | ctx.boatClue is Option.None => Result.Err(MissingClue("先去船坞核对白鹭号的呼号。"))
@@ -120,7 +120,7 @@ machine FogHarbor {
       | false => Radio assign { feedback = "塔门锁着。先接收白鹭号的电报。" }
     }
     on INSPECT assign { feedback = "调频说明：先输入两位浮标号，再输入两位船只呼号。" }
-    on TUNE -> match decode {
+    on TUNE -> match decode(event) {
       | Result.Err(MissingClue(text)) => Radio assign { feedback = text }
       | Result.Err(StaticNoise()) => Radio assign { feedback = "只有杂音。检查两组数字的先后顺序，再试一次。" }
       | Result.Ok(Option.Some(text)) => Radio assign { message = Option.Some(text), feedback = text }

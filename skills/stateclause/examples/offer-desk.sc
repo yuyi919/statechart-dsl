@@ -3,13 +3,13 @@ machine OfferDesk {
   events { FILE(offer: Offer) REFRESH CONFIRM }
   emitted { Booked(cents: number) }
   actions { show(text: string) }
-  ruleset incoming -> Offer | null {
+  ruleset incoming(event: FILE) -> Offer | null {
     event.type == "FILE" => event.offer
     _ => null
   }
   initial Waiting
   state Waiting {
-    on FILE -> match incoming {
+    on FILE -> match incoming(event) {
       | { cents, memo } where cents > 0 and memo is string => Reviewing(cents, memo)
       | _ => Invalid
     }

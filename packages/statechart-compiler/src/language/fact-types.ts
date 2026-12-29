@@ -1,3 +1,4 @@
+import { domainNames, covers } from "./event-domains.js"
 import { builtinVariant } from "./builtin-adt.js"
 import type { choiceTriggers } from "./choice.js"
 import { collectMachineFacts, sortFactsTopologically } from "./facts-utils.js"
@@ -8,6 +9,7 @@ import {
   isGroup,
   isRuleCompareOrMatch,
   type EventDecl,
+  type EventDomain,
   type CallOrPathValue,
   type FactDecl,
   type Machine,
@@ -17,7 +19,10 @@ import { groupValue, unwrapRule } from "./numeric.js"
 import type { TypeRegistry } from "./rule-types.js"
 import type { ValueType, ValueTypes } from "./value-types.js"
 
-type Fact = { name: string; type: ValueType; value?: ValueExpr }
+function eventRecord(event: EventDecl) {
+  return { fields: [{ name: "type", type: [JSON.stringify(event.name)] }, ...event.params] }
+}
+type Fact = { domain?: string[]; name: string; type: ValueType; value?: ValueExpr }
 type Trigger = EventDecl | "lifecycle"
 type Origin = string | Map<string, Origin>
 
@@ -86,12 +91,7 @@ export class FactTypes {
     this.events = machine.sections.flatMap((s) =>
       isEventsSection(s) || isInternalEventsSection(s) ? s.events : [],
     )
-    // A lifecycle guard can still see a platform event.type. Keep that
-    // discriminator open without making every declared payload optional.
-    const type = { name: "type", type: ["string"] }
-    this.event = this.events.length
-      ? this.events.map((e) => ({ fields: [type, ...e.params] }))
-      : [{ fields: [type] }]
+    this.event = this.events.map(eventRecord)
     this.inferred = eventOrigins(this.sorted.ordered)
   }
 
@@ -117,24 +117,30 @@ export class FactTypes {
     return present
   }
 
-  add(name: string, type: ValueType, value?: ValueExpr) {
-    this.fields.push(value ? { name, type, value } : { name, type })
+  add(fact: FactDecl, type: ValueType, value?: ValueExpr) {
+    const domain = domainNames(fact.$container.domain)
+    this.fields.push({ name: fact.name, type, ...(value && { value }), ...(domain && { domain }) })
   }
 
-  // A whole event or an inferred container is still present on a timer.
-  // Check its contents against the constructor, even if the slot itself is
-  // optional. Plain missing fields have a more precise path diagnostic.
-  losesLifecyclePayload(arg: CallOrPathValue, target: ValueType) {
-    const [root, ...path] = arg.path.split(".")
-    const shape: ValueType =
-      root === "facts"
-        ? this.forTrigger("lifecycle")
-        : [{ fields: [{ name: "type", type: ["string"] }] }]
-    const actual = this.types.project(shape, path, "match")
-    const shared = this.types.project(root === "facts" ? this.shared : this.event, path, "match")
-    return (
-      actual && shared && this.types.accepts(target, shared) && !this.types.accepts(target, actual)
-    )
+  // Keep identity separate from the spelling of the root. A pattern may
+  // shadow event or facts, even with a structurally identical record.
+  private readonly ruleEvents = new WeakSet<ValueType>()
+  private readonly ruleFacts = new WeakSet<ValueType>()
+  isEvent(value?: ValueType) {
+    return !!value && this.ruleEvents.has(value)
+  }
+  isFacts(value?: ValueType) {
+    return !!value && this.ruleFacts.has(value)
+  }
+
+  scope(domain?: EventDomain) {
+    const names = domainNames(domain)
+    const selected = this.events.filter((e) => names?.includes(e.name))
+    const event: ValueType = selected.length ? selected.map(eventRecord) : this.event
+    const facts: ValueType = [{ fields: this.fields.filter((f) => covers(f.domain, names)) }]
+    this.ruleEvents.add(event)
+    this.ruleFacts.add(facts)
+    return { event, facts }
   }
 
   // Only copies and inferred generic payloads depend on the trigger. Named
@@ -164,7 +170,8 @@ export class FactTypes {
       const from = root === "event" ? event : root === "facts" ? result : undefined
       return from ? (this.types.project(from, path, "match") ?? ["undefined"]) : fallback
     }
-    for (const { name, type, value } of this.fields) {
+    for (const { name, type, value, domain } of this.fields) {
+      if (domain && (trigger === "lifecycle" || !domain.includes(trigger.name))) continue
       fields.push({ name, type: value ? project(value, type) : type })
     }
     this.projections.set(trigger, result)

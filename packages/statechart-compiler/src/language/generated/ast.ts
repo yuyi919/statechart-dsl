@@ -59,6 +59,7 @@ export type StatechartKeywordNames =
   | "emitted"
   | "entry"
   | "error"
+  | "event"
   | "events"
   | "exit"
   | "facts"
@@ -161,6 +162,7 @@ export type ActionName =
   | "emit"
   | "emitted"
   | "error"
+  | "event"
   | "fails"
   | "guard"
   | "history"
@@ -181,6 +183,7 @@ export type ActionName =
 export function isActionName(item: unknown): item is ActionName {
   return (
     isRuleStrategy(item) ||
+    item === "event" ||
     item === "input" ||
     item === "output" ||
     item === "assign" ||
@@ -309,6 +312,7 @@ export interface Arithmetic extends langium.AstNode {
     | CallOrPathValue
     | ChildInput
     | ChoiceArm
+    | ChoiceState
     | CompletionTransition
     | CompoundState
     | DirectTransitionBody
@@ -319,10 +323,12 @@ export interface Arithmetic extends langium.AstNode {
     | InvokeBranch
     | Machine
     | MatchArm
+    | MatchTransitionBody
     | PureGuardCall
     | Region
     | RuleArm
     | RuleCompareOrMatch
+    | RulesetGuard
   readonly $type: "Arithmetic"
   left: ValueExpr
   op: "*" | "+" | "-" | "/"
@@ -393,6 +399,7 @@ export interface CallOrPathValue extends langium.AstNode {
     | CallOrPathValue
     | ChildInput
     | ChoiceArm
+    | ChoiceState
     | CompletionTransition
     | CompoundState
     | DirectTransitionBody
@@ -403,11 +410,13 @@ export interface CallOrPathValue extends langium.AstNode {
     | InvokeBranch
     | Machine
     | MatchArm
+    | MatchTransitionBody
     | Negated
     | PureGuardCall
     | Region
     | RuleArm
     | RuleCompareOrMatch
+    | RulesetGuard
   readonly $type: "CallOrPathValue"
   args: Array<ValueExpr>
   isCall: boolean
@@ -470,6 +479,7 @@ export function isChoiceArm(item: unknown): item is ChoiceArm {
 export interface ChoiceState extends langium.AstNode {
   readonly $container: CompoundState | Machine | Region
   readonly $type: "ChoiceState"
+  args: Array<ValueExpr>
   arms: Array<ChoiceArm>
   name: Identifier
   selector: QualifiedName
@@ -477,6 +487,7 @@ export interface ChoiceState extends langium.AstNode {
 
 export const ChoiceState = {
   $type: "ChoiceState",
+  args: "args",
   arms: "arms",
   name: "name",
   selector: "selector",
@@ -707,6 +718,21 @@ export function isEventDecl(item: unknown): item is EventDecl {
   return reflection.isInstance(item, EventDecl.$type)
 }
 
+export interface EventDomain extends langium.AstNode {
+  readonly $container: FactsSection | RulesetDecl
+  readonly $type: "EventDomain"
+  events: Array<langium.Reference<EventDecl>>
+}
+
+export const EventDomain = {
+  $type: "EventDomain",
+  events: "events",
+} as const
+
+export function isEventDomain(item: unknown): item is EventDomain {
+  return reflection.isInstance(item, EventDomain.$type)
+}
+
 export interface EventsSection extends langium.AstNode {
   readonly $container: Machine
   readonly $type: "EventsSection"
@@ -777,11 +803,13 @@ export function isFactDecl(item: unknown): item is FactDecl {
 export interface FactsSection extends langium.AstNode {
   readonly $container: Machine
   readonly $type: "FactsSection"
+  domain?: EventDomain
   facts: Array<FactDecl>
 }
 
 export const FactsSection = {
   $type: "FactsSection",
+  domain: "domain",
   facts: "facts",
 } as const
 
@@ -834,6 +862,7 @@ export interface Group extends langium.AstNode {
     | CallOrPathValue
     | ChildInput
     | ChoiceArm
+    | ChoiceState
     | CompletionTransition
     | CompoundState
     | DirectTransitionBody
@@ -844,11 +873,13 @@ export interface Group extends langium.AstNode {
     | InvokeBranch
     | Machine
     | MatchArm
+    | MatchTransitionBody
     | Negated
     | PureGuardCall
     | Region
     | RuleArm
     | RuleCompareOrMatch
+    | RulesetGuard
   readonly $type: "Group"
   nested: RuleExpr
 }
@@ -1203,6 +1234,7 @@ export interface LiteralValue extends langium.AstNode {
     | CallOrPathValue
     | ChildInput
     | ChoiceArm
+    | ChoiceState
     | CompletionTransition
     | CompoundState
     | DirectTransitionBody
@@ -1213,10 +1245,12 @@ export interface LiteralValue extends langium.AstNode {
     | InvokeBranch
     | Machine
     | MatchArm
+    | MatchTransitionBody
     | PureGuardCall
     | Region
     | RuleArm
     | RuleCompareOrMatch
+    | RulesetGuard
   readonly $type: "LiteralValue"
   value: Literal
 }
@@ -1291,12 +1325,14 @@ export function isMatchArm(item: unknown): item is MatchArm {
 export interface MatchTransitionBody extends langium.AstNode {
   readonly $container: EventTransition
   readonly $type: "MatchTransitionBody"
+  args: Array<ValueExpr>
   arms: Array<MatchArm>
   ruleset: langium.Reference<RulesetDecl>
 }
 
 export const MatchTransitionBody = {
   $type: "MatchTransitionBody",
+  args: "args",
   arms: "arms",
   ruleset: "ruleset",
 } as const
@@ -1366,6 +1402,7 @@ export interface Negated extends langium.AstNode {
     | CallOrPathValue
     | ChildInput
     | ChoiceArm
+    | ChoiceState
     | CompletionTransition
     | CompoundState
     | DirectTransitionBody
@@ -1376,10 +1413,12 @@ export interface Negated extends langium.AstNode {
     | InvokeBranch
     | Machine
     | MatchArm
+    | MatchTransitionBody
     | PureGuardCall
     | Region
     | RuleArm
     | RuleCompareOrMatch
+    | RulesetGuard
   readonly $type: "Negated"
   op: "-"
   operand: CallOrPathValue | Group
@@ -1421,6 +1460,7 @@ export interface NullValue extends langium.AstNode {
     | CallOrPathValue
     | ChildInput
     | ChoiceArm
+    | ChoiceState
     | CompletionTransition
     | CompoundState
     | DirectTransitionBody
@@ -1431,10 +1471,12 @@ export interface NullValue extends langium.AstNode {
     | InvokeBranch
     | Machine
     | MatchArm
+    | MatchTransitionBody
     | PureGuardCall
     | Region
     | RuleArm
     | RuleCompareOrMatch
+    | RulesetGuard
   readonly $type: "NullValue"
   isNull: "null"
 }
@@ -1863,6 +1905,7 @@ export interface RulesetDecl extends langium.AstNode {
   readonly $container: Machine
   readonly $type: "RulesetDecl"
   arms: Array<RuleArm>
+  domain?: EventDomain
   failure?: TypeExpr
   legacyFailure?: string
   name: Identifier
@@ -1873,6 +1916,7 @@ export interface RulesetDecl extends langium.AstNode {
 export const RulesetDecl = {
   $type: "RulesetDecl",
   arms: "arms",
+  domain: "domain",
   failure: "failure",
   legacyFailure: "legacyFailure",
   name: "name",
@@ -1894,11 +1938,13 @@ export interface RulesetGuard extends langium.AstNode {
     | GuardUnaryNot
     | InvokeBranch
   readonly $type: "RulesetGuard"
+  args: Array<ValueExpr>
   ruleset: langium.Reference<RulesetDecl>
 }
 
 export const RulesetGuard = {
   $type: "RulesetGuard",
+  args: "args",
   ruleset: "ruleset",
 } as const
 
@@ -2144,6 +2190,7 @@ export type StatechartAstType = {
   EmittedSection: EmittedSection
   ErrorDecl: ErrorDecl
   EventDecl: EventDecl
+  EventDomain: EventDomain
   EventTransition: EventTransition
   EventTransitionBody: EventTransitionBody
   EventsSection: EventsSection
@@ -2460,6 +2507,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
     ChoiceState: {
       name: ChoiceState.$type,
       properties: {
+        args: {
+          name: ChoiceState.args,
+          defaultValue: [],
+          optional: true,
+        },
         arms: {
           name: ChoiceState.arms,
           defaultValue: [],
@@ -2704,6 +2756,17 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
       },
       superTypes: [ActionTarget.$type],
     },
+    EventDomain: {
+      name: EventDomain.$type,
+      properties: {
+        events: {
+          name: EventDomain.events,
+          defaultValue: [],
+          referenceType: EventDecl.$type,
+        },
+      },
+      superTypes: [],
+    },
     EventTransition: {
       name: EventTransition.$type,
       properties: {
@@ -2754,6 +2817,10 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
     FactsSection: {
       name: FactsSection.$type,
       properties: {
+        domain: {
+          name: FactsSection.domain,
+          optional: true,
+        },
         facts: {
           name: FactsSection.facts,
           defaultValue: [],
@@ -3151,6 +3218,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
     MatchTransitionBody: {
       name: MatchTransitionBody.$type,
       properties: {
+        args: {
+          name: MatchTransitionBody.args,
+          defaultValue: [],
+          optional: true,
+        },
         arms: {
           name: MatchTransitionBody.arms,
           defaultValue: [],
@@ -3546,6 +3618,10 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           defaultValue: [],
           optional: true,
         },
+        domain: {
+          name: RulesetDecl.domain,
+          optional: true,
+        },
         failure: {
           name: RulesetDecl.failure,
           optional: true,
@@ -3570,6 +3646,11 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
     RulesetGuard: {
       name: RulesetGuard.$type,
       properties: {
+        args: {
+          name: RulesetGuard.args,
+          defaultValue: [],
+          optional: true,
+        },
         ruleset: {
           name: RulesetGuard.ruleset,
           referenceType: RulesetDecl.$type,

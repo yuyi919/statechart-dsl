@@ -35,16 +35,18 @@ machine EmotionIntakeEngine {
   }
 
   facts {
+    isLowTrust = ctx.trust < 30
+    isFatigued = ctx.fatigue >= 65
+  }
+  facts(event: STIMULUS) {
     // 故意乱序声明以体现编译器拓扑排序
     escalated = facts.isHostile and facts.isIntense
     isHostile = event.kind == "insult" or event.kind == "threat"
     isIntense = event.intensity >= 70
-    isLowTrust = ctx.trust < 30
-    isFatigued = ctx.fatigue >= 65
     isPositive = event.kind == "praise" or event.kind == "apology"
   }
 
-  ruleset arousalDelta strategy sum -> number {
+  ruleset arousalDelta(event: STIMULUS) strategy sum -> number {
     | facts.isHostile                                      => 25
     | facts.isIntense                                      => 15
     | facts.isLowTrust                                     => 10
@@ -54,14 +56,14 @@ machine EmotionIntakeEngine {
     _ => 0
   }
 
-  ruleset peakIntensity strategy max -> number {
+  ruleset peakIntensity(event: STIMULUS) strategy max -> number {
     | facts.isHostile => 85
     | facts.isIntense => event.intensity
     | facts.isPositive => 20
     _ => 10
   }
 
-  ruleset tags strategy collect -> string {
+  ruleset tags(event: STIMULUS) strategy collect -> string {
     | facts.isHostile  => "hostile"
     | facts.isIntense  => "intense"
     | facts.escalated  => "escalated"
@@ -71,7 +73,7 @@ machine EmotionIntakeEngine {
     _ => "neutral"
   }
 
-  ruleset evaluateTrigger -> EmotionTrigger {
+  ruleset evaluateTrigger(event: STIMULUS) -> EmotionTrigger {
     | ctx.tone is StimulusTone.Harsh(sev) where sev >= 85 => EmotionTrigger.Hostility("harsh_tone_override")
     | facts.escalated                                     => EmotionTrigger.Hostility("intense_hostility")
     | facts.isIntense                                     => EmotionTrigger.Frustration("high_intensity", event.intensity)
@@ -82,7 +84,7 @@ machine EmotionIntakeEngine {
   initial baseline
 
   state baseline {
-    on STIMULUS -> match evaluateTrigger {
+    on STIMULUS -> match evaluateTrigger(event) {
       | EmotionTrigger.Calm                  => calm
       | EmotionTrigger.Warmth(reason)        => warm / recordTrigger(reason)
       | EmotionTrigger.Frustration(_, peak)  => tense / recordPeak(peak)
@@ -91,7 +93,7 @@ machine EmotionIntakeEngine {
   }
 
   state calm {
-    on STIMULUS -> match evaluateTrigger {
+    on STIMULUS -> match evaluateTrigger(event) {
       | EmotionTrigger.Calm                  => calm
       | EmotionTrigger.Warmth(reason)        => warm / recordTrigger(reason)
       | EmotionTrigger.Frustration(_, peak)  => tense / recordPeak(peak)
@@ -101,7 +103,7 @@ machine EmotionIntakeEngine {
   }
 
   state warm {
-    on STIMULUS -> match evaluateTrigger {
+    on STIMULUS -> match evaluateTrigger(event) {
       | EmotionTrigger.Calm                  => calm
       | EmotionTrigger.Warmth(reason)        => warm / recordTrigger(reason)
       | EmotionTrigger.Frustration(_, peak)  => tense / recordPeak(peak)
@@ -112,7 +114,7 @@ machine EmotionIntakeEngine {
 
   state tense {
     on COOL_DOWN -> baseline
-    on STIMULUS -> match evaluateTrigger {
+    on STIMULUS -> match evaluateTrigger(event) {
       | EmotionTrigger.Calm                  => calm
       | EmotionTrigger.Warmth(reason)        => warm / recordTrigger(reason)
       | EmotionTrigger.Frustration(_, peak)  => tense / recordPeak(peak)
@@ -122,7 +124,7 @@ machine EmotionIntakeEngine {
 
   state defensive {
     on COOL_DOWN -> baseline
-    on STIMULUS -> match evaluateTrigger {
+    on STIMULUS -> match evaluateTrigger(event) {
       | EmotionTrigger.Calm                  => calm
       | EmotionTrigger.Warmth(reason)        => warm / recordTrigger(reason)
       | EmotionTrigger.Frustration(_, peak)  => tense / recordPeak(peak)

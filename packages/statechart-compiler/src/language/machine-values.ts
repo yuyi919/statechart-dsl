@@ -13,6 +13,7 @@ import { childDiagnostics, resolveChildren } from "./child-invokes.js"
 import { choiceTriggers } from "./choice.js"
 import { StateEntry } from "./state-entry.js"
 import { buildTypeRegistry } from "./rule-types.js"
+import { checkEventDomains } from "./event-domains.js"
 import { FactTypes } from "./fact-types.js"
 import { typeDeclaration, machineTypes } from "./module-symbols.js"
 import { ValueTypes } from "./value-types.js"
@@ -101,6 +102,7 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
     buildTypeRegistry(machine, declarations),
     choiceTriggers(machine, analysis.nodes),
   )
+  checkEventDomains(machine, analysis.nodes, facts, accept)
   const values = createValueChecks(machine, types, facts, accept)
   const entry = new StateEntry(values.context, types, accept)
   const initial = createInitialChecks(values, policy, entry)

@@ -109,7 +109,10 @@ ActorsSection:
     'actors' '{' actors+=ActorDecl* '}';
 
 FactsSection:
-    'facts' '{' facts+=FactDecl* '}';
+    'facts' domain=EventDomain? '{' facts+=FactDecl* '}';
+
+EventDomain:
+    '(' 'event' ':' events+=[EventDecl:Identifier] ('|' events+=[EventDecl:Identifier])* ')';
 
 FactDecl:
     name=Identifier '=' expr=RuleExpr;
@@ -157,7 +160,7 @@ Param:
 
 // Lightweight Pattern-Matching Ruleset with Multi-Hit Strategy
 RulesetDecl:
-    'ruleset' name=Identifier (
+    'ruleset' name=Identifier domain=EventDomain? (
         'strategy' strategy='count' RuleReturn '{' arms+=FirstCountArm arms+=CountArm* '}'
         | ('strategy' strategy=ExplicitResultStrategy)? RuleReturn '{' arms+=RuleArm arms+=NextArm* '}'
     );
@@ -282,7 +285,7 @@ RootState:
 
 ChoiceState:
     'choice' name=Identifier '{'
-        'match' selector=QualifiedName '{' arms+=ChoiceArm+ '}'
+        'match' selector=QualifiedName ('(' args+=ValueExpr (',' args+=ValueExpr)* ')')? '{' arms+=ChoiceArm+ '}'
     '}';
 
 ChoiceArm:
@@ -340,7 +343,7 @@ EventTransitionBody:
     MatchTransitionBody | DirectTransitionBody;
 
 MatchTransitionBody:
-    '->' 'match' ruleset=[RulesetDecl:Identifier] '{'
+    '->' 'match' ruleset=[RulesetDecl:Identifier] ('(' args+=ValueExpr (',' args+=ValueExpr)* ')')? '{'
         arms+=MatchArm+
     '}';
 
@@ -407,7 +410,7 @@ ActionCall:
 type HostGuard = GuardCall | GuardUnaryNot | GuardGroup | GuardBinaryExpr;
 
 RulesetGuard:
-    'ruleset' ruleset=[RulesetDecl:Identifier];
+    'ruleset' ruleset=[RulesetDecl:Identifier] ('(' args+=ValueExpr (',' args+=ValueExpr)* ')')?;
 
 Guard infers Guard:
     GuardAndExpr ({infer GuardBinaryExpr.left=current} op='or' right=GuardAndExpr)*;
@@ -450,7 +453,7 @@ Identifier returns string:
     ActionName | 'requires';
 
 ActionName returns string:
-    ID | 'input' | 'output' | 'assign' | 'choice' | 'tags' | 'timeout' | 'history' | 'deep' | 'shallow' | 'reenter'
+    ID | 'event' | 'input' | 'output' | 'assign' | 'choice' | 'tags' | 'timeout' | 'history' | 'deep' | 'shallow' | 'reenter'
     | 'internalEvents' | 'emitted' | 'raise' | 'emit' | 'services' | 'fails' | LEGACY_FAILURE | 'delays' | 'error'
     | 'strategy' | 'guard' | 'predicate' | RuleStrategy;
 

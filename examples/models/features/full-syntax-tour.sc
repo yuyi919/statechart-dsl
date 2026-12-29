@@ -49,42 +49,44 @@ machine FullSyntaxTour {
     isActive = not ctx.muted and !ctx.locked
     hasNoNote = ctx.note is null
     isCriticalAlert = ctx.alert is Alert.Elevated(level: 100, tag: _)
+  }
+  facts(event: PING) {
     shouldEscalate = (facts.isActive and event.score >= 80) or facts.isCriticalAlert
   }
 
-  ruleset severityScore strategy sum -> number {
+  ruleset severityScore(event: PING) strategy sum -> number {
     | facts.isActive => 10
     | event.score >= 80 => 40
     | ctx.alert is Alert.Elevated(lvl, _) where lvl >= 50 => 30
     _ => 0
   }
 
-  ruleset count strategy count -> number {
+  ruleset count(event: PING) strategy count -> number {
     | facts.isActive
     | event.score >= 80
     | ctx.alert is Alert.Elevated(lvl, _) where lvl >= 50
   }
 
-  ruleset peakScore strategy max -> number {
+  ruleset peakScore(event: PING) strategy max -> number {
     | event.score > 0 => event.score
     _ => 0
   }
 
   // A ping moves halfway toward the observed score. Reset drops the old level.
-  ruleset scoreDelta -> number {
+  ruleset scoreDelta(event: PING | RESET) -> number {
     ctx.alert is Alert.Elevated(level, _) where event.type == "PING" => (event.score + level) / 2 - level
     | ctx.alert is Alert.Elevated(level, _) => -level
     | event.type == "PING" => event.score * 0.5
     _ => 0
   }
 
-  ruleset labels strategy collect -> string {
+  ruleset labels(event: PING) strategy collect -> string {
     | facts.hasNoNote => "no_note"
     | facts.shouldEscalate => "escalate"
     _ => "normal"
   }
 
-  ruleset classify -> Alert {
+  ruleset classify(event: PING) -> Alert {
     | facts.shouldEscalate => Alert.Elevated(event.score, event.meta.label)
     _ => Alert.None
   }
@@ -103,7 +105,7 @@ machine FullSyntaxTour {
     exit onExitActive
 
     state monitoring {
-      on PING -> match classify {
+      on PING -> match classify(event) {
         | Alert.Elevated(_, tag) => escalated / logAlert(tag)
         | _ => monitoring
       }

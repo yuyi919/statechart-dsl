@@ -2,7 +2,7 @@ machine Fulfillment {
   events { PACK LABEL PAUSE RESUME(approved: boolean) ARCHIVE }
   guards { canPause isLocked }
   actions { notify }
-  ruleset canResume -> boolean {
+  ruleset canResume(event: RESUME) -> boolean {
     | event.type == "RESUME" and event.approved => true
     | _ => false
   }
@@ -30,6 +30,6 @@ machine Fulfillment {
     final Filed
     onDone -> Complete
   }
-  state Paused { on RESUME [ruleset canResume] -> Active.last }
+  state Paused { on RESUME [ruleset canResume(event)] -> Active.last }
   final Complete
 }

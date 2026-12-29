@@ -76,7 +76,7 @@ machine Table {
   }
 
   // Poison suppresses gun rights even when the knife hit the very same seat.
-  ruleset verdict -> Verdict {
+  ruleset verdict(event: REPORT) -> Verdict {
     | event.census is { fallen } where fallen is number and event.census.hunter
         and not event.census.poisoned => Verdict.Shot(fallen)
     | event.census.wolves == 0 and (event.census.gods == 0 or event.census.villagers == 0)
@@ -153,7 +153,7 @@ machine Table {
 
     state Resolve {
       entry emit CensusRequested
-      on REPORT -> match verdict {
+      on REPORT -> match verdict(event) {
         | Verdict.Shot(by) => Shooting assign { gunner = by } / emit HunterCalled(ctx.day, by)
         | Verdict.End(result) => Ended assign { winner = result } / emit GameEnded(ctx.day, result)
         | Verdict.Speak(by) => Talking assign { mic = by } / emit SpeechStarted(ctx.day, by)

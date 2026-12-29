@@ -61,8 +61,8 @@ machine WerewolfGame {
       or ctx.deal.villageA == ctx.deal.villageB => false
     | _ => true
   }
-  ruleset today -> boolean { event.day == ctx.day => true | _ => false }
-  ruleset authorizedHunter -> boolean {
+  ruleset today(event: NIGHT | SPEAK | PASS | TIMEOUT | VOTE) -> boolean { event.day == ctx.day => true | _ => false }
+  ruleset authorizedHunter(event: FIRE | HOLSTER) -> boolean {
     | event.day == ctx.day and event.by == ctx.gunner => true
     | _ => false
   }
@@ -91,7 +91,7 @@ machine WerewolfGame {
       on ADVANCE -> Night
     }
     state Night {
-      on NIGHT [ruleset today] -> CheckNight(event.by, event.move)
+      on NIGHT [ruleset today(event)] -> CheckNight(event.by, event.move)
     }
     state CheckNight(by: Seat, move: NightMove) {
       invoke night: NightPhase(life: ctx.life, stage: ctx.stage, victim: ctx.primary,
@@ -126,9 +126,9 @@ machine WerewolfGame {
       }
     }
     state Talking(mic: Seat) {
-      on SPEAK [ruleset today] -> CheckSpeech(input.mic, event.by, "speak", event.text)
-      on PASS [ruleset today] -> CheckSpeech(input.mic, event.by, "pass", "")
-      on TIMEOUT [ruleset today] -> CheckSpeech(input.mic, event.by, "timeout", "")
+      on SPEAK [ruleset today(event)] -> CheckSpeech(input.mic, event.by, "speak", event.text)
+      on PASS [ruleset today(event)] -> CheckSpeech(input.mic, event.by, "pass", "")
+      on TIMEOUT [ruleset today(event)] -> CheckSpeech(input.mic, event.by, "timeout", "")
     }
     // The text lives only in this state input. Even the child gets just a length.
     state CheckSpeech(mic: Seat, by: Seat, kind: SpeechKind, text: string) {
@@ -147,7 +147,7 @@ machine WerewolfGame {
       }
     }
     state Voting(box: BallotBox) {
-      on VOTE [ruleset today] -> CheckVote(input.box, event.by, event.target)
+      on VOTE [ruleset today(event)] -> CheckVote(input.box, event.by, event.target)
     }
     state CheckVote(box: BallotBox, by: Seat, target: MaybeSeat) {
       invoke vote: DayPhase(life: ctx.life, box: input.box, by: input.by, target: input.target) {
@@ -191,8 +191,8 @@ machine WerewolfGame {
       }
     }
     state AwaitShot where { gunner: Seat } {
-      on FIRE [ruleset authorizedHunter] -> CheckShot("shot", event.target)
-      on HOLSTER [ruleset authorizedHunter] -> CheckShot("pass", null)
+      on FIRE [ruleset authorizedHunter(event)] -> CheckShot("shot", event.target)
+      on HOLSTER [ruleset authorizedHunter(event)] -> CheckShot("pass", null)
     }
     state CheckShot(cause: Cause, target: MaybeSeat) {
       invoke settle: DeathResolution(life: ctx.life, cause: input.cause,

@@ -34,43 +34,14 @@ import { compareRuleValues, evaluateLiteral } from "./rule-values.js"
 // A missing path actually evaluates to undefined. Keep it distinct from values
 // that depend on the context or the supplied payload.
 const unknown = Symbol("unknown")
-// Timers, completions and invocations have a non-empty xstate.* type.
-// Keep its exact spelling and length unknown without losing those facts.
-const lifecycleType = Symbol("lifecycleType")
-const lifecycleLength = Symbol("lifecycleLength")
 type Truth = boolean | typeof unknown
-type Value =
-  | Truth
-  | typeof lifecycleType
-  | typeof lifecycleLength
-  | string
-  | number
-  | null
-  | undefined
-  | ReadonlySet<string>
+type Value = Truth | string | number | null | undefined | ReadonlySet<string>
 type Read = (node: ValueExpr, locals?: Set<string>, definite?: boolean) => Value
 
 function compare(op: string, left: Value, right: Value): Truth {
   if (left === unknown || right === unknown) return unknown
   if ((left && typeof left === "object") || (right && typeof right === "object")) return unknown
-  if (typeof left !== "symbol" && typeof right !== "symbol")
-    return compareRuleValues(op, left, right)
-  // These symbols refer to the same event, even through aliases in facts.
-  if (left === right) return compareRuleValues(op, 1, 1)
-  if (left === lifecycleType || right === lifecycleType) {
-    if (op !== "==" && op !== "!=") return unknown
-    const other = left === lifecycleType ? right : left
-    if (typeof other === "string" && other.startsWith("xstate.")) return unknown
-    return op === "!="
-  }
-  // Any positive length gives the same comparison against zero or less.
-  const other = left === lifecycleLength ? right : left
-  if (typeof other !== "number" || other > 0) return unknown
-  return compareRuleValues(
-    op,
-    left === lifecycleLength ? 1 : left,
-    right === lifecycleLength ? 1 : right,
-  )
+  return compareRuleValues(op, left, right)
 }
 
 function bindings(expr: RuleExpr | undefined, outer?: Set<string>) {
@@ -119,9 +90,7 @@ function condition(expr: RuleExpr, value: Read, locals?: Set<string>, definite =
       isConstructorPattern(expr.pattern) &&
       ["string", "boolean", "number"].includes(expr.pattern.name)
     )
-      matched =
-        (left === lifecycleType ? "string" : left === lifecycleLength ? "number" : typeof left) ===
-        expr.pattern.name
+      matched = typeof left === expr.pattern.name
     else if (typeof left === "object" && left && isRecordPattern(expr.pattern)) {
       if (
         left.has("_tag") ||
@@ -159,30 +128,15 @@ export function checkMissingEventFields(
   if (!registry.expectedPaths.size && !analysis.checkedValues.size) return
   const fields = new Set(events.flatMap((event) => event.params.map((p) => p.name)))
   if (!fields.size) return
-  // Evaluate each trigger shape once, preserving the existing declaration
-  // warning for ordinary rules independently of any guard references.
-  const triggers = new Map<EventDecl | "lifecycle", RulesetGuard[]>()
-  if (events.length > 1) for (const event of events) triggers.set(event, [])
+  // Only declared business events can reach an event-dependent expression.
+  const triggers = new Map<EventDecl, RulesetGuard[]>(events.map((e) => [e, []]))
   for (const node of analysis.guards) {
     const edge = AstUtils.getContainerOfType(node, isDirectTransitionBody)
-    const events = edge
-      ? eventReferences(edge.$container).map((ref) => ref.ref)
-      : ["lifecycle" as const]
-    for (const trigger of events) {
-      if (!trigger) continue
-      const guards = triggers.get(trigger) ?? []
-      guards.push(node)
-      triggers.set(trigger, guards)
-    }
+    if (edge)
+      for (const ref of eventReferences(edge.$container)) {
+        if (ref.ref) triggers.get(ref.ref)?.push(node)
+      }
   }
-  const choices = [...inputs.triggers]
-    .filter(
-      ([node, inputs]) =>
-        inputs.has("lifecycle") && machine.rulesets.some((r) => r.name === node.selector),
-    )
-    .map(([node]) => node)
-  if (choices.length && !triggers.has("lifecycle")) triggers.set("lifecycle", [])
-  if (!triggers.size) return
   const origin = inputs.checkedOrigins()
 
   function missingNested(event: EventDecl, path: string) {
@@ -191,11 +145,8 @@ export function checkMissingEventFields(
   }
 
   const warned = new Set<CallOrPathValue>()
-  for (const [trigger, guards] of triggers) {
-    // Non-event rule guards receive only the trigger type, never the platform
-    // payload. For example an actor's output is unrelated to GO(output: boolean).
-    const event = trigger === "lifecycle" ? undefined : trigger
-    const declared = new Set(event?.params.map((p) => p.name))
+  for (const [event, guards] of triggers) {
+    const declared = new Set(event.params.map((p) => p.name))
     const facts = new Map<string, Value>()
     function reportArgument(node: CallOrPathValue, path: string, owner: FactDecl | RuleArm) {
       if (warned.has(node)) return
@@ -203,39 +154,16 @@ export function checkMissingEventFields(
       const site = isFactDecl(owner)
         ? `fact 'facts.${owner.name}'`
         : `a condition of ruleset '${owner.$container.name}'`
-      if (event) {
-        warned.add(node)
-        accept(
-          "error",
-          `Event '${event.name}' lacks '${path}', required by a call in ${site}. Check event.type before the call.`,
-          {
-            node,
-            property: "path",
-            code: rule ? "missing-condition-event-field" : "missing-fact-event-field",
-          },
-        )
-        return
-      }
-      // Every evaluation computes all facts. Only the selected rule's
-      // conditions can run, even when it shares facts with other rules.
-      const reason = `can evaluate ${site}, whose call requires '${path}'. This lifecycle event provides only event.type.`
-      for (const guard of guards) {
-        const ref = guard.ruleset.ref
-        if (!ref || (rule && ref !== rule)) continue
-        accept("error", `Guard ruleset '${ref.name}' ${reason}`, {
-          node: guard,
-          property: "ruleset",
-          code: "missing-guard-event-field",
-        })
-      }
-      for (const choice of choices) {
-        if (rule && choice.selector !== rule.name) continue
-        accept("error", `Choice ruleset '${choice.selector}' ${reason}`, {
-          node: choice,
-          property: "selector",
-          code: "missing-choice-event-field",
-        })
-      }
+      warned.add(node)
+      accept(
+        "error",
+        `Event '${event.name}' lacks '${path}', required by a call in ${site}. Check event.type before the call.`,
+        {
+          node,
+          property: "path",
+          code: rule ? "missing-condition-event-field" : "missing-fact-event-field",
+        },
+      )
     }
     function report(node: CallOrPathValue, path: string) {
       const arm = AstUtils.getContainerOfType(node, isRuleArm)
@@ -248,7 +176,7 @@ export function checkMissingEventFields(
         )
       }
       // A single declared counterexample per read is sufficient.
-      if (!event || warned.has(node)) return
+      if (warned.has(node)) return
       warned.add(node)
       accept(
         "warning",
@@ -282,22 +210,16 @@ export function checkMissingEventFields(
         return unknown
       }
       const path = origin(node, locals)
-      if (!event && (path === "event" || path instanceof Map)) {
-        const target = registry.expectedPaths.get(node)
-        const owner = target && eagerOwner(node)
-        if (owner && inputs.losesLifecyclePayload(node, target))
-          reportArgument(node, node.path, owner)
-      }
       if (path === "event") return declared
-      if (path === "event.type") return event?.name ?? lifecycleType
-      if (path === "event.type.length") return event?.name.length ?? lifecycleLength
+      if (path === "event.type") return event.name
+      if (path === "event.type.length") return event.name.length
       if (typeof path === "string") {
         const keys = path.split(".").slice(1)
         const field = keys[0]
         if (
           field &&
           fields.has(field) &&
-          (!declared.has(field) || (event && keys.length > 1 && missingNested(event, path)))
+          (!declared.has(field) || (keys.length > 1 && missingNested(event, path)))
         ) {
           // Numeric operands are mandatory even in an optional result. Keep
           // requiredPaths for direct reads so runtime errors point at the operation.
@@ -313,13 +235,15 @@ export function checkMissingEventFields(
       return unknown
     }
 
-    for (const { name, expr: raw } of ordered) {
+    for (const { name, expr: raw, $container } of ordered) {
+      if ($container.domain && !$container.domain.events.some((r) => r.ref === event)) continue
       const expr = unwrapRule(raw)
       const direct = isRuleCompareOrMatch(expr) && !expr.compOp && !expr.isMatch
       facts.set("facts." + name, direct ? value(expr.subject) : condition(expr, value))
     }
 
     for (const rule of machine.rulesets) {
+      if (!rule.domain?.events.some((r) => r.ref === event)) continue
       const first = !rule.strategy || rule.strategy === "first"
       let fallback: RuleArm | undefined
       let possible = false

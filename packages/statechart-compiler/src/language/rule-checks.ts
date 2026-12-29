@@ -22,7 +22,6 @@ import type { Scope, ValueChecks } from "./value-scope.js"
 
 export function createRuleChecks(values: ValueChecks) {
   const { machine, facts, accept, check, numbers, types, runtime } = values
-  const ruleEvent = facts.event
 
   // Facts have already been captured. A positive check protects a later
   // constructor in the same short-circuit condition, never a sibling arm.
@@ -30,9 +29,9 @@ export function createRuleChecks(values: ValueChecks) {
     expr = unwrapRule(expr)
     if (isRuleBinaryExpr(expr) && expr.op === "and")
       return checkedFacts(expr.right, checkedFacts(expr.left, scope))
-    if (!isRuleCompareOrMatch(expr) || scope.get("facts") !== facts.shared) return scope
+    if (!isRuleCompareOrMatch(expr) || !facts.isFacts(scope.get("facts"))) return scope
     const { subject, right, pattern } = expr
-    if (expr.compOp === "==" && right && scope.get("event") === ruleEvent) {
+    if (expr.compOp === "==" && right && facts.isEvent(scope.get("event"))) {
       const [path, literal] = isLiteralValue(subject) ? [right, subject] : [subject, right]
       if (isCallOrPathValue(path) && path.path === "event.type" && isLiteralValue(literal))
         return new Map(scope).set(path.path, [literalType(literal.value)])
@@ -47,7 +46,7 @@ export function createRuleChecks(values: ValueChecks) {
     const [root, ...path] = subject.path.split(".")
     if (
       !path.length ||
-      (root !== "facts" && (root !== "event" || scope.get("event") !== ruleEvent))
+      (root !== "facts" && (root !== "event" || !facts.isEvent(scope.get("event"))))
     )
       return scope
     // Only the value of a fact itself is captured. Repeated projections
@@ -131,21 +130,26 @@ export function createRuleChecks(values: ValueChecks) {
   function checkRules(analysis: MachineAnalysis) {
     checkPredicates(values, condition)
     const rules: Scope = new Map(runtime)
-    rules.set("event", ruleEvent)
-    rules.set("facts", facts.shared)
+    function selectDomain(domain?: import("./generated/ast.js").EventDomain) {
+      const visible = facts.scope(domain)
+      rules.set("event", visible.event)
+      rules.set("facts", visible.facts)
+    }
     for (const fact of facts.sorted.ordered) {
+      selectDomain(fact.$container.domain)
       const { name } = fact
       const expr = unwrapRule(fact.expr)
       if (isRuleCompareOrMatch(expr) && !expr.compOp && !expr.isMatch) {
         const type = check(expr.subject, undefined, rules) ?? ["any"]
         numbers.rememberFact(name, expr.subject, type)
-        facts.add(name, type, expr.subject)
+        facts.add(fact, type, expr.subject)
       } else {
         condition(expr, rules)
-        facts.add(name, ["boolean"])
+        facts.add(fact, ["boolean"])
       }
     }
     for (const rule of machine.rulesets) {
+      selectDomain(rule.domain)
       const returnType = rulesetReturnType(rule)
       const result = types.resolve(returnType)
       const [array] = result

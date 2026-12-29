@@ -4,8 +4,8 @@ machine StockReservation {
   actors { stock: Promise<Result<number, string>> fails unknown }
   actions { reserve(units: number) reject(reason: string) }
 
-  facts { positive = event.units > 0 }
-  ruleset offer -> Option<number> {
+  facts(event: ACCEPT) { positive = event.units > 0 }
+  ruleset offer(event: ACCEPT) -> Option<number> {
     | event.type == "ACCEPT" => Option.Some(event.units)
     | _ => Option.None
   }
@@ -29,7 +29,7 @@ machine StockReservation {
     }
   }
   state Partial {
-    on ACCEPT -> match offer {
+    on ACCEPT -> match offer(event) {
       | Option.Some(n) where facts.positive and n <= ctx.available => Reserved / reserve(n)
       | _ => Partial
     }

@@ -3,8 +3,8 @@ machine ExpenseReview {
   events { SUBMIT(amount: number) RETRY }
   guards { isLocked hasReceipt exempt(amount: number) canRetry }
 
-  facts { overLimit = event.amount > ctx.limit }
-  ruleset needsReview -> boolean {
+  facts(event: SUBMIT) { overLimit = event.amount > ctx.limit }
+  ruleset needsReview(event: SUBMIT) -> boolean {
     | event.type == "SUBMIT" and facts.overLimit => true
     | _ => false
   }
@@ -12,7 +12,7 @@ machine ExpenseReview {
   initial Editing
   state Editing {
     on SUBMIT [guard isLocked or not (guard hasReceipt or guard exempt(event.amount))] -> Blocked
-    on SUBMIT [ruleset needsReview] -> Manual
+    on SUBMIT [ruleset needsReview(event)] -> Manual
     on SUBMIT -> Approved
   }
   state Blocked {

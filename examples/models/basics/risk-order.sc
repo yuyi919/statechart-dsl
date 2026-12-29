@@ -39,7 +39,7 @@ machine RiskOrderFlow {
     recordReject(reason: string)
   }
 
-  ruleset evaluateOrder -> Decision {
+  ruleset evaluateOrder(event: SUBMIT) -> Decision {
     | ctx.blacklisted                                    => Decision.Reject("blacklisted")
     | ctx.risk is "bypass"                               => Decision.Approve
     | ctx.risk is { manualFlag: true }                   => Decision.Review("manual_flag")
@@ -52,7 +52,7 @@ machine RiskOrderFlow {
   initial idle
 
   state idle {
-    on SUBMIT -> match evaluateOrder {
+    on SUBMIT -> match evaluateOrder(event) {
       | Decision.Approve        => charging
       | Decision.Review(reason) => awaitingApproval / notifyReviewer(reason)
       | Decision.Reject(reason) => rejected / recordReject(reason)

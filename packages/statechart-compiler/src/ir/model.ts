@@ -31,7 +31,7 @@ export interface MachineIR extends Named {
   emitted?: SignatureIR[]
   slots: SlotIR[]
   predicates: (SignatureIR & { body: RuleExprIR })[]
-  facts: (Named & { expr: RuleExprIR })[]
+  facts: (Named & { expr: RuleExprIR; eventDomain?: string[] })[]
   rulesets: RulesetIR[]
   initial?: string
   initialArgs?: ValueIR[]
@@ -117,6 +117,7 @@ export type RuleExprIR =
   | { kind: "value"; subject: ValueIR }
 
 export interface RulesetIR extends Named {
+  eventDomain?: string[]
   strategy: "first" | "collect" | "sum" | "max" | "count"
   returnType: TypeIR
   arms: (Located & { condition?: RuleExprIR; result: ValueIR })[]

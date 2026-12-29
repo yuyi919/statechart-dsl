@@ -118,7 +118,6 @@ export function createValueChecks(
   ])
   const init: Scope = new Map()
   if (input) init.set("input", [{ fields: input.fields }])
-  const ruleEvent = facts.event
 
   function checkCall(
     node: CallOrPathValue | PureGuardCall,
@@ -170,11 +169,7 @@ export function createValueChecks(
     const [root, ...path] = node.path.split(".")
     const source = scope.get(root!)
     if (source && !node.isCall) {
-      if (
-        source === facts.shared &&
-        !path.length &&
-        AstUtils.hasContainerOfType(node, isFactDecl)
-      ) {
+      if (facts.isFacts(source) && !path.length && AstUtils.hasContainerOfType(node, isFactDecl)) {
         accept(
           "error",
           "Cyclic dependency on the complete facts record. Read an individual fact instead.",
@@ -196,7 +191,7 @@ export function createValueChecks(
         )
         return
       }
-      const rulePath = (source === ruleEvent || source === facts.shared) && path.length > 0
+      const rulePath = (facts.isEvent(source) || facts.isFacts(source)) && path.length > 0
       const parent = node.$container
       const required = facts.registry.requiredPaths.has(node)
       const match =
@@ -215,7 +210,7 @@ export function createValueChecks(
         source,
         path,
         rulePath ? (match ? "match" : "rule") : projected ? "match" : "strict",
-        source === facts.shared ? unknownField : undefined,
+        facts.isFacts(source) ? unknownField : undefined,
       )
       if (result && rulePath) {
         const checked = scope.get(node.path)
@@ -235,7 +230,7 @@ export function createValueChecks(
           if (typeof origin === "string") {
             const declared = facts.declarations(origin)
             const selected = scope.get("event.type")?.[0]
-            if (selected && scope.get("event") === ruleEvent) {
+            if (selected && facts.isEvent(scope.get("event"))) {
               const event = facts.events.find((e) => JSON.stringify(e.name) === selected)
               if (event && !declared.get(event)?.includes("undefined") && declared.has(event))
                 return [...declared.values()].flat().filter((t) => t !== "undefined")
