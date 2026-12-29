@@ -118,11 +118,33 @@ Expect `facts.delta` to be −4 and `speed#1` to return 2. Set `seconds` to 0 an
 
 ## Pure decisions
 
-Use `facts { ... }` for common facts and `facts(event: REPORT) { high = event.score >= ctx.limit }` for event facts. Give the same fixed slot to the rule, e.g. `ruleset route(event: REPORT) -> Route`. Use distinct local `events` or `internalEvents` names, never `event.REPORT`, ordinary types or `emitted`. Business arguments, nullable domains and optional wrappers are unavailable.
+Use `facts { ... }` for common facts and `facts(event: REPORT) { high = event.score >= ctx.limit }` for event facts. Give the same fixed slot to the rule, e.g. `ruleset route(event: REPORT) -> Route`. Use distinct local `events` or `internalEvents` names, never `event.REPORT`, ordinary types or `emitted`. Keep the event slot first. Nullable domains and optional wrappers are unavailable. Fact blocks take no business argument.
 
 A rule or fact consuming another fact must accept a subset of that fact's domain. A rule over `REPORT | RETRY` cannot use a `REPORT`-only fact, even behind `and`. A `REPORT` rule sees both blocks and all common facts. An eventless rule sees only common facts. Each table receives its own projection, even when the batch shares computation. Declare each fact once per machine. Dependencies through `facts.name` are sorted automatically. Forward references work, missing names and cycles fail. Values are recomputed for each evaluation. Store persistent history in context.
 
 Copies retain field names. If `copy = ctx.row` and `Row` declares only `price`, use `facts.copy.price`. The first undeclared field in `facts.copy.prcie` is an error (`unknown-fact-field`). A field declared on just one possible record can still be read. Guard against `undefined` before using it in a required slot.
+
+### Rule inputs
+
+A table may take **one** typed business parameter. Use one record to group fields. Only the table's conditions and results see the name. A pattern binding can shadow it. Avoid `ctx`, `context`, `input`, `facts` and `event` as parameter names. Do not overload tables, nest calls or expose a machine-private `error` through any public signature.
+
+```sc
+machine Quota {
+  context { limit: number = 5 }
+  events { BUY(qty: number) }
+  ruleset available(n: number) { n > 0 => true _ => false }
+  ruleset within(event: BUY, cap: number) { event.qty <= cap => true _ => false }
+  initial Idle
+  state Idle {
+    on BUY [ruleset available(ctx.limit) and ruleset within(event, ctx.limit)] -> Accepted
+  }
+  final Accepted
+}
+```
+
+Pass a business value at the same position in `match` and `choice` selectors. Evaluate it once, before facts. No `facts` or whole `event` as the business value. Use `event.qty` or a visible state input instead. See [external inputs](packaging.md#rule-arguments).
+
+### Results and strategies
 
 Omit the return type only for fixed numeric results or when all arms have one clear primitive, nominal or homogeneous array type. Literals widen. For mixed, optional, null, generic or record results and for `fails`, give the explicit type.
 

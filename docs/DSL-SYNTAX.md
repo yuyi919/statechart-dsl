@@ -269,14 +269,14 @@ facts(event: MSG) {
 
 ### 事件输入域
 
-凡直接读取 `event` 或经 `facts` 间接使用事件的声明，都要写 `(event: A | B)`。固定写 `event:`，不写 `e:` 或 `event.A`。冒号后只解析本机 `events` 与 `internalEvents` 中互不重复的名字，同名类型不干扰解析。`emitted` 只供输出。无槽位的规则与事实可读上下文和公共事实，不可捕获事件。事件槽只接受事件名或其联合，不写 `A | null`、`A?` 或 `Option<A>`。需要同时处理业务事件和生命周期触发时，拆出无事件表或用纯谓词复用判断。
+凡直接读取 `event` 或经 `facts` 间接使用事件的声明，都要把 `event: A | B` 放在首槽。固定写 `event:`，不写 `e:` 或 `event.A`。冒号后只解析本机 `events` 与 `internalEvents` 中互不重复的名字，同名类型不干扰解析。`emitted` 只供输出。无事件槽的规则与事实可读上下文和公共事实，不可捕获事件。事件槽只接受事件名或其联合，不写 `A | null`、`A?` 或 `Option<A>`。需要同时处理业务事件和生命周期触发时，拆出无事件表或用纯谓词复用判断。
 
 [审核队列](../examples/models/features/rule-event-domains.sc)有三张表。`available` 只读公共事实。`manual(event: SUBMIT | RETRY)` 还可读同域的 `over`。`original(event: SUBMIT)` 也能看到 `over`，反过来，双事件规则不能读只对 `SUBMIT` 声明的事实。短路条件不能放宽声明域。
 
 | 调用位置 | 写法与约束                                                                                                                                                        |
 | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | 转移守卫 | `on SUBMIT \| RETRY [ruleset manual(event)] -> Review` 要求表接收这两个事件。                                                                                     |
-| 事件分流 | `on SUBMIT -> match original(event) { _ => Review }` 传当前事件，无事件表写 `match available`。                                                                   |
+| 事件分流 | `on SUBMIT -> match original(event) { _ => Review }` 传当前事件，无输入槽的表写 `match available`。                                                               |
 | 进入分流 | `choice Route { match manual(event) { true => Review \| false => Approved } }` 的所有入口都须携带域内事件。初态、超时、完成或失败能进入时改用无事件表或 `ctx.*`。 |
 
 检查顺序为 **可达触发 ⊆ 表域 ⊆ 事实域**。`on A | B` 的共享分支只能看到同时覆盖 A 和 B 的事实，传整个 `facts` 也遵守此限制。选择器以外的分支（`if`、目标实参、赋值和动作）按该位置实际可达的触发集合检查。可通过连续 `choice`、历史恢复或并行进入的路径也计入。漏写槽位报 `missing-event-domain`，引用不兼容的事实报 `fact-event-domain`，漏传或传错实参报 `rule-event-argument`，触发不匹配报 `rule-event-domain`。
@@ -293,7 +293,7 @@ statechart-cli eval examples/models/features/rule-event-domains.sc -r original -
 ## 6. `ruleset` 规则表与五种命中策略
 
 ```text
-ruleset <规则名> [(event: A | B)] [strategy first | collect | sum | max | count] -> <返回类型> [fails <错误类型>] {
+ruleset <规则名> [输入槽] [strategy first | collect | sum | max | count] [-> <整表类型> [fails <错误类型>]] {
   | <条件表达式> => <返回值>
   ...
   | _ => <兜底返回值>
@@ -366,6 +366,28 @@ ruleset maybeCount(event: A | B) -> number | undefined { _ => event.n }
 - 允许的根对象：`ctx.<field>`、`event.<field>`、`facts.<name>`、字面量（`"ok"`、`10`、`true`、`null`）。
 - 构造函数：`Mood.Upset("reason", 80)` 或无参 `Mood.Calm`。
 - `facts` 和 `ruleset` 中的路径禁止访问 `__proto__`、`constructor`、`prototype`，否则报 `protected-rule-path`。具名模式和记录模式可以匹配合法声明的同名自有字段，例如 `event.rec is { prototype } => prototype + 1`，不读取继承属性。
+
+### 单一业务输入
+
+同一个判断要试算不同政策时，把政策交给规则表。[ReviewDesk](../examples/models/features/rule-inputs.sc) 用同一个记录控制是否受理、分流和收集原因。规则表不可重载，不可从其他规则表、`facts`、`predicate` 或赋值中调用。
+
+| 声明                                                         | 机内调用                                              |
+| ------------------------------------------------------------ | ----------------------------------------------------- |
+| `ruleset available`                                          | `[ruleset available]`，无输入槽时不加括号             |
+| `ruleset open(policy: ReviewPolicy)`                         | `[ruleset open(ctx.policy)]`                          |
+| `ruleset manual(event: SUBMIT)`                              | `on SUBMIT -> match manual(event)`                    |
+| `ruleset route(event: APPLY \| RETRY, policy: ReviewPolicy)` | `match route(event, ctx.policy)`，同样适用于 `choice` |
+
+`event:` 只接受本机事件，调用时原样传 `event`。另外最多声明一个有类型的业务参数，多字段用具名类型或记录。形参不能叫 `ctx`、`context`、`input`、`event` 或 `facts`。仅本表的条件、模式守卫和结果可读形参，局部模式绑定可遮蔽它。事实块不接收业务参数。带机外入口的规则不能通过参数、推断结果、`fails` 或别名泄漏机内 `error`。把错误提升到模块顶层，或者限定为只接收内部事件的表。
+
+业务实参在到达调用时按值求一次，先于本次事实计算。可用当前作用域的 `ctx`、事件字段、状态输入和纯值表达式。不能传整条事件充当业务参数，也不能读 `facts`。例如 `onDone [ruleset eligible(event.output + input.n)]` 可向无事件域的表传数值，不能用 `event.type` 读取生命周期标签。缺参先查 `rule-argument-count`，类型不符查 `rule-argument-type`，作用域不符查 `rule-argument-scope`。
+
+CLI 单表用 `arg`。下例金额 6 超过限额 5，命中 `route#1`，得到 `Lane.Manual`。批量用 `args` 按**表名**传值。第二条省略事件，只有 `open` 运行，`route` 与 `reasons` 都跳过。
+
+```sh
+statechart-cli eval examples/models/features/rule-inputs.sc -r route -i '{"context":{"policy":{"enabled":true,"limit":5}},"event":{"type":"APPLY","total":6},"arg":{"enabled":true,"limit":5}}' --json
+statechart-cli eval examples/models/features/rule-inputs.sc -i '{"context":{"policy":{"enabled":true,"limit":5}},"args":{"open":{"enabled":true,"limit":5}}}' --json
+```
 
 ### 带值规则的分臂迁移
 
@@ -483,7 +505,7 @@ machine ExpenseReview {
   - 字段类型为 `"Night" | "Day"` 时，`toBe(ctx.phase, "Dusk")` 报错。普通 `==` 仍按运行时种类检查。到达时只读一次，严格判等，缺键和显式 `undefined` 均不匹配 `null`。判断不向动作或后续叶子传递收窄证明。
   - 谓词及构造器不能占用内建名。同名宿主写 `[guard toBe(...)]`，无参写 `[guard toBe]`。改名后才能在本机使用内建。
 - **组合宿主守卫**。`[guard canRetry and not guard isLocked]` 等价于 `[guard canRetry and !guard isLocked]`。可用括号分组。优先级从高到低为 `not` 或 `!`、`and`、`or`。从左到右短路，实际到达的每次调用只执行一次。上例中 `isLocked` 返回真便跳过其余调用，`hasReceipt` 返回真也会跳过 `exempt` 及其实参。重复写同一调用会按到达次数分别执行。无参宿主写 `guard 名称`，省略空括号。
-- **规则守卫与混合短路**。`ruleset needsReview(event)` 可单独使用，也可写 `[ruleset needsReview(event) and (guard senior or !guard isLocked)]` 或 `[not ruleset needsReview(event)]`。与宿主调用遵循相同的优先级和短路规则，每个到达的引用求值一次，未到达时连规则事实也跳过，显式重复不缓存。只允许本机默认或显式 `first`、返回 `boolean` 且无 `fails` 的规则集。即使能证明所有输入都已覆盖，规则本身也必须显式写 `_`，否则引用处报 Error。有事件域时只传 `event`。与宿主同名时按前缀区分。其他操作数和右侧不能读取规则内部的 `facts` 和模式绑定。
+- **规则守卫与混合短路**。`ruleset needsReview(event)` 可单独使用，也可写 `[ruleset needsReview(event) and (guard senior or !guard isLocked)]` 或 `[not ruleset needsReview(event)]`。与宿主调用遵循相同的优先级和短路规则，每个到达的引用求值一次，未到达时连规则事实也跳过，显式重复不缓存。只允许本机默认或显式 `first`、返回 `boolean` 且无 `fails` 的规则集。即使能证明所有输入都已覆盖，规则本身也必须显式写 `_`，否则引用处报 Error。有事件域时首个实参必须是 `event`。另可传一个[业务值](#单一业务输入)。与宿主同名时按前缀区分。其他操作数和右侧不能读取规则内部的 `facts` 和模式绑定。
 - **输入边界**。规则读取转移前的上下文。业务事件表必须显式接收当前事件。定时器、容器完成和调用分支只可使用无事件表，或将可用值传给纯谓词。规则中的 `missing-event-field` 是警告。若本次触发必然读到缺失的必填值，守卫引用处会报错 `missing-guard-event-field`。要检查调用结果，可写 `onDone [toBe(event.output.ready, true)]`、宿主守卫 `onDone [guard valid(event.output)]` 或下节的直接匹配。
 
 使用组合或规则守卫时，各条转移的实参按实际触发器校验，相邻分支也不能借用其他事件的字段。若动态输入让组合中的某个调用或规则守卫实际返回字符串 `"false"` 等非布尔值，生成代码会抛出 `TypeError`。单个 `[guard ready]` 保持宿主布尔签名。详见 [ADR 0021](adr/0021-pure-predicates.md)。
@@ -971,7 +993,7 @@ machine OrderCheck {
 
 模式顶层的裸名字会按构造器解析。`fee => Paid` 不能绑定数值结果，`number` 只检查类型。若目标状态需要这个数值，可以返回带载荷的变体，再用 `Option.Some(fee) => Paid(fee)` 这类模式传参。CLI `eval` 输入中 `Option.Some(3)` 应写成 `{"_adt":"Option","_tag":"Some","value":3}`，少了 `_adt` 可能直接进入兜底。
 
-事件转移用 `on EVENT -> match 规则名(event)` 或无事件表的 `on EVENT -> match 规则名` 匹配规则结果。只需分流时用 [`onDone -> match event.output`](#调用结果与分支条件)。需要保留回复时，可像[支付查询](../examples/models/features/payment-check.sc)一样在 `onDone` 用 `assign` 保存结果，再在 `choice` 中匹配上下文字段。[雾港回声](../examples/models/fog-harbor/fog-harbor.sc)演示了如何根据调查进度更新目标并区分线索缺失和解码失败。
+事件转移按[声明的输入槽](#单一业务输入)写 `on EVENT -> match 规则名(event)`、`match 规则名(ctx.policy)` 或 `match 规则名(event, ctx.policy)`，无输入槽时只写 `match 规则名`。只需分流时用 [`onDone -> match event.output`](#调用结果与分支条件)。需要保留回复时，可像[支付查询](../examples/models/features/payment-check.sc)一样在 `onDone` 用 `assign` 保存结果，再在 `choice` 中匹配上下文字段。[雾港回声](../examples/models/fog-harbor/fog-harbor.sc)演示了如何根据调查进度更新目标并区分线索缺失和解码失败。
 
 ### 用 `if` 收窄本臂绑定
 

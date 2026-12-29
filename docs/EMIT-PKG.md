@@ -71,7 +71,7 @@ light.stop()
 
 ## 机外规则求值
 
-Pure、Effect 和 `./rules` 共享 `rules<Name>`。机外可以省略无事件表的 `event`，只给 `{ context }`。事件表的参数类型收窄到该表声明的**公开事件**，仅含内部事件的表不提供机外调用。`on A -> match …` 和 `choice` 分支中的事实继续按实际触发投影，`memo?: string` 仍可能缺值。
+Pure、Effect 和 `./rules` 共享 `rules<Name>`。无事件表可以省略 `event`，无输入槽的表只需 `{ context }`。事件表的参数类型收窄到该表声明的**公开事件**，仅含内部事件的表不提供机外调用。`on A -> match …` 和 `choice` 分支中的事实继续按实际触发投影，`memo?: string` 仍可能缺值。
 
 | 生成代码                     | 浏览器零 `eval`                     | 返回值                                                             |
 | ---------------------------- | ----------------------------------- | ------------------------------------------------------------------ |
@@ -81,7 +81,23 @@ Pure、Effect 和 `./rules` 共享 `rules<Name>`。机外可以省略无事件�
 | `evaluateAll(input)`         | `evaluateAll(input)`                | 批量报告，读取 `ok`、`results`、`skipped` 和本批事实并集 `facts`。 |
 | `computeFacts(input)`        | `evaluateFacts(input)`              | 独立计算公共事实及接受当前标签的事实块。                           |
 
-直接值与轨迹入口在事件缺失、域外或载荷非法时抛出 `RuleInputError`，含 `rule`、`expected`、`actual` 和 `path`。用 `error instanceof rulesX.RuleInputError` 判别当前机器的输入错误。`generate` 输出的独立文件不重复导出同名类，便于 `export *` 汇总。`emit-pkg` 在没有同名类型或服务时还导出包内共用的 `RuleInputError`。
+[ReviewDesk](../examples/models/features/rule-inputs.sc) 的 `route` 接受事件和一个政策记录。单表将业务值放在 `arg`，批量放在 `args[表名]`。形参改名不影响机外输入。`collect` 的结果类型就是整表数组，命中证据逐项记录，空命中时结果与 `matchedArms` 均为 `[]`。
+
+```ts
+const policy = { enabled: true, limit: 5 }
+const context = { policy }
+const event = { type: "APPLY" as const, total: 6 }
+const lane = rulesReviewDesk.evalRule_route({ context, event, arg: policy })
+const report = rulesReviewDesk.evaluateAll({
+  context,
+  event,
+  args: { open: policy, route: policy, reasons: policy },
+})
+```
+
+批量签名要求提供无事件表所需的参数，带事件域的键可省，运行时只校验实际执行的表。跳过的表不读取对应参数。参数校验在事实计算之前，错误路径如 `arg.limit` 或 `args.route.limit`。参数本身不写入 `facts` 或命中臂的 `bindings`。`computeFacts` 无需业务输入。
+
+直接值与轨迹入口在事件缺失、域外、载荷或业务参数非法时抛出 `RuleInputError`，含 `rule`、`expected`、`actual` 和 `path`。用 `error instanceof rulesX.RuleInputError` 判别当前机器的输入错误。`generate` 输出的独立文件不重复导出同名类，便于 `export *` 汇总。`emit-pkg` 在没有同名类型或服务时还导出包内共用的 `RuleInputError`。
 
 报告入口返回 `ok: false`、`error` 和输入错误详情 `inputError`，不发布半份结果。算术错误保留位置和可用的 `ruleId`。批量报告对不匹配的表返回 `skipped.r`，带期望标签和原因 `missing-event` 或 `domain-mismatch`，正常跳过仍为 `ok: true`。只把 `results` 中实际执行的单表轨迹交给 `toReasonerFacts`。旧代码读取 `evaluateAll(input).r` 时改为先检查 `ok`，再查 `results.r` 或 `skipped.r`。
 

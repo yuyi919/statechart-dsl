@@ -24,6 +24,8 @@ Start with the [portable StateClause skill](../../../skills/stateclause/SKILL.md
 
    For an event domain change, exercise [ReviewQueue](../../../examples/models/features/rule-event-domains.sc) with `RETRY`. Batch evaluation skips `original`. Single-table `-r original` must fail. Check that eventless guards still work on timers.
 
+   For rule inputs, replay [ReviewDesk](../../../examples/models/features/rule-inputs.sc) using the [two CLI commands](../../../docs/DSL-SYNTAX.md#单一业务输入). Expect `route#1` with `arg`. Omit the event in a batch with only `args.open` and check the two skipped tables.
+
    For a predicate change, compare guard argument reads in both targets. Keep a traced rule if consumers need individual arm IDs. Check `outline --json` for predicate signatures outside host slots. For `toBe`, verify guard-only placement, an assignable literal, and no new predicate or host slot.
 
    For guard defaults run `pnpm exec vp test run packages/statechart-compiler/tests/default-guard-actor.test.ts`. In [RefundDesk](../../../examples/models/features/guard-defaults.sc), check that 50 is approved and 51 goes to review with no overrides. Even an always-true host must not approve 1001. Verify `generate --impl` leaves defaulted slots unbound.

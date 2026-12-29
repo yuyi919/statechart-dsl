@@ -26,6 +26,10 @@ actor.send(event) // page 80
 console.log(actor.getSnapshot().value) // Alerted
 ```
 
+### Rule arguments
+
+For [Quota](language.md#rule-inputs), use `{"context":{"limit":5},"event":{"type":"BUY","qty":4},"arg":5}` with `eval -r within` or `rulesQuota.evalRule_within(input)`. For a batch replace `"arg":5` with `"args":{"available":5,"within":5}`. Keys are table names. With no event, only `available` needs a value. Missing or invalid active arguments fail before facts, e.g. `args.within`. No partial batch is published. Business parameters do not become facts or pattern bindings.
+
 Use `rulesTriage.evalRule_points(input)` for the weighted result and `rulesTriage.evalRule_countWithTrace(input)` to inspect the same hits with one unit each. A direct or traced call throws `RuleInputError` for a missing, malformed or mismatched event. Use `rulesTriage.reportRule_points(input)` for a single report or `rulesTriage.evaluateAll(input)` for a batch. Check `ok` first. The batch skips incompatible tables before reading their payloads or facts. Inspect `skipped` for expected tags and `results.points?.value` for a hit. Omit `event` for eventless rules. Only public events can be supplied externally. The live equivalents are `reportRuleset("points", input)` and `evaluateAll(input)`.
 
 The event match uses `route(event)` and does not automatically store `points`. Regeneration replaces the machine and diagram files. Review signatures in existing `.impl.ts` files because the CLI preserves them. XState v6 is the only generation target. The `generate` command accepts `--target v6` explicitly or by default.

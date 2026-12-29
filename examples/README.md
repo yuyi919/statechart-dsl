@@ -65,6 +65,7 @@ node packages/statechart-compiler/dist/cli/main.mjs check examples/models/checko
 | [语法巡览](models/features/full-syntax-tour.sc)         | 类型声明、派生事实、同一组条件的加权与计数                  |
 | [支付凭据](models/features/payment-receipt.sc)          | 机器输入、上下文赋值与终态输出                              |
 | [包裹入柜](models/features/parcel-locker.sc)            | `toBe` 判等、复用谓词与宿主守卫短路                         |
+| [单一业务输入](models/features/rule-inputs.sc)          | 同一政策用于守卫、事件分流与进入分流，推断 ADT 并收集原因   |
 | [事件输入域](models/features/rule-event-domains.sc)     | 比较提交、重试与取消时的事实投影和跳过报告                  |
 | [票据审核](models/features/pattern-if.sc)               | `is` 与 `match` 用 `if` 过滤票号，状态用 `where` 约束入态值 |
 | [退款审核](models/features/guard-defaults.sc)           | 纯谓词限定金额范围，宿主可覆盖默认免审策略                  |

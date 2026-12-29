@@ -21,7 +21,7 @@ machine Order {
 }
 ```
 
-`(event: SUBMIT)` 限定规则可接收的事件，`route(event)` 显式传入当前事件。无事件规则省略两处括号。见[事件输入域](docs/DSL-SYNTAX.md#事件输入域)和[可运行示例](examples/models/features/rule-event-domains.sc)。
+`(event: SUBMIT)` 限定规则可接收的事件，`route(event)` 显式传入当前事件。无输入槽的规则省略两处括号。还可以传一个业务值，如 [ReviewDesk](examples/models/features/rule-inputs.sc) 的 `route(event, ctx.policy)`。见[事件输入域](docs/DSL-SYNTAX.md#事件输入域)和[可运行示例](examples/models/features/rule-event-domains.sc)。
 
 生成 `order.machine.ts` 后，宿主只需发送订单金额。将 `150` 改为 `100`，结果就从 `Review` 变为 `Approved`。
 
