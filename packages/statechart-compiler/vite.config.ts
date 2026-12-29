@@ -45,7 +45,9 @@ export default defineConfig({
         // helpers in the installed, dependency-free emitter templates.
         resolveId(source) {
           const template =
-            /^\.\.\/runtime\/(rule-(?:dispatch|payload|scalar|arguments)\.ts)\?raw$/.exec(source)
+            /^\.\.\/runtime\/(rule-(?:dispatch|option|payload|scalar|arguments)\.ts)\?raw$/.exec(
+              source,
+            )
           if (template) return templates + template[1]
         },
         load(id) {

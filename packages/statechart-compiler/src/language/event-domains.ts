@@ -1,4 +1,5 @@
 import { AstUtils, type AstNode, type ValidationAcceptor } from "langium"
+import { optionalArgument } from "./optional-events.js"
 import { eventReferences } from "./event-references.js"
 import type { FactTypes } from "./fact-types.js"
 import {
@@ -32,6 +33,23 @@ export function covers(provider?: readonly string[], consumer?: readonly string[
   return !provider || (!!consumer?.length && consumer.every((name) => provider.includes(name)))
 }
 
+// Routing keys cannot collide with a source-level event identifier. Do not
+// project an internal-only domain into a public None case.
+export function dispatchKeys(names?: readonly string[], optional = false) {
+  return optional && names?.length
+    ? [...names.map((name) => `Option.Some(${name})`), "Option.None"]
+    : names
+}
+
+export function domainKeys(domain?: EventDomain) {
+  return dispatchKeys(domainNames(domain), !!domain?.wrapper)
+}
+
+export function renderDomain(domain: EventDomain) {
+  const names = domainNames(domain)!.join(" | ")
+  return domain.wrapper ? `Option<${names}>` : names
+}
+
 export function eventContract(node: AstNode) {
   return AstUtils.getContainerOfType(node, (n) => isFactsSection(n) || isRulesetDecl(n))
 }
@@ -56,7 +74,7 @@ export function checkEventDomains(
 ) {
   const declared = new Map(
     machine.factsSections.flatMap((section) =>
-      section.facts.map((fact) => [fact.name, domainNames(section.domain)] as const),
+      section.facts.map((fact) => [fact.name, section.domain] as const),
     ),
   )
   function incoming(node: Selector) {
@@ -86,16 +104,23 @@ export function checkEventDomains(
     }
     const domain = domainNames(rule.domain)
     const count = Number(!!domain) + Number(!!rule.parameter)
-    const signature = [domain && "event", rule.parameter?.name].filter(Boolean).join(", ")
+    const optional = rule.domain?.wrapper
+    const form = optional && optionalArgument(arg)
+    const current = form === "some" && isCallOrPathValue(arg) ? arg.args[0] : arg
+    const signature = [domain && (optional ? "Option.Some(event)" : "event"), rule.parameter?.name]
+      .filter(Boolean)
+      .join(", ")
     if (
       domain &&
-      (!isCallOrPathValue(arg) ||
-        arg.isCall ||
-        arg.path !== "event" ||
-        resolvePatternBinding(arg, "event"))
+      form !== "none" &&
+      ((optional && !form) ||
+        !isCallOrPathValue(current) ||
+        current.isCall ||
+        current.path !== "event" ||
+        resolvePatternBinding(current, "event"))
     )
       issue(
-        `Pass the current event explicitly as '${rule.name}(${signature})'.`,
+        `Pass the current event explicitly as '${rule.name}(${signature})'.${optional ? " Use Option.None for explicit absence." : ""}`,
         "rule-event-argument",
         arg,
       )
@@ -111,10 +136,10 @@ export function checkEventDomains(
     // a trigger but supply no business event.
     if (isChoiceState(node) && !facts.triggers.get(node)?.size) return
     const actual = incoming(node)
-    if (domain && !covers(domain, actual)) {
+    if (domain && form !== "none" && !covers(domain, actual)) {
       const outside = actual?.filter((tag) => !domain.includes(tag)).join(" | ")
       issue(
-        `Ruleset '${rule.name}' expects ${domain.join(" | ")}. ${outside ? "Uncovered event: " + outside + "." : "A lifecycle or initial entry supplies no business event. Use an eventless rule or a pure predicate."}`,
+        `Ruleset '${rule.name}' expects ${domain.join(" | ")}. ${outside ? "Uncovered event: " + outside + "." : optional ? "A lifecycle or initial entry supplies no business event. Pass Option.None." : "A lifecycle or initial entry supplies no business event. Use an eventless rule or a pure predicate."}`,
         "rule-event-domain",
       )
     }
@@ -153,6 +178,7 @@ export function checkEventDomains(
             { node, property: "path", code: "missing-event-domain" },
           )
         else if (
+          !owner.domain.wrapper &&
           key &&
           key !== "type" &&
           owner.domain.events.every((ref) => ref.ref && !ref.ref.params.some((p) => p.name === key))
@@ -168,10 +194,11 @@ export function checkEventDomains(
       }
       if (root === "facts" && key) {
         const required = declared.get(key)
-        if (required && !covers(required, domain))
+        const consumer = declaration ? domainKeys(owner.domain) : domain
+        if (required && !covers(domainKeys(required), consumer))
           accept(
             "error",
-            `'facts.${key}' requires (event: ${required.join(" | ")}). ${domain?.length ? "Consumer domain " + domain.join(" | ") + " is not a subset." : "An eventless consumer cannot read event facts."}`,
+            `'facts.${key}' requires (event: ${renderDomain(required)}). ${domain?.length ? "Consumer domain " + (declaration && owner.domain ? renderDomain(owner.domain) : domain.join(" | ")) + " is not a subset." : "An eventless consumer cannot read event facts."}`,
             { node, property: "path", code: "fact-event-domain" },
           )
       }

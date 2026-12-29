@@ -104,6 +104,10 @@ export const TRACKED_GRAMMAR_CONSTRUCTS = [
   "PredicateDecl",
   "PureGuardCall",
   "EventDomain",
+  "OptionalEventDomain",
+  "SomeEventArm",
+  "NoneEventArm",
+  "EventArmGuard",
   "ComposedRulesetGuard",
   "ActorsSection",
   "ServiceDecl",
@@ -261,7 +265,14 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
     if (isGuardUnaryNot(node)) hits.add(node.op === "!" ? "GuardUnaryBang" : "GuardUnaryNot")
     if (isPredicateDecl(node)) hits.add("PredicateDecl")
     if (isGuardDecl(node) && node.body) hits.add("GuardDefault")
-    if (isEventDomain(node)) hits.add("EventDomain")
+    if (isEventDomain(node)) {
+      hits.add("EventDomain")
+      if (node.wrapper) hits.add("OptionalEventDomain")
+    }
+    if (isRuleArm(node) && isConstructorPattern(node.eventPattern)) {
+      hits.add(node.eventPattern.name === "Some" ? "SomeEventArm" : "NoneEventArm")
+      if (node.whereClause) hits.add("EventArmGuard")
+    }
     if (isPureGuardCall(node)) hits.add("PureGuardCall")
     if (isRulesetGuard(node)) {
       hits.add("RulesetGuard")

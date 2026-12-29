@@ -1,6 +1,6 @@
 import {
   ruleFrame,
-  complexInputs,
+  usesIdentity,
   ruleHelpers,
   publicRuleAPI,
   selectRule,
@@ -448,6 +448,7 @@ export function emitMatch(
       edge.ruleset,
       edge.factDomain,
       edge.argument && value(edge.argument, edge, machine, bindings),
+      edge.optionalInput,
     )
   }
   const arms = routeArms(machine, types, edge.arms, bindings, renderEdge)
@@ -494,8 +495,9 @@ const event = $raw`
     select = selectRule(
       machine,
       selector,
-      state.choice.readsFacts && triggers && !triggers.lifecycle ? triggers.events : undefined,
+      state.choice.readsFacts && triggers ? (triggers.lifecycle ? [] : triggers.events) : undefined,
       state.choice.argument && value(state.choice.argument, state, machine, scope),
+      state.choice.optionalInput,
     )
   }
   const branches = routeArms(machine, types, arms, scope, renderEdge)
@@ -531,7 +533,7 @@ function emitMachineRules(
   helpers: { checkBoolean: boolean },
 ) {
   const { name } = machine
-  const withIdentity = complexInputs(machine)
+  const withIdentity = usesIdentity(machine)
   const context = `$${name}Context`
   const declarations = machine.types.map((t) => declaration(t, machine))
   declarations.push(`type ${context} = ${fields(machine.context, machine)}`)
@@ -592,7 +594,7 @@ function emitMachineRules(
       f.expr.kind === "value" && f.expr.subject.kind === "literal" && f.expr.subject.value !== null
     const domain = f.eventDomain?.map((tag) => JSON.stringify(tag)).join(" | ")
     const params = domain
-      ? `<$T extends globalThis.Extract<$Event,{type:${domain}}>>(event:$T)`
+      ? `<$T extends globalThis.Extract<$Event,{type:${domain}}>>(event:${f.optionalEvent ? "Option<$T>" : "$T"})`
       : "()"
     // All thunks in a snapshot share the same input. Propagating its type
     // preserves the narrower consumer domain through generic fact aliases.
@@ -610,13 +612,14 @@ return ${result}${literal ? " as const" : ""}
   const factObject = machine.facts
     .map((f) => {
       const tags = f.eventDomain?.map((tag) => JSON.stringify(tag)).join(" | ")
-      const arg = tags ? `$raw as globalThis.Extract<$E,{type:${tags}}>` : ""
+      const inner = `globalThis.Extract<$E,{type:${tags}}>`
+      const arg = !tags ? "" : f.optionalEvent ? `$option as Option<${inner}>` : `$raw as ${inner}`
       return `get ${f.name}(){return $fact$${f.name}(${arg})}`
     })
     .join(", ")
   const compute = !facts.length
     ? ""
-    : `function $snapshot<$E extends $Event>({context,event:$raw${withIdentity ? ",original:$original=$unchanged" : ""}}: $Frame<$E>) {
+    : `function $snapshot<$E extends $Event>({context,event:$raw${machine.facts.some((f) => f.optionalEvent) ? ",option:$option" : ""}${withIdentity ? ",original:$original=$unchanged" : ""}}: $Frame<$E>) {
 ${facts.join("\n")}
 return { ${factObject} }
 }`
@@ -688,9 +691,9 @@ return { ${factObject} }
     if (first && stop < 0)
       checks.push(`throw new globalThis.Error("Non-exhaustive ruleset: ${rule.name}")`)
     // A new count rule must not widen the strategy union on other public rules.
-    const keys = JSON.stringify(factKeys(machine, rule.eventDomain))
+    const keys = JSON.stringify(factKeys(machine, rule.eventDomain, rule.optionalEvent))
     const trace = (payload = rule.eventDomain) =>
-      `$Trace<${resultType}, ${item}, ${traceFacts(machine, rule.eventDomain, payload)}${strategy === "count" ? ', "count"' : ""}>`
+      `$Trace<${resultType}, ${item}, ${traceFacts(machine, rule.eventDomain, payload, rule.optionalEvent)}${strategy === "count" ? ', "count"' : ""}>`
     const domain = rule.eventDomain?.map((n) => JSON.stringify(n)).join(" | ")
     // Keep the full table's visible keys, but a public frame can never produce
     // an internal event's payload type. Overloads add no runtime projection.
@@ -701,9 +704,13 @@ return { ${factObject} }
 function run_${rule.name}(input:$Frame<$Event>${argument}, shared?:$View<$Event>): ${trace()}
 `
         : ""
+    const rawEvent = `globalThis.Extract<$Event,{type:${domain}}>`
+    const event = rule.optionalEvent
+      ? `input.option as Option<${rawEvent}>`
+      : `input.event as ${rawEvent}`
     return `${signatures}function run_${rule.name}(input:$Frame<$Event>${argument}${facts.length ? ", shared=$snapshot(input)" : ""}): ${trace()} {
 const {context${withIdentity ? ",original:$original=$unchanged" : ""}} = input
-${domain ? `const event = input.event as globalThis.Extract<$Event,{type:${domain}}>` : ""}
+${domain ? `const event = ${event}` : ""}
 const facts = ${keys === "[]" ? "{}" : `$pick(shared${domain ? ` as ${eventView(rule.eventDomain)}` : ""},${keys} as const)`}
 const $base = { ruleset: "${rule.name}", strategy: "${strategy}", facts } as const
 ${first ? "" : `const $matched: $Arm<${item}>[] = []`}${aggregate ? "\nlet $aggregate = 0" : ""}

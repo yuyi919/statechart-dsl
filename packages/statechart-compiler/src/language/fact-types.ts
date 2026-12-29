@@ -1,4 +1,4 @@
-import { domainNames, covers } from "./event-domains.js"
+import { domainKeys, domainNames, covers } from "./event-domains.js"
 import { builtinVariant } from "./builtin-adt.js"
 import type { choiceTriggers } from "./choice.js"
 import { collectMachineFacts, sortFactsTopologically } from "./facts-utils.js"
@@ -17,12 +17,12 @@ import {
 } from "./generated/ast.js"
 import { groupValue, unwrapRule } from "./numeric.js"
 import type { TypeRegistry } from "./rule-types.js"
-import type { ValueType, ValueTypes } from "./value-types.js"
+import { optionalEventType, type ValueType, type ValueTypes } from "./value-types.js"
 
 export function eventRecord(event: EventDecl) {
   return { fields: [{ name: "type", type: [JSON.stringify(event.name)] }, ...event.params] }
 }
-type Fact = { domain?: string[]; name: string; type: ValueType; value?: ValueExpr }
+type Fact = { domain?: readonly string[]; name: string; type: ValueType; value?: ValueExpr }
 type Trigger = EventDecl | "lifecycle"
 type Origin = string | Map<string, Origin>
 
@@ -118,7 +118,7 @@ export class FactTypes {
   }
 
   add(fact: FactDecl, type: ValueType, value?: ValueExpr) {
-    const domain = domainNames(fact.$container.domain)
+    const domain = domainKeys(fact.$container.domain)
     this.fields.push({ name: fact.name, type, ...(value && { value }), ...(domain && { domain }) })
   }
 
@@ -136,9 +136,10 @@ export class FactTypes {
   scope(domain?: EventDomain) {
     const names = domainNames(domain)
     const selected = this.events.filter((e) => names?.includes(e.name))
-    const event: ValueType = selected.length ? selected.map(eventRecord) : this.event
-    const facts = this.project(event, names)
-    this.ruleEvents.add(event)
+    const raw: ValueType = selected.length ? selected.map(eventRecord) : this.event
+    const event: ValueType = domain?.wrapper ? optionalEventType(raw) : raw
+    const facts = this.project(event, domainKeys(domain))
+    if (!domain?.wrapper) this.ruleEvents.add(event)
     this.ruleFacts.add(facts)
     return { event, facts }
   }
@@ -160,7 +161,7 @@ export class FactTypes {
 
   // A narrower consumer sees the same projection as a transition. Preserve
   // the union of just those events, even through chains of copied fields.
-  private project(event: ValueType, names?: string[]): ValueType {
+  private project(event: ValueType, names?: readonly string[]): ValueType {
     const fields: Fact[] = []
     const result: ValueType = [{ fields }]
     const project = (expr: ValueExpr, fallback: ValueType): ValueType => {
@@ -179,7 +180,10 @@ export class FactTypes {
       if (!covers(domain, names)) continue
       fields.push({
         name,
-        type: domain && event.length < domain.length && value ? project(value, type) : type,
+        type:
+          domain && value && (names?.length !== domain.length || event.length < domain.length)
+            ? project(value, type)
+            : type,
       })
     }
     return result

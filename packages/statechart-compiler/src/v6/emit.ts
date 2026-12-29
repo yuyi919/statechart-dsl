@@ -22,6 +22,7 @@ import {
   guardUsage,
   comparisonOperand,
 } from "./rules.js"
+import { ruleCallFrame } from "./rule-api.js"
 import { checkedScalar } from "./numeric.js"
 import { numericLocation } from "../language/numeric.js"
 import { hasGuardDefault } from "../ir/model.js"
@@ -204,7 +205,11 @@ function guardExpression(
     case "ruleset": {
       const usesEvent = machine.rulesets.find((r) => r.name === guard.name)?.eventDomain
       const argument = guard.argument ? ", " + value(guard.argument, guard, machine, bindings) : ""
-      const result = `$rules${machine.name}.run_${guard.name}({context,event: ${usesEvent ? "event" : "undefined"}}${argument}).value`
+      const frame = ruleCallFrame(
+        !!usesEvent && guard.optionalInput !== "none",
+        guard.optionalInput,
+      )
+      const result = `$rules${machine.name}.run_${guard.name}(${frame}${argument}).value`
       return `$boolean(${result}, "ruleset '${guard.name}'")`
     }
     case "group":

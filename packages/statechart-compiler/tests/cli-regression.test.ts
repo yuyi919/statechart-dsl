@@ -199,3 +199,41 @@ test("CLI dispatch is explicit for the review queue and the original werewolf co
     results: { verdict: { value: { _adt: "Verdict", _tag: "Night" } } },
   })
 }, 30000)
+test("CLI differentiates omission, explicit absence, raw events and invalid Option payloads", () => {
+  const model = "features/optional-events.sc"
+  const context = { standing: 80 }
+  const single = (event: unknown, status: number) =>
+    run(model, { context, event, arg: 50 }, status, "-r", "settle")
+  const none = { _adt: "Option", _tag: "None" }
+  const some = (value: object) => ({ _adt: "Option", _tag: "Some", value })
+  const bid = { type: "BID", amount: 75 }
+  expect(single(some(bid), 0)).toMatchObject({
+    ok: true,
+    results: {
+      settle: { value: 75, matchedArms: [{ ruleId: "settle#0", bindings: { event: bid } }] },
+    },
+  })
+  expect(single(none, 0)).toMatchObject({
+    ok: true,
+    results: { settle: { value: 80, matchedArms: [{ ruleId: "settle#2" }] } },
+  })
+  expect(run(model, { context }, 0)).toMatchObject({
+    ok: true,
+    results: {},
+    facts: {},
+    skipped: { settle: { reason: "missing-event" } },
+  })
+  for (const [event, path] of [
+    [undefined, "event"],
+    [bid, "event.type"],
+    [{ ...none, _tag: "Invalid" }, "event._tag"],
+    [some({ type: "OTHER" }), "event.value.type"],
+    [some({ type: "BID" }), "event.value.amount"],
+  ] as const)
+    expect(single(event, 1)).toMatchObject({
+      ok: false,
+      results: {},
+      facts: {},
+      inputError: { code: "rule-input", path },
+    })
+}, 30000)

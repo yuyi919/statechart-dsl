@@ -1,0 +1,120 @@
+import assert from "node:assert/strict"
+import { createActor, toPromise } from "xstate"
+import { createEffectActor, join, send } from "@xstate/effect"
+import { Effect } from "effect"
+import * as pure from "./src/index.js"
+import * as effects from "./src/effect.js"
+import * as standalone from "./src/rules.js"
+import { rulesPresence as rules, RuleInputError, Option } from "./src/rules.js"
+
+const context = {}
+const a = { type: "A", x: 3 } as const
+const present = { context, event: Option.Some(a) }
+const absent = { context, event: Option.None }
+const n: number = rules.evalRule_firstTest(present)
+assert.equal(n, 3)
+assert.equal(rules.evalRule_firstTest(absent), -1)
+assert.equal(rules.computeFacts(absent).positive, false)
+assert.equal(rules.computeFacts(present).narrow, true)
+assert.equal(rules.computeFacts({ context, event: a }).raw, 3)
+assert.equal(rules.evaluateAll(absent).ok, true)
+assert.equal(rules.reportRule_firstTest({ context }).ok, false)
+if (false) {
+  // @ts-expect-error omitted is not None
+  rules.evalRule_firstTest({ context })
+  // @ts-expect-error raw is not Some
+  rules.evalRule_firstTest({ context, event: a })
+  // @ts-expect-error optional is not a raw event
+  rules.evalRule_plain(present)
+  // @ts-expect-error STOP is not accepted by this table
+  rules.evalRule_firstTest({ context, event: Option.Some({ type: "STOP" }) })
+  // @ts-expect-error SECRET cannot enter the public API
+  rules.evalRule_firstTest({ context, event: Option.Some({ type: "SECRET", x: 1 }) })
+  // @ts-expect-error private-only rules cannot be reached with None
+  rules.evalRule_secret(absent)
+  // @ts-expect-error shared absence cannot publish private facts
+  rules.computeFacts(absent).hidden
+  // @ts-expect-error the raw fact is in a different domain
+  rules.computeFacts(present).raw
+  // @ts-expect-error this trace covers a broader domain than narrow
+  rules.evalRule_firstTestWithTrace(absent).facts.narrow
+}
+for (const input of [
+  { context },
+  { context, event: a },
+  { context, event: Option.Some({ type: "A" }) },
+]) {
+  // @ts-expect-error JS consumers receive the corresponding typed error
+  assert.throws(() => rules.evalRule_firstTest(input), RuleInputError)
+}
+
+const bid = { type: "OPEN", x: 4, pack: Option.Some(2) } as const
+const nested = standalone.rulesNested
+const submitted = { context, event: Option.Some(bid), arg: 90 }
+const detail = nested.evalRule_unwrapWithTrace(submitted)
+assert.equal(detail.value, 6)
+assert.deepEqual(detail.matchedArms[0]?.bindings, { x: 4, n: 2 })
+const full: standalone.Option<{ type: "OPEN"; x: number; pack: standalone.Option<number> }> =
+  detail.facts.another
+assert.equal(full._tag, "Some")
+assert.equal(nested.evalRule_unwrap({ ...absent, arg: 90 }), 90)
+assert.equal(
+  nested.evalRule_unwrap({ ...submitted, event: Option.Some({ ...bid, pack: Option.None }) }),
+  4,
+)
+assert.equal(nested.evalRule_field(submitted), 4)
+assert.equal(nested.evalRule_field({ context, event: Option.Some({ type: "EMPTY" }) }), -1)
+assert.equal(nested.evalRule_field(absent), 0)
+
+for (const api of [pure, effects, standalone]) {
+  const context = { standing: 80 }
+  const arg = 50
+  assert.equal(api.rulesBidWindow.evalRule_settle({ context, event: api.Option.None, arg }), 80)
+  assert.equal(
+    api.rulesBidWindow.evalRule_settle({
+      context,
+      event: api.Option.Some({ type: "BID", amount: 70 }),
+      arg,
+    }),
+    70,
+  )
+}
+for (const [event, value] of [
+  [{ type: "BID", amount: 70 }, 70],
+  [{ type: "REVISE", amount: 49 }, 0],
+  [undefined, 80],
+] as const) {
+  const actor = createActor(pure.implementBidWindow({})).start()
+  if (event) actor.send(event)
+  assert.equal(await toPromise(actor), value)
+  const output = await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const actor = yield* createEffectActor(effects.implementBidWindowEffect({}))
+        if (event) yield* send(actor, event)
+        return yield* join(actor)
+      }),
+    ),
+  )
+  assert.equal(output, value)
+}
+for (const [event, value] of [
+  [{ type: "GO", n: 4 }, 8],
+  [{ type: "GO", n: 0 }, -1],
+  [{ type: "TRY", n: 4 }, 8],
+  [undefined, 0],
+] as const) {
+  const actor = createActor(pure.implementGuarded({})).start()
+  if (event) actor.send(event)
+  assert.equal(await toPromise(actor), value)
+  const output = await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const actor = yield* createEffectActor(effects.implementGuardedEffect({}))
+        if (event) yield* send(actor, event)
+        return yield* join(actor)
+      }),
+    ),
+  )
+  assert.equal(output, value)
+}

@@ -1,6 +1,7 @@
 import type { ValidationAcceptor } from "langium"
 import type { RulesetDecl, RulesetGuard } from "./generated/ast.js"
 import { rulesetReturnType } from "./ruleset-result.js"
+import { hasRuleFallback } from "./optional-events.js"
 import type { ValueTypes } from "./value-types.js"
 
 function* guardErrors(rule: RulesetDecl, types: ValueTypes) {
@@ -15,8 +16,10 @@ function* guardErrors(rule: RulesetDecl, types: ValueTypes) {
     result.includes("boolean") || (result.includes("true") && result.includes("false"))
   if (!boolean || result.some((t) => t !== "boolean" && t !== "true" && t !== "false"))
     yield `${label} must return 'boolean'.`
-  if (!rule.arms.some((arm) => arm.wildcard))
-    yield `${label} needs an explicit wildcard '_' fallback.`
+  if (!hasRuleFallback(rule))
+    yield rule.domain?.wrapper
+      ? `${label} needs unguarded Some and None coverage.`
+      : `${label} needs an explicit wildcard '_' fallback.`
 }
 
 export function isEligibleRulesetGuard(rule: RulesetDecl, types: ValueTypes): boolean {

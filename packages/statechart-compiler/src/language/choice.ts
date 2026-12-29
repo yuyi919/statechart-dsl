@@ -21,6 +21,7 @@ import {
   type Machine,
 } from "./generated/ast.js"
 import { historyDefault, initial, lineage } from "./state-entry.js"
+import { hasRuleFallback } from "./optional-events.js"
 import type { ValueType, ValueTypes } from "./value-types.js"
 
 function selectorType(
@@ -46,8 +47,14 @@ function selectorType(
     accept("error", `Unknown ruleset '${name}' in choice '${node.name}'.`, info)
     return
   }
-  if ((!rule.strategy || rule.strategy === "first") && !rule.arms.some((arm) => arm.wildcard))
-    accept("error", `Choice ruleset '${name}' needs a wildcard '_' fallback.`, info)
+  if ((!rule.strategy || rule.strategy === "first") && !hasRuleFallback(rule))
+    accept(
+      "error",
+      rule.domain?.wrapper
+        ? `Choice ruleset '${name}' needs unguarded Some and None coverage.`
+        : `Choice ruleset '${name}' needs a wildcard '_' fallback.`,
+      { ...info, code: "choice-rule-fallback" },
+    )
   return selectorResult(rule, types)
 }
 

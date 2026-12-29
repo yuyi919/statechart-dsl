@@ -1,5 +1,6 @@
 import {
   isDataDecl,
+  isRuleArm,
   isErrorDecl,
   isNewtypeDecl,
   isNamedPatternArg,
@@ -8,6 +9,14 @@ import {
   type TopLevelDecl,
   type TypeExpr,
 } from "./generated/ast.js"
+
+// The optional ruleset header gives these two heads their meaning.
+// A nested pattern always keeps its original constructor or binding name.
+export function patternName(node: ConstructorPattern) {
+  return isRuleArm(node.$container) && node.$container.eventPattern === node
+    ? "Option." + node.name
+    : node.name
+}
 
 // Only arguments may use an unqualified identifier as a binding. Keep the
 // parentheses in the AST so that Name() always requires a real constructor.

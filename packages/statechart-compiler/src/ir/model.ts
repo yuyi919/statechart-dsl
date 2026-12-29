@@ -31,7 +31,7 @@ export interface MachineIR extends Named {
   emitted?: SignatureIR[]
   slots: SlotIR[]
   predicates: (SignatureIR & { body: RuleExprIR })[]
-  facts: (Named & { expr: RuleExprIR; eventDomain?: string[] })[]
+  facts: (Named & RuleDomainIR & { expr: RuleExprIR })[]
   rulesets: RulesetIR[]
   initial?: string
   initialArgs?: ValueIR[]
@@ -122,8 +122,17 @@ export type RuleExprIR =
   | { kind: "compare"; subject: ValueIR; op: "==" | "!=" | "<" | ">" | "<=" | ">="; right: ValueIR }
   | { kind: "value"; subject: ValueIR }
 
-export interface RulesetIR extends Named {
+export interface RuleDomainIR {
   eventDomain?: string[]
+  optionalEvent?: true
+}
+
+export interface RuleInputIR {
+  optionalInput?: "some" | "none"
+  argument?: ValueIR
+}
+
+export interface RulesetIR extends Named, RuleDomainIR {
   parameter?: ParamIR
   strategy: "first" | "collect" | "sum" | "max" | "count"
   returnType: TypeIR
@@ -145,7 +154,7 @@ export type GuardIR =
   | HostGuardIR
   | (Located & PredicateCallIR)
   | (Located & { kind: "literalEq"; field: Extract<ValueIR, { kind: "path" }>; literal: LiteralIR })
-  | (Named & { kind: "ruleset"; argument?: ValueIR })
+  | (Named & RuleInputIR & { kind: "ruleset" })
 
 export interface EdgeIR extends Located {
   // Canonical machine-relative path, including any enclosing regions.
@@ -165,15 +174,15 @@ export type TransitionIR =
   | (EdgeIR & { kind: "event"; event: string })
   | (EdgeIR & DelayIR & { kind: "after" })
   | (EdgeIR & DelayIR & { kind: "timeout" })
-  | (Located & {
-      kind: "match"
-      event: string
-      ruleset: string
-      argument?: ValueIR
-      // Preserve the source consumer domain on each expanded event edge.
-      factDomain?: string[]
-      arms: MatchArmIR[]
-    })
+  | (Located &
+      RuleInputIR & {
+        kind: "match"
+        event: string
+        ruleset: string
+        // Preserve the source consumer domain on each expanded event edge.
+        factDomain?: string[]
+        arms: MatchArmIR[]
+      })
 
 export type InvokeBranchIR = EdgeIR &
   (
@@ -192,9 +201,8 @@ export interface StateIR extends Named {
   kind: "state" | "parallel" | "region" | "final" | "choice" | "history"
   history?: { mode: "shallow" | "deep"; target: string }
   tags?: string[]
-  choice?: {
+  choice?: RuleInputIR & {
     selector: string
-    argument?: ValueIR
     arms: MatchArmIR[]
     readsFacts?: boolean
     // Business triggers are needed for both selectors and outer fact views.

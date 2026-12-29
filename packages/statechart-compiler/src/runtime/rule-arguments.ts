@@ -11,7 +11,7 @@ type $ArgumentSource =
         expected: readonly string[],
       ): unknown
     }
-  | { event?: object | undefined; snapshot?: object | undefined }
+  | { option?: object | undefined; event?: object | undefined; snapshot?: object | undefined }
 
 // Read only arguments consumed by this dispatch. Do not enumerate the caller's
 // object, inspect a skipped getter, or publish partial results after a failure.
@@ -28,6 +28,11 @@ export function $readArguments(
   function read(obj: object, key: string) {
     if ("read" in source) return source.read(obj, key)
     // A flat argument map can itself be the event supplied by the caller.
+    if (obj === source.option) {
+      if (key === "_adt") return "Option"
+      if (key === "_tag") return source.event ? "Some" : "None"
+      if (key === "value") return source.event
+    }
     const cached =
       obj === source.event && source.snapshot && globalThis.Object.hasOwn(source.snapshot, key)
     return globalThis.Reflect.get(cached ? source.snapshot! : obj, key)

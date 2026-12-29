@@ -62,7 +62,7 @@ test.each([
   "ruleset r(a: number, event: A)",
   "ruleset r(event: A, x: number, y: string)",
   "ruleset r(event: A, event: B)",
-  "ruleset r(event: Option<A>)",
+  "ruleset r(event: Option<Option<A>>)",
   "ruleset r(event: number)",
   "ruleset r(x)",
   "ruleset r()",

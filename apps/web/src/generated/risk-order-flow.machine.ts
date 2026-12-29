@@ -99,11 +99,20 @@ function $failedReport(error: unknown) {
   }
 }
 
+function $eventKey(tag: string | null, optional: boolean) {
+  return optional ? (tag ? "Option.Some(" + tag + ")" : "Option.None") : tag
+}
+
 function $dispatch<I extends { context: object; event?: object }>(
   input: I,
   events: readonly string[],
   domains: readonly (readonly [string, readonly string[] | null])[],
   single?: string,
+  readOption?: (
+    event: object,
+    rule: string | null,
+    expected: readonly string[],
+  ) => { value: object | undefined } | undefined,
 ) {
   const selected = single === undefined ? domains : domains.filter(([name]) => name === single)
   if (single !== undefined && !selected.length)
@@ -119,48 +128,57 @@ function $dispatch<I extends { context: object; event?: object }>(
       "Expected a context record",
     )
   const provided = globalThis.Object.hasOwn(input, "event")
-  const event = provided ? input.event : undefined
+  const supplied = provided ? input.event : undefined
+  const decoded = supplied && readOption?.(supplied, single ?? null, expected)
+  const option = decoded ? supplied : undefined
+  const event = decoded ? decoded.value : supplied
+  const path = option ? "event.value.type" : "event.type"
   const value: unknown =
     event && !globalThis.Array.isArray(event) && globalThis.Object.hasOwn(event, "type")
       ? globalThis.Reflect.get(event, "type")
       : undefined
   const tag = typeof value === "string" ? value : null
-  if (provided && (!tag || !events.includes(tag)))
+  if (provided && !(option && !event) && (!tag || !events.includes(tag)))
     throw new $RuleInputError(
       single ?? null,
       expected,
-      tag,
-      "event.type",
+      tag && $eventKey(tag, !!option),
+      path,
       "Expected a public event, got " + (tag ?? "no valid tag"),
     )
+  const key = $eventKey(tag, !!option)
   const skipped: globalThis.Record<string, $SkippedRule> = {}
   const active: string[] = []
   let consumer: string | undefined
   for (const [name, domain] of selected) {
-    if (!domain || (tag && domain.includes(tag))) {
+    if (!domain || (key && domain.includes(key))) {
       active.push(name)
       if (domain) consumer ??= name
     } else if (single !== undefined) {
       throw new $RuleInputError(
         name,
         domain,
-        tag,
-        tag ? "event.type" : "event",
-        "Expected " + domain.join(" | ") + ", got " + (tag ?? "no event"),
+        key,
+        tag ? path : "event",
+        "Expected " + domain.join(" | ") + ", got " + (key ?? "no event"),
       )
     } else {
       globalThis.Object.defineProperty(skipped, name, {
         enumerable: true,
         value: {
           status: "skipped",
-          reason: tag ? "domain-mismatch" : "missing-event",
+          reason: key ? "domain-mismatch" : "missing-event",
           expected: [...domain],
-          actual: tag,
+          actual: key,
         },
       })
     }
   }
-  return { context: context as I["context"], event, tag, active, skipped, consumer }
+  return { context: context as I["context"], event, tag, option, key, active, skipped, consumer }
+}
+
+function $unchanged(value: unknown) {
+  return value
 }
 
 interface $InputField {
@@ -179,20 +197,26 @@ type $InputShape =
   | { kind: "nonNullable"; inner: $InputShape }
   | { kind: "promise"; name: string; inner: $InputShape }
 
-function $unchanged(value: unknown) {
-  return value
-}
-
 // Only inspect declared keys. Union alternatives reuse the same reads, including
 // reads made by a rejected alternative. No traversal below unknown or any.
 function $payloadReader(
   shapes: globalThis.Record<string, $InputShape>,
   event: object | undefined,
   tag: string | null,
+  option?: object,
 ) {
   const cache = new globalThis.WeakMap<object, globalThis.Map<string, unknown>>()
   // The discriminator was already read by $dispatch. An argument might alias this event.
   if (event && tag) cache.set(event, new globalThis.Map([["type", tag]]))
+  if (option)
+    cache.set(
+      option,
+      new globalThis.Map<string, unknown>([
+        ["_adt", "Option"],
+        ["_tag", event ? "Some" : "None"],
+        ...(event ? [["value", event] as const] : []),
+      ]),
+    )
   const active = new globalThis.Map<string, globalThis.Map<object, object>>()
   function read(obj: object, key: string): unknown {
     let fields = cache.get(obj)
@@ -426,7 +450,7 @@ function $payloadReader(
       throw new $RuleInputError(
         rule,
         expected,
-        tag,
+        $eventKey(tag, !!option),
         failure,
         "Invalid or missing required value for " + (path === "event" ? tag : path),
       )
@@ -434,7 +458,7 @@ function $payloadReader(
   }
   function readEvent(rule: string | null, expected: readonly string[]) {
     if (!event || !tag) return
-    const payload = capture("event." + tag, event, "event", rule, expected)
+    const payload = capture("event." + tag, event, option ? "event.value" : "event", rule, expected)
     const value = { type: tag, ...(payload as object) }
     origins.set(value, event)
     return value
@@ -783,18 +807,15 @@ const $rulesRiskOrderFlow = /*#__PURE__*/ (() => {
       single,
     )
     const reader = $payloadReader($shapes, event, tag)
-    const snapshot =
+    const snapshot = (
       event && tag && (consumer || (onlyFacts && ([] as readonly string[]).includes(tag)))
         ? reader.readEvent(
             consumer ?? null,
             $domains.find(([n]) => n === consumer)?.[1] ?? ["SUBMIT", "APPROVE", "PAID", "CANCEL"],
           )
         : undefined
-    const frame = {
-      context,
-      event: snapshot as $PublicEvent | undefined,
-      original: reader.original,
-    }
+    ) as $PublicEvent | undefined
+    const frame = { context, event: snapshot, original: reader.original }
     return { frame, tag, active, skipped }
   }
   function computeFacts(input: $Input) {

@@ -3,7 +3,7 @@ import { choiceTriggers } from "./choice.js"
 import { eventReferences } from "./event-references.js"
 import { AstUtils, type AstNode, type LeafCstNode, type NamedAstNode } from "langium"
 import { builtinVariant } from "./builtin-adt.js"
-import { bindingName, resolveConstructor } from "./constructors.js"
+import { bindingName, patternName, resolveConstructor } from "./constructors.js"
 import { collectMachineFacts, sortFactsTopologically } from "./facts-utils.js"
 import {
   isAssignment,
@@ -63,7 +63,7 @@ import { selectorResult } from "./pattern-coverage.js"
 import { StateEntry } from "./state-entry.js"
 import { SymbolLinks, tokens } from "./symbol-links.js"
 import { matchingType } from "./value-patterns.js"
-import type { ValueType } from "./value-types.js"
+import { optionalEventType, type ValueType } from "./value-types.js"
 import { SymbolTypes } from "./symbol-types.js"
 
 type Binding = ConstructorPattern | RecordPatternField
@@ -144,7 +144,7 @@ export class ValueSymbols {
       if (target?.kind === "predicate") this.links.add(tokens(node, "path")[0], target.decl)
     } else if (isCallOrPathValue(node)) this.value(node)
     else if (isConstructorPattern(node) && !bindingName(node))
-      this.constructorPath(node.name, tokens(node, "name"))
+      this.constructorPath(patternName(node), tokens(node, "name"))
     else if (isRecordPatternField(node)) this.recordField(node)
     else if (isNamedPatternArg(node)) this.payload(node)
   }
@@ -251,6 +251,7 @@ export class ValueSymbols {
       const events = owner
         ? this.events.filter((e) => owner.domain?.events.some((r) => r.ref === e.event))
         : this.events
+      if (owner?.domain?.wrapper) return optionalEventType(events)
       const arm = AstUtils.getContainerOfType(node, isRuleArm)
       for (const { subject, compOp, right } of precedingChecks(arm?.condition, node)) {
         if (compOp !== "==") continue
@@ -329,6 +330,7 @@ export class ValueSymbols {
     const parent = pattern.$container
     if (isRecordPatternField(parent)) return this.recordField(parent)
     if (isPatternArg(parent)) return this.payload(parent)
+    if (isRuleArm(parent)) return this.root(parent, "event") ?? []
     if (isRuleCompareOrMatch(parent)) return this.value(parent.subject)
     if (isChoiceArm(parent)) return this.choice(parent.$container)
     const edge = parent.$container
@@ -352,7 +354,7 @@ export class ValueSymbols {
 
   private payload(arg: PatternArg): ValueType {
     const pattern = arg.$container
-    const builtin = builtinVariant(pattern.name)
+    const builtin = builtinVariant(patternName(pattern))
     if (builtin) return this.types.payload(this.subject(pattern), builtin)
     const ctor = resolveConstructor(this.types.declarations, pattern.name)
     if (!ctor) return []
@@ -369,7 +371,7 @@ export class ValueSymbols {
     // individual ADT variant. Do not leak a proof from another arm or shadow.
     const owner = AstUtils.getContainerOfType(
       binding,
-      (n) => isMatchArm(n) || isChoiceArm(n) || isRuleCompareOrMatch(n),
+      (n) => isMatchArm(n) || isChoiceArm(n) || isRuleArm(n) || isRuleCompareOrMatch(n),
     )
     for (const expr of precedingChecks(owner?.whereClause, read)) {
       if (

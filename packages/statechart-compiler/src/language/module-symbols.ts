@@ -1,7 +1,7 @@
 import { builtinPredicates } from "./builtin-predicates.js"
 import { builtinArities, builtinVariant } from "./builtin-adt.js"
 import { unwrapRule } from "./numeric.js"
-import { bindingName, constructors } from "./constructors.js"
+import { bindingName, constructors, patternName } from "./constructors.js"
 import type { CancellationToken } from "vscode-languageserver"
 import {
   AstUtils,
@@ -16,6 +16,7 @@ import {
 } from "langium"
 import {
   isCallOrPathValue,
+  isEventDomain,
   isGuardDecl,
   isPredicateDecl,
   type GuardDecl,
@@ -147,6 +148,8 @@ export function resolvePatternBinding(node: AstNode, name: string) {
     let pattern: Pattern | undefined
     if (isMatchArm(parent) || isChoiceArm(parent)) pattern = parent.pattern
     if (isRuleCompareOrMatch(parent) && parent.whereClause === child) pattern = parent.pattern
+    if (isRuleArm(parent) && (parent.result === child || parent.whereClause === child))
+      pattern = parent.eventPattern
     if (isRuleArm(parent) && parent.result === child && parent.condition) {
       const condition = unwrapRule(parent.condition)
       if (isRuleCompareOrMatch(condition)) pattern = condition.pattern
@@ -201,7 +204,9 @@ const valueRoots = new Set(["ctx", "context", "event", "facts"])
 export function referencedTypeName(node: AstNode): string | undefined {
   if (isRulesetDecl(node) && node.failure) return "Result"
   if (isNamedTypeRef(node)) return node.name
-  if (isConstructorPattern(node)) return bindingName(node) ? undefined : node.name?.split(".")[0]
+  if (isEventDomain(node)) return node.wrapper
+  if (isConstructorPattern(node))
+    return bindingName(node) ? undefined : patternName(node)?.split(".")[0]
   if (!isCallOrPathValue(node)) return undefined
   const name = node.path?.split(".")[0]
   // Calls resolve constructors even when a pattern binding shadows the value path.

@@ -1,6 +1,7 @@
 import { declaration, signature, typeIR } from "../ir/lower.js"
 import { inputShapes, scalarShapes } from "../ir/error-guards.js"
-import { covers, domainNames } from "../language/event-domains.js"
+import { $optionFrame, $readOption } from "./rule-option.js"
+import { covers, dispatchKeys, domainKeys, domainNames } from "../language/event-domains.js"
 import { $dispatch, $failedReport } from "./rule-dispatch.js"
 import { $scalarEvent } from "./rule-scalar.js"
 import { $payloadReader } from "./rule-payload.js"
@@ -14,7 +15,7 @@ import {
   numericLocation,
   unwrapRule,
 } from "../language/numeric.js"
-import { bindingName } from "../language/constructors.js"
+import { bindingName, patternName } from "../language/constructors.js"
 import { buildTypeRegistry, type TypeRegistry } from "../language/rule-types.js"
 import { machineTypes } from "../language/module-symbols.js"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
@@ -127,23 +128,32 @@ export function createImmutableRuleBundle(
     isEventsSection(s) ? s.events.map(signature) : [],
   )
   const tags = publicEvents.map((e) => e.name)
-  const onDemand = new Set(orderedFacts.flatMap((f) => domainNames(f.$container.domain) ?? []))
-  const domains: [string, string[] | null][] = []
+  const publicFacts = orderedFacts.filter(
+    (f) =>
+      !f.$container.domain || domainNames(f.$container.domain)?.some((tag) => tags.includes(tag)),
+  )
+  const onDemand = new Set(publicFacts.flatMap((f) => domainKeys(f.$container.domain) ?? []))
+  const domains: [string, readonly string[] | null][] = []
   const rulesetMap = new Map<string, RulesetDecl>()
-  const factDomains = new Map(orderedFacts.map((f) => [f.name, domainNames(f.$container.domain)]))
-  const visible = (domain?: string[]) =>
-    orderedFacts.filter((f) => covers(factDomains.get(f.name), domain))
+  const factDomains = new Map(orderedFacts.map((f) => [f.name, domainKeys(f.$container.domain)]))
+  const visible = (domain?: readonly string[]) =>
+    publicFacts.filter((f) => covers(factDomains.get(f.name), domain))
   const selections = new Map<string, ReadonlySet<FactDecl>>()
   for (const rs of machine.rulesets) {
     const domain = domainNames(rs.domain)
     const allowed = domain?.filter((tag) => tags.includes(tag))
     if (allowed && !allowed.length) continue
-    domains.push([rs.name, allowed ?? null])
+    domains.push([rs.name, dispatchKeys(allowed, !!rs.domain?.wrapper) ?? null])
     rulesetMap.set(rs.name, rs)
-    selections.set(rs.name, new Set(visible(domain)))
+    selections.set(rs.name, new Set(visible(domainKeys(rs.domain))))
   }
-  const events = publicEvents.filter(
-    (e) => onDemand.has(e.name) || domains.some(([, d]) => d?.includes(e.name)),
+  const contracts = [
+    ...publicFacts.map((f) => f.$container.domain),
+    ...Array.from(rulesetMap.values(), (r) => r.domain),
+  ]
+  const optional = contracts.some((domain) => domain?.wrapper)
+  const events = publicEvents.filter((e) =>
+    contracts.some((domain) => domainNames(domain)?.includes(e.name)),
   )
   const parameters = [...rulesetMap.values()].flatMap(({ name, parameter }) =>
     parameter ? [{ name, type: typeIR(parameter.type) }] : [],
@@ -158,13 +168,7 @@ export function createImmutableRuleBundle(
         parameters,
       })
   const mermaid = compileMachineToMermaid(machine)
-  const factNames = Object.freeze(
-    orderedFacts
-      .filter(
-        (f) => !f.$container.domain || factDomains.get(f.name)?.some((tag) => tags.includes(tag)),
-      )
-      .map((f) => f.name),
-  )
+  const factNames = Object.freeze(publicFacts.map((f) => f.name))
   const rulesetNames = Object.freeze([...rulesetMap.keys()])
   const frozenWarnings = Object.freeze([...warnings])
 
@@ -174,24 +178,30 @@ export function createImmutableRuleBundle(
     single?: string,
     onlyFacts = false,
   ) {
-    const { context, event, tag, active, skipped, consumer } = $dispatch(
+    const { context, event, option, key, tag, active, skipped, consumer } = $dispatch(
       raw,
       tags,
       onlyFacts ? [] : domains,
       single,
+      optional ? $readOption : undefined,
     )
     const expected = domains.find(([name]) => name === consumer)?.[1] ?? tags
-    const reader = shapes && $payloadReader(shapes, event, tag)
+    const reader = shapes && $payloadReader(shapes, event, tag, option)
+    const snapshot =
+      tag && event && (consumer || (onlyFacts && key && onDemand.has(key)))
+        ? flat
+          ? $scalarEvent(event, tag, flat.events, consumer ?? null, expected, option)
+          : reader!.readEvent(consumer ?? null, expected)
+        : undefined
+    const wrapped =
+      option &&
+      $optionFrame(option, event, snapshot, constants.get("Option.None")!, reader?.original)
+    const selected = wrapped ? wrapped.option : snapshot
+    const original = wrapped?.original ?? reader?.original
     const input: EvaluationScope["input"] = {
       context,
-      ...(reader && { original: reader.original }),
-      ...(tag &&
-        event &&
-        (consumer || (onlyFacts && onDemand.has(tag))) && {
-          event: flat
-            ? $scalarEvent(event, tag, flat.events, consumer ?? null, expected)
-            : reader!.readEvent(consumer ?? null, expected)!,
-        }),
+      ...(original && { original }),
+      ...(selected && { event: selected as Record<string, unknown> }),
     }
     const args = parameters.length
       ? $readArguments(
@@ -199,15 +209,15 @@ export function createImmutableRuleBundle(
           single,
           active,
           domains,
-          tag,
+          key,
           flat?.args ?? shapes!,
-          reader ?? { event, snapshot: input.event },
+          reader ?? { event, option, snapshot },
         )
       : undefined
     // Account shared work once per *visible* view. Two disjoint projections
     // must not consume one another's step budgets in a batch.
     const views = onlyFacts
-      ? new Map([["", new Set(visible(tag ? [tag] : undefined))]])
+      ? new Map([["", new Set(visible(key ? [key] : undefined))]])
       : new Map(active.map((name) => [name, selections.get(name)!]))
     const costs = new Map<string, number>()
     const facts: Record<string, unknown> = {}
@@ -413,6 +423,7 @@ function evaluateRuleResult(arm: RuleArm, scope: EvaluationScope): unknown {
 }
 
 function matchRuleArm(arm: RuleArm, scope: EvaluationScope): EvaluationScope | undefined {
+  if (arm.eventPattern) return matchRulePattern(arm, scope)
   if (arm.wildcard) return scope
   if (!arm.condition) return undefined
 
@@ -424,12 +435,15 @@ function matchRuleArm(arm: RuleArm, scope: EvaluationScope): EvaluationScope | u
 }
 
 function matchRulePattern(
-  expr: RuleCompareOrMatch,
+  expr: RuleCompareOrMatch | RuleArm,
   scope: EvaluationScope,
 ): EvaluationScope | undefined {
-  const subject = evaluateValueExpr(expr.subject, scope)
+  const subject = isRuleCompareOrMatch(expr)
+    ? evaluateValueExpr(expr.subject, scope)
+    : scope.input.event
+  const pattern = isRuleCompareOrMatch(expr) ? expr.pattern : expr.eventPattern
   const locals = { ...scope.locals }
-  if (!expr.pattern || !matchPattern(subject, expr.pattern, locals, scope.types, scope.budget))
+  if (!pattern || !matchPattern(subject, pattern, locals, scope.types, scope.budget))
     return undefined
   const matched = { ...scope, locals }
   if (expr.whereClause && !evaluateRuleExpr(expr.whereClause, matched)) return undefined
@@ -506,7 +520,8 @@ function matchPattern(
       Object.defineProperty(bindings, binding, { value, enumerable: true, configurable: true })
       return true
     }
-    const [name, tag] = pattern.name.split(".")
+    const path = patternName(pattern)
+    const [name, tag] = path.split(".")
     if (!name) return false
     if (["number", "string", "boolean"].includes(name)) return typeof value === name
     if (typeof value !== "object" || value === null) return false
@@ -516,8 +531,8 @@ function matchPattern(
       (tag ? reads.read(rec, "_adt") !== name : "_adt" in rec)
     )
       return false
-    if (types.errors.get(pattern.name)?.(value, reads) === false) return false
-    const params = types.constructors.get(pattern.name)?.params
+    if (types.errors.get(path)?.(value, reads) === false) return false
+    const params = types.constructors.get(path)?.params
     return pattern.args.every((arg, i) => {
       const key = isNamedPatternArg(arg) ? arg.fieldName : params?.[i]?.name
       return (

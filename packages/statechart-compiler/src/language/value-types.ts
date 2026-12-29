@@ -130,6 +130,12 @@ export function comparisonIssue(op: string, left: ValueType, right: ValueType) {
   )
 }
 
+export function optionalEventType(payload: ValueType): ValueType {
+  return variants
+    .filter((v) => v.owner === "Option")
+    .map((variant) => ({ variant, payload: variant.payload ? payload : [] }))
+}
+
 export class ValueTypes {
   // Use the ordinary name for declarations visible in this machine. Child-only
   // nominal types need separate identities, including equally named private types.

@@ -62,6 +62,7 @@ export interface TypeDeclOutline {
 
 export interface RulesetOutline {
   readonly eventDomain?: readonly string[]
+  readonly optionalEvent?: true
   readonly parameter?: { readonly name: string; readonly type: string }
   readonly name: string
   readonly strategy: RuleStrategyKind
@@ -91,6 +92,7 @@ export interface MachineOutline {
   readonly predicates: readonly SignatureOutline[]
   readonly delays?: readonly string[]
   readonly actors: readonly string[]
+  readonly optionalEventFacts?: readonly string[]
   readonly factDomains?: Readonly<Record<string, readonly string[]>>
   readonly facts: readonly string[]
   readonly rulesets: readonly RulesetOutline[]
@@ -226,6 +228,7 @@ function summarizeMachine(machine: Machine, error?: LiveDiagnostic): MachineOutl
     .flatMap((s) => s.actors.map((a) => a.name))
 
   const rawFacts = collectMachineFacts(machine)
+  const optionalEventFacts = rawFacts.filter((f) => f.$container.domain?.wrapper).map((f) => f.name)
   const factSort = sortFactsTopologically(rawFacts)
   const factNames =
     factSort.cycles.length === 0 ? factSort.ordered.map((f) => f.name) : rawFacts.map((f) => f.name)
@@ -234,6 +237,7 @@ function summarizeMachine(machine: Machine, error?: LiveDiagnostic): MachineOutl
     Object.freeze({
       name: rs.name ?? "",
       ...(rs.domain && { eventDomain: Object.freeze(domainNames(rs.domain)!) }),
+      ...(rs.domain?.wrapper && { optionalEvent: true as const }),
       ...(rs.parameter && {
         parameter: Object.freeze({
           name: rs.parameter.name,
@@ -263,6 +267,7 @@ function summarizeMachine(machine: Machine, error?: LiveDiagnostic): MachineOutl
     actors: Object.freeze(actors),
     ...(delays.length ? { delays: Object.freeze(delays) } : {}),
     facts: Object.freeze(factNames),
+    ...(optionalEventFacts.length && { optionalEventFacts: Object.freeze(optionalEventFacts) }),
     ...(rawFacts.some((f) => f.$container.domain) && {
       factDomains: Object.freeze(
         Object.fromEntries(

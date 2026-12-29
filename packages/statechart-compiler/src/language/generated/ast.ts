@@ -40,6 +40,7 @@ export type StatechartKeywordNames =
   | ">"
   | ">="
   | "?"
+  | "Option"
   | "["
   | "]"
   | "_"
@@ -516,6 +517,7 @@ export interface ConstructorPattern extends langium.AstNode {
     | NamedPatternArg
     | PositionalPatternArg
     | RecordPatternField
+    | RuleArm
     | RuleCompareOrMatch
   readonly $type: "ConstructorPattern"
   args: Array<PatternArg>
@@ -674,11 +676,13 @@ export interface EventDomain extends langium.AstNode {
   readonly $container: FactsSection | RulesetDecl
   readonly $type: "EventDomain"
   events: Array<langium.Reference<EventDecl>>
+  wrapper?: "Option"
 }
 
 export const EventDomain = {
   $type: "EventDomain",
   events: "events",
+  wrapper: "wrapper",
 } as const
 
 export function isEventDomain(item: unknown): item is EventDomain {
@@ -1146,6 +1150,7 @@ export interface LiteralPattern extends langium.AstNode {
     | NamedPatternArg
     | PositionalPatternArg
     | RecordPatternField
+    | RuleArm
     | RuleCompareOrMatch
   readonly $type: "LiteralPattern"
   isNull: boolean
@@ -1462,6 +1467,7 @@ export function isNumberLiteral(item: unknown): item is NumberLiteral {
 }
 
 export type OrdinaryName =
+  | "Option"
   | "assign"
   | "choice"
   | "deep"
@@ -1490,6 +1496,7 @@ export type OrdinaryName =
 export function isOrdinaryName(item: unknown): item is OrdinaryName {
   return (
     isRuleStrategy(item) ||
+    item === "Option" ||
     item === "input" ||
     item === "output" ||
     item === "assign" ||
@@ -1743,6 +1750,7 @@ export interface RecordPattern extends langium.AstNode {
     | NamedPatternArg
     | PositionalPatternArg
     | RecordPatternField
+    | RuleArm
     | RuleCompareOrMatch
   readonly $type: "RecordPattern"
   fields: Array<RecordPatternField>
@@ -1824,14 +1832,18 @@ export interface RuleArm extends langium.AstNode {
   readonly $container: RulesetDecl
   readonly $type: "RuleArm"
   condition?: RuleExpr
+  eventPattern?: Pattern
   result?: ValueExpr
+  whereClause?: RuleExpr
   wildcard: boolean
 }
 
 export const RuleArm = {
   $type: "RuleArm",
   condition: "condition",
+  eventPattern: "eventPattern",
   result: "result",
+  whereClause: "whereClause",
   wildcard: "wildcard",
 } as const
 
@@ -2171,6 +2183,7 @@ export interface WildcardPattern extends langium.AstNode {
     | NamedPatternArg
     | PositionalPatternArg
     | RecordPatternField
+    | RuleArm
     | RuleCompareOrMatch
   readonly $type: "WildcardPattern"
   wildcard: "_"
@@ -2784,6 +2797,10 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           name: EventDomain.events,
           defaultValue: [],
           referenceType: EventDecl.$type,
+        },
+        wrapper: {
+          name: EventDomain.wrapper,
+          optional: true,
         },
       },
       superTypes: [],
@@ -3561,8 +3578,16 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
           name: RuleArm.condition,
           optional: true,
         },
+        eventPattern: {
+          name: RuleArm.eventPattern,
+          optional: true,
+        },
         result: {
           name: RuleArm.result,
+          optional: true,
+        },
+        whereClause: {
+          name: RuleArm.whereClause,
           optional: true,
         },
         wildcard: {

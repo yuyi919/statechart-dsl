@@ -112,3 +112,28 @@ test("count keeps facts and per-occurrence bindings on duplicate conditions with
     )
   }
 })
+
+test("explicit absence contributes exactly one unit, with the same rule ID as sum", async () => {
+  const compare = await compareWithSum(
+    `machine Options {
+    events { A(n: number) }
+    ruleset score(event: Option<A>) strategy count -> number {
+      | Some(e) if e.n > 0
+      | Some(_)
+      | None
+    }
+  }`,
+    "score",
+  )
+  const positive = compare({
+    context: {},
+    event: { _adt: "Option", _tag: "Some", value: { type: "A", n: 3 } },
+  })
+  expect(positive.trace.matchedArms.map((a) => a.ruleId)).toEqual(["score#0", "score#1"])
+  const { trace, seeds } = compare({ context: {}, event: { _adt: "Option", _tag: "None" } })
+  expect(trace.matchedArms).toMatchObject([{ ruleId: "score#2", wildcard: false, result: 1 }])
+  expect(seeds.map((s) => s.args)).toEqual([
+    ["user", 1],
+    ["user", "score", "score#2", 1],
+  ])
+})

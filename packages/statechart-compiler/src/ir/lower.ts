@@ -1,7 +1,8 @@
 import { eventReferences } from "../language/event-references.js"
 import { rulesetReturnType } from "../language/ruleset-result.js"
 import { groupValue, normalizeNumber, unwrapRule } from "../language/numeric.js"
-import { bindingName } from "../language/constructors.js"
+import { optionalArgument } from "../language/optional-events.js"
+import { bindingName, patternName } from "../language/constructors.js"
 import { AstUtils, type AstNode } from "langium"
 import * as AST from "../language/generated/ast.js"
 import { businessArgument, domainNames } from "../language/event-domains.js"
@@ -20,6 +21,7 @@ import { collectQualifiedStates } from "../language/statechart-scope.js"
 import { isNamedDelay, parseDurationToMs } from "../language/duration.js"
 import type {
   ModuleIR,
+  RuleInputIR,
   MachineIR,
   SourceSpan,
   SignatureIR,
@@ -241,7 +243,7 @@ function pattern(node: AST.Pattern): PatternIR {
       if (name) return { kind: "binding", name }
       return {
         kind: "constructor",
-        name: node.name,
+        name: patternName(node),
         args: node.args.map((a) =>
           a.$type === "NamedPatternArg"
             ? { field: a.fieldName, pattern: pattern(a.pattern) }
@@ -282,6 +284,25 @@ function initialState(node: AST.Machine | AST.CompoundState | AST.Region) {
   }
 }
 
+function ruleDomain(domain?: AST.EventDomain) {
+  return domain
+    ? { eventDomain: domainNames(domain)!, ...(domain.wrapper && { optionalEvent: true as const }) }
+    : {}
+}
+
+function armTest(arm: AST.RuleArm): { condition?: RuleExprIR } {
+  if (arm.eventPattern)
+    return {
+      condition: {
+        kind: "is",
+        subject: { kind: "path", path: "event" },
+        pattern: pattern(arm.eventPattern),
+        ...(arm.whereClause && { where: rule(arm.whereClause) }),
+      },
+    }
+  return arm.condition ? { condition: rule(arm.condition) } : {}
+}
+
 function machineIR(node: AST.Machine, types = node.typeDecls.map(declaration)): MachineIR {
   const facts = sortFactsTopologically(collectMachineFacts(node)).ordered
   const machine: MachineIR = {
@@ -293,18 +314,18 @@ function machineIR(node: AST.Machine, types = node.typeDecls.map(declaration)): 
     predicates: node.predicates.map((p) => ({ ...signature(p), body: rule(p.body) })),
     facts: facts.map((f) => ({
       ...named(f),
-      ...(f.$container.domain && { eventDomain: domainNames(f.$container.domain)! }),
+      ...ruleDomain(f.$container.domain),
       expr: rule(f.expr),
     })),
     rulesets: node.rulesets.map((rs) => ({
-      ...(rs.domain && { eventDomain: domainNames(rs.domain)! }),
+      ...ruleDomain(rs.domain),
       ...(rs.parameter && { parameter: param(rs.parameter) }),
       ...named(rs),
       strategy: rs.strategy ?? "first",
       returnType: typeIR(rulesetReturnType(rs)),
       arms: rs.arms.map((a) => ({
         source: source(a),
-        ...(a.condition && { condition: rule(a.condition) }),
+        ...armTest(a),
         // Only count omits the result. Share the unit contribution with both emitters.
         result: rs.strategy === "count" ? { kind: "literal", value: 1 } : value(a.result!),
       })),
@@ -376,9 +397,12 @@ function call(node: AST.ActionCall): CallIR {
   }
 }
 
-function ruleArgument(rule: AST.RulesetDecl | undefined, args: AST.ValueExpr[]) {
+function ruleArgument(rule: AST.RulesetDecl | undefined, args: AST.ValueExpr[]): RuleInputIR {
   const arg = businessArgument(rule, args)
-  return arg ? { argument: value(arg) } : {}
+  return {
+    ...(rule?.domain?.wrapper && { optionalInput: optionalArgument(args[0])! }),
+    ...(arg && { argument: value(arg) }),
+  }
 }
 
 function guard(node: AST.Guard): GuardIR {

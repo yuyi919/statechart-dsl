@@ -1,4 +1,4 @@
-import { $RuleInputError } from "./rule-dispatch.js"
+import { $eventKey, $RuleInputError } from "./rule-dispatch.js"
 
 interface $InputField {
   name: string
@@ -16,20 +16,26 @@ export type $InputShape =
   | { kind: "nonNullable"; inner: $InputShape }
   | { kind: "promise"; name: string; inner: $InputShape }
 
-export function $unchanged(value: unknown) {
-  return value
-}
-
 // Only inspect declared keys. Union alternatives reuse the same reads, including
 // reads made by a rejected alternative. No traversal below unknown or any.
 export function $payloadReader(
   shapes: globalThis.Record<string, $InputShape>,
   event: object | undefined,
   tag: string | null,
+  option?: object,
 ) {
   const cache = new globalThis.WeakMap<object, globalThis.Map<string, unknown>>()
   // The discriminator was already read by $dispatch. An argument might alias this event.
   if (event && tag) cache.set(event, new globalThis.Map([["type", tag]]))
+  if (option)
+    cache.set(
+      option,
+      new globalThis.Map<string, unknown>([
+        ["_adt", "Option"],
+        ["_tag", event ? "Some" : "None"],
+        ...(event ? [["value", event] as const] : []),
+      ]),
+    )
   const active = new globalThis.Map<string, globalThis.Map<object, object>>()
   function read(obj: object, key: string): unknown {
     let fields = cache.get(obj)
@@ -263,7 +269,7 @@ export function $payloadReader(
       throw new $RuleInputError(
         rule,
         expected,
-        tag,
+        $eventKey(tag, !!option),
         failure,
         "Invalid or missing required value for " + (path === "event" ? tag : path),
       )
@@ -271,7 +277,7 @@ export function $payloadReader(
   }
   function readEvent(rule: string | null, expected: readonly string[]) {
     if (!event || !tag) return
-    const payload = capture("event." + tag, event, "event", rule, expected)
+    const payload = capture("event." + tag, event, option ? "event.value" : "event", rule, expected)
     const value = { type: tag, ...(payload as object) }
     origins.set(value, event)
     return value

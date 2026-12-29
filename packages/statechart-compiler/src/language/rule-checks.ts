@@ -1,3 +1,5 @@
+import { builtinVariant } from "./builtin-adt.js"
+import { eventCase } from "./optional-events.js"
 import { AstUtils } from "langium"
 import { checkConditionDeclarations } from "./predicates.js"
 import { unwrapRule } from "./numeric.js"
@@ -179,7 +181,19 @@ export function createRuleChecks(values: ValueChecks) {
       const results: ValueType[] = []
       const expected = infer ? undefined : ruleItemType(rule, types, accept)
       for (const arm of rule.arms) {
-        const scope = arm.condition ? condition(arm.condition, local) : local
+        let scope = arm.condition ? condition(arm.condition, local) : local
+        const inner = eventCase(arm)?.inner
+        if (inner) {
+          scope = new Map(local)
+          bind(
+            inner,
+            types.payload(local.get("event")!, builtinVariant("Option.Some")!),
+            scope,
+            types,
+            accept,
+          )
+          if (arm.whereClause) checkWhere(arm.whereClause, scope)
+        }
         if (!arm.result) continue
         const actual = check(arm.result, undefined, scope)
         if (actual && !expected) results.push(actual)

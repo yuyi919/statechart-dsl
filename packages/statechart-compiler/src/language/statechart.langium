@@ -109,10 +109,13 @@ ActorsSection:
     'actors' '{' actors+=ActorDecl* '}';
 
 FactsSection:
-    'facts' ('(' domain=EventDomain ')')? '{' facts+=FactDecl* '}';
+    'facts' ('(' (domain=OptionalEventDomain | domain=EventDomain) ')')? '{' facts+=FactDecl* '}';
 
 EventDomain:
     'event' ':' events+=[EventDecl:Identifier] ('|' events+=[EventDecl:Identifier])*;
+
+OptionalEventDomain infers EventDomain:
+    'event' ':' wrapper='Option' '<' events+=[EventDecl:Identifier] ('|' events+=[EventDecl:Identifier])* '>';
 
 FactDecl:
     name=Identifier '=' expr=RuleExpr;
@@ -168,9 +171,15 @@ RuleParameterName returns string:
 // Lightweight Pattern-Matching Ruleset with Multi-Hit Strategy
 RulesetDecl:
     'ruleset' name=Identifier
-    ('(' (domain=EventDomain (',' parameter=RuleParameter)? | parameter=RuleParameter) ')')? (
-        'strategy' strategy='count' RuleReturn? FailureClause? '{' arms+=FirstCountArm arms+=CountArm* '}'
-        | ('strategy' strategy=ExplicitResultStrategy)? RuleReturn? FailureClause? '{' arms+=RuleArm arms+=NextArm* '}'
+    (
+        '(' domain=OptionalEventDomain (',' parameter=RuleParameter)? ')' RuleBody<true>
+        | ('(' (domain=EventDomain (',' parameter=RuleParameter)? | parameter=RuleParameter) ')')? RuleBody<false>
+    );
+
+fragment RuleBody<optional>:
+    (
+        'strategy' strategy='count' RuleReturn? FailureClause? '{' arms+=FirstCountArm<optional> arms+=CountArm<optional>* '}'
+        | ('strategy' strategy=ExplicitResultStrategy)? RuleReturn? FailureClause? '{' arms+=RuleArm<optional> arms+=NextArm<optional>* '}'
     );
 
 fragment RuleReturn:
@@ -182,21 +191,26 @@ RuleStrategy returns string:
 ExplicitResultStrategy returns string:
     'first' | 'collect' | 'sum' | 'max';
 
-RuleArm:
-    '|'? (wildcard?='_' | condition=RuleExpr) '=>' result=ValueExpr;
+// The event slot selects the arm grammar. A call named Some in an ordinary
+// condition is still a value expression, never a pattern.
+fragment ArmTest<optional>:
+    <optional> eventPattern=Pattern PatternGuard? | <!optional> condition=RuleExpr;
+
+RuleArm<optional>:
+    '|'? (<!optional> wildcard?='_' | ArmTest<optional>) '=>' result=ValueExpr;
 
 // A leading '-' or '(' could otherwise continue the preceding result.
 // A bare wildcard cannot start a value expression, so it stays unambiguous.
-NextArm infers RuleArm:
-    ('|' (wildcard?='_' | condition=RuleExpr) | wildcard?='_') '=>' result=ValueExpr;
+NextArm<optional> infers RuleArm:
+    ('|' (<!optional> wildcard?='_' | ArmTest<optional>) | <!optional> wildcard?='_') '=>' result=ValueExpr;
 
 // Without a result, an adjacent parenthesized condition could become a
 // constructor argument. Keep every separator inside its arm's source span.
-FirstCountArm infers RuleArm:
-    '|'? condition=RuleExpr;
+FirstCountArm<optional> infers RuleArm:
+    '|'? ArmTest<optional>;
 
-CountArm infers RuleArm:
-    '|' condition=RuleExpr;
+CountArm<optional> infers RuleArm:
+    '|' ArmTest<optional>;
 
 RuleExpr infers RuleExpr:
     RuleOrExpr;
@@ -468,7 +482,7 @@ ActionName returns string:
     'event' | OrdinaryName;
 
 OrdinaryName returns string:
-    ID | 'input' | 'output' | 'assign' | 'choice' | 'tags' | 'timeout' | 'history' | 'deep' | 'shallow' | 'reenter'
+    ID | 'Option' | 'input' | 'output' | 'assign' | 'choice' | 'tags' | 'timeout' | 'history' | 'deep' | 'shallow' | 'reenter'
     | 'internalEvents' | 'emitted' | 'raise' | 'emit' | 'services' | 'fails' | LEGACY_FAILURE | 'delays' | 'error'
     | 'strategy' | 'guard' | 'predicate' | 'if' | RuleStrategy;
 

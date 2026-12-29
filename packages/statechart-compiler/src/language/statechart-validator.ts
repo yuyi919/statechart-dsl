@@ -1,4 +1,5 @@
 import { checkRulesetGuard } from "./ruleset-guard.js"
+import { checkEventCases } from "./optional-events.js"
 import { eventContract } from "./event-domains.js"
 import { eventReferences } from "./event-references.js"
 import { checkDuration, checkNumberLiteral } from "./numeric-validation.js"
@@ -73,6 +74,7 @@ import {
   type NamedTypeRef,
   type RecordType,
   type Region,
+  type RuleArm,
   type RuleCompareOrMatch,
   type RulesetDecl,
   type StatechartAstType,
@@ -103,6 +105,7 @@ export function registerValidationChecks(services: StatechartServices): void {
     ActorDecl: [checkFailureClause],
     RulesetDecl: [checkFailureClause, validator.checkRulesetWildcardPosition],
     RuleCompareOrMatch: checkPatternGuard,
+    RuleArm: checkPatternGuard,
     ChoiceArm: checkPatternGuard,
     MatchArm: [checkPatternGuard, validator.checkMatchArmActionBindings],
     Machine: [
@@ -151,7 +154,7 @@ function checkBuiltinTypeName(node: TopLevelDecl, accept: ValidationAcceptor) {
 export const legacyPatternWhereCode = "legacy-pattern-where"
 
 function checkPatternGuard(
-  node: RuleCompareOrMatch | ChoiceArm | MatchArm,
+  node: RuleCompareOrMatch | RuleArm | ChoiceArm | MatchArm,
   accept: ValidationAcceptor,
 ) {
   const old = GrammarUtils.findNodeForKeyword(node.$cstNode, "where")
@@ -475,6 +478,7 @@ export class StatechartValidator {
         if (arm.condition) {
           extractFactReferences(arm.condition, refs)
         }
+        if (arm.whereClause) extractFactReferences(arm.whereClause, refs)
         if (arm.result) extractFactReferences(arm.result, refs)
         for (const refName of refs) {
           if (!declared.has(refName)) {
@@ -581,6 +585,7 @@ export class StatechartValidator {
       )
     )
       return
+    if (ruleset.domain?.wrapper) return checkEventCases(ruleset, accept)
     if (strategy === "first") {
       accept(
         "warning",

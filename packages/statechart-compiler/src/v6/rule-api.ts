@@ -1,6 +1,7 @@
 import { inputShapes, scalarShapes } from "../ir/error-guards.js"
-import type { MachineIR, ModuleIR, TypeDeclIR } from "../ir/model.js"
-import { covers } from "../language/event-domains.js"
+import type { MachineIR, ModuleIR, RuleInputIR, TypeDeclIR } from "../ir/model.js"
+import optionSource from "../runtime/rule-option.ts?raw"
+import { covers, dispatchKeys } from "../language/event-domains.js"
 import dispatchSource from "../runtime/rule-dispatch.ts?raw"
 import scalarSource from "../runtime/rule-scalar.ts?raw"
 import payloadSource from "../runtime/rule-payload.ts?raw"
@@ -22,6 +23,12 @@ function payloadEvents(m: MachineIR) {
   return m.events.filter((e) => declarations.some((d) => d.eventDomain?.includes(e.name)))
 }
 
+function publicOptional(m: MachineIR) {
+  return [...m.facts, ...m.rulesets].some(
+    (x) => x.optionalEvent && m.events.some((e) => x.eventDomain?.includes(e.name)),
+  )
+}
+
 function publicParameters(m: MachineIR) {
   const tags = new Set(m.events.map((e) => e.name))
   return m.rulesets.flatMap(({ name, eventDomain, parameter }) =>
@@ -31,7 +38,11 @@ function publicParameters(m: MachineIR) {
   )
 }
 
-export function complexInputs(m: MachineIR) {
+export function usesIdentity(m: MachineIR) {
+  return publicOptional(m) || complexInputs(m)
+}
+
+function complexInputs(m: MachineIR) {
   return !scalarShapes(payloadEvents(m), publicParameters(m))
 }
 
@@ -43,6 +54,8 @@ export function ruleHelpers(ir: ModuleIR) {
     source.replace(/^import [^\n]+\n/gm, "").replace(/^export /gm, "")
   return [
     body(dispatchSource),
+    ir.machines.some(publicOptional) ? body(optionSource) : "",
+    ir.machines.some(usesIdentity) ? "function $unchanged(value: unknown) { return value }" : "",
     ir.machines.some(complexInputs) ? body(payloadSource) : "",
     ir.machines.some((m) => publicParameters(m).length) ? body(argumentSource) : "",
     ir.machines.some((m) => payloadEvents(m).length && !complexInputs(m)) ? body(scalarSource) : "",
@@ -67,8 +80,12 @@ export function ruleHelpers(ir: ModuleIR) {
   ].join("\n")
 }
 
-export function factKeys(machine: MachineIR, domain?: readonly string[]) {
-  return machine.facts.filter((f) => covers(f.eventDomain, domain)).map((f) => f.name)
+export function factKeys(machine: MachineIR, domain?: readonly string[], optional = false) {
+  return machine.facts
+    .filter(
+      (f) => !f.eventDomain || (!!f.optionalEvent === optional && covers(f.eventDomain, domain)),
+    )
+    .map((f) => f.name)
 }
 
 function union(items: string[]) {
@@ -79,11 +96,26 @@ export function eventView(domain?: string[]) {
   return domain ? `$View<globalThis.Extract<$Event,{type:${union(domain)}}>>` : "$View<$Event>"
 }
 
-export function traceFacts(m: MachineIR, domain?: string[], payloadDomain = domain) {
-  const keys = factKeys(m, domain)
+export function traceFacts(
+  m: MachineIR,
+  domain?: string[],
+  payloadDomain = domain,
+  optional = false,
+) {
+  const keys = factKeys(m, domain, optional)
   return keys.length
     ? `globalThis.Pick<${eventView(payloadDomain)},${union(keys)}>`
     : "globalThis.Record<never,never>"
+}
+
+export function ruleCallFrame(event: boolean, form: RuleInputIR["optionalInput"]) {
+  const extra =
+    form === "some"
+      ? ", option: $new$Option.Some(event)"
+      : form === "none"
+        ? ", option: $new$Option.None"
+        : ""
+  return `{ context, event: ${event ? "event" : "undefined"}${extra} }`
 }
 
 export function selectRule(
@@ -91,14 +123,21 @@ export function selectRule(
   name: string,
   branchDomain?: string[],
   argument?: string,
+  form?: RuleInputIR["optionalInput"],
 ) {
   const scope = machine.rulesets.find((r) => r.name === name)?.eventDomain
-  const input = `{ context, event: ${scope || branchDomain ? "event" : "undefined"} }`
+  const input = ruleCallFrame(!!branchDomain?.length || (!!scope && form !== "none"), form)
   const owner = "$rules" + machine.name
+  // A wrapped selector sees optional facts. Its outer continuation still
+  // sees only common facts and the raw facts for the actual triggers.
   const extra =
     branchDomain &&
-    machine.facts.some((f) => f.eventDomain && covers(f.eventDomain, branchDomain)) &&
-    (!scope || scope.length > branchDomain.length)
+    (form
+      ? machine.facts.some((f) => f.eventDomain)
+      : (!scope || scope.length > branchDomain.length) &&
+        machine.facts.some(
+          (f) => f.eventDomain && !f.optionalEvent && covers(f.eventDomain, branchDomain),
+        ))
   if (!scope && !extra && !argument)
     return `const { value: $decision, facts } = ${owner}.public.evalRule_${name}WithTrace({context})`
   if (extra) {
@@ -115,9 +154,12 @@ export function ruleFrame(m: MachineIR) {
   const external = eventUnion(m.events, m)
   const internal = eventUnion(m.internalEvents ?? [], m)
   const all = [external && "$PublicEvent", internal, "undefined"].filter(Boolean)
+  const option = [...m.facts, ...m.rulesets].some((r) => r.optionalEvent)
+    ? ", option?:Option<globalThis.Exclude<E,undefined>> | undefined"
+    : ""
   return `type $PublicEvent = ${external || "never"}
 type $Event = ${all.join(" | ")}
-type $Frame<E extends $Event> = {context: $${m.name}Context, event:E${complexInputs(m) ? ", original?:typeof $unchanged" : ""}}
+type $Frame<E extends $Event> = {context: $${m.name}Context, event:E${option}${usesIdentity(m) ? ", original?:typeof $unchanged" : ""}}
 ${m.facts.length ? "type $View<E extends $Event> = globalThis.ReturnType<typeof $snapshot<E>>" : ""}`
 }
 
@@ -145,6 +187,7 @@ const route = `function route<E extends $Event,K extends keyof $View<E>,T>(
 export function publicRuleAPI(machine: MachineIR, shared: TypeDeclIR[]) {
   const tags = machine.events.map((e) => e.name)
   const { name, facts, rulesets } = machine
+  const optional = publicOptional(machine)
   const published = rulesets.flatMap((rule) => {
     const domain = rule.eventDomain?.filter((tag) => tags.includes(tag))
     return domain && !domain.length
@@ -153,7 +196,8 @@ export function publicRuleAPI(machine: MachineIR, shared: TypeDeclIR[]) {
           {
             name: rule.name,
             domain: domain ?? null,
-            facts: factKeys(machine, rule.eventDomain),
+            optional: rule.optionalEvent,
+            facts: factKeys(machine, rule.eventDomain, rule.optionalEvent),
             arg: rule.parameter && emitType(rule.parameter.type, rule.parameter, machine),
           },
         ]
@@ -161,39 +205,60 @@ export function publicRuleAPI(machine: MachineIR, shared: TypeDeclIR[]) {
   const visible = facts.filter(
     (f) => !f.eventDomain || f.eventDomain.some((tag) => tags.includes(tag)),
   )
+  const wrap = (raw: string, option?: boolean) => (option ? `Option<${raw}>` : raw)
   const factsByDomain =
     visible
-      .map((f) =>
-        f.eventDomain
-          ? `(E extends {type:${union(f.eventDomain.filter((tag) => tags.includes(tag)))}} ? "${f.name}" : never)`
-          : JSON.stringify(f.name),
-      )
+      .map((f) => {
+        if (!f.eventDomain) return JSON.stringify(f.name)
+        const raw = `{type:${union(f.eventDomain.filter((tag) => tags.includes(tag)))}}`
+        return `(E extends ${wrap(raw, f.optionalEvent)} ? "${f.name}" : never)`
+      })
       .join(" | ") || "never"
-  const tagsByFact = visible.map((f) => [
-    f.name,
-    f.eventDomain?.filter((tag) => tags.includes(tag)) ?? null,
-  ])
+  const tagsByFact = visible.map(
+    (f) =>
+      [
+        f.name,
+        dispatchKeys(
+          f.eventDomain?.filter((tag) => tags.includes(tag)),
+          f.optionalEvent,
+        ) ?? null,
+      ] as const,
+  )
   const events = payloadEvents(machine)
   const typed = events.length > 0
   const parameters = publicParameters(machine)
   const hasArgs = parameters.length > 0
   const flat = scalarShapes(events, parameters)
-  const factTags = tags.filter((t) => visible.some((f) => f.eventDomain?.includes(t)))
+  const factTags = [...new Set(tagsByFact.flatMap(([, keys]) => keys ?? []))]
   const schemas = flat?.events ?? inputShapes(shared, { ...machine, events, parameters })
   const shapeType = flat
     ? "globalThis.Parameters<typeof $scalarEvent>[2]"
     : "globalThis.Record<string, $InputShape>"
-  const capture = `${flat ? "$scalarEvent(event,tag,$shapes," : "reader.readEvent("}consumer??null,$domains.find(([n])=>n===consumer)?.[1]??${JSON.stringify(tags)})`
+  const domainKey = optional ? "key" : "tag"
+  const expected = `consumer??null,$domains.find(([n])=>n===consumer)?.[1]??${JSON.stringify(tags)}`
+  const capture = flat
+    ? `$scalarEvent(event,tag,$shapes,${expected}${optional ? ",option" : ""})`
+    : `reader.readEvent(${expected})`
+  const needsPayload = `onlyFacts && ${optional ? "key && " : ""}(${JSON.stringify(factTags)} as readonly string[]).includes(${domainKey})`
   const read = typed
-    ? `const snapshot = event && tag && (consumer || (onlyFacts && (${JSON.stringify(factTags)} as readonly string[]).includes(tag)))
-    ? ${capture} : undefined`
+    ? `const snapshot = (event && tag && (consumer || (${needsPayload}))
+    ? ${capture} : undefined) as $PublicEvent | undefined`
     : ""
-  const frame = `{context,event:${typed ? "snapshot as $PublicEvent | undefined" : "undefined"}${flat ? "" : ",original:reader.original"}}`
+  const stored = typed ? "snapshot" : "undefined"
+  const wrapped = optional
+    ? `, ...$optionFrame(option,event,${stored},$new$Option.None${flat ? "" : ",reader.original"})`
+    : flat
+      ? ""
+      : ",original:reader.original"
+  const frame = `{context,event:${stored}${wrapped}}`
+  const argReader = !flat
+    ? "$shapes,reader"
+    : "$argShapes," + (typed ? `{event,snapshot${optional ? ",option" : ""}}` : "{}")
   const prepare = [
-    !flat && "const reader = $payloadReader($shapes,event,tag)",
+    !flat && `const reader = $payloadReader($shapes,event,tag${optional ? ",option" : ""})`,
     read,
     hasArgs &&
-      `const args = $readArguments(input,single,active,$domains,tag,${flat ? "$argShapes," + (typed ? "{event,snapshot}" : "{}") : "$shapes,reader"})`,
+      `const args = $readArguments(input,single,active,$domains,${domainKey},${argReader})`,
   ]
     .filter(Boolean)
     .join("\n  ")
@@ -212,7 +277,7 @@ export function publicRuleAPI(machine: MachineIR, shared: TypeDeclIR[]) {
   const direct = published
     .map((r) => {
       const base = r.domain
-        ? `{ context: $${name}Context, event: globalThis.Extract<$PublicEvent,{type:${union(r.domain)}}> }`
+        ? `{ context: $${name}Context, event: ${wrap(`globalThis.Extract<$PublicEvent,{type:${union(r.domain)}}>`, r.optional)} }`
         : "$Input"
       const input = r.arg ? `${base} & { arg: ${r.arg} }` : base
       const single = r.arg ? inputs : "frame"
@@ -251,8 +316,11 @@ const $views: globalThis.Record<string,readonly (keyof $View<$Event>)[]> = {${pu
     ? `const needed = new globalThis.Set($active.flatMap(name=>$views[name]!))
     const facts: globalThis.Partial<globalThis.Pick<typeof shared, typeof $blocks[number][0]>> = $pick(shared,$blocks.map(([key])=>key).filter(key=>needed.has(key)))`
     : "const facts = {}"
+  const view = optional
+    ? "E extends { _tag:'Some',value:infer V extends $Event } ? V : E extends $Event ? E : never"
+    : "E"
   const snapshot = visible.length
-    ? `type $Facts<E extends $Event> = E extends unknown ? globalThis.Pick<$View<E>,${factsByDomain}> : never
+    ? `type $Facts<E extends ${optional ? "$Input['event']" : "$Event"}> = E extends unknown ? globalThis.Pick<$View<${view}>,${factsByDomain}> : never
 function computeFacts<I extends $Input>(input: I) {
   type E = "event" extends keyof I ? I["event"] : undefined
   const {frame,tag} = $prepare(input,undefined,true)
@@ -264,15 +332,15 @@ function computeFacts<I extends $Input>(input: I) {
   return {}
 }`
   return `${routed ? route : ""}
-type $Input = { context: $${name}Context, event?: $PublicEvent }
-const $domains: readonly (readonly [string, readonly string[] | null])[] = ${JSON.stringify(published.map((r) => [r.name, r.domain]))}
+type $Input = { context: $${name}Context, event?: $PublicEvent${optional ? " | Option<$PublicEvent>" : ""} }
+const $domains: readonly (readonly [string, readonly string[] | null])[] = ${JSON.stringify(published.map((r) => [r.name, dispatchKeys(r.domain ?? undefined, r.optional) ?? null]))}
 ${blocks}
 ${typed || !flat ? `const $shapes: ${shapeType} = ${JSON.stringify(schemas).replaceAll('"__proto__":', '["__proto__"]:')}` : ""}${flat && hasArgs ? `\nconst $argShapes = ${JSON.stringify(flat.args)}` : ""}
 function $prepare(input:$Input, single?:string, onlyFacts=false) {
-  const {context,tag,event,consumer,active,skipped} = $dispatch(input, ${JSON.stringify(tags)}, onlyFacts ? [] : $domains, single)
+  const {context,tag,event,consumer,active,skipped${optional ? ",option,key" : ""}} = $dispatch(input, ${JSON.stringify(tags)}, onlyFacts ? [] : $domains, single${optional ? ",$readOption" : ""})
   ${prepare}
   const frame = ${frame}
-  return {${inputs}, tag, active, skipped}
+  return {${inputs}, ${optional ? "tag:key" : "tag"}, active, skipped}
 }
 ${snapshot}
 ${direct}

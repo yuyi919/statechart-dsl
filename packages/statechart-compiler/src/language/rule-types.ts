@@ -78,6 +78,7 @@ export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): Type
     rule.arms.forEach((arm, index) => {
       const ruleId = `${rule.name}#${index}`
       if (arm.condition) visitCalls(arm.condition, ruleId)
+      if (arm.whereClause) visitCalls(arm.whereClause, ruleId)
       if (arm.result) visit(arm.result, ruleId, expected)
     })
   }

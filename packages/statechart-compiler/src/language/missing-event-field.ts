@@ -236,6 +236,7 @@ export function checkMissingEventFields(
     }
 
     for (const { name, expr: raw, $container } of ordered) {
+      if ($container.domain?.wrapper) continue
       if ($container.domain && !$container.domain.events.some((r) => r.ref === event)) continue
       const expr = unwrapRule(raw)
       const direct = isRuleCompareOrMatch(expr) && !expr.compOp && !expr.isMatch
@@ -243,6 +244,7 @@ export function checkMissingEventFields(
     }
 
     for (const rule of machine.rulesets) {
+      if (rule.domain?.wrapper) continue
       if (!rule.domain?.events.some((r) => r.ref === event)) continue
       const first = !rule.strategy || rule.strategy === "first"
       let fallback: RuleArm | undefined
