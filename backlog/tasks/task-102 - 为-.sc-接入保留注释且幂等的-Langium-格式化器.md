@@ -1,11 +1,11 @@
 ---
 id: TASK-102
 title: 为 .sc 接入保留注释且幂等的 Langium 格式化器
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-27T06:50:55Z'
-updated_date: '2026-12-29T18:14:36Z'
+updated_date: '2026-12-29T18:23:07Z'
 labels:
   - lsp
   - vscode
@@ -57,4 +57,12 @@ TASK-88 后续建议顺序第 3 项。先确定排版示例并评审，再通过
 真实桌面复验发现首次 didOpen 与同目录文件发现并行，Langium 按 URI 等待解析时可能返回 -32802，导致立即格式化无编辑、第二次才收到修改。安装版重载还观察到一次原有文档符号等待超时。对照独立 LSP 连续发送 didOpen 与请求，旧门槛下 formatting 和 documentSymbol 各 64/64 次取消，改用 WorkspaceState.Parsed 后各 64/64 次读取未保存内容成功，格式化后的再次请求全部零编辑。隔离装包冒烟覆盖两种请求。
 
 Linux x64 VS Code 1.151.1（宿主 Node 24.22.3）开发、VSIX 安装及重载均通过。各自对未保存探针应用 25 处编辑，检查注释、绑定跳转、幂等、残缺输入与磁盘不变。开发宿主对全部 47 份临时副本打开即请求，43 份有编辑，应用后 47 份均无错误且再请求零编辑。未延长宿主等待时间。
+
+pnpm run build:packages、pnpm run verify（34/34 步，134 文件 1574 项测试）、node scripts/check-generated.mjs 和 pnpm run check:pack 全通过。编译器 tarball 共 175 文件、291951 字节，无 workspace / catalog 协议残留，隔离安装后 CLI、别名、Node、浏览器、LSP、MCP 均通过。额外抽取文档中的 42 个 .sc 代码块，31 段可解析文本按空格与制表符分别格式化后均幂等，另 11 段片段或反例不产生编辑。
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+完成 LSP 文档与选区格式化，保留注释锚点、已有分支分隔符及非空白词元。修复同目录索引期间打开即请求格式化或文档符号被取消的问题。47 个原始样例经重解析和桌面宿主复验，第二轮均零编辑，AST、绑定和诊断等价。格式约定及可运行对照样例见 docs/VSCODE.md，已同步扩展说明、Langium 工程 Skill 和 Changeset。仅改编辑体验，无语法或运行时变更，不迁移或新增 .sc 示例，不新增 CLI 命令。
+<!-- SECTION:FINAL_SUMMARY:END -->
