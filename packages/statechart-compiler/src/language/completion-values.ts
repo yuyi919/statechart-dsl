@@ -6,7 +6,7 @@ import {
   type LangiumDocument,
   type LangiumDocuments,
 } from "langium"
-import { covers, businessTags, domainKeys, eventContract } from "./event-domains.js"
+import { covers, businessTags, domainKeys, domainNames, eventContract } from "./event-domains.js"
 import { choiceTriggers } from "./choice.js"
 import { eventReferences } from "./event-references.js"
 import { collectMachineFacts, sortFactsTopologically } from "./facts-utils.js"
@@ -34,6 +34,8 @@ import {
   isPredicateDecl,
   isRegion,
   isRulesetDecl,
+  isRuleArm,
+  isRuleCompareOrMatch,
   isRulesetGuard,
   isStateNode,
   isTopLevelDecl,
@@ -46,6 +48,7 @@ import {
   type TopLevelDecl,
 } from "./generated/ast.js"
 import {
+  collectPatternBindings,
   getModuleSymbols,
   machineTypes,
   resolvePatternBinding,
@@ -53,10 +56,11 @@ import {
   isConditionDeclaration,
 } from "./module-symbols.js"
 import { ensureRuleResults } from "./machine-values.js"
+import { unwrapRule } from "./numeric.js"
 import { protectedRuleKeys } from "./rule-values.js"
 import { SymbolLinks } from "./symbol-links.js"
 import { SymbolTypes } from "./symbol-types.js"
-import { ValueSymbols } from "./value-symbols.js"
+import { ValueSymbols, provenEventTag } from "./value-symbols.js"
 import { primitive, type ValueType } from "./value-types.js"
 
 type Declaration = Machine | TopLevelDecl | ServiceDecl
@@ -115,6 +119,13 @@ export function canMatch(branch: InvokeBranch, documents: LangiumDocuments) {
   return isMachine(child) && child.sections.some(isOutputSection)
 }
 
+function incomingEvents(node: AstNode, machine: Machine) {
+  const choice = AstUtils.getContainerOfType(node, isChoiceState)
+  if (choice) return businessTags(choiceTriggers(machine).get(choice))
+  const edge = AstUtils.getContainerOfType(node, isEventTransition)
+  return edge && eventReferences(edge).map((r) => r.$refText)
+}
+
 function visibleFacts(node: AstNode, machine: Machine) {
   const current = AstUtils.getContainerOfType(node, isFactDecl)
   const choice = AstUtils.getContainerOfType(node, isChoiceState)
@@ -132,12 +143,7 @@ function visibleFacts(node: AstNode, machine: Machine) {
   )
     return []
   const facts = collectMachineFacts(machine)
-  const edge = AstUtils.getContainerOfType(node, isEventTransition)
-  const domain = choice
-    ? businessTags(choiceTriggers(machine).get(choice))
-    : edge
-      ? eventReferences(edge).map((r) => r.$refText)
-      : domainKeys(eventContract(node)?.domain)
+  const domain = domainKeys(eventContract(node)?.domain) ?? incomingEvents(node, machine)
   const visible = facts.filter((f) => covers(domainKeys(f.$container.domain), domain))
   if (!current) return namesOf(visible)
   // Referencing a later fact is valid unless it depends on the one being edited.
@@ -150,12 +156,19 @@ function visibleFacts(node: AstNode, machine: Machine) {
 
 // Resolution may record intermediate symbol links. A completion owns these
 // links exclusively, never changing the snapshot used by rename/definition.
-export function completionSymbols(machine: Machine, documents: LangiumDocuments) {
+export function completionSymbols(machine: Machine, documents: LangiumDocuments, at: AstNode) {
   const types = completionTypes(machine, documents)
   const doc = AstUtils.getDocument(machine)
-  return new ValueSymbols(machine, new SymbolLinks(), types, (name) => {
-    const child = moduleNames(doc, documents).get(name)
-    return isMachine(child) ? child : undefined
+  const domain = eventContract(at)?.domain
+  const events = domainNames(domain) ?? incomingEvents(at, machine)
+  const tag = domain && !domain.wrapper && provenEventTag(at)
+  return new ValueSymbols(machine, new SymbolLinks(), {
+    types,
+    factEvents: tag && events?.includes(tag) ? [tag] : events,
+    recoverChild(name) {
+      const child = moduleNames(doc, documents).get(name)
+      return isMachine(child) ? child : undefined
+    },
   })
 }
 
@@ -283,7 +296,7 @@ export function members(
       if (!allowed.includes(steps[0]!)) return []
     } else if (!visibleRoots(node, machine).has(root)) return []
   }
-  const values = completionSymbols(machine, documents)
+  const values = completionSymbols(machine, documents, node)
   const { types } = values
   let source: ValueType | undefined
   if (binding && !isChoiceState(node)) {
@@ -295,4 +308,54 @@ export function members(
   const receiver = source && types.project(source, steps)
   if (!receiver) return []
   return fieldNames(receiver, types).filter((key) => !rule || !protectedRuleKeys.has(key))
+}
+
+// A cursor immediately after "if" or "=>" may not have a value node yet.
+// Use the enclosing arm and its delimiter before falling back to outer names.
+export function scopedValues(node: AstNode, offset: number) {
+  const machine = AstUtils.getContainerOfType(node, isMachine)
+  if (!machine) return []
+  const current = AstUtils.getContainerOfType(node, isConditionDeclaration)
+  const table = AstUtils.getContainerOfType(node, isRulesetDecl)
+  const locals = new Set<string>()
+  for (let n: AstNode | undefined = node; n && n !== current && n !== table; n = n.$container) {
+    if (isRuleArm(n)) {
+      const arrow = GrammarUtils.findNodeForKeyword(n.$cstNode, "=>")
+      if (n.eventPattern && (n.eventPattern.$cstNode?.end ?? Infinity) <= offset)
+        collectPatternBindings(n.eventPattern, locals)
+      if (arrow && arrow.end <= offset && n.condition) {
+        const condition = unwrapRule(n.condition)
+        if (isRuleCompareOrMatch(condition)) collectPatternBindings(condition.pattern, locals)
+      }
+    }
+    if (isChoiceArm(n) || isMatchArm(n)) collectPatternBindings(n.pattern, locals)
+    if (!isRuleCompareOrMatch(n)) continue
+    // Immediately after "if" the clause itself can still be missing.
+    const guardToken =
+      GrammarUtils.findNodeForKeyword(n.$cstNode, "if") ??
+      GrammarUtils.findNodeForKeyword(n.$cstNode, "where")
+    if (guardToken && guardToken.end <= offset) collectPatternBindings(n.pattern, locals)
+  }
+
+  const items = new Map<string, string>()
+  function add(name: string | undefined, detail: string) {
+    if (name && !items.has(name)) items.set(name, detail)
+  }
+  for (const name of locals) add(name, "Pattern binding")
+  add(table?.parameter?.name, "Ruleset parameter")
+  for (const p of current?.params ?? [])
+    add(p.name, isGuardDecl(current) ? "Guard parameter" : "Predicate parameter")
+  for (const root of visibleRoots(node, machine))
+    add(root, root === "ctx" ? "Machine context" : "Value root")
+  if (
+    !isMachine(node) &&
+    !isCompoundState(node) &&
+    !isRegion(node) &&
+    !AstUtils.hasContainerOfType(
+      node,
+      (n) => isFieldDecl(n) || n.$containerProperty === "initialArgs",
+    )
+  )
+    for (const pred of machine.predicates) if (pred !== current) add(pred.name, "Predicate")
+  return Array.from(items, ([label, detail]) => ({ label, detail }))
 }

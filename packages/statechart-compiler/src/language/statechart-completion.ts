@@ -3,7 +3,6 @@ import {
   CstUtils,
   GrammarAST,
   GrammarUtils,
-  type AstNode,
   type AstNodeDescription,
   type LangiumDocument,
   type LangiumDocuments,
@@ -17,7 +16,7 @@ import {
   type LangiumServices,
   type CompletionValueItem,
 } from "langium/lsp"
-import type { Position } from "vscode-languageserver"
+import { CompletionItemKind, type Position } from "vscode-languageserver"
 import {
   EventTransition,
   EventDomain,
@@ -27,38 +26,49 @@ import {
   isMatchTransitionBody,
   Group,
   isMachine,
-  isFieldDecl,
-  isRegion,
-  isCompoundState,
-  isGuardDecl,
-  isMatchArm,
-  isChoiceArm,
   isConstructorPattern,
   RuleArm,
-  isRuleArm,
   isEventTransition,
   isInvokeBranch,
-  isRuleCompareOrMatch,
   isRulesetDecl,
   isRulesetGuard,
 } from "./generated/ast.js"
 import { dispatchTarget, domainStart, verbItems } from "./completion-events.js"
 import { nameCompletions } from "./completion-names.js"
-import { canMatch, completionTypes, visibleRoots } from "./completion-values.js"
-import { collectPatternBindings, isConditionDeclaration } from "./module-symbols.js"
+import { canMatch, completionTypes, scopedValues } from "./completion-values.js"
 import { acceptsTrigger, ruleCall } from "./completion-rules.js"
 import { eventReferences } from "./event-references.js"
 import { isEligibleRulesetGuard } from "./ruleset-guard.js"
-import { unwrapRule } from "./numeric.js"
 import { ensureRuleResults } from "./machine-values.js"
 
+// Match the grammar's PathTail alternatives, including words such as
+// "if" and "count" used as identifiers. A Record<"state", ...> can also
+// contain strings that are not legal path segments.
+const nameRules = new Set([
+  "Identifier",
+  "ActionName",
+  "OrdinaryName",
+  "RuleParameterName",
+  "PathSegment",
+  "PathTail",
+  "RuleStrategy",
+  "ExplicitResultStrategy",
+])
+function isNameKeyword(word: GrammarAST.Keyword) {
+  const rule = AstUtils.getContainerOfType(word, GrammarAST.isParserRule)
+  return !!rule && nameRules.has(rule.name)
+}
 export class StatechartCompletionProvider extends DefaultCompletionProvider {
   override readonly completionOptions = { triggerCharacters: ["."] }
+  private readonly reserved = new Set<string>()
   private readonly documents: LangiumDocuments
 
   constructor(private readonly services: LangiumServices) {
     super(services)
     this.documents = services.shared.workspace.LangiumDocuments
+    const words = AstUtils.streamAllContents(this.grammar).filter(GrammarAST.isKeyword).toArray()
+    for (const w of words) this.reserved.add(w.value)
+    for (const w of words) if (isNameKeyword(w)) this.reserved.delete(w.value)
   }
 
   protected override *buildContexts(document: LangiumDocument, position: Position) {
@@ -152,7 +162,11 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
     accept: CompletionAcceptor,
   ) {
     if (context.suggestions) {
-      for (const item of context.suggestions) accept(context, item)
+      for (const item of context.suggestions) {
+        if (item.kind === CompletionItemKind.Field && item.label && this.reserved.has(item.label))
+          continue
+        accept(context, item)
+      }
       return
     }
     if (
@@ -160,66 +174,8 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
       next.feature.rule.ref?.name === "ID" &&
       context.features.some((f) => f.type === Group.$type)
     ) {
-      const machine = AstUtils.getContainerOfType(context.node, isMachine)
-      const current = AstUtils.getContainerOfType(context.node, isConditionDeclaration)
-      const table = AstUtils.getContainerOfType(context.node, isRulesetDecl)
-      const guard = isGuardDecl(current)
-      if (!machine || !context.node) return
-      const locals = new Set<string>()
-      for (
-        let n: AstNode | undefined = context.node;
-        n && n !== current && n !== table;
-        n = n.$container
-      ) {
-        if (isRuleArm(n)) {
-          const arrow = GrammarUtils.findNodeForKeyword(n.$cstNode, "=>")
-          if (n.eventPattern && (n.eventPattern.$cstNode?.end ?? Infinity) <= context.tokenOffset)
-            collectPatternBindings(n.eventPattern, locals)
-          if (arrow && arrow.end <= context.tokenOffset && n.condition) {
-            const condition = unwrapRule(n.condition)
-            if (isRuleCompareOrMatch(condition)) collectPatternBindings(condition.pattern, locals)
-          }
-        }
-        if (isChoiceArm(n) || isMatchArm(n)) collectPatternBindings(n.pattern, locals)
-        if (!isRuleCompareOrMatch(n)) continue
-        // Immediately after "if" the clause itself can still be missing.
-        const guardToken =
-          GrammarUtils.findNodeForKeyword(n.$cstNode, "if") ??
-          GrammarUtils.findNodeForKeyword(n.$cstNode, "where")
-        if (guardToken && guardToken.end <= context.tokenOffset)
-          collectPatternBindings(n.pattern, locals)
-      }
-      for (const label of locals) if (label) accept(context, { label, detail: "Pattern binding" })
-      if (table?.parameter?.name && !locals.has(table.parameter.name)) {
-        locals.add(table.parameter.name)
-        accept(context, { label: table.parameter.name, detail: "Ruleset parameter" })
-      }
-      for (const param of current?.params ?? [])
-        if (param.name && !locals.has(param.name)) {
-          locals.add(param.name)
-          accept(context, {
-            label: param.name,
-            detail: guard ? "Guard parameter" : "Predicate parameter",
-          })
-        }
-      for (const label of visibleRoots(context.node, machine)) {
-        if (locals.has(label)) continue
-        locals.add(label)
-        accept(context, { label, detail: label === "ctx" ? "Machine context" : "Value root" })
-      }
-      if (
-        isMachine(context.node) ||
-        isCompoundState(context.node) ||
-        isRegion(context.node) ||
-        AstUtils.hasContainerOfType(
-          context.node,
-          (n) => isFieldDecl(n) || n.$containerProperty === "initialArgs",
-        )
-      )
-        return
-      for (const pred of machine.predicates)
-        if (pred !== current && pred.name && !locals.has(pred.name))
-          accept(context, { label: pred.name, detail: "Predicate" })
+      if (context.node)
+        for (const item of scopedValues(context.node, context.tokenOffset)) accept(context, item)
     }
     return super.completionFor(context, next, accept)
   }
@@ -287,23 +243,15 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
       AstUtils.getContainerOfType(keyword, GrammarAST.isParserRule)?.name === "PatternGuard"
     )
       return false
-    // A contextual word is not a value unless this scope supplies the name.
-    if (context.features.some((f) => f.type === Group.$type)) {
-      const rule = AstUtils.getContainerOfType(keyword, GrammarAST.isParserRule)
-      if (
-        rule &&
-        [
-          "Identifier",
-          "ActionName",
-          "OrdinaryName",
-          "RuleParameterName",
-          "PathSegment",
-          "RuleStrategy",
-          "ExplicitResultStrategy",
-        ].includes(rule.name)
-      )
-        return false
-    }
+    // A keyword admitted by Identifier is not itself a name suggestion.
+    // Keep real strategy slots and other keyword-only contexts intact.
+    if (
+      context.features.some(
+        ({ feature }) => GrammarAST.isRuleCall(feature) && feature.rule.ref?.name === "ID",
+      ) &&
+      isNameKeyword(keyword)
+    )
+      return false
     if (keyword.value === "|") {
       // Only offer separators in event lists and rule arms.
       const rule = AstUtils.getContainerOfType(keyword, GrammarAST.isParserRule)

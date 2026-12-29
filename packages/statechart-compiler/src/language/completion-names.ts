@@ -1,20 +1,19 @@
-import { AstUtils, CstUtils, GrammarUtils, type LangiumDocuments } from "langium"
-import type { CompletionContext, NextFeature, LangiumServices } from "langium/lsp"
+import { AstUtils, CstUtils, GrammarUtils } from "langium"
+import type {
+  CompletionContext,
+  NextFeature,
+  LangiumServices,
+  CompletionValueItem,
+} from "langium/lsp"
 import { CompletionItemKind } from "vscode-languageserver"
 import { variants } from "./builtin-adt.js"
 import { builtinPredicates } from "./builtin-predicates.js"
 import { hostGuard } from "./predicates.js"
 import { builtinTypeArity } from "./value-types.js"
-import { dispatchPath } from "./completion-events.js"
-import { choiceSelectors } from "./completion-rules.js"
-import { constructorItems, patternCompletions } from "./completion-patterns.js"
-import {
-  completionSymbols,
-  members,
-  moduleNames,
-  namesOf,
-  visibleRoots,
-} from "./completion-values.js"
+import { dispatchArgument } from "./completion-events.js"
+import { choiceSelectors, eventArgument } from "./completion-rules.js"
+import { patternCompletions } from "./completion-patterns.js"
+import { members, moduleNames, namesOf, visibleRoots, scopedValues } from "./completion-values.js"
 import {
   RecordType,
   Group,
@@ -39,7 +38,13 @@ function suggestions(labels: string[], kind: CompletionItemKind, detail: string)
 
 // QualifiedName is one datatype in Langium. Restrict edits to the segment
 // at the cursor, including when error recovery kept only the trailing dot.
-function dotted(ctx: CompletionContext, machine: Machine, documents: LangiumDocuments) {
+function dotted(
+  ctx: CompletionContext,
+  machine: Machine,
+  services: LangiumServices,
+  event?: CompletionValueItem[],
+) {
+  const documents = services.shared.workspace.LangiumDocuments
   const { node, offset } = ctx
   if (!isCallOrPathValue(node) && !isConstructorPattern(node) && !isChoiceState(node)) return
   const property = isCallOrPathValue(node) ? "path" : isChoiceState(node) ? "selector" : "name"
@@ -62,27 +67,38 @@ function dotted(ctx: CompletionContext, machine: Machine, documents: LangiumDocu
     return { suggestions: [] }
   const [root, ...steps] = prefix.filter((t) => t.text !== ".").map((t) => t.text)
   if (!root) return { suggestions: [] }
+  // Keep the qualifier already in the document but apply the same type,
+  // coverage and trigger restrictions as at an empty pattern/argument.
+  if (event || isConstructorPattern(node)) {
+    if (steps.length || node.$containerProperty === "eventPattern") return { suggestions: [] }
+    const items: CompletionValueItem[] =
+      event ?? patternCompletions(ctx, machine, services, root) ?? []
+    const owner = root + "."
+    return {
+      ...range,
+      suggestions: items.flatMap((item) =>
+        item.label?.startsWith(owner)
+          ? [
+              {
+                ...item,
+                label: item.label.slice(owner.length),
+                insertText: item.insertText?.slice(owner.length),
+              },
+            ]
+          : [],
+      ),
+    }
+  }
   if (isChoiceState(node) || (isCallOrPathValue(node) && !node.isCall)) {
     const fields = members(node, root, steps, machine, documents)
     if (fields) return { ...range, ...suggestions(fields, CompletionItemKind.Field, root) }
   }
-  if (steps.length || (isConstructorPattern(node) && node.$containerProperty === "eventPattern"))
-    return { suggestions: [] }
+  if (steps.length) return { suggestions: [] }
   const decl =
     machine.typeDecls.find((t) => t.name === root) ?? moduleNames(ctx.document, documents).get(root)
   const labels = isDataDecl(decl)
     ? namesOf(decl.variants)
     : variants.filter((v) => v.owner === root).map((v) => v.tag)
-  if (isConstructorPattern(node))
-    return {
-      ...range,
-      suggestions: constructorItems(
-        labels.map((l) => root + "." + l),
-        node.called,
-        completionSymbols(machine, documents),
-        true,
-      ),
-    }
   return { ...range, ...suggestions(labels, CompletionItemKind.EnumMember, root) }
 }
 
@@ -96,9 +112,19 @@ export function nameCompletions(
   const machine = AstUtils.getContainerOfType(ctx.node, isMachine)
   const lookup = () => moduleNames(ctx.document, documents)
   if (machine) {
-    const recovered = dispatchPath(ctx, services)
+    const recovered = dispatchArgument(ctx, services)
     if (recovered) {
       const { call, root, steps } = recovered
+      if (!root)
+        return {
+          tokenOffset: ctx.offset,
+          tokenEndOffset: ctx.offset,
+          suggestions: [
+            ...scopedValues(call, ctx.offset),
+            ...suggestions(["true", "false", "null"], CompletionItemKind.Keyword, "Literal")
+              .suggestions,
+          ],
+        }
       return {
         tokenOffset: ctx.offset,
         tokenEndOffset: ctx.offset,
@@ -109,7 +135,9 @@ export function nameCompletions(
         ),
       }
     }
-    const path = dotted(ctx, machine, documents)
+    const event = eventArgument(ctx, machine)
+    const path = dotted(ctx, machine, services, event)
+    if (event) return path ?? { suggestions: event, replaceSegment: true }
     const call = AstUtils.getContainerOfType(ctx.node, isPureGuardCall)
     const builtin = call && builtinPredicates.get(call.path)
     if (

@@ -1,7 +1,7 @@
 import { AstUtils, CstUtils, GrammarUtils, type LangiumParser } from "langium"
 import type { CompletionContext, CompletionValueItem, LangiumServices } from "langium/lsp"
 import { CompletionItemKind } from "vscode-languageserver"
-import { builtinVariant } from "./builtin-adt.js"
+import { builtinVariant, variants } from "./builtin-adt.js"
 import { completionSymbols, fieldNames } from "./completion-values.js"
 import { patternName, resolveConstructor } from "./constructors.js"
 import {
@@ -36,22 +36,16 @@ function patternItem(label: string, insertText = label, detail = "Pattern"): Com
 
 // A tag alone is not a complete payload pattern. Preserve arguments already
 // written after the name, including comments between the name and '('.
-export function constructorItems(
-  names: string[],
-  called: boolean,
-  values: ValueSymbols,
-  qualified = false,
-) {
+function constructorItems(names: string[], called: boolean, values: ValueSymbols) {
   const items: CompletionValueItem[] = []
   for (const name of names) {
     const ctor = resolveConstructor(values.types.declarations, name)
     const builtin = builtinVariant(name)
     if (!ctor && !builtin) continue
-    const label = qualified ? name.slice(name.indexOf(".") + 1) : name
     const count = ctor?.params.length ?? (builtin?.payload ? 1 : 0)
     const args =
       !called && (count || ctor?.error) ? "(" + Array(count).fill("_").join(", ") + ")" : ""
-    items.push(patternItem(label, label + args, name))
+    items.push(patternItem(name, name + args, name))
   }
   return items
 }
@@ -61,7 +55,11 @@ function optionalHeads(ctx: CompletionContext) {
   if (!rule?.domain?.wrapper) return
   const items: CompletionValueItem[] = []
   const other = rule.arms.filter((a) => a.eventPattern?.$cstNode?.offset !== ctx.tokenOffset)
-  if (!other.some((a) => (a.$cstNode?.end ?? Infinity) <= ctx.tokenOffset && totalSome(a))) {
+  const first = !rule.strategy || rule.strategy === "first"
+  if (
+    !first ||
+    !other.some((a) => (a.$cstNode?.end ?? Infinity) <= ctx.tokenOffset && totalSome(a))
+  ) {
     const existing = isConstructorPattern(ctx.node) && ctx.node.called
     items.push(patternItem("Some", existing ? "Some" : "Some(_)", "Some(pattern)"))
   }
@@ -137,6 +135,10 @@ function patterns(
   if (!remaining.length && visible.length) return []
   const names = [...new Set(remaining.map((v) => v.name))]
   const items = constructorItems(names, called, values)
+  // A bare identifier in a positional pattern would bind, not test a type.
+  if (!nested && names.some((n) => n === "unknown" || n === "any"))
+    for (const type of ["string", "boolean", "number"])
+      if (!names.includes(type)) items.push(patternItem(type))
   for (const name of names) {
     if (
       ["true", "false", "null", "{}"].includes(name) ||
@@ -170,6 +172,7 @@ export function patternCompletions(
   ctx: CompletionContext,
   machine: Machine,
   services: LangiumServices,
+  qualifier?: string,
 ) {
   const { node, tokenOffset } = ctx
   if (!node) return
@@ -179,32 +182,42 @@ export function patternCompletions(
   if (tokenOffset < ctx.offset && "({,|:".includes(ctx.textDocument.getText()[tokenOffset]!)) return
   const record = recordSlot(ctx)
   if (!record && slot === "eventPattern") return optionalHeads(ctx)
-  if (!record && slot !== "pattern" && slot !== "args") return
-  const values = completionSymbols(machine, services.shared.workspace.LangiumDocuments)
+  if (!record && !qualifier && slot !== "pattern" && slot !== "args") return
+  const values = completionSymbols(machine, services.shared.workspace.LangiumDocuments, node)
   ensureRuleResults(machine, values.types)
   if (record) return recordItems(record, ctx, values, services.parser.LangiumParser)
 
-  const current = isPattern(node) && node.$cstNode?.offset === tokenOffset
+  const current =
+    isPattern(node) && (qualifier !== undefined || node.$cstNode?.offset === tokenOffset)
   const owner = current ? node.$container : node
   const called = current && isConstructorPattern(node) && node.called
+  // Open subjects permit an explicit type test. Only project the user's
+  // qualifier here, never enumerate every declaration in the module.
+  const choices = (subject: ValueType, prior: Pattern[] = [], nested = false) => {
+    if (qualifier && (subject.includes("unknown") || subject.includes("any"))) {
+      const builtin = variants.filter((v) => v.owner === qualifier)
+      subject = builtin.length
+        ? builtin.map((variant) => ({ variant, payload: ["unknown"] }))
+        : [qualifier]
+    }
+    return patterns(subject, prior, values, called, nested)
+  }
   if (isConstructorPattern(owner) || isPatternArg(owner)) {
     const ctor = isPatternArg(owner) ? owner.$container : owner
     const subject = isPatternArg(owner) ? values.payload(owner) : argumentType(ctor, ctx, values)
-    const items = patterns(subject, [], values, called, true)
+    const items = choices(subject, [], true)
     if (patternName(ctor) === "Option.Some" && ctor.$containerProperty === "eventPattern")
       items.push({ label: "event", kind: CompletionItemKind.Variable, detail: "Present event" })
     return items
   }
-  if (isRecordPatternField(owner))
-    return patterns(values.recordField(owner), [], values, called, false)
-  if (isRuleCompareOrMatch(owner))
-    return patterns(values.value(owner.subject), [], values, called, false)
+  if (isRecordPatternField(owner)) return choices(values.recordField(owner))
+  if (isRuleCompareOrMatch(owner)) return choices(values.value(owner.subject))
   const selector = isChoiceArm(owner) || isMatchArm(owner) ? owner.$container : owner
   if (isChoiceState(selector) || isMatchTransitionBody(selector) || isInvokeBranch(selector)) {
     const prior = selector.arms
       .filter((a) => a.pattern && !a.whereClause && (a.$cstNode?.end ?? Infinity) <= tokenOffset)
       .map((a) => a.pattern)
-    return patterns(values.selector(selector), prior, values, called, false)
+    return choices(values.selector(selector), prior)
   }
   return []
 }

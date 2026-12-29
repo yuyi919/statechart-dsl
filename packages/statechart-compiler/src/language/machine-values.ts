@@ -112,7 +112,16 @@ export function ensureRuleResults(machine: Machine, types?: ValueTypes) {
       ...machine.rulesets,
     ]
     const end = Math.max(...declarations.map((d) => d.$cstNode?.end ?? Infinity))
-    if (parserErrors.some((e) => !(e.token.startOffset >= end))) return
+    // Chevrotain uses a synthetic offset (-1) at EOF. Only an actual state
+    // following the declarations proves such a hole is outside the prefix.
+    const states = machine.states[0]?.$cstNode?.offset ?? -1
+    if (
+      parserErrors.some(
+        ({ token }) =>
+          !(token.startOffset >= end || (token.tokenType.name === "EOF" && states >= end)),
+      )
+    )
+      return
   }
   const decls = types ? [...types.declarations.values()] : machineTypes(machine)
   types ??= new ValueTypes(new Map(decls.map((d) => [d.name, d])))

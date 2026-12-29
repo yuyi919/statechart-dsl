@@ -18,6 +18,7 @@ import {
   isEventsSection,
   isEventTransition,
   isFactDecl,
+  isFactsSection,
   isFieldDecl,
   isGuardDecl,
   isInputSection,
@@ -85,6 +86,31 @@ function* precedingChecks(
   }
 }
 
+export function provenEventTag(node: AstNode) {
+  const arm = AstUtils.getContainerOfType(node, isRuleArm)
+  const condition = arm?.condition ?? AstUtils.getContainerOfType(node, isFactDecl)?.expr
+  for (const { subject, compOp, right } of precedingChecks(condition, node, true)) {
+    if (compOp !== "==") continue
+    const [path, literal] = isLiteralValue(subject) ? [right, subject] : [subject, right]
+    if (
+      isCallOrPathValue(path) &&
+      !path.isCall &&
+      path.path === "event.type" &&
+      !resolvePatternBinding(path, "event") &&
+      isLiteralValue(literal) &&
+      isStringLiteral(literal.value)
+    ) {
+      return literal.value.value
+    }
+  }
+}
+
+interface CompletionScope {
+  types: SymbolTypes
+  recoverChild(name: string): Machine | undefined
+  factEvents: readonly string[] | undefined
+}
+
 // Only project as far as the source path goes. ValueTypes retains declaration
 // identities across recursive aliases and private types in child signatures.
 export class ValueSymbols {
@@ -99,14 +125,13 @@ export class ValueSymbols {
   constructor(
     private readonly machine: Machine,
     private readonly links: SymbolLinks,
-    types?: SymbolTypes,
-    private readonly recoverChild?: (name: string) => Machine | undefined,
+    private readonly completion?: CompletionScope,
   ) {
     const declarations = machineTypes(machine)
     for (const local of machine.typeDecls)
       if (declarations.some((d) => d !== local && d.name === local.name))
         links.duplicates.add(local)
-    this.types = types ?? new SymbolTypes(new Map(declarations.map((t) => [t.name, t])))
+    this.types = completion?.types ?? new SymbolTypes(new Map(declarations.map((t) => [t.name, t])))
     this.context = machine.sections.filter(isContextSection).flatMap((s) => s.fields)
     this.entry = new StateEntry(this.context, this.types, () => {})
     this.events = machine.sections.flatMap((s) =>
@@ -229,7 +254,9 @@ export class ValueSymbols {
     const children =
       invoke.child && getModuleSymbols(this.machine.$container).byName.get(invoke.child)
     const child =
-      children?.length === 1 ? children[0] : invoke.child && this.recoverChild?.(invoke.child)
+      children?.length === 1
+        ? children[0]
+        : invoke.child && this.completion?.recoverChild(invoke.child)
     const output = isMachine(child) && child.sections.find(isOutputSection)
     return output ? this.types.resolve(output.type) : []
   }
@@ -253,27 +280,19 @@ export class ValueSymbols {
         return this.events.filter((entry) => incoming.has(entry.event))
       }
       const owner = eventContract(node)
+      // A fact may forward an entire event through several aliases. Limit
+      // those copies to the consumer's domain only for a scoped completion.
+      const tags = isFactsSection(owner) && this.completion?.factEvents
       const events = owner
-        ? this.events.filter((e) => owner.domain?.events.some((r) => r.ref === e.event))
+        ? this.events.filter(
+            (e) =>
+              (!tags || tags.includes(e.event.name)) &&
+              owner.domain?.events.some((r) => r.ref === e.event),
+          )
         : this.events
       if (owner?.domain?.wrapper) return optionalEventType(events)
-      const arm = AstUtils.getContainerOfType(node, isRuleArm)
-      const condition = arm?.condition ?? AstUtils.getContainerOfType(node, isFactDecl)?.expr
-      for (const { subject, compOp, right } of precedingChecks(condition, node, true)) {
-        if (compOp !== "==") continue
-        const [path, literal] = isLiteralValue(subject) ? [right, subject] : [subject, right]
-        if (
-          isCallOrPathValue(path) &&
-          !path.isCall &&
-          path.path === "event.type" &&
-          !resolvePatternBinding(path, "event") &&
-          isLiteralValue(literal) &&
-          isStringLiteral(literal.value)
-        ) {
-          const tag = literal.value.value
-          return events.filter((entry) => entry.event.name === tag)
-        }
-      }
+      const tag = provenEventTag(node)
+      if (tag) return events.filter((entry) => entry.event.name === tag)
       return events
     }
     const state = AstUtils.getContainerOfType(node, isStateNode)

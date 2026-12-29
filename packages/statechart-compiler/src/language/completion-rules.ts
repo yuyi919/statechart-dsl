@@ -1,10 +1,16 @@
-import { GrammarUtils } from "langium"
+import { AstUtils, GrammarUtils } from "langium"
 import type { CompletionContext, CompletionValueItem } from "langium/lsp"
 import { CompletionItemKind, InsertTextFormat } from "vscode-languageserver"
 import { choiceTriggers } from "./choice.js"
 import { businessTags, covers, domainNames } from "./event-domains.js"
+import { eventReferences } from "./event-references.js"
 import {
+  isCallOrPathValue,
+  isChoiceState,
   isContextSection,
+  isEventTransition,
+  isMatchTransitionBody,
+  isRulesetGuard,
   type ChoiceState,
   type Machine,
   type RulesetDecl,
@@ -13,6 +19,50 @@ import { hasRuleFallback } from "./optional-events.js"
 
 export function acceptsTrigger(rule: RulesetDecl, domain?: string[]) {
   return (!domain && !!rule.domain?.wrapper) || covers(domainNames(rule.domain), domain)
+}
+
+// Only the first argument of an eventful table is a protocol slot. Inspect
+// the selector's own delimiters so a nested call cannot consume the comma
+// that starts the business argument, or extend completion into a match arm.
+export function eventArgument(
+  ctx: CompletionContext,
+  machine: Machine,
+): CompletionValueItem[] | undefined {
+  const call = AstUtils.getContainerOfType(
+    ctx.node,
+    (n) => isRulesetGuard(n) || isMatchTransitionBody(n) || isChoiceState(n),
+  )
+  if (!call) return
+  const keyword = (text: string) => GrammarUtils.findNodeForKeyword(call.$cstNode, text)
+  const open = keyword("(")
+  const end = keyword(",") ?? keyword(")") ?? keyword("{")
+  if (!open || ctx.tokenOffset < open.end || (end && ctx.offset > end.offset)) return
+  const rule = isChoiceState(call)
+    ? machine.rulesets.find((r) => r.name === call.selector)
+    : call.ruleset?.ref
+  if (!rule?.domain) return
+  const edge = AstUtils.getContainerOfType(call, isEventTransition)
+  const domain = isChoiceState(call)
+    ? businessTags(choiceTriggers(machine).get(call))
+    : edge && eventReferences(edge).map((r) => r.$refText)
+  const current = covers(domainNames(rule.domain), domain)
+  const event = current
+    ? [{ label: "event", kind: CompletionItemKind.Variable, detail: "Current event" }]
+    : []
+  if (!rule.domain.wrapper) return event
+
+  const [arg] = call.args
+  const ctor = isCallOrPathValue(arg) && GrammarUtils.findNodeForKeyword(arg.$cstNode, "(")
+  if (ctor && ctx.tokenOffset >= ctor.end) return arg.path === "Option.Some" ? event : []
+  const items: CompletionValueItem[] = []
+  if (current)
+    items.push({
+      label: "Option.Some",
+      kind: CompletionItemKind.EnumMember,
+      insertText: ctor ? "Option.Some" : "Option.Some(event)",
+    })
+  if (!ctor) items.push({ label: "Option.None", kind: CompletionItemKind.EnumMember })
+  return items
 }
 
 // Native rule references and string-valued choice selectors share their call

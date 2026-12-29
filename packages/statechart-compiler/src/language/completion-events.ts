@@ -97,7 +97,7 @@ export function domainStart(ctx: CompletionContext, lexer: Lexer, snippets: bool
       kind: CompletionItemKind.TypeParameter,
       ...(!existing && snippets
         ? { insertText: "Option<${1}>", insertTextFormat: InsertTextFormat.Snippet }
-        : { insertText: "Option" }),
+        : { insertText: !existing && names.has("Option") ? "Option<" : "Option" }),
     })
     if (existing) return items
   }
@@ -110,7 +110,7 @@ export function domainStart(ctx: CompletionContext, lexer: Lexer, snippets: bool
 // Incomplete "emit Notified(input.)" can leave a bare host action in
 // the AST. Inside a match the rest can even become another pattern. Parse
 // only the detached argument expression and keep the real action's scope.
-export function dispatchPath(ctx: CompletionContext, services: LangiumServices) {
+export function dispatchArgument(ctx: CompletionContext, services: LangiumServices) {
   if (!ctx.document.parseResult.parserErrors.length) return
   let call = isActionCall(ctx.node) ? ctx.node : undefined
   if (isConstructorPattern(ctx.node)) {
@@ -126,7 +126,7 @@ export function dispatchPath(ctx: CompletionContext, services: LangiumServices) 
   )
     return
   const prefix = ctx.textDocument.getText().slice(call.$cstNode.end, ctx.offset)
-  if (!prefix.includes(".")) return
+  if (!prefix.includes("(")) return
   const text = prefix + "member"
   const expr = services.parser.LangiumParser.parse(text, { rule: "ValueExpr" }).value
   if (!isCallOrPathValue(expr) || !expr.isCall) return
@@ -135,9 +135,10 @@ export function dispatchPath(ctx: CompletionContext, services: LangiumServices) 
       !isCallOrPathValue(part) ||
       part.isCall ||
       part.$cstNode?.end !== text.length ||
-      !part.path?.endsWith(".member")
+      !(part.path === "member" || part.path?.endsWith(".member"))
     )
       continue
+    if (part.path === "member") return { call, root: undefined }
     const [root, ...steps] = part.path.split(".")
     if (root) return { call, root, steps: steps.slice(0, -1) }
   }

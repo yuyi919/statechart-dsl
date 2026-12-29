@@ -33,7 +33,10 @@ async function propose(
   const dir = "file:///contexts-" + ++serial + "/"
   for (const [name, source] of Object.entries(siblings))
     await parse(source, { documentUri: dir + name })
-  const marked = header + fragment + "\n}"
+  return suggest(header + fragment + "\n}", dir)
+}
+
+async function suggest(marked: string, dir = "file:///partial-" + ++serial + "/") {
   const doc = await parse(marked.replace("^", ""), { documentUri: dir + "model.sc" })
   const offset = marked.indexOf("^")
   const list = await Statechart.lsp.CompletionProvider!.getCompletion(doc, {
@@ -42,14 +45,39 @@ async function propose(
   })
   const items = list!.items
   const labels = items.map((i) => i.label).sort()
-  expect([...new Set(labels)], fragment).toEqual(labels)
+  expect([...new Set(labels)], marked).toEqual(labels)
   const apply = (label: string) => {
     const item = items.find((i) => i.label === label)
-    assert(item?.textEdit && "range" in item.textEdit, fragment + " missing " + label)
+    assert(item?.textEdit && "range" in item.textEdit, marked + " missing " + label)
     return TextDocument.applyEdits(doc.textDocument, [item.textEdit])
   }
   return { labels, items, apply, marked }
 }
+
+test("an EOF inside a state preserves inference from complete preceding rule declarations", async () => {
+  const header =
+    types +
+    " " +
+    machine +
+    "ruleset pick(event: GO, p: Parcel) { _ => Stage.Waiting } initial A state A { on GO -> "
+  for (const start of [
+    "match pick(event, ctx.order) { ",
+    "C } choice C { match pick(event, ctx.order) { ",
+  ]) {
+    const qualified = await suggest(header + start + "Stage.Waiting => A | Stage.^")
+    expect(qualified.labels).toEqual(["Accepted"])
+    expect(qualified.apply("Accepted")).toBe(qualified.marked.replace("^", "Accepted(_)"))
+    expect((await suggest(header + start + "^")).labels).toEqual([
+      "Stage.Accepted",
+      "Stage.Waiting",
+      "_",
+    ])
+  }
+  const broken = await suggest(
+    types + " " + machine + "ruleset pick { _ => } state A { on GO -> match pick { ^",
+  )
+  expect(broken.labels).not.toContain("Stage.Accepted")
+})
 
 test("deep completion follows only visible receivers, including optional records and sibling aliases", async () => {
   const cases = [
@@ -363,7 +391,7 @@ test("optional arms and conditional slots never suggest illegal keywords", async
   ])
   expect(
     (await propose("ruleset r(event: Option<GO>) strategy count { Some(_) | ^ }")).labels,
-  ).toEqual(["None"])
+  ).toEqual(["None", "Some"])
 })
 
 test("on and event domains exclude already listed events on either side of the edit", async () => {
@@ -391,13 +419,10 @@ test("on and event domains exclude already listed events on either side of the e
     "TICK",
   ])
   const option = "events { Option } "
-  expect((await propose(option + "facts(event: ^){x=true}")).labels).toEqual([
-    "BACK",
-    "GO",
-    "Option",
-    "Option<…>",
-    "TICK",
-  ])
+  const disambiguated = await propose(option + "facts(event: ^){x=true}")
+  expect(disambiguated.apply("Option")).toBe(disambiguated.marked.replace("^", "Option"))
+  expect(disambiguated.apply("Option<…>")).toBe(disambiguated.marked.replace("^", "Option<"))
+  expect(disambiguated.labels).toEqual(["BACK", "GO", "Option", "Option<…>", "TICK"])
   expect((await propose(option + "ruleset r(event: Option<^>) { }")).labels).toEqual([
     "BACK",
     "GO",
@@ -520,4 +545,93 @@ test("a positive event tag in a pattern guard can prove later event reads on the
   ])
   expect((await arm('event.type == "GO" or event.^ => 1')).labels).toEqual(["box", "id", "type"])
   expect((await arm('not (event.type == "GO") => event.^')).labels).toEqual(["box", "id", "type"])
+})
+
+test("event arguments admit only the declared event form before the business argument", async () => {
+  const block = `ruleset simple(event: GO, p: Parcel) { _ => true }
+    ruleset safe(event: Option<GO>) { Some(_) => true | None => false }
+  `
+  const offer = (site: string) => propose(block + "initial A state A { " + site + " }")
+  const guard = (call: string) => offer("on GO [ruleset " + call + "] -> A")
+  expect((await guard("simple(^)")).labels).toEqual(["event"])
+  expect((await offer("on GO -> match simple(^) { _=>A }")).labels).toEqual(["event"])
+  expect((await guard("simple(event, ctx.order.^)")).labels).toEqual(["code", "destination"])
+  expect((await guard("simple(event, ^)")).labels).toEqual(
+    expect.arrayContaining(["ctx", "event", "known"]),
+  )
+  const optional = await guard("safe(^)")
+  expect(optional.labels).toEqual(["Option.None", "Option.Some"])
+  expect(optional.apply("Option.Some")).toEqual(optional.marked.replace("^", "Option.Some(event)"))
+  const qualified = await guard("safe(Option.So^)")
+  expect(qualified.apply("Some")).toBe(qualified.marked.replace("So^", "Some(event)"))
+  expect((await guard("safe(Option.Some(^))")).labels).toEqual(["event"])
+  expect((await offer("after 3s [ruleset safe(^)] -> A")).labels).toEqual(["Option.None"])
+  expect((await offer("after 3s [ruleset safe(Option.^)] -> A")).labels).toEqual(["None"])
+})
+
+test("only grammar-legal keys, types and tags are proposed in the receiving slot", async () => {
+  const keys =
+    'context { obj: Record<"type" | "if" | "on" | "facts" | "state" | "a-b" | "x", string> } '
+  expect((await propose(keys + "facts { x=ctx.obj.^ }")).labels).toEqual([
+    "facts",
+    "if",
+    "type",
+    "x",
+  ])
+  expect((await propose(keys + "facts { x=ctx.obj is {^} }")).labels).toEqual(["if", "x"])
+  expect((await propose("state A { on GO -> match route { Other.^ => A } }")).labels).toEqual([])
+  expect(
+    (await propose("state A { on GO -> match route { Stage.Waiting => A | Stage.^ => A } }"))
+      .labels,
+  ).toEqual(["Accepted"])
+  expect((await propose("guards { ok(value:unknown) { value is ^ } }")).labels).toEqual(
+    expect.arrayContaining(["string", "boolean", "number"]),
+  )
+  for (const type of ["any", "unknown"]) {
+    const matches = (target: string) => propose(`predicate p(v:${type}) { v is ${target}^ }`)
+    expect((await matches("")).labels).not.toContain("Stage.Waiting")
+    expect((await matches("Stage.")).labels).toEqual(["Accepted", "Waiting"])
+    expect((await matches("Option.")).labels).toEqual(["None", "Some"])
+  }
+  for (const slot of ["ruleset ^", "predicate ^", "guards { ^ }", "events { ^ }"]) {
+    const { labels } = await propose(slot)
+    expect(labels, slot).not.toContain("guard")
+    expect(labels, slot).not.toContain("first")
+  }
+})
+
+test("recovered dispatch arguments keep the original match arm's value scope", async () => {
+  const { labels } = await propose(
+    "emitted { Value(x:Box) } state A {on GO -> match route { Stage.Accepted(p) => A / emit Value(^) } }",
+  )
+  expect(labels).toEqual(expect.arrayContaining(["ctx", "event", "facts", "p", "known"]))
+  expect(labels).not.toContain("_")
+  expect(labels).not.toContain("Stage.Waiting")
+})
+
+test("copied facts project the consumer's event domain and keep branch proofs local", async () => {
+  const facts = "facts(event: GO | BACK) { raw=event copy=facts.raw } "
+  const fields = async (body: string) => (await propose(facts + body)).labels
+  const go = ["a", "box", "id", "type"]
+  const common = ["box", "id", "type"]
+  expect(await fields("ruleset r(event: GO) { _ => facts.copy.^ }")).toEqual(go)
+  expect(await fields("facts(event: GO) { narrow=facts.copy.^ }")).toEqual(go)
+  expect(await fields("ruleset r(event: GO | BACK) { _ => facts.copy.^ }")).toEqual(common)
+  expect(
+    await fields('ruleset r(event: GO | BACK) { event.type == "GO" => facts.copy.^ _ => 0 }'),
+  ).toEqual(go)
+  expect(
+    await fields('ruleset r(event: GO | BACK) { event.type == "GO" => 0 _ => facts.copy.^ }'),
+  ).toEqual(common)
+  expect(await fields("state A { on GO -> match route { _=>A / log(facts.copy.^) } }")).toEqual(go)
+  expect(
+    await fields("state A { on GO | BACK -> match route { _=>A / log(facts.copy.^) } }"),
+  ).toEqual(common)
+  expect(await fields("ruleset r(event: GO) { _ => facts.copy.a.^ }")).toEqual([
+    "city",
+    "note",
+    "zip",
+  ])
+  expect(await fields("ruleset r(event: BACK) { _ => facts.copy.a.^ }")).toEqual([])
+  expect(await fields("ruleset absent { _ => facts.copy.^ }")).toEqual([])
 })
