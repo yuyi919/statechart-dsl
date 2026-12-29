@@ -2,6 +2,8 @@
 
 状态 `Accepted`
 
+> 拼法更新见 [ADR 0024](0024-pattern-if.md)。模式守卫已改用 `if`，状态类型精化仍用 `where`。
+
 ## 动机
 
 [盲测](../discussions/2026-12-24-syntax-blind-trial.md)暴露了方向相反的两处偏差。DRAFT-14 中，`facts { label = event.row.memo }` 把 `memo?: string` 交给 `show(text: string)` 时校验通过，生成代码在 Pure 报 TS2345、在 Effect 报 TS2322，运行时可能传入 `undefined`。DRAFT-15 中，Q16 已用 `memo is string` 检查本臂的绑定，校验仍拒绝 `Reviewing(cents, memo)`。两处都需要区分值来自哪里、何时求值、到使用点已经证明了什么。

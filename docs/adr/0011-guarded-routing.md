@@ -2,6 +2,8 @@
 
 状态 `Accepted`
 
+> 拼法更新见 [ADR 0024](0024-pattern-if.md)。模式守卫已改用 `if`，状态类型精化仍用 `where`。
+
 ## 动机与约束
 
 TASK-64 承接 DRAFT-10。以 `375bb0a` 为基线，查询成功后即使只用结果决定下一步，也要先写入上下文再进 `choice`。需要将结果交给宿主时，[Lookup](../../skills/stateclause/examples/lookup.sc) 的写法仍然适用。沿用 [ADR 0005](0005-module-binding.md) 的作用域和快照，以及 [ADR 0007](0007-builtin-adt-errors.md) 的结果与失败边界。
