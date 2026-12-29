@@ -36,6 +36,10 @@ The event match uses `route(event)` and does not automatically store `points`. R
 
 Pure and Effect share the same [numeric checks](language.md#numeric-expressions). Both plain and traced rule functions throw on division by zero or overflow. The message includes a source location and a rule ID when available. No partial trace is returned. Handle this as an evaluation error outside the Actor's business failure channel.
 
+### Optional event input
+
+For [an optional event domain](language.md#optional-event-domains), set `event` to `{"_adt":"Option","_tag":"Some","value":{"type":"GO","attempt":2}}` or `{"_adt":"Option","_tag":"None"}` without a `value` field. In generated TypeScript use `Option.Some({ type: "GO", attempt: 2 })` or `Option.None`. Omission fails a direct call and skips event tables in a batch. A raw event only selects compatible required domains. Explicit None selects all public optional tables. Invalid tags, malformed wrappers or bad active payloads such as `event.value.attempt` fail the full report.
+
 ## Compose a module
 
 Copy [dispatch.sc](../examples/delivery/dispatch.sc) and [courier.sc](../examples/delivery/courier.sc) into the same directory. Validate the directory and generate a package.

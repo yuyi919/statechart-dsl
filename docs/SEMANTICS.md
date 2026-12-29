@@ -1,14 +1,14 @@
 # 从输入到查询
 
-1. 浏览器先解析、链接、校验。lexer 和 parser 的错误已经进入 Langium 文档诊断。对外行列从 1 开始，结束列指向末字符之后的位置。有诊断码时，浏览器和 CLI JSON 通过 `code` 返回。无效更新保留当前 bundle 和版本，成功更新可回滚。事件路径按本机事件参数并集校验。若能确定某种事件会在命中臂缺少必填字段，校验器发出警告，运行时仍检查实际值。
-2. 本轮 facts 按依赖顺序计算，环为错误。条件按声明顺序匹配。first 取首项，collect 保留重复项，sum 累加，max 在实际命中值中取最大，count 统计命中的条件臂。无命中默认值及警告详见[语法手册](DSL-SYNTAX.md)。显式兜底在轨迹中可见。
+1. 浏览器先解析、链接、校验。lexer 和 parser 的错误已经进入 Langium 文档诊断。对外行列从 1 开始，结束列指向末字符之后的位置。有诊断码时，浏览器和 CLI JSON 通过 `code` 返回。无效更新保留当前 bundle 和版本，成功更新可回滚。普通事件域内的事件路径按声明域校验。可选域解包后的绑定遵循普通模式规则。若能确定某种事件会在命中臂缺少必填字段，校验器发出警告，运行时仍检查实际值。
+2. 先按输入形态和标签分派，只计算当前表可见的 facts。事实按依赖顺序计算，环为错误。条件按声明顺序匹配。first 取首项，collect 保留重复项，sum 累加，max 在实际命中值中取最大，count 统计命中的条件臂。无命中默认值及警告详见[语法手册](DSL-SYNTAX.md)。显式兜底在轨迹中可见。可选事件表的 `None` 是独立命中，保留分支编号并参与贡献。
 3. `toReasonerFacts` 返回待转换的种子。sum 的 25 和 15 对应一条 40 和两条贡献，max 也保留未胜出的贡献。count 每条命中贡献 1，即使两个条件相同也保留各自的 ruleId。无命中时 sum 和 count 依然导出 0。collect 空数组没有主事实。不可表示的值抛出 TypeError，保留求值轨迹。
 4. 宿主决定何时将标量转换为 Term 并断言。事实库不自动同步规则版本。物化后 alice 的三条 withdraw 路径与 bob 的一条路径默认产生两个结论。`dedupe: "none"` 逐路径返回。在两次 `stopReason` 都是 `exhausted` 时比较答案集合。主证明取首次发现者。
 5. `collectProofFactIds` 提取证明叶节点，`collectBaseEvidenceIds` 要使用同一事实库。缺失与环路见 `unresolvedIds`。撤回不自动清除下游物化结果。
 
 ## 查询与失败
 
-按 [ADR 0007](adr/0007-builtin-adt-errors.md)，默认或显式 `first` 的 `-> T fails E` 等价于 `-> Result<T, E>`。每个分支都要返回完整结果。显式 `collect -> Result<T, E>` 按命中顺序保留每项，包括重复的 Err。first 零命中或执行超出步数预算会中止求值。
+按 [ADR 0007](adr/0007-builtin-adt-errors.md)，默认或显式 `first` 的 `-> T fails E` 等价于 `-> Result<T, E>`。每个分支都要返回完整结果。显式 `collect -> Result<T, E>[]` 按命中顺序保留每项，包括重复的 Err。first 零命中或执行超出步数预算会中止求值。
 
 规则返回 Err 时可继续匹配。Actor 成功交付 Err 走 `onDone`，可在 [`match event.output`](DSL-SYNTAX.md#调用结果与分支条件) 中直接解构。分支 `if` 筛选目标，不改变选择规则的结果、`matchedArms` 或贡献。Pure 的 Promise 拒绝走 `onError`，拒绝值为 `unknown`。Effect Actor 的 `EffectFailure<E>` 保留原始 Cause，可区分业务失败、缺陷和中断。
 
@@ -16,7 +16,7 @@
 
 `on A | B` 在原位置依次展开为两条同体转移。投递 `B` 时仅尝试 `B` 对应的分支，不额外执行 `A` 的守卫。子状态未消费的事件仍可由父态处理。IR 和可执行产物按事件保留顺序与字段类型，详见 [ADR 0017](adr/0017-mixed-guards-and-shared-events.md)。
 
-`[guard locked or ruleset needsReview(event)]` 从左到右短路。若已锁定，不会计算规则或其事实。每个到达的引用按转移前的上下文独立求值。有事件域的规则显式传 `event`。定时器、初始进入、容器完成和调用分支只用无事件规则，或在调用点传值给具名判断。能证明本次触发缺少必填值时，引用处报 `missing-guard-event-field`。规则守卫动态返回非布尔值时抛出 `TypeError`。
+`[guard locked or ruleset needsReview(event)]` 从左到右短路。若已锁定，不会计算规则或其事实。每个到达的引用按转移前的上下文独立求值。必选事件域显式传 `event`，[可选事件域](DSL-SYNTAX.md#显式可选事件域)传 `Option.Some(event)` 或 `Option.None`。定时器、初始进入、容器完成和调用分支没有当前业务事件，可明确传 `Option.None`、用无事件规则，或在调用点传值给具名判断。能证明本次触发缺少必填值时，引用处报 `missing-guard-event-field`。规则守卫动态返回非布尔值时抛出 `TypeError`。
 
 对[带默认体的守卫](DSL-SYNTAX.md#宿主守卫的默认体)，创建机器时按槽选定同步函数。未提供时运行默认体，显式实现返回 `false` 时本次判断为假，抛错时原样传播。两者都不会再次求默认体。默认体读取本次转移前的 `ctx` 和按值传入的实参。独立规则求值不会执行它，也不会要求宿主接线。
 
@@ -40,7 +40,7 @@ CLI `eval` 和浏览器解释器可单独核对规则值、事实及 `matchedArm
 
 浏览器解释器和生成的 v6 规则都按当前事件读取字段。条件和 `facts` 中直接读取缺失路径得到 `undefined`，包括中途缺少对象的嵌套路径。`facts` 保留可选性。确定触发事件只能排除其他事件缺字段的情形，不能排除这条记录自身允许的缺值。
 
-必填构造参数在调用时检查。`facts` 中的构造先于规则臂，条件内的构造遵守短路。已知可能缺值时校验报错。即使规则只读其他事实，生命周期守卫也会计算所有事实。分支右值及其中的构造只在命中或采用兜底时检查。若宿主输入使必填路径实际得到 `undefined`，求值抛出 `TypeError`，消息包含机器名或分支 ID 及读取路径。聚合策略在汇总前检查每个命中项，未选用的兜底不求值。
+必填构造参数在调用时检查。`facts` 中的构造先于规则臂，条件内的构造遵守短路。已知可能缺值时校验报错。只预计算当前规则可见的事实，包括未被引用的可见事实。即便同一事件名也不能跨必选与可选域共享事件事实。分支右值及其中的构造只在命中或采用兜底时检查。若宿主输入使必填路径实际得到 `undefined`，求值抛出 `TypeError`，消息包含机器名或分支 ID 及读取路径。聚合策略在汇总前检查每个命中项，未选用的兜底不求值。
 
 例如 `Option.Some(event.n)` 缺少 `n` 时，`Option<number>` 会报错，`Option<number | undefined>` 则保留自有字段 `value: undefined`。两种情况都不会变成 `Option.None`。
 

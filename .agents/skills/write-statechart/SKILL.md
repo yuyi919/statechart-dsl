@@ -22,7 +22,7 @@ Start with the [portable StateClause skill](../../../skills/stateclause/SKILL.md
 
    For a pattern change, check [TicketReview](../../../examples/models/features/pattern-if.sc). A nonempty ticket of at most eight characters passes both `if` guards. Preserve the `where` refinement on `Issued`.
 
-   For an event domain change, exercise [ReviewQueue](../../../examples/models/features/rule-event-domains.sc) with `RETRY`. Batch evaluation skips `original`. Single-table `-r original` must fail. Check that eventless guards still work on timers.
+   For an event domain change, exercise [ReviewQueue](../../../examples/models/features/rule-event-domains.sc) with `RETRY`. Batch evaluation skips `original`. Single-table `-r original` must fail. Check that eventless guards still work on timers. Replay [BidWindow](../../../examples/models/features/optional-events.sc) with [explicit Some and None inputs](../../../docs/DSL-SYNTAX.md#显式可选事件域). Expect 75 and 80. Missing input must skip the table in a batch and fail a direct call.
 
    For rule inputs, replay [ReviewDesk](../../../examples/models/features/rule-inputs.sc) using the [two CLI commands](../../../docs/DSL-SYNTAX.md#单一业务输入). Expect `route#1` with `arg`. Omit the event in a batch with only `args.open` and check the two skipped tables.
 

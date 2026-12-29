@@ -15,7 +15,7 @@ Names are case-sensitive ASCII identifiers matching `[A-Za-z_][A-Za-z0-9_]*`, ex
 
 Paths also admit `facts` as a segment and `type` after a dot, as in `facts.ready` and `event.type`.
 
-The contextual words `input output assign choice tags timeout history deep shallow reenter internalEvents emitted raise emit services fails delays error requires guard predicate event if` can serve as names. The same applies to `strategy first collect sum max count`. For example, `ruleset max strategy first -> number { _ => ctx.first }` reads a numeric field named `first`. The old spelling `failure` remains a valid name.
+The contextual words `Option input output assign choice tags timeout history deep shallow reenter internalEvents emitted raise emit services fails delays error requires guard predicate event if` can serve as names. The same applies to `strategy first collect sum max count`. For example, `ruleset max strategy first -> number { _ => ctx.first }` reads a numeric field named `first`. The old spelling `failure` remains a valid name.
 
 Keep generated TypeScript bindings clear of JS and TS reserved names. Avoid Object prototype keys such as `toString` and `constructor` for states, events, operations and delays. Generation checks additional restrictions beyond parsing.
 
@@ -82,7 +82,7 @@ Missing fields in conditions yield `undefined`. If `A(n: number)` and `B` share 
 
 `facts(event: A | B) { raw = event.n }` is safe for both events. An `on A` match can pass `facts.raw` to a required number slot. An `on B` match cannot. A Struct's own `memo?: string` can still be absent on A. To keep `show(text: string)`, derive `label = event.row.memo` and return `facts.label is string => Option.Some(facts.label)` with `_ => Option.None`. Call `show(text)` only in the `Option.Some(text)` arm. This includes the empty string.
 
-All selected facts run before any arm. For `newtype Count = number`, constructing `Count(event.n)` in a fact fails validation on B, even if a later rule guards its result. Move the constructor into a guarded arm. Timer, completion and invocation rule guards require eventless rules. The same applies to `choice` rules reached from these transitions or at startup. Match `event.output` in the immediate `onDone` handler. Returning a missing required value still throws even through facts or nested paths. A Union allowing `undefined` permits absence only at that position. `Option.Some(event.n)` still requires a number for `Option<number>`.
+All selected facts run before any arm. For `newtype Count = number`, constructing `Count(event.n)` in a fact fails validation on B, even if a later rule guards its result. Move the constructor into a guarded arm. Timer, completion and invocation guards use eventless rules or pass explicit `Option.None`. The same applies to `choice` rules reached from these transitions or at startup. Match `event.output` in the immediate `onDone` handler. Returning a missing required value still throws even through facts or nested paths. A Union allowing `undefined` permits absence only at that position. `Option.Some(event.n)` still requires a number for `Option<number>`.
 
 A **condition** can use a value, a single comparison (`== != >= <= > <`) or a pattern test. Combine atoms with `!` or `not`, then `and`, then `or` in descending precedence. Use parentheses to group conditions. Keep a binding-producing `is` at the top level and put extra conditions inside `if`, as in `(ctx.route is Route.Escalate(n) if n >= 70 and facts.high) => n`. Grouping preserves the binding and its type. A binding cannot cross an outer `and` or `or` into another operand or the result. Use separate arms for independent alternatives.
 
@@ -118,9 +118,9 @@ Expect `facts.delta` to be −4 and `speed#1` to return 2. Set `seconds` to 0 an
 
 ## Pure decisions
 
-Use `facts { ... }` for common facts and `facts(event: REPORT) { high = event.score >= ctx.limit }` for event facts. Give the same fixed slot to the rule, e.g. `ruleset route(event: REPORT) -> Route`. Use distinct local `events` or `internalEvents` names, never `event.REPORT`, ordinary types or `emitted`. Keep the event slot first. Nullable domains and optional wrappers are unavailable. Fact blocks take no business argument.
+Use `facts { ... }` for common facts and `facts(event: REPORT) { high = event.score >= ctx.limit }` for event facts. Give the same fixed slot to the rule, e.g. `ruleset route(event: REPORT) -> Route`. Use distinct local `events` or `internalEvents` names, never `event.REPORT`, ordinary types or `emitted`. Keep the event slot first. Only an event name or union, optionally wrapped once in `Option<…>`, is valid. Reject `A | null`, `A?` and nested wrappers. Fact blocks take no business argument.
 
-A rule or fact consuming another fact must accept a subset of that fact's domain. A rule over `REPORT | RETRY` cannot use a `REPORT`-only fact, even behind `and`. A `REPORT` rule sees both blocks and all common facts. An eventless rule sees only common facts. Each table receives its own projection, even when the batch shares computation. Declare each fact once per machine. Dependencies through `facts.name` are sorted automatically. Forward references work, missing names and cycles fail. Values are recomputed for each evaluation. Store persistent history in context.
+A rule or fact using event facts must have the same domain form and accept a subset of the fact's event names. A rule over `REPORT | RETRY` cannot use a `REPORT`-only fact, even behind `and`. A `REPORT` rule sees both blocks and all common facts. An eventless rule sees only common facts. Each table receives its own projection, even when the batch shares computation. Declare each fact once per machine. Dependencies through `facts.name` are sorted automatically. Forward references work, missing names and cycles fail. Values are recomputed for each evaluation. Store persistent history in context.
 
 Copies retain field names. If `copy = ctx.row` and `Row` declares only `price`, use `facts.copy.price`. The first undeclared field in `facts.copy.prcie` is an error (`unknown-fact-field`). A field declared on just one possible record can still be read. Guard against `undefined` before using it in a required slot.
 
@@ -147,6 +147,16 @@ Pass a business value at the same position in `match` and `choice` selectors. Ev
 ### Results and strategies
 
 Omit the return type only for fixed numeric results or when all arms have one clear primitive, nominal or homogeneous array type. Literals widen. For mixed, optional, null, generic or record results and for `fails`, give the explicit type.
+
+### Optional event domains
+
+Use `ruleset ready(event: Option<GO | AGAIN>) { Some(event) if event.attempt < 3 => true | Some(_) => false | None => false }`. Pass `ready(Option.Some(event))` when all triggers supply a matching event. Pass `ready(Option.None)` deliberately on any trigger. Omitting input never selects `None`.
+
+Only these arm heads drop the `Option.` prefix. In `Some(event)` the name shadows the wrapper inside the arm guard and result. `Some({ attempt })` binds a field and leaves `event` wrapped. For a field absent from some event shapes, use `Some({ attempt }) if attempt is number`. Nested patterns such as `Some({ token: Option.Some(t) })` and `facts(event: Option<GO>) { young = event is Option.Some(e) if e.attempt < 3 }` keep qualified constructors. Only common and compatible optional facts are visible. Outer route arms still see facts for the actual trigger.
+
+Every strategy requires exactly one unconditional `None` arm. Reject `None if …`, bare bindings and top-level `_`. In `first` also cover all present events with an unguarded `Some(_)` or `Some(name)`. For multi-hit tables `Some(_)` contributes on every present event, even alongside specific hits. On absence, only `None` contributes. In `count` that is 1. Use `sum` with `None => 0` for zero. A present event without hits returns `[]` or `0`. Partial `max` coverage warns.
+
+### Ordinary rule arms
 
 Write `ruleset name strategy first -> T { | condition => value | _ => fallback }`. In `first`, `collect`, `sum` and `max`, put `|` before every condition after the first. The first arm and the final `_` may omit it. Newlines and comments cannot replace the separator. When migrating, check the intended boundary, as in `ctx.n > 0 => ctx.n | -1 == ctx.n => 2 _ => 0`. Each `match` and `choice` arm still allows an optional bar.
 

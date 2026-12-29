@@ -36,7 +36,7 @@ TASK-56、TASK-57 以 `a61ef65` 为基线。本决策替代 [ADR 0007](0007-buil
 
 ### 可用作标识符的上下文关键字
 
-`Identifier` 通过 `ActionName` 接受 [`if`](0024-pattern-if.md)、`input`、`output`、`assign`、`choice`、`tags`、`timeout`、`history`、`deep`、`shallow`、`reenter`、`internalEvents`、`emitted`、`raise`、`emit`、`services`、`fails`、`delays`、`error`、`guard`、`predicate`、`event`、`strategy`、`first`、`collect`、`sum`、`max`、`count`，另接受 `requires`。旧拼写 `failure` 经 `LEGACY_FAILURE` 仍可作名称，仅在旧失败子句位置提示改用 `fails`。
+`Identifier` 通过 `ActionName` 接受 [`if`](0024-pattern-if.md)、[`Option`](0026-optional-event-domains.md)、`input`、`output`、`assign`、`choice`、`tags`、`timeout`、`history`、`deep`、`shallow`、`reenter`、`internalEvents`、`emitted`、`raise`、`emit`、`services`、`fails`、`delays`、`error`、`guard`、`predicate`、`event`、`strategy`、`first`、`collect`、`sum`、`max`、`count`，另接受 `requires`。旧拼写 `failure` 经 `LEGACY_FAILURE` 仍可作名称，仅在旧失败子句位置提示改用 `fails`。
 
 [ADR 0013](0013-count-strategy.md) 加入 `count` 后，`strategy` 和五个策略名在 `ActionName` 中通过 `'strategy' | RuleStrategy` 统一接入。只改 `Identifier` 会使 `actions { first }` 通过而 `actions { log first }` 失败，因为后续动作直接使用 `ActionName`。`PathSegment` 通过 `Identifier` 接受这些词，去掉原来重复的字面量分支可以消除前瞻歧义。新增 `RuleStrategy` 取值也会同时扩大可用名称，需复查解析兼容性。
 

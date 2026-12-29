@@ -97,7 +97,19 @@ const report = rulesReviewDesk.evaluateAll({
 
 批量签名要求提供无事件表所需的参数，带事件域的键可省，运行时只校验实际执行的表。跳过的表不读取对应参数。参数校验在事实计算之前，错误路径如 `arg.limit` 或 `args.route.limit`。参数本身不写入 `facts` 或命中臂的 `bindings`。`computeFacts` 无需业务输入。
 
-直接值与轨迹入口在事件缺失、域外、载荷或业务参数非法时抛出 `RuleInputError`，含 `rule`、`expected`、`actual` 和 `path`。用 `error instanceof rulesX.RuleInputError` 判别当前机器的输入错误。`generate` 输出的独立文件不重复导出同名类，便于 `export *` 汇总。`emit-pkg` 在没有同名类型或服务时还导出包内共用的 `RuleInputError`。
+[BidWindow](DSL-SYNTAX.md#显式可选事件域) 的 `rulesBidWindow.evalRule_settle` 接受 `{ context, event: Option.Some({ type: "BID", amount: 75 }), arg: 50 }` 或 `{ context, event: Option.None, arg: 50 }`。`outline --json` 保留原始事件名，另用 `optionalEvent: true` 标明表的包装，`optionalEventFacts` 列出可选域事实名。
+
+| 机外输入                                                             | `evaluateAll` 对事件表的分派                          |
+| -------------------------------------------------------------------- | ----------------------------------------------------- |
+| 省略 `event`                                                         | 跳过所有事件表，原因是 `missing-event`                |
+| `{"type":"BID","amount":75}`                                         | 只运行匹配的必选表。自有 `type` 优先标识普通事件      |
+| `{"_adt":"Option","_tag":"Some","value":{"type":"BID","amount":75}}` | 只运行匹配的可选表，坏载荷位置如 `event.value.amount` |
+| `{"_adt":"Option","_tag":"None"}`                                    | 运行所有公开可选表，不能带 `value` 或激活纯内部表     |
+| 非法包装、未知或私有标签、选中后载荷非法                             | 整份报告失败                                          |
+
+无事件表不参与筛选。已知事件的形态或域不匹配时跳过，`expected` 中可选输入写作 `Option.Some(BID)`、`Option.None`。`None` 本身是完整的显式输入。
+
+直接值与轨迹入口在所需事件缺失、域外、载荷或业务参数非法时抛出 `RuleInputError`，含 `rule`、`expected`、`actual` 和 `path`。用 `error instanceof rulesX.RuleInputError` 判别当前机器的输入错误。`generate` 输出的独立文件不重复导出同名类，便于 `export *` 汇总。`emit-pkg` 在没有同名类型或服务时还导出包内共用的 `RuleInputError`。
 
 报告入口返回 `ok: false`、`error` 和输入错误详情 `inputError`，不发布半份结果。算术错误保留位置和可用的 `ruleId`。批量报告对不匹配的表返回 `skipped.r`，带期望标签和原因 `missing-event` 或 `domain-mismatch`，正常跳过仍为 `ok: true`。只把 `results` 中实际执行的单表轨迹交给 `toReasonerFacts`。旧代码读取 `evaluateAll(input).r` 时改为先检查 `ok`，再查 `results.r` 或 `skipped.r`。
 

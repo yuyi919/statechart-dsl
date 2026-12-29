@@ -32,7 +32,7 @@
 
 - 悬停可查看声明签名和已有文档注释。`Flow.Pending`、`ctx.order.amount`、`Payment.Paid` 按光标所在段解析。同目录子机可直接查看输入和输出。未解析或有歧义的引用可能没有提示。
 - 输入 `ctx.`、`event.`、`facts.` 或 `input.` 获取当前槽位可用的首层成员。多事件转移只建议共同字段和 `type`。规则中则列出可能的事件字段，仍需按触发事件检查可用性。`context` 是声明关键字，读上下文字段用 `ctx.`。
-- 在类型、子机、`requires` 或命名延迟位置按 Ctrl+Space 获取可见名称。写模式时先输入类型前缀，例如 `Option.` 可选 `Some` 或 `None`。暂未推断无前缀的分支变体，也未提供任意深度的路径补全或文档格式化。
+- 在类型、子机、`requires` 或命名延迟位置按 Ctrl+Space 获取可见名称。写模式时先输入类型前缀，例如 `Option.` 可选 `Some` 或 `None`。[可选事件表](DSL-SYNTAX.md#显式可选事件域)的臂首可直接补全 `Some` 和 `None`。其他模式仍需前缀。暂未提供任意深度的路径补全或文档格式化。
 
 ## 定义、引用与安全重命名
 
@@ -60,7 +60,9 @@ F2 会先在内存中重新校验模块并核对引用目标。若字段可能�
 
 输入 `on A | ` 可补全尚未列出的公开和内部事件。每个事件名独立支持跳转、引用与安全重命名。若 `event.id` 同时指向多个事件的同名字段，编辑器会拒绝只重命名其中一个字段。
 
-输入 `on RETRY [` 后可补全本机纯谓词、`guard`、`!`、`not`、左括号和 `ruleset`。内建 `toBe` 仅在守卫叶子提供补全，使用 `function.defaultLibrary` 高亮，悬停可查签名和限制，无定义或重命名目标。本机存在同名宿主时，输入 `guard ` 后再选宿主名称。纯谓词和形参支持高亮、悬停、定义、引用和安全重命名。输入 `and`、`or` 或 `not` 后同样可以补全 `ruleset`。任意深度的 `ruleset ` 之后仅建议带 `_` 兜底、无 `fails` 且返回布尔值的 `first` 规则。即使宿主守卫与规则集同名，[跳转、查引用和重命名](../packages/statechart-compiler/tests/guard-editor.test.ts)也分别指向各自声明。
+输入 `on RETRY [` 后可补全本机纯谓词、`guard`、`!`、`not`、左括号和 `ruleset`。内建 `toBe` 仅在守卫叶子提供补全，使用 `function.defaultLibrary` 高亮，悬停可查签名和限制，无定义或重命名目标。本机存在同名宿主时，输入 `guard ` 后再选宿主名称。纯谓词和形参支持高亮、悬停、定义、引用和安全重命名。输入 `and`、`or` 或 `not` 后同样可以补全 `ruleset`。任意深度的 `ruleset ` 之后仅建议无 `fails`、返回布尔值且覆盖完整的 `first` 规则。普通表要求 `_`，可选表要求无条件的有值覆盖臂和 `None`。即使宿主守卫与规则集同名，[跳转、查引用和重命名](../packages/statechart-compiler/tests/guard-editor.test.ts)也分别指向各自声明。
+
+在 [BidWindow](../examples/models/features/optional-events.sc) 的 `Some(event)` 内，`event` 是新的只读绑定。对 `event.amount` 的 `event` 执行跳转或重命名，只会定位到本臂绑定。`Some(_)` 没有绑定，`event.` 提示的是外层 Option 的成员。
 
 悬停在[退款审核](../examples/models/features/guard-defaults.sc)的 `guard fast` 上可看到参数、默认体和 `optional host override`。默认体中可补全形参、机级 `ctx.` 字段和纯谓词。重命名形参时会复查引用绑定，避免遮蔽原有的 `ctx` 读取。
 
