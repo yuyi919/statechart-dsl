@@ -288,6 +288,18 @@ export function createValueChecks(
       const owner = AstUtils.getContainerOfType(node, isConditionDeclaration)
       if (owner) {
         const guard = isGuardDecl(owner)
+        if (guard && root === "ctx") {
+          accept(
+            "error",
+            "This machine declares no context fields. Declare a context field or pass a guard parameter.",
+            {
+              node,
+              property: "path",
+              code: "guard-default-context",
+            },
+          )
+          return
+        }
         accept(
           "error",
           `${guard ? "Guard defaults" : "Predicates"} cannot capture '${root}'. Pass the value as a typed parameter.`,

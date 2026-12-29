@@ -542,11 +542,13 @@ function emitMachineRules(
     if (predicate) {
       params.push('$ruleSuffix = ""')
       if (withIdentity) params.push("$original=$unchanged")
-    } else if (machine.context.length) params.push(`{ context }: ${hostScope(machine)}`)
+    }
     const { condition } = ruleExpressions(machine, types, scope)
+    const body = condition(expr, names)
+    if (scope.readsContext) params.push(`{ context }: ${hostScope(machine)}`)
     const fn = predicate ? predicateName(machine, decl.name) : defaultGuardName(machine, decl.name)
     declarations.push(`function ${fn}(${params.join(", ")}): boolean {
-  return ${condition(expr, names)}
+  return ${body}
 }`)
   }
   for (const p of machine.predicates) emitCondition(p, p.body, "predicate")

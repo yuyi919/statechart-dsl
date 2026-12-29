@@ -83,6 +83,15 @@ test("default parameters are lexical, including root aliases and local shadowing
   expect(await errors(text)).toEqual([])
 })
 
+test("a guard can read ctx only if the machine declares context fields", async () => {
+  for (const context of ["", "context {}"]) {
+    const diagnostics = await errors(`machine M { ${context} guards { ok { ctx.x } } }`)
+    expect(diagnostics).toMatchObject([
+      { code: "guard-default-context", message: expect.stringContaining("no context fields") },
+    ])
+  }
+})
+
 test("standalone defaulted calls check argument types without tightening unrelated legacy slots", async () => {
   const decl = "free(n: number) { n > 0 } legacy(n: number)"
   expect(await errors(source(decl, "guard free(true)"))).toMatchObject([

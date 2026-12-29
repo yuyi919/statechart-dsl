@@ -34,8 +34,9 @@ export function checkedScalar(
   return `$numericResult(${code}, "${scope.at}"${scope.kind === "predicate" ? " + $ruleSuffix" : ""})`
 }
 
-// Only these calls cross the private core/entry boundary. Rules and facts
-// register their own helpers as their reachable expressions are emitted.
+// Only these calls cross the private core/entry boundary. Slot defaults,
+// predicates, rules and facts run in the core. emitRules collects their
+// helpers separately, in a copy of this set, to avoid unused entry imports.
 export function machineNumeric(ir: ModuleIR) {
   const used = new Set<NumericHelper>()
   function arithmetic(node: unknown) {

@@ -107,12 +107,9 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
     ) {
       const machine = AstUtils.getContainerOfType(context.node, isMachine)
       const current = AstUtils.getContainerOfType(context.node, isConditionDeclaration)
-      for (const pred of machine?.predicates ?? [])
-        if (pred !== current && pred.name)
-          accept(context, { label: pred.name, detail: "Predicate" })
       const guard = isGuardDecl(current)
       const locals = new Set<string>()
-      if (guard) {
+      if (current) {
         for (let n = context.node; n && n !== current; n = n.$container) {
           if (!isRuleCompareOrMatch(n)) continue
           // Immediately after "where" the clause itself can still be missing.
@@ -122,18 +119,22 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
         for (const label of locals) accept(context, { label, detail: "Pattern binding" })
       }
       for (const param of current?.params ?? [])
-        if (param.name && !locals.has(param.name))
+        if (param.name && !locals.has(param.name)) {
+          locals.add(param.name)
           accept(context, {
             label: param.name,
             detail: guard ? "Guard parameter" : "Predicate parameter",
           })
+        }
       if (
         guard &&
         !locals.has("ctx") &&
-        machine?.sections.some((s) => isContextSection(s) && s.fields.length) &&
-        !current.params.some((p) => p.name === "ctx")
+        machine?.sections.some((s) => isContextSection(s) && s.fields.length)
       )
         accept(context, { label: "ctx", detail: "Machine context" })
+      for (const pred of machine?.predicates ?? [])
+        if (pred !== current && pred.name && !locals.has(pred.name))
+          accept(context, { label: pred.name, detail: "Predicate" })
     }
     return super.completionFor(context, next, accept)
   }
@@ -185,7 +186,16 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
       AstUtils.hasContainerOfType(context.node, isGuardDecl)
     ) {
       const rule = AstUtils.getContainerOfType(keyword, GrammarAST.isParserRule)
-      if (rule && ["Identifier", "ActionName", "PathSegment", "RuleStrategy"].includes(rule.name))
+      if (
+        rule &&
+        [
+          "Identifier",
+          "ActionName",
+          "PathSegment",
+          "RuleStrategy",
+          "ExplicitResultStrategy",
+        ].includes(rule.name)
+      )
         return false
     }
     if (keyword.value === "|") {

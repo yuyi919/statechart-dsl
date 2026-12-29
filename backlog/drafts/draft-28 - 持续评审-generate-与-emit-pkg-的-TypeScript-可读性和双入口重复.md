@@ -4,6 +4,7 @@ title: 持续评审 generate 与 emit-pkg 的 TypeScript 可读性和双入口�
 status: Draft
 assignee: []
 created_date: '2026-12-26T17:26:11Z'
+updated_date: '2026-12-29T07:37:28Z'
 labels:
   - compiler
   - codegen
@@ -85,3 +86,9 @@ NODE
 2. 哪些相同配置或无调用助手值得消除，哪些为隔离和类型推导保留。每轮列出前后完整重复声明、单次改动影响文件和保留理由。严守 TASK-84、85 的短路与逐事件顺序、单次读取、规则轨迹和诊断位置。避免为压行数牺牲可追踪性。
 3. 若后续立项，严格类型正反例与运行时均须保留 Pure 和 Effect 的服务、失败、取消差异及跨目标、跨包子机品牌隔离。根与 `./rules` 的 JS 和 DTS 不引入 Effect 或宿主服务，`./rules` 另不引入 XState。复查受管摘要、旧目录升级、未变不重写和篡改拒绝。用 `pnpm run verify`、`pnpm run example:effect`、两套 `scripts/smoke-*-pkg.mjs` 和干净检出的 `node scripts/check-generated.mjs` 验证。
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+TASK-113 复核 8254165 时确认独立旧项。v6/emit.ts 的 params 对无动作转移也生成 enqueue，6848e11 已如此。例：带 context 与 guards { active { ctx.enabled } } 的 on START [guard active] -> Done，emit-pkg --effect 后给生成包额外启用 --noUnusedParameters，index.ts / effect.ts 均报 TS6133（enqueue）。默认体的未用 context 参数已单独修复，core.ts 通过该检查。已验证绕法为生成包独立按 --strict 编译，宿主另启 noUnusedParameters。后续评估按各事件分支、completion 和 invoke 实际入队需求省略尾参，统一处理已有输出差异。
+<!-- SECTION:NOTES:END -->

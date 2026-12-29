@@ -7,7 +7,11 @@ const { Statechart } = createStatechartServices(EmptyFileSystem)
 const parse = parseHelper<Model>(Statechart)
 let moduleId = 0
 
-async function complete(fragment: string, siblings: Record<string, string> = {}) {
+async function complete(
+  fragment: string,
+  siblings: Record<string, string> = {},
+  withDetails = false,
+) {
   const dir = `file:///completion-${++moduleId}/`
   for (const [file, source] of Object.entries(siblings))
     await parse(source, { documentUri: dir + file })
@@ -39,12 +43,12 @@ async function complete(fragment: string, siblings: Record<string, string> = {})
     position: doc.textDocument.positionAt(marked.indexOf("^")),
   })
   return list!.items
-    .map(({ label, textEdit }) => {
+    .map(({ label, textEdit, detail }) => {
       assert(textEdit && "range" in textEdit)
       expect(TextDocument.applyEdits(doc.textDocument, [textEdit])).toBe(
         marked.replace(/\w*\^/, label),
       )
-      return label
+      return withDetails ? label + ":" + detail : label
     })
     .sort()
 }
@@ -67,6 +71,10 @@ test("guard defaults complete parameters, ctx and predicates without ambient eve
     "input",
     "facts",
     "timeout",
+    "first",
+    "collect",
+    "sum",
+    "max",
     "count",
     "requires",
   ])
@@ -79,6 +87,20 @@ test("guard defaults complete parameters, ctx and predicates without ambient eve
   expect(await complete(local("and ^"))).not.toContain("count")
   expect(await complete("guards { local(event: { localFlag: boolean }) { event.^ } }")).toEqual([
     "localFlag",
+  ])
+})
+
+test("a local name hides the same predicate in a guard default", async () => {
+  const details = async (decl: string) =>
+    (await complete(`predicate readyNow(n: number) { n > 0 } guards { ${decl} }`, {}, true)).filter(
+      (s) => s.startsWith("readyNow:"),
+    )
+  expect(await details("local(readyNow: boolean) { ^ }")).toEqual(["readyNow:Guard parameter"])
+  expect(await details("local(v: Option<boolean>) { v is Option.Some(readyNow) where ^ }")).toEqual(
+    ["readyNow:Pattern binding"],
+  )
+  expect(await details("local(v: Option<boolean>) { v is Option.Some(readyNow) and ^ }")).toEqual([
+    "readyNow:Predicate",
   ])
 })
 

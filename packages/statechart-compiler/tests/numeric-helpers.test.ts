@@ -51,6 +51,13 @@ test.each([
     entry: finite,
   },
   {
+    label: "division used only by a guard default stays in the core",
+    body: `events { GO(n: number) } guards { ok(x: number) { 1 / x > 0 } }
+      initial A state A { on GO [guard ok(event.n)] -> End } final End`,
+    core: divide,
+    entry: [],
+  },
+  {
     label: "division in a guard",
     body: `events { GO(n: number) } guards { ok(x: number) }
       initial A state A { on GO [guard ok(1 / event.n)] -> End } final End`,

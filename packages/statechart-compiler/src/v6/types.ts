@@ -216,7 +216,7 @@ function fieldAccess(
 export type RuleScope = ScalarScope & { ruleId?: string; withIdentity?: boolean } & (
     | { kind: "fact"; dependencies: Set<string> }
     | { kind: "rule" | "output" }
-    | { kind: "predicate" | "guard"; helpers: { checkBoolean: boolean } }
+    | { kind: "predicate" | "guard"; helpers: { checkBoolean: boolean }; readsContext?: boolean }
   )
 
 interface ValueOptions {
@@ -277,6 +277,8 @@ export function value(
     }
     return `/*#__PURE__*/ ${constructorName(root, machine)}${suffix}(${args.join(", ")})`
   }
+  if (options.scope?.kind === "guard" && root === "ctx" && !bindings?.has(root))
+    options.scope.readsContext = true
   const resolved =
     options.resolvePath?.(expr.path) ?? (options.operand && fieldAccess(expr.path, bindings))
   if (resolved) return resolved

@@ -28,11 +28,16 @@ const quota = `machine Quota {
   final Accepted final Rejected
 }`
 const nested = `machine Nested {
+  context { cap: number = 5 }
   events { TEST(n: number) }
-  guards { accepts(n: number) { Option.Some(Option.Some(n)) is Option.Some(Option.Some(x)) where x > 0 } }
+  guards {
+    accepts(n: number) { Option.Some(Option.Some(n)) is Option.Some(Option.Some(ctx)) where ctx > 0 }
+    shadow(ctx: number) { ctx > 0 }
+    cap(n: number) { n <= ctx.cap }
+  }
   initial Waiting
   state Waiting {
-    on TEST [guard accepts(event.n)] -> Accepted
+    on TEST [guard accepts(event.n) and guard shadow(event.n) and guard cap(event.n)] -> Accepted
     on TEST -> Rejected
   }
   final Accepted final Rejected
@@ -81,6 +86,13 @@ test("Pure and Effect use exactly one selected implementation with strict option
 }) => {
   const consumer = readFileSync(join(import.meta.dirname, "default-guard-consumer.mts.txt"), "utf8")
   const dest = await compileDualFixture([desk, quota, nested].join("\n"), onTestFinished, consumer)
+  const core = readFileSync(join(dest, "src/core.ts"), "utf8")
+  for (const name of ["accepts", "shadow"]) {
+    const signature = core
+      .split("function $default$Nested$" + name + "(")[1]
+      ?.split("): boolean")[0]
+    expect(signature?.trim()).toMatch(/^\$arg\$\w+: number$/)
+  }
   execFileSync(process.execPath, ["--disallow-code-generation-from-strings", "consumer.mjs"], {
     cwd: dest,
     stdio: "inherit",

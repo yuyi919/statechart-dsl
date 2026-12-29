@@ -163,20 +163,24 @@ function guardHelpers(machine: MachineIR) {
   return check
 }
 
-// Resolve each optional slot once. A callback that returns false or throws
-// has already won the choice of implementation. Never run both bodies.
+// Check and bind the same snapshot, even if the group or a slot is a getter.
+// A callback that returns false or throws never falls back to the default.
 function bindGuardDefaults(machine: MachineIR) {
-  const defaults = machine.slots.filter(hasGuardDefault)
-  if (!defaults.length) return ""
-  const bindings = defaults.map(
-    (s) => `${s.name}: $guard$${s.name} = ${defaultGuardName(machine, s.name)}`,
-  )
-  const checks = defaults.map(
+  if (!machine.slots.some(hasGuardDefault)) return ""
+  const guards = machine.slots.filter((s) => s.kind === "guard")
+  const bindings = guards.map(
     (s) =>
-      `if (typeof $guard$${s.name} !== "function") throw new globalThis.TypeError("${machine.name} expects guards.${s.name} to be a function")`,
+      `${s.name}: $guard$${s.name}` +
+      (hasGuardDefault(s) ? ` = ${defaultGuardName(machine, s.name)}` : ""),
   )
+  const checks = guards.map((s) => {
+    const error = hasGuardDefault(s)
+      ? `expects guards.${s.name} to be a function`
+      : `requires guards.${s.name}`
+    return `if (typeof $guard$${s.name} !== "function") throw new globalThis.TypeError("${machine.name} ${error}")`
+  })
   return `  const $guards = impl.guards
-  if ($guards !== undefined && ($guards === null || typeof $guards !== "object")) throw new globalThis.TypeError("${machine.name} expects a guards object")
+  if ($guards !== undefined && ($guards === null || typeof $guards !== "object" || globalThis.Array.isArray($guards))) throw new globalThis.TypeError("${machine.name} expects a guards object")
   const { ${bindings.join(", ")} } = $guards ?? {}
   ${checks.join("\n  ")}
 `
@@ -212,7 +216,7 @@ function guardExpression(
     default: {
       const params = args(machine, guard, bindings)
       const optional = machine.slots.some((s) => s.name === guard.name && hasGuardDefault(s))
-      const call = optional
+      const call = machine.slots.some(hasGuardDefault)
         ? `$guard$${guard.name}.call(${["$guards", ...params].join(", ")})`
         : `impl.guards.${guard.name}(${params.join(", ")})`
       return composed || optional ? `$boolean(${call}, "guard '${guard.name}'")` : call
@@ -465,8 +469,9 @@ function emitMachine(
   }
   if (actors.length) groups.push(`actors: { ${actors.join("; ")} }`)
   if (children.callbacks.length) groups.push(`children: { ${children.callbacks.join("; ")} }`)
+  const defaults = bindGuardDefaults(machine)
   const checks = machine.slots
-    .filter((s) => !hasGuardDefault(s))
+    .filter((s) => !defaults || s.kind !== "guard")
     .map((slot) => {
       const group = slot.kind + "s"
       return `if (typeof impl?.${group}?.${slot.name} !== "function") throw new globalThis.TypeError("${name} requires ${group}.${slot.name}")`
@@ -497,7 +502,6 @@ function emitMachine(
     ${contracts.setup ? contracts.setup + "\n    " : ""}schemas: { ${schemas.join(", ")} },
   })`
   // A configuration with defaults also validates the supplied overrides.
-  const defaults = bindGuardDefaults(machine)
   const raw = `/*#__PURE__*/ $builder.createMachine(${defaults ? "" : "/*#__PURE__*/ "}$config${name}(impl))`
   const logic = effect ? `/*#__PURE__*/ $withEffectHost(${raw})` : raw
   const result =

@@ -15,6 +15,15 @@ assert.equal(rules.rulesQuota.evalRule_ready({ context: {} }), true)
 assert.equal("accepts" in rules.rulesQuota, false)
 
 for (const make of [implementQuota, implementQuotaEffect]) {
+  const reads: string[] = []
+  make({
+    get guards() {
+      reads.push("group")
+      return { online: () => true }
+    },
+  })
+  assert.deepEqual(reads, ["group"])
+  assert.throws(() => make({ guards: Object.assign([], { online: () => true }) }), /guards object/)
   // @ts-expect-error mixed groups cannot be omitted
   assert.throws(() => make({}), /requires guards.online/)
   // @ts-expect-error overriding accepts never satisfies online
@@ -47,6 +56,8 @@ for (const make of [implementRefundDesk, implementRefundDeskEffect]) {
   assert.throws(() => make({ guards: { accepting: false } }), /guards.accepting/)
   // @ts-expect-error an invalid group is not an omitted one
   assert.throws(() => make({ guards: null }), /guards object/)
+  // @ts-expect-error an array is not a guard group
+  assert.throws(() => make({ guards: [] }), /guards object/)
 }
 
 for (const target of ["pure", "effect"]) {
@@ -119,13 +130,17 @@ for (const target of ["pure", "effect"]) {
     accepts?: (a: number, b: number) => boolean,
   ) {
     order.length = 0
+    let groupReads = 0
     const impl = {
-      guards: {
-        online() {
-          order.push("online")
-          return online
-        },
-        ...(accepts && { accepts }),
+      get guards() {
+        assert.equal(++groupReads, 1)
+        return {
+          online() {
+            order.push("online")
+            return online
+          },
+          ...(accepts && { accepts }),
+        }
       },
     }
     const go = {
