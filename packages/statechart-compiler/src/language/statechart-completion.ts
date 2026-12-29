@@ -17,11 +17,13 @@ import {
   type LangiumServices,
   type CompletionValueItem,
 } from "langium/lsp"
-import { InsertTextFormat, type Position } from "vscode-languageserver"
+import type { Position } from "vscode-languageserver"
 import {
   EventTransition,
   EventDomain,
   isEventDomain,
+  isRecordPattern,
+  isRecordPatternField,
   isMatchTransitionBody,
   Group,
   isMachine,
@@ -31,6 +33,7 @@ import {
   isGuardDecl,
   isMatchArm,
   isChoiceArm,
+  isConstructorPattern,
   RuleArm,
   isRuleArm,
   isEventTransition,
@@ -42,7 +45,7 @@ import {
 import { nameCompletions } from "./completion-names.js"
 import { canMatch, completionTypes, visibleRoots } from "./completion-values.js"
 import { collectPatternBindings, isConditionDeclaration } from "./module-symbols.js"
-import { covers, domainNames } from "./event-domains.js"
+import { acceptsTrigger, ruleCall } from "./completion-rules.js"
 import { eventReferences } from "./event-references.js"
 import { isEligibleRulesetGuard } from "./ruleset-guard.js"
 import { unwrapRule } from "./numeric.js"
@@ -52,7 +55,7 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
   override readonly completionOptions = { triggerCharacters: ["."] }
   private readonly documents: LangiumDocuments
 
-  constructor(services: LangiumServices) {
+  constructor(private readonly services: LangiumServices) {
     super(services)
     this.documents = services.shared.workspace.LangiumDocuments
   }
@@ -73,22 +76,6 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
         yield { ...context, features: context.features.filter((f) => f.type === EventDomain.$type) }
         return
       }
-      if (
-        id &&
-        rule?.domain?.wrapper &&
-        context.features.some((f) => f.property === "eventPattern")
-      ) {
-        const hasNone = rule.arms.some(
-          (a) =>
-            a.eventPattern?.$type === "ConstructorPattern" &&
-            a.eventPattern.name === "None" &&
-            a.eventPattern.$cstNode?.offset !== context.tokenOffset,
-        )
-        const suggestions = [{ label: "Some", detail: "Some(pattern)" }]
-        if (!hasNone) suggestions.push({ label: "None", detail: "Explicit absence" })
-        yield { ...context, features: [id], suggestions }
-        return
-      }
       if (rule?.strategy === "count") {
         const arrow = GrammarUtils.findNodeForKeyword(rule.$cstNode, "->")
         const open = GrammarUtils.findNodeForKeyword(rule.$cstNode, "{")
@@ -106,10 +93,16 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
           continue
         }
       }
-      if (id) {
-        const names = nameCompletions(context, id, this.documents)
+      const feature = id ?? context.features[0]
+      if (feature && (id || isRecordPattern(context.node) || isRecordPatternField(context.node))) {
+        const names = nameCompletions(
+          context,
+          id,
+          this.services,
+          !!this.clientCapabilities?.completionItem?.snippetSupport,
+        )
         if (names) {
-          yield { ...context, ...names, features: [id] }
+          yield { ...context, ...names, features: [feature] }
           return
         }
       }
@@ -120,13 +113,19 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
   // Also replace a mistyped suffix for clients without InsertReplaceEdit.
   // The path resolver has bounded this range to one identifier, not the full
   // QualifiedName normally reported by Langium.
-  protected override buildCompletionTextEditWithoutInsertReplace(
+  protected override buildCompletionTextEdit(
     context: CompletionContext & { replaceSegment?: boolean },
     label: string,
     newText: string,
   ) {
-    const edit = super.buildCompletionTextEditWithoutInsertReplace(context, label, newText)
-    if (edit && context.replaceSegment)
+    // Langium's fuzzy matcher does not treat a dot as a word boundary.
+    // Let "Acc" find "Stage.Accepted" without losing its qualifier on insert.
+    const edit =
+      super.buildCompletionTextEdit(context, label, newText) ??
+      (context.replaceSegment && label.includes(".")
+        ? super.buildCompletionTextEdit(context, label.slice(label.lastIndexOf(".") + 1), newText)
+        : undefined)
+    if (edit && "range" in edit && context.replaceSegment)
       edit.range.end = context.textDocument.positionAt(context.tokenEndOffset)
     return edit
   }
@@ -221,26 +220,14 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
       !info.container.args?.length &&
       !context.textDocument.getText().slice(context.tokenEndOffset).trimStart().startsWith("(")
     ) {
-      const { parameter, domain } = candidate.node
-      const event = domain?.wrapper
-        ? AstUtils.hasContainerOfType(info.container, isEventTransition)
-          ? "Option.Some(event)"
-          : "Option.None"
-        : "event"
-      if (parameter) {
-        const detail = parameter.$cstNode?.text
-        const prefix = domain ? event + ", " : ""
-        const hint = candidate.name + "(" + prefix + detail + ")"
-        if (!this.clientCapabilities?.completionItem?.snippetSupport)
-          return { ...item, detail: hint }
-        return {
-          ...item,
-          detail: hint,
-          insertTextFormat: InsertTextFormat.Snippet,
-          insertText: candidate.name + "(" + prefix + "${1:" + parameter.name + "})",
-        }
+      return {
+        ...item,
+        ...ruleCall(
+          candidate.node,
+          AstUtils.hasContainerOfType(info.container, isEventTransition),
+          !!this.clientCapabilities?.completionItem?.snippetSupport,
+        ),
       }
-      if (domain) return { ...item, insertText: candidate.name + "(" + event + ")" }
     }
     return item
   }
@@ -266,13 +253,17 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
       ({ node }) =>
         isRulesetDecl(node) &&
         (!guard || (!!types && isEligibleRulesetGuard(node, types))) &&
-        ((!edge && !!node.domain?.wrapper) || covers(domainNames(node.domain), domain)),
+        acceptsTrigger(node, domain),
     )
   }
 
   protected override filterKeyword(context: CompletionContext, keyword: GrammarAST.Keyword) {
     if (
-      keyword.value === "where" &&
+      (keyword.value === "where" ||
+        (keyword.value === "if" &&
+          isConstructorPattern(context.node) &&
+          context.node.$containerProperty === "eventPattern" &&
+          context.node.name === "None")) &&
       AstUtils.getContainerOfType(keyword, GrammarAST.isParserRule)?.name === "PatternGuard"
     )
       return false

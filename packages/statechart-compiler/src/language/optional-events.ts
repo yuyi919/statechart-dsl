@@ -24,7 +24,7 @@ export function eventCase(arm: RuleArm) {
     return { tag: "Some", inner: p.args[0].pattern } as const
 }
 
-function totalSome(arm: RuleArm) {
+export function totalSome(arm: RuleArm) {
   const inner = eventCase(arm)?.inner
   return (
     !arm.whereClause &&

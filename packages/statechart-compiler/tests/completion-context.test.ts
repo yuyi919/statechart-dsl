@@ -246,3 +246,122 @@ test("empty value positions use the same static and guard scopes as member edits
     "destination",
   ])
 })
+
+test("unqualified branch proposals insert a complete pattern for the selected type only", async () => {
+  const heads = ["Stage.Accepted", "Stage.Waiting", "_"]
+  const siblings = { "types.sc": types, "child.sc": "machine Child { output: Stage }" }
+  for (const site of [
+    "state A { on GO -> match route { ^ } }",
+    "choice C { match route {^} }",
+    "choice C { match ctx.phase { ^ } }",
+    "state A { invoke job: Child { onDone -> match event.output { ^ } } }",
+    "ruleset pick { _ => Stage.Waiting } state A { on GO -> match pick { ^ } }",
+    "type Phase=Stage ruleset pick -> Phase { _=> Stage.Waiting } state A { on GO -> match pick { ^ } }",
+    "ruleset test { ctx.phase is ^ => 1 _ => 0 }",
+    "guards { allow(s:Stage) { s is ^ } }",
+    "predicate allow(s:Stage) { s is ^ }",
+  ]) {
+    const { labels, marked, apply } = await propose(site, siblings, machine)
+    expect(labels, site).toEqual(heads)
+    expect(apply("Stage.Accepted")).toBe(marked.replace("^", "Stage.Accepted(_)"))
+    expect(apply("Stage.Waiting")).toBe(marked.replace("^", "Stage.Waiting"))
+  }
+  const after = (first: string) =>
+    propose("state A {on GO -> match route { " + first + " => A | ^ }}")
+  expect((await after("Stage.Waiting")).labels).toEqual(["Stage.Accepted", "_"])
+  expect((await after("Stage.Waiting if true")).labels).toEqual(heads)
+  expect((await after("_")).labels).toEqual([])
+  const partial = await propose("state A {on GO -> match route { Acc^oops(p) => A / log(p) } }")
+  expect(partial.apply("Stage.Accepted")).toBe(partial.marked.replace("Acc^oops", "Stage.Accepted"))
+  const explicit = await propose("state A { on GO -> match route { Stage.A^ => A } }")
+  expect(explicit.apply("Accepted")).toBe(explicit.marked.replace("A^", "Accepted(_)"))
+  const unknown = await propose("state A {on GO -> match missing { ^ }}")
+  expect(unknown.labels).not.toContain("Stage.Accepted")
+  expect(unknown.labels).not.toContain("event")
+})
+test("onDone, nested builtins, nominal errors and literal pattern edits reparse", async () => {
+  const onDone = (arm: string) =>
+    propose("state A {invoke load { onDone -> match event.output { " + arm + " } }}")
+  const start = await onDone("^")
+  expect(start.labels).toEqual(["Result.Err", "Result.Ok", "_"])
+  expect(start.apply("Result.Ok")).toBe(start.marked.replace("^", "Result.Ok(_)"))
+  const ok = await onDone("Result.Ok(^) => A")
+  expect(ok.labels).toContain("Stage.Accepted")
+  expect(ok.labels).not.toContain("Other.Waiting")
+  const err = await onDone("Result.Err(^) => A")
+  expect(err.apply("Refused")).toBe(err.marked.replace("^", "Refused()"))
+  const tags = await propose(
+    'context { tag: "go" | "stop" | null } choice C { match ctx.tag { "go" => A | ^ } }',
+  )
+  expect(tags.labels).toEqual(['"stop"', "_", "null"])
+  const condition = await propose("facts { b = ctx.maybe is ^ }")
+  expect(condition.labels).toEqual(["Option.None", "Option.Some", "_"])
+  expect(condition.apply("Option.Some")).toBe(condition.marked.replace("^", "Option.Some(_)"))
+  const fragment = "initial A state A { on GO -> match route { Stage.Waiting => A | ^ => A } }"
+  const bare =
+    "machine Test { data Stage { Waiting Accepted(n:number) } events { GO } ruleset route -> Stage { _ => Stage.Waiting } "
+  const inserted = (await propose(fragment, {}, bare)).apply("Stage.Accepted")
+  const doc = await parse(inserted, {
+    validation: true,
+    documentUri: "file:///branch-proof/model.sc",
+  })
+  expect(doc.diagnostics?.map((d) => d.message)).toEqual([])
+})
+test("only the optional arm head uses unqualified Some/None, record patterns use feasible fields", async () => {
+  const rule = (body: string) =>
+    propose("ruleset read(event: Option<GO | BACK>, policy: Parcel) { " + body + " }")
+  const head = await rule("^")
+  expect(head.labels).toEqual(["None", "Some"])
+  expect(head.apply("Some")).toBe(head.marked.replace("^", "Some(_)"))
+  expect((await rule("Some(payload) => true | ^")).labels).toEqual(["None"])
+  expect((await rule("Some(payload) if false => true | ^")).labels).toEqual(["None", "Some"])
+  expect((await rule("Some(^) => true | None => false")).labels).toEqual(["_", "event", "{}"])
+  expect((await rule("Some({^}) => true | None => false")).labels).toEqual(["a", "b", "box", "id"])
+  expect((await rule("Some({a, ^}) => true | None => false")).labels).toEqual(["box", "id"])
+  expect((await rule("Some({^, b}) => true | None => false")).labels).toEqual(["box", "id"])
+  expect(
+    (await rule("Some({ box: { destination: { ^ } } }) => true | None => false")).labels,
+  ).toEqual(["city", "note", "zip"])
+  expect(
+    (await rule("Some(event) if event.box is { code, ^ } => true | None => false")).labels,
+  ).toEqual(["destination"])
+  expect((await propose("guards { allow(p: Parcel) { p is {^} } }")).labels).toEqual([
+    "code",
+    "destination",
+  ])
+  expect((await propose("predicate allow(p: Parcel) { p is ^ }")).labels).toEqual(["_", "{}"])
+})
+
+test("choice selectors respect event provenance, fallback coverage and current-machine scope", async () => {
+  const extra = `ruleset byGo(event: GO) { _ => true }
+    ruleset other(event: BACK){ _=> false }
+    ruleset opt(event: Option<GO>) { Some(_) => true | None => false }
+    ruleset partial { ctx.phase is Stage.Waiting => true } `
+  const go = await propose(
+    extra + "initial A state A { on GO -> C } choice C { match ^ { _ => A } }",
+  )
+  expect(go.labels).toEqual(["byGo", "ctx", "opt", "route"])
+  expect(go.apply("byGo")).toBe(go.marked.replace("^", "byGo(event)"))
+  expect(go.apply("opt")).toBe(go.marked.replace("^", "opt(Option.Some(event))"))
+  const init = await propose(extra + "initial C choice C { match ^ { _ => End } } final End")
+  expect(init.labels).toEqual(["ctx", "opt", "route"])
+  expect(init.apply("opt")).toBe(init.marked.replace("^", "opt(Option.None)"))
+  const typed = await propose("choice C {match ro^ { _=>End }}")
+  expect(typed.labels).toEqual(["route"])
+})
+test("optional arms and conditional slots never suggest illegal keywords", async () => {
+  const opt = (arms: string) => propose("ruleset r(event: Option<GO>) { " + arms + " }")
+  expect((await opt("None ^ => true | Some(_) => false")).labels).not.toContain("if")
+  expect((await opt("Some(event) ^ => true | None => false")).labels).toContain("if")
+  expect((await opt("Option.^ => 0 | None => 0")).labels).toEqual([])
+  expect(
+    (await opt("Some({box}) if box is ^ => true | Some(_) => false | None => false")).labels,
+  ).toEqual(["_", "{}"])
+  expect((await propose("ruleset r(event: Option<GO>) strategy count { ^ }")).labels).toEqual([
+    "None",
+    "Some",
+  ])
+  expect(
+    (await propose("ruleset r(event: Option<GO>) strategy count { Some(_) | ^ }")).labels,
+  ).toEqual(["None"])
+})

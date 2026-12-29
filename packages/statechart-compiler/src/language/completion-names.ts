@@ -1,11 +1,19 @@
 import { AstUtils, CstUtils, GrammarUtils, type LangiumDocuments } from "langium"
-import type { CompletionContext, NextFeature } from "langium/lsp"
+import type { CompletionContext, NextFeature, LangiumServices } from "langium/lsp"
 import { CompletionItemKind } from "vscode-languageserver"
 import { variants } from "./builtin-adt.js"
 import { builtinPredicates } from "./builtin-predicates.js"
 import { hostGuard } from "./predicates.js"
 import { builtinTypeArity } from "./value-types.js"
-import { members, moduleNames, namesOf, visibleRoots } from "./completion-values.js"
+import { choiceSelectors } from "./completion-rules.js"
+import { constructorItems, patternCompletions } from "./completion-patterns.js"
+import {
+  completionSymbols,
+  members,
+  moduleNames,
+  namesOf,
+  visibleRoots,
+} from "./completion-values.js"
 import {
   RecordType,
   Group,
@@ -57,20 +65,33 @@ function dotted(ctx: CompletionContext, machine: Machine, documents: LangiumDocu
     const fields = members(node, root, steps, machine, documents)
     if (fields) return { ...range, ...suggestions(fields, CompletionItemKind.Field, root) }
   }
-  if (steps.length) return { suggestions: [] }
+  if (steps.length || (isConstructorPattern(node) && node.$containerProperty === "eventPattern"))
+    return { suggestions: [] }
   const decl =
     machine.typeDecls.find((t) => t.name === root) ?? moduleNames(ctx.document, documents).get(root)
   const labels = isDataDecl(decl)
     ? namesOf(decl.variants)
     : variants.filter((v) => v.owner === root).map((v) => v.tag)
+  if (isConstructorPattern(node))
+    return {
+      ...range,
+      suggestions: constructorItems(
+        labels.map((l) => root + "." + l),
+        node.called,
+        completionSymbols(machine, documents),
+        true,
+      ),
+    }
   return { ...range, ...suggestions(labels, CompletionItemKind.EnumMember, root) }
 }
 
 export function nameCompletions(
   ctx: CompletionContext,
-  id: NextFeature,
-  documents: LangiumDocuments,
+  id: NextFeature | undefined,
+  services: LangiumServices,
+  snippets: boolean,
 ) {
+  const documents = services.shared.workspace.LangiumDocuments
   const machine = AstUtils.getContainerOfType(ctx.node, isMachine)
   const lookup = () => moduleNames(ctx.document, documents)
   if (machine) {
@@ -101,6 +122,12 @@ export function nameCompletions(
         )
     }
     if (path) return path
+    const patterns = patternCompletions(ctx, machine, services)
+    if (patterns) return { suggestions: patterns, replaceSegment: true }
+    if (isChoiceState(ctx.node) && !ctx.features.some((f) => f.type === Group.$type)) {
+      const selectors = choiceSelectors(ctx, ctx.node, machine, snippets)
+      if (selectors) return selectors
+    }
     // The second "guard" in "guard guard(x)" is a native cross-reference.
     // At a leaf suppress QualifiedName's unrelated contextual keywords.
     if (ctx.features.some((f) => f.type === GuardCall.$type)) {
@@ -122,19 +149,19 @@ export function nameCompletions(
         ],
       }
     }
-    if (id.property === "delay")
+    if (id?.property === "delay")
       return suggestions(
         namesOf(machine.sections.filter(isDelaysSection).flatMap((s) => s.delays)),
         CompletionItemKind.Constant,
         "Delay",
       )
-    if (id.property === "child")
+    if (id?.property === "child")
       return suggestions(
         namesOf([...lookup().values()].filter(isMachine).filter((m) => m !== machine)),
         CompletionItemKind.Class,
         "Child machine",
       )
-    if (id.property === "requirements" && (isActorDecl(ctx.node) || isActionDecl(ctx.node))) {
+    if (id?.property === "requirements" && (isActorDecl(ctx.node) || isActionDecl(ctx.node))) {
       const used = GrammarUtils.findNodesForProperty(ctx.node.$cstNode, "requirements")
         .filter((n) => n.end <= ctx.tokenOffset || n.offset > ctx.offset)
         .map((n) => n.text)

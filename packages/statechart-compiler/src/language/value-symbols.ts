@@ -27,7 +27,6 @@ import {
   isLiteralValue,
   isMachine,
   isMatchArm,
-  isMatchTransitionBody,
   isNamedPatternArg,
   isOutputSection,
   isParam,
@@ -46,6 +45,7 @@ import {
   type Invoke,
   type InvokeBranch,
   type Machine,
+  type MatchTransitionBody,
   type Pattern,
   type PatternArg,
   type RecordPatternField,
@@ -329,7 +329,7 @@ export class ValueSymbols {
     return variant ? [{ variant, payload: node.args[0] ? this.value(node.args[0]) : [] }] : []
   }
 
-  choice(node: ChoiceState): ValueType {
+  private choice(node: ChoiceState): ValueType {
     const [root, ...tail] = tokens(node, "selector")
     if (root?.text === "ctx" && tail.length) return this.project(this.root(node, "ctx")!, tail)
     const rule = this.machine.rulesets.find((r) => r.name === node.selector)
@@ -343,15 +343,17 @@ export class ValueSymbols {
     if (isRuleArm(parent)) return this.root(parent, "event") ?? []
     if (isRuleCompareOrMatch(parent)) return this.value(parent.subject)
     if (isChoiceArm(parent)) return this.choice(parent.$container)
-    const edge = parent.$container
-    if (isMatchTransitionBody(edge)) {
-      const rule = edge.ruleset.ref
-      return rule ? selectorResult(rule, this.types) : []
-    }
-    return this.output(edge)
+    return this.selector(parent.$container)
   }
 
-  private recordField(node: RecordPatternField): ValueType {
+  selector(node: ChoiceState | MatchTransitionBody | InvokeBranch): ValueType {
+    if (isChoiceState(node)) return this.choice(node)
+    if (isInvokeBranch(node)) return this.output(node)
+    const rule = node.ruleset?.ref
+    return rule ? selectorResult(rule, this.types) : []
+  }
+
+  recordField(node: RecordPatternField): ValueType {
     const path = tokens(node, "name")
     const pattern = node.$container
     const source = this.project(matchingType(this.subject(pattern), pattern, this.types), path)
@@ -362,15 +364,19 @@ export class ValueSymbols {
     return source
   }
 
-  private payload(arg: PatternArg): ValueType {
-    const pattern = arg.$container
+  payload(arg: PatternArg): ValueType {
+    return this.argument(arg.$container, arg.$container.args.indexOf(arg), arg)
+  }
+
+  // Empty argument slots have an index but no PatternArg during completion.
+  argument(pattern: ConstructorPattern, index: number, arg?: PatternArg): ValueType {
     const builtin = builtinVariant(patternName(pattern))
-    if (builtin) return this.types.payload(this.subject(pattern), builtin)
+    if (builtin) return index === 0 ? this.types.payload(this.subject(pattern), builtin) : []
     const ctor = resolveConstructor(this.types.declarations, pattern.name)
     if (!ctor) return []
     const param = isNamedPatternArg(arg)
       ? ctor.params.find((p) => p.name === arg.fieldName)
-      : ctor.params[pattern.args.indexOf(arg)]
+      : ctor.params[index]
     if (isNamedPatternArg(arg) && isParam(param)) this.links.add(tokens(arg, "fieldName")[0], param)
     return param ? this.types.resolve(param.type) : []
   }

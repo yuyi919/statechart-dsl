@@ -134,6 +134,29 @@ function covered(
   })
 }
 
+// Completion uses the same specialization as exhaustiveness diagnostics.
+// Callers exclude guarded rows and stop before a previous wildcard.
+export function uncoveredPatterns(subject: ValueType, types: ValueTypes, rows: Cell[][]) {
+  return alternatives(subject, types).filter((v) => {
+    const matching = rows.filter(([p]) => {
+      const name = key(p)
+      return (
+        (name === v.name && fits(p, v)) ||
+        (!!name &&
+          ["number", "string", "boolean"].includes(name) &&
+          v.name !== "any" &&
+          types.accepts([name], [v.name]))
+      )
+    })
+    return !covered(
+      matching.map(([p]) => fields(p, v)),
+      fields(undefined, v),
+      v.params.map((p) => types.resolve(p.type)),
+      types,
+    )
+  })
+}
+
 export function checkCoverage(
   node: ChoiceState | MatchTransitionBody | InvokeBranch,
   subject: ValueType,
@@ -156,24 +179,7 @@ export function checkCoverage(
     if (!arm.whereClause) rows.push([pattern])
   }
   if (fallback) return
-  const missing = alternatives(subject, types).filter((v) => {
-    const matching = rows.filter(([p]) => {
-      const name = key(p)
-      return (
-        (name === v.name && fits(p, v)) ||
-        (!!name &&
-          ["number", "string", "boolean"].includes(name) &&
-          v.name !== "any" &&
-          types.accepts([name], [v.name]))
-      )
-    })
-    return !covered(
-      matching.map(([p]) => fields(p, v)),
-      fields(undefined, v),
-      v.params.map((p) => types.resolve(p.type)),
-      types,
-    )
-  })
+  const missing = uncoveredPatterns(subject, types, rows)
   if (!missing.length) return
   const label = isChoiceState(node)
     ? `choice '${node.name}'`

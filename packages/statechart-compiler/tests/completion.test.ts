@@ -112,7 +112,7 @@ async function complete(
     .map(({ label, textEdit, detail }) => {
       assert(textEdit && "range" in textEdit)
       expect(TextDocument.applyEdits(doc.textDocument, [textEdit])).toBe(
-        marked.replace(/\w*\^/, label),
+        marked.replace(/\w*\^/, detail === "Some(pattern)" ? "Some(_)" : label),
       )
       return withDetails ? label + ":" + detail : label
     })
