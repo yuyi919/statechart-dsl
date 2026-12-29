@@ -68,7 +68,9 @@ type $SkippedRule = {
   actual: string | null
 }
 
-class $RuleInputError extends globalThis.TypeError {
+// Keep the base lookup removable when an entry only imports a constructor.
+const $InputBase = /*#__PURE__*/ (() => globalThis.TypeError)()
+class $RuleInputError extends $InputBase {
   readonly code = "rule-input" as const
   readonly rule: string | null
   readonly expected: readonly string[]
@@ -168,8 +170,6 @@ function $dispatch<I extends { context: object; event?: object }>(
   }
   return { context: context as I["context"], event, tag, active, skipped, consumer }
 }
-
-export { $RuleInputError as RuleInputError }
 
 type $CheckoutContext = { orderId: string, amount: number, receipt: string | null, channel: string }
 const $rulesCheckout = /*#__PURE__*/ (
@@ -507,3 +507,5 @@ export function implementPaymentFlow(impl: $PaymentFlowImplementations) {
   })
   return $register(/*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configPaymentFlow(impl)))
 }
+
+export { $RuleInputError as RuleInputError }

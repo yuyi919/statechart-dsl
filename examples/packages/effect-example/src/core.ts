@@ -68,7 +68,9 @@ type $SkippedRule = {
   actual: string | null
 }
 
-class $RuleInputError extends globalThis.TypeError {
+// Keep the base lookup removable when an entry only imports a constructor.
+const $InputBase = /*#__PURE__*/ (() => globalThis.TypeError)()
+class $RuleInputError extends $InputBase {
   readonly code = "rule-input" as const
   readonly rule: string | null
   readonly expected: readonly string[]
@@ -168,8 +170,6 @@ function $dispatch<I extends { context: object; event?: object }>(
   }
   return { context: context as I["context"], event, tag, active, skipped, consumer }
 }
-
-export { $RuleInputError as RuleInputError }
 
 export type Result<T, E> = { readonly _adt: "Result"; readonly _tag: "Ok"; readonly value: T } |
   { readonly _adt: "Result"; readonly _tag: "Err"; readonly error: E }
@@ -395,6 +395,8 @@ const $rulesLookup = /*#__PURE__*/ (
   }
 )()
 export const rulesLookup = /*#__PURE__*/ (() => $rulesLookup.public)()
+export { $RuleInputError as RuleInputError }
+
 export {
   $field,
   $required,

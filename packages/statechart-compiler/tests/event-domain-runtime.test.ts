@@ -354,3 +354,16 @@ machine Inventory {
     })
   }
 })
+
+test("standalone rule errors belong to the machine, so star exports cannot collide", async () => {
+  const standalone = await compileFixture<{
+    rulesDispatch: {
+      evalRule_typed(input: LiveEvalInput): boolean
+      RuleInputError: typeof RuleInputError
+    }
+  }>(source)
+  expect(standalone).not.toHaveProperty("RuleInputError")
+  expect(() => standalone.rulesDispatch.evalRule_typed({ context })).toThrow(
+    standalone.rulesDispatch.RuleInputError,
+  )
+})

@@ -64,7 +64,9 @@ type $SkippedRule = {
   actual: string | null
 }
 
-class $RuleInputError extends globalThis.TypeError {
+// Keep the base lookup removable when an entry only imports a constructor.
+const $InputBase = /*#__PURE__*/ (() => globalThis.TypeError)()
+class $RuleInputError extends $InputBase {
   readonly code = "rule-input" as const
   readonly rule: string | null
   readonly expected: readonly string[]
@@ -191,7 +193,6 @@ function $scalarEvent(
   return globalThis.Object.fromEntries(entries)
 }
 
-export { $RuleInputError as RuleInputError }
 function $pick<T extends object, K extends keyof T>(
   snapshot: T,
   keys: readonly K[],

@@ -6,7 +6,9 @@ export type $SkippedRule = {
   actual: string | null
 }
 
-export class $RuleInputError extends globalThis.TypeError {
+// Keep the base lookup removable when an entry only imports a constructor.
+const $InputBase = /*#__PURE__*/ (() => globalThis.TypeError)()
+export class $RuleInputError extends $InputBase {
   readonly code = "rule-input" as const
   readonly rule: string | null
   readonly expected: readonly string[]

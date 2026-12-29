@@ -7,11 +7,13 @@ import payloadSource from "../runtime/rule-payload.ts?raw"
 import { eventUnion } from "./types.js"
 
 export const hasRules = (m: MachineIR) => !!(m.rulesets.length || m.facts.length)
-export function exposesInputError(ir: ModuleIR) {
-  return (
-    ir.machines.some(hasRules) &&
+// Standalone modules can be combined via export *. Keep the class on rulesX
+// there. Only a package has one shared constructor for all of its machines.
+export function packageErrorExport(ir: ModuleIR) {
+  return ir.machines.some(hasRules) &&
     ![...ir.types, ...(ir.services ?? [])].some((t) => t.name === "RuleInputError")
-  )
+    ? "\nexport { $RuleInputError as RuleInputError }\n"
+    : ""
 }
 
 function payloadEvents(m: MachineIR) {
@@ -33,7 +35,6 @@ export function ruleHelpers(ir: ModuleIR) {
     body(dispatchSource),
     ir.machines.some(complexEvents) ? body(payloadSource) : "",
     ir.machines.some((m) => payloadEvents(m).length && !complexEvents(m)) ? body(scalarSource) : "",
-    exposesInputError(ir) ? "export { $RuleInputError as RuleInputError }" : "",
     ir.machines.some((m) => m.facts.length)
       ? `function $pick<T extends object, K extends keyof T>(snapshot:T, keys:readonly K[]):globalThis.Pick<T,K> {
   return globalThis.Object.fromEntries(keys.map(k=>[k,snapshot[k]])) as globalThis.Pick<T,K>

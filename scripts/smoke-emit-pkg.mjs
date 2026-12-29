@@ -406,11 +406,16 @@ import { createActor } from "xstate"
 import * as api from "@example/lights"
 assert.deepEqual(Object.keys(api).sort(), [
   "Decision", "Discovery", "EmotionTrigger", "JournalEntry", "MissingClue", "Option", "OrderId", "Result",
-  "RiskLevel", "SpeakerId", "StaticNoise", "StimulusTone", "Ticket",
+  "RiskLevel", "RuleInputError", "SpeakerId", "StaticNoise", "StimulusTone", "Ticket",
   "implementCheckout", "implementCheckoutFlow", "implementEmotionIntakeEngine", "implementFogHarbor", "implementGate", "implementOrderFlow",
   "implementPaymentFlow", "implementPaymentReceipt", "implementPaymentRouting", "implementPaymentStatus", "implementRiskOrderFlow", "implementSession", "implementTrafficLight",
   "rulesEmotionIntakeEngine", "rulesFogHarbor", "rulesOrderFlow", "rulesPaymentRouting", "rulesRiskOrderFlow"
 ])
+assert.equal(api.rulesEmotionIntakeEngine.RuleInputError, api.RuleInputError)
+assert.throws(
+  () => api.rulesEmotionIntakeEngine.evalRule_tags({ context: {} }),
+  error => error instanceof api.RuleInputError && error.path === "event" && error.rule === "tags"
+)
 assert.throws(() => api.implementTrafficLight({ actions: {} }), { name: "TypeError", message: /logTransition/ })
 const steps = []
 const actions = { logTransition(note) { steps.push(note) } }

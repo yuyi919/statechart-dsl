@@ -92,6 +92,7 @@ test("v6 keeps only the requested export across standalone and shared entry poin
     const code = await bundle(root, `export { Keep } from "./${entry}.ts"`)
     expect(code, entry).toContain("Keep")
     expect(code, entry).not.toMatch(/Expected a finite number|Division by zero/)
+    expect(code, entry).not.toMatch(/RuleInputError|globalThis\.TypeError/)
     expect(code, entry).not.toMatch(/UnusedId|UnusedError|Option|WeakSet|xstate\.after|rulesPolicy/)
   }
 })

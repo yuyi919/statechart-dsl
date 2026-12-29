@@ -75,7 +75,9 @@ Pure、Effect 和 `./rules` 共享 `rules<Name>`。机外可以省略无事件�
 | `evaluateAll(input)`         | `evaluateAll(input)`                | 批量报告，读取 `ok`、`results`、`skipped` 和本批事实并集 `facts`。 |
 | `computeFacts(input)`        | `evaluateFacts(input)`              | 独立计算公共事实及接受当前标签的事实块。                           |
 
-直接值与轨迹入口在事件缺失、域外或载荷非法时抛出 `RuleInputError`，含 `rule`、`expected`、`actual` 和 `path`。报告入口返回 `ok: false`、`error` 和输入错误详情 `inputError`，不发布半份结果。算术错误保留位置和可用的 `ruleId`。批量报告对不匹配的表返回 `skipped.r`，带期望标签和原因 `missing-event` 或 `domain-mismatch`，正常跳过仍为 `ok: true`。只把 `results` 中实际执行的单表轨迹交给 `toReasonerFacts`。旧代码读取 `evaluateAll(input).r` 时改为先检查 `ok`，再查 `results.r` 或 `skipped.r`。
+直接值与轨迹入口在事件缺失、域外或载荷非法时抛出 `RuleInputError`，含 `rule`、`expected`、`actual` 和 `path`。用 `error instanceof rulesX.RuleInputError` 判别当前机器的输入错误。`generate` 输出的独立文件不重复导出同名类，便于 `export *` 汇总。`emit-pkg` 在没有同名类型或服务时还导出包内共用的 `RuleInputError`。
+
+报告入口返回 `ok: false`、`error` 和输入错误详情 `inputError`，不发布半份结果。算术错误保留位置和可用的 `ruleId`。批量报告对不匹配的表返回 `skipped.r`，带期望标签和原因 `missing-event` 或 `domain-mismatch`，正常跳过仍为 `ok: true`。只把 `results` 中实际执行的单表轨迹交给 `toReasonerFacts`。旧代码读取 `evaluateAll(input).r` 时改为先检查 `ok`，再查 `results.r` 或 `skipped.r`。
 
 [审核队列示例](DSL-SYNTAX.md#事件输入域)展示三种输入的差异。CLI、浏览器与生成包都先分派再验证选中事件的声明字段。一次求值共享已读字段，额外键不进入事件快照。规则直接看到传入的上下文，机外不会运行初始化器。
 

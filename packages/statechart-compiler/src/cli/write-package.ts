@@ -5,6 +5,7 @@ import { packageLayout } from "./package-layout.js"
 import { emitSource } from "../v6/emit.js"
 import type { ModuleIR } from "../ir/model.js"
 import { readServiceBindings } from "./service-bindings.js"
+import { packageErrorExport } from "../v6/rule-api.js"
 import { emitPackageRules } from "../v6/rules.js"
 import { effectRequirements } from "../v6/requirements.js"
 
@@ -51,7 +52,7 @@ export function writePackage(
     sources["src/rules.ts"] = rules
     sources["src/core.ts"] = core
   } else {
-    sources["src/index.ts"] = emitSource(ir)
+    sources["src/index.ts"] = emitSource(ir) + packageErrorExport(ir)
   }
   // Vite+ emits one private core chunk in unbundle mode. Protect it like every public output.
   const entries = host ? ["index", "effect", "rules"] : ["index"]

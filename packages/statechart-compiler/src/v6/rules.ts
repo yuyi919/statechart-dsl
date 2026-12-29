@@ -7,7 +7,7 @@ import {
   traceFacts,
   eventView,
   factKeys,
-  exposesInputError,
+  packageErrorExport,
 } from "./rule-api.js"
 import { checkedScalar, machineNumeric, numericHelpers, type NumericHelper } from "./numeric.js"
 import { numericLocation } from "../language/numeric.js"
@@ -803,7 +803,8 @@ function invokesChild(state: StateIR): boolean {
 // field helpers and the wider routing signatures stay in a private chunk.
 export function emitPackageRules(ir: ModuleIR) {
   const visible: string[] = [...(ir.builtins ?? [])]
-  if (exposesInputError(ir)) visible.push("RuleInputError")
+  const errorExport = packageErrorExport(ir)
+  if (errorExport) visible.push("RuleInputError")
   const internal = [
     "$field",
     "$required",
@@ -849,6 +850,7 @@ export function emitPackageRules(ir: ModuleIR) {
     core:
       machineHelpers(hasChildren, true) +
       emitRules(ir, true, numeric, sharedReads) +
+      errorExport +
       "\nexport { " +
       internal.join(", ") +
       " }\n",

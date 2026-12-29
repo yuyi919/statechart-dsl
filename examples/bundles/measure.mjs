@@ -27,10 +27,7 @@ const cases = {
   result: ({ Result }) => assert.equal(Result.Ok("ok").value, "ok"),
   "rules-lookup": ({ rulesLookup }) => {
     const result = { _adt: "Result", _tag: "Ok", value: { _adt: "Option", _tag: "None" } }
-    assert.equal(
-      rulesLookup.evalRule_lookup({ context: { result }, event: { type: "CHECK" } }),
-      result,
-    )
+    assert.equal(rulesLookup.evalRule_lookup({ context: { result } }), result)
   },
   lookup: ({ implementLookup }) => checkMachine(implementLookup),
   "lookup-effect": ({ implementLookupEffect }) => checkMachine(implementLookupEffect),
