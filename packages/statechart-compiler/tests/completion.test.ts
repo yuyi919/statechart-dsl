@@ -58,9 +58,25 @@ test("guard defaults complete parameters, ctx and predicates without ambient eve
   expect(await complete(body("facts.^"))).toEqual([])
   expect(await complete(body("input.^"))).toEqual([])
   const names = await complete(body("^"))
-  expect(names).toEqual(expect.arrayContaining(["ctx", "enough", "packet"]))
-  for (const invalid of ["check", "route", "toBe", "event", "input", "facts"])
+  expect(names).toEqual(expect.arrayContaining(["ctx", "enough", "packet", "not", "true", "false"]))
+  for (const invalid of [
+    "check",
+    "route",
+    "toBe",
+    "event",
+    "input",
+    "facts",
+    "timeout",
+    "count",
+    "requires",
+  ])
     expect(names).not.toContain(invalid)
+  expect(await complete("guards { local(event: boolean) { ^ } }")).toContain("event")
+  const local = (expr: string) =>
+    `guards { local(v: Option<boolean>) { v is Option.Some(count) ${expr} } }`
+  expect(await complete(local("where ^"))).toContain("count")
+  expect(await complete(local("where not ^"))).toContain("count")
+  expect(await complete(local("and ^"))).not.toContain("count")
   expect(await complete("guards { local(event: { localFlag: boolean }) { event.^ } }")).toEqual([
     "localFlag",
   ])
