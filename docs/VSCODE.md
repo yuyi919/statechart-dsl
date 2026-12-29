@@ -31,8 +31,10 @@
 ## 悬停与补全
 
 - 悬停可查看声明签名和已有文档注释。`Flow.Pending`、`ctx.order.amount`、`Payment.Paid` 按光标所在段解析。同目录子机可直接查看输入和输出。未解析或有歧义的引用可能没有提示。
-- 输入 `ctx.`、`event.`、`facts.` 或 `input.` 获取当前槽位可用的首层成员。多事件转移只建议共同字段和 `type`。规则中则列出可能的事件字段，仍需按触发事件检查可用性。`context` 是声明关键字，读上下文字段用 `ctx.`。
-- 在类型、子机、`requires` 或命名延迟位置按 Ctrl+Space 获取可见名称。写模式时先输入类型前缀，例如 `Option.` 可选 `Some` 或 `None`。[可选事件表](DSL-SYNTAX.md#显式可选事件域)的臂首可直接补全 `Some` 和 `None`。其他模式仍需前缀。暂未提供任意深度的路径补全。
+- 输入 `.` 逐层查看 `ctx`、`event`、`facts`、`input`、形参或模式绑定的可见成员。`ctx.order.destination.` 能沿同目录别名和可选记录查找字段。补全只替换光标所在段，保留两侧路径。可选值仍需按使用位置处理缺失情况。`context` 用于声明，读取时写 `ctx.`。
+- 多事件转移和普通联合事件域先提示共同字段及 `type`。在 `event.type == "GO"` 成立后的同一条 `and` 链和同臂结果中可补全 `GO` 专有字段。`or`、`not` 或下一臂不能沿用这个证明。同名局部绑定优先，纯谓词不会提示环境根，默认守卫只额外开放机级 `ctx`。
+- 在 `match`、`choice` 和 `is` 的模式位置按 Ctrl+Space。若选择值为 `Decision`，直接输入 `Wait` 可补成 `Decision.Wait(_)`，已写 `Decision.` 也可继续补全。编辑器依据类型和前面无条件分支的覆盖范围筛选候选，保留已写的参数。仅[可选事件表](DSL-SYNTAX.md#显式可选事件域)的臂首直接使用 `Some(_)` 和 `None`。
+- 在类型、子机、`requires` 或命名延迟位置按 Ctrl+Space 获取可见名称。对规则表调用，首个事件实参按事件域提供 `event`、`Option.Some(event)` 或 `Option.None`。若还声明了业务形参，逗号后恢复普通值补全。
 
 ## 格式化
 
@@ -91,7 +93,7 @@ F2 会先在内存中重新校验模块并核对引用目标。若字段可能�
 
 ## 转移守卫
 
-输入 `on A | ` 可补全尚未列出的公开和内部事件。每个事件名独立支持跳转、引用与安全重命名。若 `event.id` 同时指向多个事件的同名字段，编辑器会拒绝只重命名其中一个字段。
+输入 `on A | `、`event: ` 或 `event: Option<` 可补全尚未列出的公开和内部事件，包括编辑列表中间时排除右侧已有的事件。`raise ` 只列内部事件，`emit ` 只列对外事件。若宿主动作也叫 `raise` 或 `emit`，动作列表会分开展示裸动作和完整事件操作，例如 `raise` 和 `raise TICK`。每个事件名独立支持跳转、引用与安全重命名。若 `event.id` 同时指向多个事件的同名字段，编辑器会拒绝只重命名其中一个字段。
 
 输入 `on RETRY [` 后可补全本机纯谓词、`guard`、`!`、`not`、左括号和 `ruleset`。内建 `toBe` 仅在守卫叶子提供补全，使用 `function.defaultLibrary` 高亮，悬停可查签名和限制，无定义或重命名目标。本机存在同名宿主时，输入 `guard ` 后再选宿主名称。纯谓词和形参支持高亮、悬停、定义、引用和安全重命名。输入 `and`、`or` 或 `not` 后同样可以补全 `ruleset`。任意深度的 `ruleset ` 之后仅建议无 `fails`、返回布尔值且覆盖完整的 `first` 规则。普通表要求 `_`，可选表要求无条件的有值覆盖臂和 `None`。即使宿主守卫与规则集同名，[跳转、查引用和重命名](../packages/statechart-compiler/tests/guard-editor.test.ts)也分别指向各自声明。
 
@@ -101,7 +103,7 @@ F2 会先在内存中重新校验模块并核对引用目标。若字段可能�
 
 ## 调用结果分流
 
-在 `invoke` 内输入 `onDone ->` 可补全 `match`，随后补全 `event.output`。`onError` 和未声明输出的子机不会推荐这种匹配。模式之后可补全 `if`，目标状态支持跳转与查找引用。编辑未保存的分支时，只有带条件的模式仍会触发覆盖错误。补全用例见[路由校验测试](../packages/statechart-compiler/tests/routing-validation.test.ts)。
+在 `invoke` 内输入 `onDone ->` 可补全 `match`，随后补全 `event.output`。`onError` 和未声明输出的子机不会推荐这种匹配。模式之后可补全 `if`，目标状态支持跳转与查找引用。编辑未保存的分支时，只有带条件的模式仍会触发覆盖错误。用例见[上下文补全测试](../packages/statechart-compiler/tests/completion-context.test.ts)与[路由校验测试](../packages/statechart-compiler/tests/routing-validation.test.ts)。
 
 ## 复现实验
 
@@ -143,5 +145,6 @@ ls "$tmp/package/templates/packages/extension"
 - [分词回归](../packages/statechart-compiler/tests/textmate.test.ts)通过 `vscode-textmate/wasm` 对照示例语法树检查名称范围。桌面探针对照 2026 深浅主题和 Dark+、Light+，检查类型、变体、机器和字段的词法作用域与实际主题样式，再验证各段语义标记。
 - 在包含旧子句的文件中，TextMate 将 `fails` 标为关键字。语义高亮将同名 Actor 标为函数声明，将旧子句 `failure` 标为弃用关键字。实测在未保存文本中分别应用旧子句、模式守卫和规则臂分隔符三种修复，确认诊断消失、磁盘文件不变。测试调用 VS Code 内部的 `_workbench.captureSyntaxTokens`，升级宿主时应核对该命令。
 - 对探针中的 `on GO`，跳转返回事件声明，查找引用和重命名覆盖声明、转移、必选与可选事件域。悬停显示 `event GO`，范围只覆盖 `GO`。另核对子机和上下文字段的补全，以及 `PaymentFlow` 的两处调用、子机输入、跨文件类型、同名变体与字段。在未保存的缓冲区中应用重命名后，分别核对 `Flow.Accepted` 和根状态 `Accepted` 的定义。
+- 补全探针在未保存的调用方保留末尾的点号，在同目录类型文件把 `city` 暂改为 `town` 再放弃编辑。开发宿主、安装版和窗口重载后均检查候选随之更新和恢复，两个磁盘文件保持原样。
 - 格式化探针在未保存的文本中检查行尾注释、多行注释和模式绑定，第二次请求应无编辑。开发宿主还会打开全部模型、打包夹具与独立 Skill 示例的临时副本，立即格式化后再次请求。[模块回归](../packages/statechart-compiler/tests/formatter-models.test.ts)重解析前后文本，对照语法树、每个词元的符号目标和诊断。
 - 同时打开 checkout.sc 和 payment.sc，等待符号返回，再在未保存的 payment.sc 中改名 PaymentFlow，验证 checkout.sc 报错并在撤销后清除。第二个根目录包含空格和中文，测试新增类型、未保存改名、撤销并关闭、移至其他根、移回和删除。切换为纯文本会触发文档关闭并清理诊断。关闭标签页时编辑器可能暂时保留缓冲区。

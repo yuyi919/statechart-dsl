@@ -302,6 +302,9 @@ machine Probe {
   assert.deepEqual(errors(checkout.uri), [])
   assert.deepEqual(errors(payment.uri), [])
   await checkSymbols()
+  report.contextualCompletion = await checkCompletions(
+    dev ? "dev" : reloaded ? "reload" : "installed",
+  )
   if (dev && !reloaded) await checkModule()
   // GO appears in its declaration, a transition and both kinds of event domain.
   assert.ok(report.refs >= 4 && report.rename === 4 && report.completions > 0 && report.symbols > 0)
@@ -737,6 +740,107 @@ async function checkSymbols() {
     await command("workbench.action.revertAndCloseActiveEditor")
   }
   await checkDefinition(eventType, ticket)
+}
+
+async function checkCompletions(stage) {
+  const dir = file("checkout", "suggest-" + stage)
+  fs.mkdirSync(dir.fsPath, { recursive: true })
+  const types = Uri.joinPath(dir, "types.sc")
+  const decls = `type Parcel = Box
+type Box = { destination?: Place, code: string }
+type Place = { city: string, zip: number }
+data Decision { Approve Wait(id: number) }`
+  const uri = Uri.joinPath(dir, "client.sc")
+  const source = `machine Suggest {
+  input { seed: Parcel }
+  context { packet: Parcel = input.seed }
+  events { GO(id: number, amount: number) BACK(id: number) }
+  internalEvents { TICK }
+  emitted { Sent }
+  actions { raise emit report(value: unknown) }
+  predicate positive(n: number) { n > 0 }
+  guards { ready(p: Parcel) { positive(1) } }
+  facts { current = ctx.packet }
+  ruleset route -> Decision { _ => Decision.Approve }
+  ruleset score(event: GO | BACK) -> number {
+    event.type == "GO" => event.amount
+    _ => event.id
+  }
+  ruleset present(event: Option<GO>) { Some(event) => event.id | None => 0 }
+  ruleset allowed(event: Option<TICK>, policy: Parcel) {
+    Some(_) if policy.code != "" => true
+    | Some(_) => false
+    | None => false
+  }
+  initial Start
+  state Start {
+    on TICK [ruleset allowed(Option.Some(event), ctx.packet)] -> Start
+    on GO -> match route {
+      Decision.Approve => Start / emit Sent, raise TICK, report(ctx.packet.destination.city)
+      | Decision.Wait(n) => Start / report(n)
+    }
+  }
+}`
+  fs.writeFileSync(types.fsPath, decls)
+  fs.writeFileSync(uri.fsPath, source)
+  const doc = await workspace.openTextDocument(uri)
+  const editor = await window.showTextDocument(doc, { preview: false })
+  const complete = async (position) => {
+    const { items } = await command("vscode.executeCompletionItemProvider", uri, position)
+    return new Map(
+      items.map((item) => [typeof item.label === "string" ? item.label : item.label.label, item]),
+    )
+  }
+  const field = at(doc, "ctx.packet.destination.^city").range
+  const hasField = (current, absent) =>
+    until(async () => {
+      const result = await complete(field.start)
+      return result.has(current) && result.has("zip") && !result.has(absent)
+    }, "deep completion " + current)
+  await hasField("city", "town")
+  for (const [marker, allow, deny] of [
+    ["n: number) { ^n > 0", ["n"], ["ctx", "input", "event", "facts", "count"]],
+    [
+      "ready(p: Parcel) { ^positive",
+      ["p", "ctx", "positive"],
+      ["input", "event", "facts", "collect"],
+    ],
+    ["=> event.^amount", ["amount", "id"], ["Sent"]],
+    ["_ => event.^id", ["id", "type"], ["amount"]],
+    ["Option<GO>) { ^Some", ["Some"], ["_", "None", "Option.Some"]],
+    ["if policy.^code", ["code", "destination"], ["city", "id"]],
+    ["on ^TICK [ruleset", ["GO", "BACK", "TICK"], ["Sent", "report"]],
+    ["allowed(^Option.Some(event)", ["Option.Some"], ["ctx", "event", "facts"]],
+    ["allowed(Option.Some(^event)", ["event"], ["ctx", "positive", "true"]],
+    ["allowed(Option.Some(event), ^ctx.packet", ["ctx", "event", "positive"], ["input", "facts"]],
+    ["Start / ^emit Sent", ["emit", "emit Sent", "raise", "raise TICK"], []],
+    ["emit ^Sent", ["Sent"], ["TICK", "GO", "report"]],
+    ["raise ^TICK", ["TICK"], ["Sent", "GO", "report"]],
+  ]) {
+    const result = await complete(at(doc, marker).range.start)
+    for (const label of allow) assert.ok(result.has(label), marker + " missing " + label)
+    for (const label of deny) assert.ok(!result.has(label), marker + " leaked " + label)
+  }
+  const branch = await complete(at(doc, "route {\n      ^Decision.Approve").range.start)
+  assert.equal(branch.get("Decision.Wait")?.insertText, "Decision.Wait(_)")
+  assert.ok(!branch.has("Option"))
+  assert.deepEqual(errors(uri), [])
+  // Keep the reader syntactically incomplete while its sibling is edited.
+  assert.ok(await editor.edit((edit) => edit.delete(field)))
+  await until(() => errors(uri).length, "incomplete receiver")
+  await hasField("city", "town")
+  const sibling = await workspace.openTextDocument(types)
+  const other = await window.showTextDocument(sibling, { preview: false })
+  assert.ok(await other.edit((edit) => edit.replace(at(sibling, "^city: string").range, "town")))
+  assert.ok(sibling.isDirty && doc.isDirty)
+  await hasField("town", "city")
+  assert.equal(fs.readFileSync(types.fsPath, "utf8"), decls)
+  await command("workbench.action.revertAndCloseActiveEditor")
+  await hasField("city", "town")
+  await window.showTextDocument(doc)
+  await command("workbench.action.revertAndCloseActiveEditor")
+  assert.equal(fs.readFileSync(uri.fsPath, "utf8"), source)
+  return "city -> town -> city"
 }
 
 async function checkModule() {
