@@ -40,7 +40,7 @@ on SUBMIT [ruleset needsReview(event)] -> Manual
 采纳 [Kimi](https://github.com/yuyi919/stateclause/issues/9#issuecomment-8171956622) 的显式传值、投影与单读要求，以及 [M4](https://github.com/yuyi919/stateclause/issues/9#issuecomment-8172847298) 对绑定身份、全路由和缺席分支的约束。事件域只保留两种形式。`Event` 在这里指本机事件名或联合，如 `A | B`，并非新增关键字。
 
 - **TASK-112** 只实现必有业务事件的 `event: A | B` 和不依赖事件的无槽位形式。`A | null`、`Event?` 及任意泛化类型均不采纳。普通业务类型的可空语义不变。
-- **TASK-117** 单独处理显式 `event: Option<A | B>`。沿用已有 `Option` 与通用 `Pattern`，仅在这一域的规则臂顶层区分 `Some(pattern)` 与 `None`，如 `Some(event) => …`、`Some({ … }) => …`。不自动包装，不把省略当 `None`，不要求存在生命周期调用点。当前不开放可选域。
-- 可选域须有独立且无条件的 `None` 臂，顶层禁止 `_` 及裸绑定兜底。`Some(_)` 只能匹配有值，内部仍按通用模式检查。对缺失、带条件的伪兜底及其他可绕过缺席处理的写法静态报错。现行文法把 `Some(event)` 解析为普通调用，`ruleEvent` 又依赖绑定身份，且实测 `Option.None` 可误走 `_ => true`。增量实施前须验证消歧、遮蔽、穷尽与机外编码。
+- **TASK-117** 由 [ADR 0026](0026-optional-event-domains.md) 补充显式 `event: Option<A | B>`。沿用已有 `Option` 与通用 `Pattern`，仅在这一域的规则臂顶层区分 `Some(pattern)` 与 `None`，如 `Some(event) => …`、`Some({ … }) => …`。不自动包装，不把省略当 `None`，不要求存在生命周期调用点。
+- 可选域须有独立且无条件的 `None` 臂，顶层禁止 `_` 及裸绑定兜底。`Some(_)` 只能匹配有值，内部仍按通用模式检查。对缺失、带条件的伪兜底及其他可绕过缺席处理的写法静态报错。普通域继续将 `Some(event)` 解析为普通调用。
 
 迁移时在漏声明、漏传和域不相容处给出定位诊断，禁止自动放宽域。用代表性示例、CLI、零 `eval`、双入口严格类型和真实 Actor 核对。合法输入的值、`ruleId`、`matchedArms`、短路或私有隔离如出现未约定变化，先保留反例再修订。
