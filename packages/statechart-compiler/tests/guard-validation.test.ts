@@ -31,7 +31,7 @@ test.each(["-> boolean", "strategy first -> Active", "-> true | false"])(
 )
 
 test.each([
-  ["strategy collect -> boolean { _ => true }", /strategy 'first'/],
+  ["strategy collect -> boolean[] { _ => true }", /strategy 'first'/],
   ["strategy max -> number { _ => 1 }", /strategy 'first'/],
   ["strategy sum -> number { _ => 1 }", /strategy 'first'/],
   ["-> boolean fails unknown { _ => Result.Ok(true) }", /fails/],

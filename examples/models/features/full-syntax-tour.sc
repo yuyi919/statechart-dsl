@@ -80,7 +80,7 @@ machine FullSyntaxTour {
     _ => 0
   }
 
-  ruleset labels(event: PING) strategy collect -> string {
+  ruleset labels(event: PING) strategy collect -> string[] {
     | facts.hasNoNote => "no_note"
     | facts.shouldEscalate => "escalate"
     _ => "normal"

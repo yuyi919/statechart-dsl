@@ -161,12 +161,12 @@ Param:
 // Lightweight Pattern-Matching Ruleset with Multi-Hit Strategy
 RulesetDecl:
     'ruleset' name=Identifier domain=EventDomain? (
-        'strategy' strategy='count' RuleReturn '{' arms+=FirstCountArm arms+=CountArm* '}'
-        | ('strategy' strategy=ExplicitResultStrategy)? RuleReturn '{' arms+=RuleArm arms+=NextArm* '}'
+        'strategy' strategy='count' RuleReturn? FailureClause? '{' arms+=FirstCountArm arms+=CountArm* '}'
+        | ('strategy' strategy=ExplicitResultStrategy)? RuleReturn? FailureClause? '{' arms+=RuleArm arms+=NextArm* '}'
     );
 
 fragment RuleReturn:
-    '->' returnType=TypeExpr FailureClause?;
+    '->' returnType=TypeExpr;
 
 RuleStrategy returns string:
     ExplicitResultStrategy | 'count';

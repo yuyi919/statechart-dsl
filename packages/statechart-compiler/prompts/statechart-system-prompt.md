@@ -116,11 +116,12 @@ ruleset needsReview(event: STIMULUS) -> boolean {
 ```
 
 - In `first`, `collect`, `sum` and `max`, **put `|` before every condition after the first**. The first arm and the final `_` may omit it. Fix `missing-rule-arm-separator` at the intended branch boundary, e.g. `ctx.n > 0 => ctx.n | -1 == ctx.n => 2 _ => 0`. Newlines and comments cannot separate arms. Bars remain optional on each `match` or `choice` arm.
+- Omit the arrow for `sum`, `max` or `count`, or when all arms agree on one primitive, nominal type or homogeneous array. Literals widen. Annotate mixed, optional, record, null and generic results explicitly. Always write `-> T` before `fails E`.
 - Strategies:
   - `first` (default when omitted): first matching arm wins.
-  - `collect`: both `-> string` and `-> string[]` take string arms and produce a string array. Returns an array of all matching arm results (falls back to `_` only when no conditional arm matches).
+  - `collect` returns all matches in order, including duplicates. Declare the whole array `-> T[]` for `T` arms, `-> T[][]` for array arms. Never write a scalar result type. The wildcard applies only on a miss.
   - `sum`: sums all matching numeric arm results (**return type MUST be `number`**).
-  - `count` requires `-> number` and at least one condition. Write `| condition` for every arm. Only the first bar is optional. Never add `=>` or a top-level `_` fallback. Each matching occurrence contributes 1, including duplicates. A miss returns 0 with no matched arms. Patterns like `is Option.Some(_)` are valid. Use `sum` for weights or a custom fallback.
+  - `count` returns `number` and requires at least one condition. Write `| condition` for every arm. Only the first bar is optional. Never add `=>` or a top-level `_` fallback. Each matching occurrence contributes 1, including duplicates. A miss returns 0 with no matched arms. Patterns like `is Option.Some(_)` are valid. Use `sum` for weights or a custom fallback.
   - `max`: maximum of all matching numeric arm results (**return type MUST be `number`**).
 - Every `sum` and `max` contribution and each running sum must be finite. This also applies to numbers published in facts, rule results, trace bindings, final outputs and their constructor arguments. Dynamic numeric errors include a source location and the rule ID when available. CLI `eval --json` and browser `evalStatechartSource` report `ok: false` and `error`. The CLI exits nonzero. Generated rules throw without returning partial contributions or signaling an Actor business failure.
 - `==` and `!=` use strict equality (object identity). Use `>=`, `<=`, `>`, `<` on two numbers or two strings. In facts, rules and `if`, fix `incompatible-comparison` by selecting compatible fields or narrowing with `is`. Compare a number to `ctx.limit`, never the whole `ctx`.

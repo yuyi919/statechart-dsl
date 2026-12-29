@@ -1916,7 +1916,7 @@ export interface RulesetDecl extends langium.AstNode {
   failure?: TypeExpr
   legacyFailure?: string
   name: Identifier
-  returnType: TypeExpr
+  returnType?: TypeExpr
   strategy?: "count" | ExplicitResultStrategy
 }
 
@@ -3647,6 +3647,7 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         },
         returnType: {
           name: RulesetDecl.returnType,
+          optional: true,
         },
         strategy: {
           name: RulesetDecl.strategy,

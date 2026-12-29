@@ -626,7 +626,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
     input: $Frame<$Event>,
     shared = $snapshot(input),
   ): $Trace<
-    globalThis.Array<string>,
+    string[],
     string,
     globalThis.Pick<
       $View<globalThis.Extract<$Event, { type: "STIMULUS" }>>,
@@ -753,7 +753,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
                 ruleId: "evaluateTrigger#0",
                 wildcard: false,
                 bindings: {
-                  sev: $numericResult($binding$sev, "line 77, offset 2066 (evaluateTrigger#0)"),
+                  sev: $numericResult($binding$sev, "line 77, offset 2068 (evaluateTrigger#0)"),
                 },
                 result: $result,
               },
@@ -784,7 +784,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         "high_intensity",
         $numericResult(
           $required($field(event, "intensity"), "evaluateTrigger#2 event.intensity"),
-          "line 79, offset 2279 (evaluateTrigger#2)",
+          "line 79, offset 2281 (evaluateTrigger#2)",
         ),
       )
       return {
@@ -820,7 +820,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
     {
       const $result: EmotionTrigger = $numericResult(
         $new$EmotionTrigger.Calm,
-        "line 81, offset 2506 (evaluateTrigger#4)",
+        "line 81, offset 2508 (evaluateTrigger#4)",
       )
       return {
         ...$base,

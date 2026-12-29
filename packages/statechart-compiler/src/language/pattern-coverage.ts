@@ -19,14 +19,7 @@ import { bindingName, constructors } from "./constructors.js"
 import { literalType, type ValueType, type ValueTypes } from "./value-types.js"
 
 export function selectorResult(rule: RulesetDecl, types: ValueTypes): ValueType {
-  const result = types.resolve(rulesetReturnType(rule))
-  const [item] = result
-  if (
-    rule.strategy === "collect" &&
-    !(result.length === 1 && item && typeof item !== "string" && "element" in item)
-  )
-    return [{ element: result }]
-  return result
+  return types.resolve(rulesetReturnType(rule))
 }
 
 type Cell = Pattern | undefined

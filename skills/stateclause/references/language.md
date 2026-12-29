@@ -124,22 +124,24 @@ A rule or fact consuming another fact must accept a subset of that fact's domain
 
 Copies retain field names. If `copy = ctx.row` and `Row` declares only `price`, use `facts.copy.price`. The first undeclared field in `facts.copy.prcie` is an error (`unknown-fact-field`). A field declared on just one possible record can still be read. Guard against `undefined` before using it in a required slot.
 
+Omit the return type only for fixed numeric results or when all arms have one clear primitive, nominal or homogeneous array type. Literals widen. For mixed, optional, null, generic or record results and for `fails`, give the explicit type.
+
 Write `ruleset name strategy first -> T { | condition => value | _ => fallback }`. In `first`, `collect`, `sum` and `max`, put `|` before every condition after the first. The first arm and the final `_` may omit it. Newlines and comments cannot replace the separator. When migrating, check the intended boundary, as in `ctx.n > 0 => ctx.n | -1 == ctx.n => 2 _ => 0`. Each `match` and `choice` arm still allows an optional bar.
 
 Use at least one arm and a unique ruleset name. Only the four strategies with explicit results allow a single trailing fallback. Avoid `rule_contribution` and the prefix `fact_`. In [Triage](../examples/triage.sc), try inputs that satisfy both, one and neither condition.
 
-| Strategy          | Result                                                                                                                                                   | No conditional hit without fallback                                    |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
-| `first` (default) | First matching value in source order                                                                                                                     | Warning at declaration, throws on a miss, invalid as a choice selector |
-| `collect`         | All matching values in order, including duplicates. Both `-> string` and `-> string[]` take string arms and return an array. Strip just one array layer. | `[]`                                                                   |
-| `sum`             | Add matching numbers. Declare exactly `-> number`.                                                                                                       | `0`                                                                    |
-| `count`           | One unit per matching condition, including repeats. Declare exactly `-> number`.                                                                         | `0` and no matched arms                                                |
-| `max`             | Largest matching number. Declare exactly `-> number`.                                                                                                    | Warning at declaration, `0` on a miss                                  |
+| Strategy          | Result                                                                                                                                       | No conditional hit without fallback                                    |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
+| `first` (default) | First matching value in source order                                                                                                         | Warning at declaration, throws on a miss, invalid as a choice selector |
+| `collect`         | All matching values in order, including duplicates. Write `-> T[]` for `T` arms or `-> T[][]` for array arms. Never use a scalar annotation. | `[]`                                                                   |
+| `sum`             | Add matching numbers. The fixed `-> number` can be omitted.                                                                                  | `0`                                                                    |
+| `count`           | One unit per matching condition, including repeats. The fixed `-> number` can be omitted.                                                    | `0` and no matched arms                                                |
+| `max`             | Largest matching number. The fixed `-> number` can be omitted.                                                                               | Warning at declaration, `0` on a miss                                  |
 
 Write `ruleset count(event: REPORT) strategy count -> number { | facts.high | event.repeat }`. Only the first `|` may be omitted. A newline cannot separate count arms. Never add `=>`, `fails` or a top-level `_`. Patterns such as `is Option.Some(_)` and `if` conditions work. The trace preserves source order, zero-based rule IDs (`count#0`, `count#1`), facts and bindings. Each hit has `result: 1`. To route on the total, use `on REPORT -> match count(event) { 2 => Review _ => Skip }` with those states declared. For weights or a custom default use `sum` with explicit values instead.
 
 For `collect`, `sum` and `max` a wildcard supplies a value **only on a miss**. A collect fallback contributes one array element. Neither fallback nor default competes with a negative maximum. Explicit fallback records a wildcard trace. A default leaves the match list empty.
 
-Only `first` supports `-> T fails E`, equivalent to `-> Result<T, E>`. Each arm must supply the whole Result, for example `Result.Err(Timeout())`, `Result.Ok(10)` or an already typed result. There is no implicit `Ok` wrapping. An `Err` counts as a hit. To collect multiple results use explicit `strategy collect -> Result<T, E>`. Rules cannot trigger `onError`.
+Only `first` supports `-> T fails E`, equivalent to `-> Result<T, E>`. Each arm must supply the whole Result, for example `Result.Err(Timeout())`, `Result.Ok(10)` or an already typed result. There is no implicit `Ok` wrapping. An `Err` counts as a hit. To collect multiple results use explicit `strategy collect -> Result<T, E>[]`. Rules cannot trigger `onError`.
 
 Continue with [state execution](execution.md) or [CLI checks and diagnostics](../SKILL.md).

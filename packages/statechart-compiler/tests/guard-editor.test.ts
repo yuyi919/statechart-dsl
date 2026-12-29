@@ -18,7 +18,7 @@ async function complete(marked: string, extra = "", insertions: Record<string, s
       ruleset first strategy first -> Flag { _ => false }
       ruleset count -> number { _ => 0 }
       ruleset missing -> boolean { true => true }
-      ruleset list strategy collect -> boolean { _ => true }
+      ruleset list strategy collect -> boolean[] { _ => true }
       ruleset fallible -> boolean fails unknown { _ => Result.Ok(true) }
       ${extra}
       initial A

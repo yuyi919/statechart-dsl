@@ -307,12 +307,14 @@ ruleset <规则名> [(event: A | B)] [strategy first | collect | sum | max | cou
 | `first`（默认） | 按顺序返回**第一条**命中分支     | 最终状态分类（如 `Mood`）        | 建议以 `\| _ => ...` 结尾，否则全不命中时运行期会抛错（Validator 会警告）；`_` 后的分支不可达并触发警告 |
 | `collect`       | 收集**所有**命中分支的结果为数组 | 打标签（如 `tags -> string[]`）  | 无命中默认值为 `[]`，写 `_ => "neutral"` 则为 `["neutral"]`                                             |
 | `sum`           | 对所有命中分支求和               | 累加增量（如 `scoreDelta`）      | 返回类型必须是 `number`，无命中时默认返回 `0`                                                           |
-| `count`         | 统计命中的条件臂数               | 统计已找到的线索                 | 必须写 `-> number`，不写 `=>` 或顶层 `_`，无命中返回 `0`                                                |
+| `count`         | 统计命中的条件臂数               | 统计已找到的线索                 | 可省 `-> number`，不写 `=>` 或顶层 `_`，无命中返回 `0`                                                  |
 | `max`           | 取所有命中分支最大值             | 取情绪峰值（如 `peakIntensity`） | 返回类型必须是 `number`。缺少 `_` 时在声明处警告（Warning），无命中时默认返回 `0`                       |
 
-`collect` 支持两种声明方式。写 `strategy collect -> string`（元素类型）或上例的 `strategy collect -> string[]`（数组类型），每个命中分支都返回一个字符串，最终得到 `string[]`。数组声明只剥去一层来检查分支类型。
+箭头描述整张表的结果。按 [ADR 0025](adr/0025-ruleset-inputs-and-results.md)，`sum`、`max`、`count` 固定返回 `number`，可省略 `-> number`。`first`、`collect` 的结果仅在所有臂都能确定为同一类型时可省略。字面量拓宽到 `number`、`string`、`boolean`，同一 ADT 的变体推到所属类型，同构数组按层处理。若出现 `ruleset-result-inference`，请为异构、可能缺值、`null`、结构记录或泛型结果显式标注。调用方不会改变推断。
 
-`first`（含默认策略）写 `-> T` 时直接返回 `T`。仅该策略支持 `-> T fails E`，等价于 `-> Result<T, E>`。每一臂都要返回完整的 Result，编译器不会自动补 `Ok`。`collect` 可显式写 `-> Result<T, E>`，按顺序收集各次命中的结果并保留重复值。规则返回 `Err` 仍算命中，不触发 `onError`。零命中的 `first` 和耗尽求值预算仍会报错。
+`strategy collect -> string[]` 的每一臂返回一个字符串，整表保留命中顺序与重复值。收集数组用 `-> string[][]`。数组别名和 `Array<T>` 同样只取一层元素。旧的 `collect -> string` 会报 `collect-result-array`，请补 `[]`，联合元素写成 `-> (string | number)[]`。
+
+`first`（含默认策略）写 `-> T` 时直接返回 `T`。仅该策略支持 `-> T fails E`，等价于 `-> Result<T, E>`。每一臂都要返回完整的 Result，编译器不会自动补 `Ok`。`fails` 前必须写成功类型。`collect` 可显式写 `-> Result<T, E>[]`，按顺序收集各次命中的结果并保留重复值。规则返回 `Err` 仍算命中，不触发 `onError`。零命中的 `first` 和耗尽求值预算仍会报错。
 
 `sum` 可省略冗余的 `_ => 0`。`sum`、`max` 和 `collect` 只在没有条件命中时使用显式兜底。例如 `max` 命中 -20、-10 时，即使写了 `_ => 10` 仍返回 -10。若所有分支都未命中，隐式的 `0` 可能大于任何有效样本。遇到 `max-without-fallback`，先确认业务上如何表示缺少样本。需要保留空的 `matchedArms` 时可接受警告。显式写 `_ => 0` 会多一条 wildcard 轨迹。两种兜底均不导出贡献。
 

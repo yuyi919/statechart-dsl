@@ -84,7 +84,7 @@ export function isNumericLiteralType(name: string) {
   return /^-?\d+(?:\.\d+)?(?:e[+-]?\d+)?$/.test(name)
 }
 
-function primitive(name: string) {
+export function primitive(name: string) {
   if (name.startsWith('"')) return "string"
   if (isNumericLiteralType(name)) return "number"
   if (name === "true" || name === "false") return "boolean"

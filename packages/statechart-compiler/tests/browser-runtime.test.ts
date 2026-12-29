@@ -39,7 +39,7 @@ const SAMPLE_EMOTION_SC = `
       | event.kind == "praise" => -15
       _ => 0
     }
-    ruleset tags(event: STIMULUS) strategy collect -> string {
+    ruleset tags(event: STIMULUS) strategy collect -> string[] {
       | facts.isHostile => "hostile"
       | facts.isIntense => "intense"
       | facts.escalated => "escalated"

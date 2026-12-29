@@ -88,7 +88,7 @@ test("onDone assignments must preserve active parent and parallel sibling refine
 
 test("collect always selects an array even with a scalar result declaration", async () => {
   const source = `machine M {
-    ruleset flags strategy collect -> boolean { _ => true }
+    ruleset flags strategy collect -> boolean[] { _ => true }
     initial Route
     choice Route { match flags { true => A false => B } }
     final A final B

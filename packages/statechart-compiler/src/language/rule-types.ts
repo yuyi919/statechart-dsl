@@ -1,5 +1,5 @@
 import { AstUtils } from "langium"
-import { rulesetReturnType } from "./ruleset-result.js"
+import { ruleItemType } from "./ruleset-result.js"
 import { collectMachineFacts } from "./facts-utils.js"
 import { constructors } from "./constructors.js"
 import { groupValue } from "./numeric.js"
@@ -74,17 +74,7 @@ export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): Type
     if (predicate.body) visitCalls(predicate.body, machine.name)
   for (const fact of collectMachineFacts(machine)) visitCalls(fact.expr, machine.name)
   for (const rule of machine.rulesets) {
-    let expected = types.resolve(rulesetReturnType(rule))
-    const [item] = expected
-    if (
-      rule.strategy === "collect" &&
-      expected.length === 1 &&
-      item &&
-      typeof item !== "string" &&
-      "element" in item
-    ) {
-      expected = item.element
-    }
+    const expected = ruleItemType(rule, types)
     rule.arms.forEach((arm, index) => {
       const ruleId = `${rule.name}#${index}`
       if (arm.condition) visitCalls(arm.condition, ruleId)

@@ -1,7 +1,7 @@
 import { AstUtils } from "langium"
 import { checkConditionDeclarations } from "./predicates.js"
 import { unwrapRule } from "./numeric.js"
-import { rulesetReturnType } from "./ruleset-result.js"
+import { inferRuleResult, ruleItemType, rulesetReturnType } from "./ruleset-result.js"
 import { renderTypeExpr } from "./render-type.js"
 import {
   isCallOrPathValue,
@@ -16,7 +16,7 @@ import {
 } from "./generated/ast.js"
 import { checkMissingEventFields } from "./missing-event-field.js"
 import { isConditionDeclaration, resolvePatternBinding } from "./module-symbols.js"
-import { comparisonIssue, literalType } from "./value-types.js"
+import { comparisonIssue, literalType, type ValueType } from "./value-types.js"
 import type { MachineAnalysis } from "./machine-analysis.js"
 import { bind, matchingType } from "./value-patterns.js"
 import type { Scope, ValueChecks } from "./value-scope.js"
@@ -155,28 +155,25 @@ export function createRuleChecks(values: ValueChecks) {
     }
     for (const rule of machine.rulesets) {
       selectDomain(rule.domain)
-      const returnType = rulesetReturnType(rule)
-      const result = types.resolve(returnType)
-      const [array] = result
-      const expected =
-        rule.strategy === "collect" &&
-        result.length === 1 &&
-        array &&
-        typeof array !== "string" &&
-        "element" in array
-          ? array.element
-          : result
+      const infer =
+        !rule.returnType &&
+        !rule.failure &&
+        (!rule.strategy || rule.strategy === "first" || rule.strategy === "collect")
+      const results: ValueType[] = []
+      const expected = infer ? undefined : ruleItemType(rule, types, accept)
       for (const arm of rule.arms) {
         const scope = arm.condition ? condition(arm.condition, rules) : rules
         if (!arm.result) continue
         const actual = check(arm.result, undefined, scope)
-        if (actual && !types.accepts(expected, actual))
+        if (actual && !expected) results.push(actual)
+        if (expected && actual && !types.accepts(expected, actual))
           accept(
             "error",
-            `Value '${arm.result.$cstNode?.text}' is not assignable to ruleset '${rule.name}' result type '${renderTypeExpr(returnType)}'.`,
-            { node: arm.result },
+            `Value '${arm.result.$cstNode?.text}' is not assignable to ruleset '${rule.name}' result type '${renderTypeExpr(rulesetReturnType(rule))}'.`,
+            { node: arm.result, code: "ruleset-result-type" },
           )
       }
+      if (infer) inferRuleResult(rule, results, types, accept)
     }
     checkMissingEventFields(machine, facts, accept, analysis)
   }

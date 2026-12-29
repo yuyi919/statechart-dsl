@@ -1,5 +1,6 @@
 import type { ValidationAcceptor } from "langium"
 import type { RulesetDecl, RulesetGuard } from "./generated/ast.js"
+import { rulesetReturnType } from "./ruleset-result.js"
 import { ValueTypes } from "./value-types.js"
 
 function* guardErrors(rule: RulesetDecl) {
@@ -9,7 +10,7 @@ function* guardErrors(rule: RulesetDecl) {
 
   // Resolve aliases at their declaration sites. Assignability alone would
   // also admit 'any', 'never' and individual literal types.
-  const result = new ValueTypes(new Map()).resolve(rule.returnType)
+  const result = new ValueTypes(new Map()).resolve(rulesetReturnType(rule))
   const boolean =
     result.includes("boolean") || (result.includes("true") && result.includes("false"))
   if (!boolean || result.some((t) => t !== "boolean" && t !== "true" && t !== "false"))

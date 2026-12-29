@@ -1,10 +1,10 @@
+import { checkRulesetGuard } from "./ruleset-guard.js"
 import { eventContract } from "./event-domains.js"
 import { eventReferences } from "./event-references.js"
 import { checkDuration, checkNumberLiteral } from "./numeric-validation.js"
 import { checkBuiltinPredicateName } from "./builtin-predicates.js"
 import { builtinVariant } from "./builtin-adt.js"
 import { checkErrorBinding } from "./error-binding.js"
-import { checkRulesetGuard } from "./ruleset-guard.js"
 import { childInvoke } from "./child-invokes.js"
 import { builtinTypeArity } from "./value-types.js"
 import { checkMachineValues, checkSignatureSection } from "./machine-values.js"
@@ -108,6 +108,11 @@ export function registerValidationChecks(services: StatechartServices): void {
     Machine: [
       validator.checkPrivateTypes,
       checkMachineValues,
+      (machine, accept) => {
+        // Run after local result inference, even for recoverable editor buffers.
+        for (const guard of machineAnalysis(machine, accept).guards)
+          checkRulesetGuard(guard, accept)
+      },
       checkOperations,
       validator.checkMachineHasInitial,
       validator.checkEventFields,
@@ -128,7 +133,6 @@ export function registerValidationChecks(services: StatechartServices): void {
     Region: [validator.checkUniqueStateNames, validator.checkRegionHasInitial],
     ActionCall: [validator.checkActionArgCount],
     GuardCall: [validator.checkGuardArgCount],
-    RulesetGuard: checkRulesetGuard,
     Invoke: [validator.checkInvokeArgCount],
   }
   registry.register(checks, validator)
@@ -503,10 +507,17 @@ export class StatechartValidator {
 
   checkRulesetWildcardPosition = (ruleset: RulesetDecl, accept: ValidationAcceptor): void => {
     const strategy = ruleset.strategy ?? "first"
+    if (ruleset.failure && !ruleset.returnType)
+      accept("error", "A failure clause requires an explicit success type. Write '-> T fails E'.", {
+        node: ruleset,
+        property: "failure",
+        code: "ruleset-fails-type",
+      })
     if (ruleset.failure && strategy !== "first") {
       accept("error", "A ruleset with 'fails' requires strategy 'first'.", {
         node: ruleset,
         property: "failure",
+        code: "ruleset-fails-strategy",
       })
     }
     let seenWildcard = false

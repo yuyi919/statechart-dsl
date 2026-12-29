@@ -12,6 +12,7 @@ import {
 import { childDiagnostics, resolveChildren } from "./child-invokes.js"
 import { choiceTriggers } from "./choice.js"
 import { StateEntry } from "./state-entry.js"
+import { clearRuleResults } from "./ruleset-result.js"
 import { buildTypeRegistry } from "./rule-types.js"
 import { checkEventDomains } from "./event-domains.js"
 import { FactTypes } from "./fact-types.js"
@@ -83,6 +84,7 @@ function sharedDiagnostics(accept: ValidationAcceptor): ValidationAcceptor {
 }
 
 export function checkMachineValues(machine: Machine, accept: ValidationAcceptor) {
+  clearRuleResults(machine.rulesets)
   // Incomplete editor buffers may contain recovery nodes without their value or pattern.
   if (AstUtils.getDocument(machine).parseResult.parserErrors.length) return
   const analysis = machineAnalysis(machine, accept)

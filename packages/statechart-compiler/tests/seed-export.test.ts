@@ -39,7 +39,7 @@ test("TASK-6.3 negative max preserves every candidate, excluding default", async
   ])
 })
 test("TASK-6.3 collect retains duplicate values and per-arm origins", async () => {
-  const result = await trace('strategy collect -> string { | true => "alert" | true => "alert" }')
+  const result = await trace('strategy collect -> string[] { | true => "alert" | true => "alert" }')
   const seeds = toReasonerFacts(result)
   expect(seeds.map((s) => s.args)).toEqual([
     ["user", "alert"],
@@ -49,9 +49,9 @@ test("TASK-6.3 collect retains duplicate values and per-arm origins", async () =
     "statechart:M.score#0",
     "statechart:M.score#1",
   ])
-  expect(toReasonerFacts(await trace('strategy collect -> string { | false => "alert" }'))).toEqual(
-    [],
-  )
+  expect(
+    toReasonerFacts(await trace('strategy collect -> string[] { | false => "alert" }')),
+  ).toEqual([])
 })
 test("TASK-6.3 first flattens ADTs and rejects lossy serialization", async () => {
   const seeds = toReasonerFacts(await trace("-> Inner { _ => Inner.Some(3) }"))
@@ -110,7 +110,7 @@ test("flat results export tag and scalar payloads, nested results preserve the r
       ruleset denied -> PaymentDeclined { _ => PaymentDeclined("limit") }
       ruleset pay -> string fails PaymentDeclined { _ => Result.Err(PaymentDeclined("limit")) }
       ruleset expired -> Result<string, Timeout> { _ => Result.Err(Timeout()) }
-      ruleset mixed strategy collect -> Result<string, Timeout> {
+      ruleset mixed strategy collect -> Result<string, Timeout>[] {
         | true => Result.Ok("paid")
         | true => Result.Err(Timeout())
       }

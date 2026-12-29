@@ -1,3 +1,4 @@
+import { rulesetReturnType } from "../src/language/ruleset-result.js"
 import { parseDurationToMs } from "../src/language/duration.js"
 import { AstUtils } from "langium"
 import {
@@ -81,7 +82,7 @@ function match(m: Machine, from: string, event: string, ruleset: string, returns
   const body = transitions[0]?.body
   if (transitions.length !== 1 || !body || !isMatchTransitionBody(body)) return
   const rule = body.ruleset.ref
-  if (rule?.name === ruleset && hasType(rule.returnType, returns)) return body.arms
+  if (rule?.name === ruleset && hasType(rulesetReturnType(rule), returns)) return body.arms
 }
 
 function routes(m: Machine, arms: MatchArm[] | undefined, expected: Record<string, string>) {

@@ -128,7 +128,7 @@ test("MCP manual complete program and contextual fragments validate", async () =
   await checkExample(status!, "payment-status.sc", "implementPaymentStatus")
   await valid(full!)
   await valid(strategyNames!)
-  for (const type of ["string", "string[]", "Array<string>"]) {
+  for (const type of ["string[]", "Array<string>", "ReadonlyArray<string>"]) {
     const source = full!.replace("collect -> string[]", `collect -> ${type}`)
     const rules = await compileFixture<{ evalRule_moodTags(input: unknown): string[] }>(
       source,

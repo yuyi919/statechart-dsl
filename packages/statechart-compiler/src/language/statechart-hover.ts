@@ -12,6 +12,9 @@ import {
   type TypeExpr,
 } from "./generated/ast.js"
 
+import { renderTypeExpr } from "./render-type.js"
+import { rulesetReturnType } from "./ruleset-result.js"
+
 // Keep DSL spelling (including record commas, aliases and literal types).
 function typeText(type: TypeExpr | undefined) {
   return type?.$cstNode?.text ?? "unknown"
@@ -104,7 +107,7 @@ function signature(node: Node) {
         (node.body ? ` { ${node.body.$cstNode?.text ?? "…"} } // optional host override` : "")
       )
     case "RulesetDecl":
-      return `ruleset ${name}${node.domain?.$cstNode?.text ?? ""} strategy ${node.strategy ?? "first"} -> ${typeText(node.returnType)}${fails(node.failure)}`
+      return `ruleset ${name}${node.domain?.$cstNode?.text ?? ""} strategy ${node.strategy ?? "first"} -> ${node.returnType ? typeText(node.returnType) : renderTypeExpr(rulesetReturnType(node))}${fails(node.failure)}`
     case "FieldDecl":
     case "Param":
     case "RecordField": {

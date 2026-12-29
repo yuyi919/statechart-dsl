@@ -499,15 +499,16 @@ const event = $raw`
   return [event, select, ...branches].join("\n")
 }
 
-function collectItemType(type: TypeIR, types: TypeDeclIR[]): TypeIR {
-  const current = resolveOuterType(type, types)
+function collectItemType(rule: RulesetIR, types: TypeDeclIR[]): TypeIR {
+  const current = resolveOuterType(rule.returnType, types)
   if (
     current.kind === "named" &&
     (current.name === "Array" || current.name === "ReadonlyArray") &&
     current.args[0]
   )
     return current.args[0]
-  return current.kind === "array" ? current.element : type
+  if (current.kind === "array") return current.element
+  return unsupported(rule, "collect without an array result")
 }
 
 const aggregateValue = {
@@ -619,9 +620,9 @@ return { ${factObject} }
     const first = strategy === "first"
     const aggregate = strategy === "sum" || strategy === "max"
     const raw = rule.returnType
-    const itemType = strategy === "collect" ? collectItemType(raw, visibleTypes) : raw
+    const itemType = strategy === "collect" ? collectItemType(rule, visibleTypes) : raw
     const item = emitType(itemType, rule, machine)
-    const resultType = strategy === "collect" ? `globalThis.Array<${item}>` : item
+    const resultType = strategy === "collect" ? emitType(raw, rule, machine) : item
     function arm(i: number) {
       const { condition: when, result, source } = arms[i]!
       const ruleId = rule.name + "#" + i

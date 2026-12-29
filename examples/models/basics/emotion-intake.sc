@@ -63,7 +63,7 @@ machine EmotionIntakeEngine {
     _ => 10
   }
 
-  ruleset tags(event: STIMULUS) strategy collect -> string {
+  ruleset tags(event: STIMULUS) strategy collect -> string[] {
     | facts.isHostile  => "hostile"
     | facts.isIntense  => "intense"
     | facts.escalated  => "escalated"

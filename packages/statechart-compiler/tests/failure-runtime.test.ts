@@ -23,7 +23,7 @@ machine Pay {
     | event.type == "SEND" => Result.Err(PaymentDeclined(event.reason))
   }
   ruleset required(event: CHECK | SEND) ${signature} { _ => Result.Ok(event.reason) }
-  ruleset history(event: CHECK) strategy collect -> ${reply} {
+  ruleset history(event: CHECK) strategy collect -> ${reply}[] {
     | event.type == "CHECK" => Result.Err(Timeout())
     | event.type == "CHECK" => Result.Ok("paid")
     | event.type == "CHECK" => Result.Err(Timeout())

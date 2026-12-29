@@ -130,7 +130,7 @@ machine SignalRouter {
     _ => 10
   }
 
-  ruleset tags(event: PING) strategy collect -> string {
+  ruleset tags(event: PING) strategy collect -> string[] {
     | facts.isIntense => "intense"
     | facts.isTired => "tired"
     | facts.highLoad => "high_load"
