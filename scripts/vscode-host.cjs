@@ -403,14 +403,14 @@ data Refund { Paid(ticket: Ticket) Denied }`
   events { SUBMIT(ticket: Ticket) }
   context { price: number = 0 }
   actions { log(n: number) }
-  ruleset pick -> Payment {
+  ruleset pick(event: SUBMIT) -> Payment {
     event.ticket.price > 0 => Payment.Paid(event.ticket)
     | _ => Payment.Denied
   }
-  ruleset backup -> Refund { _ => Refund.Paid(event.ticket) }
+  ruleset backup(event: SUBMIT) -> Refund { _ => Refund.Paid(event.ticket) }
   initial Start
   state Start {
-    on SUBMIT -> match pick {
+    on SUBMIT -> match pick(event) {
       Payment.Paid(ticket: t) where t.price > 0 => Flow.Pending assign { price = t.price } / log(t.price)
       | _ => Accepted
     }
@@ -461,7 +461,8 @@ async function checkNameHighlighting(types, desk) {
   const call = expectScope(uses, "Paid", "entity.name.function", 2)
   expectScope(uses, "price", "variable.object.property", 2)
   expectScope(uses, "price", "variable.other.constant.ts", 4)
-  expectScope(uses, "event", "keyword.control", 3)
+  expectScope(uses, "event", "keyword.control", 6)
+  expectScope(uses, "SUBMIT", "variable.other.event", 5)
   for (const theme of ["2026-dark", "2026-light", "dark_plus", "light_plus"]) {
     for (const token of [alias, adt, member, field, machine, call, constant]) {
       assert.ok(token.r[theme] && !token.r[theme].startsWith("default:"), theme + " " + token.c)
@@ -500,6 +501,10 @@ async function checkSymbols() {
   await checkSemanticTokens(desk, [
     ["machine ^Desk", "class", "declaration"],
     ["SUBMIT(^ticket:", "parameter", "declaration"],
+    ["ruleset pick(^event:", "keyword"],
+    ["ruleset pick(event: ^SUBMIT)", "event"],
+    ["backup(event: ^SUBMIT)", "event"],
+    ["match pick(^event)", "keyword"],
     ["^event.ticket.price", "keyword"],
     ["event.^ticket.price", "property", "readonly"],
     ["event.ticket.^price", "property", "readonly"],
@@ -513,6 +518,14 @@ async function checkSymbols() {
     ["where ^t.price", "variable", "readonly"],
     ["where t.^price", "property", "readonly"],
   ])
+  await checkSymbol(
+    "APPLY",
+    at(desk, "events { ^SUBMIT"),
+    at(desk, "pick(event: ^SUBMIT"),
+    at(desk, "backup(event: ^SUBMIT"),
+    at(desk, "on ^SUBMIT -> match"),
+    at(desk, "on ^SUBMIT -> Done"),
+  )
   const ticket = at(types, "type ^Ticket")
   const eventType = at(desk, "SUBMIT(ticket: ^Ticket")
   await checkSymbol(
