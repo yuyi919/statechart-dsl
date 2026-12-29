@@ -167,10 +167,12 @@ export async function checkLsp(cwd, bin, consumer, order, legacyOrder) {
     const score = { textDocument: { uri }, position: positionOf(consumer, "Score") }
     let step = 0
     let ready = false
+    const onOpen = new Set([7, 8])
     for await (const response of frames(server.stdout)) {
       if (response.id === 1) {
         assert.ok(response.result.capabilities.textDocumentSync)
         assert.ok(response.result.capabilities.codeActionProvider)
+        assert.ok(response.result.capabilities.documentFormattingProvider)
         ready = true
         send(message("initialized", {}))
         send(
@@ -324,7 +326,36 @@ export async function checkLsp(cwd, bin, consumer, order, legacyOrder) {
             "allowed",
           )
         }
-        send(message("shutdown", null, 2))
+        // A client may format immediately on open, before sibling discovery
+        // or the first publishDiagnostics. Exercise the installed LSP over stdio.
+        const fresh = pathToFileURL(join(cwd, "format.sc")).href
+        send(
+          message("textDocument/didOpen", {
+            textDocument: { uri: fresh, languageId: "statechart", version: 1, text: routing },
+          }),
+        )
+        send(
+          message(
+            "textDocument/formatting",
+            { textDocument: { uri: fresh }, options: { insertSpaces: true, tabSize: 2 } },
+            7,
+          ),
+        )
+        send(message("textDocument/documentSymbol", { textDocument: { uri: fresh } }, 8))
+      } else if (onOpen.delete(response.id)) {
+        assert.equal(response.error, undefined)
+        if (response.id === 8) assert.equal(response.result[0].name, "Route")
+        else
+          assert.ok(
+            response.result.some(
+              ({ newText, range }) =>
+                newText === "\n    " &&
+                range.end.line === 2 &&
+                range.end.character === routing.split("\n")[2].indexOf("locked"),
+            ),
+            "split adjacent guards in the unsaved model",
+          )
+        if (!onOpen.size) send(message("shutdown", null, 2))
       } else if (response.id === 3) {
         const edits = response.result.map((action) => action.edit.changes[uri][0])
         assert.deepEqual(edits.map((edit) => edit.newText).sort(), ["Timeout()", "_"])

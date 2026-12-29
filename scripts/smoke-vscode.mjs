@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process"
 import {
   appendFileSync,
   cpSync,
+  globSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -111,6 +112,13 @@ try {
     }),
   )
   cpSync("scripts/vscode-host.cjs", runner)
+  // Keep directory modules intact and never open the repository's originals for editing.
+  const samples = globSync([
+    "examples/models/**/*.sc",
+    "scripts/effect-pkg/**/*.sc",
+    "skills/stateclause/examples/**/*.sc",
+  ])
+  for (const sample of samples) cpSync(sample, join(stage, "format", sample))
   cpSync("examples/models/checkout", join(stage, "checkout"), { recursive: true })
   mkdirSync(join(stage, "独立 目录"))
   writeFileSync(

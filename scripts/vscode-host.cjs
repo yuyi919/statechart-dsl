@@ -211,6 +211,7 @@ machine Probe {
   assert.ok(await editor.edit((edit) => edit.replace(guardError.range, "ctx.xx")))
   await until(() => !errors(uri).length, "corrected guard default")
   assert.equal(doc.getText(), source.replace("failure", "fails"))
+  report.formatting = await checkFormatting(editor)
   assert.equal(fs.readFileSync(uri.fsPath, "utf8"), saved)
   assert.ok(await doc.save())
   const pos = doc.positionAt(doc.getText().indexOf("on GO") + 3)
@@ -337,6 +338,7 @@ machine Probe {
     }
     report.server = server()[0]
   }
+  if (dev) report.formattedModels = await checkModelFormatting()
   if (!dev && !reloaded) {
     fs.writeFileSync(marker, JSON.stringify(report))
     await command("workbench.action.reloadWindow")
@@ -345,6 +347,67 @@ machine Probe {
   }
   if (reloaded) report.beforeReload = JSON.parse(fs.readFileSync(marker, "utf8"))
   fs.writeFileSync(process.env.SC_REPORT, JSON.stringify({ ...report, passed: true }))
+}
+
+async function format(doc) {
+  return (
+    (await command("vscode.executeFormatDocumentProvider", doc.uri, {
+      tabSize: 2,
+      insertSpaces: true,
+    })) ?? []
+  )
+}
+
+async function checkFormatting(editor) {
+  const doc = editor.document
+  const original = doc.getText()
+  const replace = (value) =>
+    editor.edit((edit) =>
+      edit.replace(
+        new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length)),
+        value,
+      ),
+    )
+  const comment = "/* 📦\n  * keep */"
+  assert.ok(await replace(original.replace("GO UPDATE", "GO // wait\n" + comment + "\nUPDATE")))
+  const edits = await format(doc)
+  assert.ok(edits.length > 0 && doc.isDirty)
+  const changes = new vscode.WorkspaceEdit()
+  changes.set(doc.uri, edits)
+  assert.ok(await workspace.applyEdit(changes))
+  assert.ok(doc.isDirty)
+  assert.ok(doc.getText().includes("    GO // wait\n    " + comment + "\n    UPDATE(n: number)"))
+  assert.ok(doc.getText().includes("    Some(_)\n    | None"))
+  assert.deepEqual(await format(doc), [])
+  await checkDefinition(at(doc, "if ^event.n"), at(doc, "Some(^event) if"))
+  assert.ok(await replace(original.slice(0, -1)))
+  await until(() => errors(doc.uri).length, "incomplete document")
+  assert.deepEqual(await format(doc), [])
+  assert.ok(await replace(original))
+  await until(() => !errors(doc.uri).length, "restore after formatting")
+  return edits.length
+}
+
+async function checkModelFormatting() {
+  const cwd = file("format").fsPath
+  const files = fs.globSync("**/*.sc", { cwd })
+  assert.ok(files.length >= 47)
+  const changes = new vscode.WorkspaceEdit()
+  const docs = []
+  for (const name of files) {
+    const doc = await workspace.openTextDocument(file("format", name))
+    assert.equal(doc.languageId, "statechart")
+    const edits = await format(doc)
+    for (const edit of edits) assert.match(doc.getText(edit.range) + edit.newText, /^\s*$/, name)
+    if (edits.length) changes.set(doc.uri, edits)
+    docs.push(doc)
+  }
+  if (changes.size) assert.ok(await workspace.applyEdit(changes))
+  for (const doc of docs) {
+    assert.deepEqual(await format(doc), [], doc.fileName)
+    assert.deepEqual(errors(doc.uri), [], doc.fileName)
+  }
+  return { total: docs.length, changed: changes.size }
 }
 
 // Mark the exact identifier, including individual segments of qualified names.
