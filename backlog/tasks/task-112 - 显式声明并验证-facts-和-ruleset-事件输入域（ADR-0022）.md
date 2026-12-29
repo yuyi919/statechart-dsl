@@ -5,7 +5,7 @@ status: Done
 assignee:
   - '@codex'
 created_date: '2026-12-28T07:48:47Z'
-updated_date: '2026-12-29T04:55:23Z'
+updated_date: '2026-12-29T06:29:07Z'
 labels:
   - dsl
   - language
@@ -59,6 +59,8 @@ ordinal: 114000
 pnpm run build:packages、pnpm run verify（124 文件 1363 项、34/34 任务）、node scripts/check-generated.mjs、pnpm run check:pack 通过。隔离包 265254 字节 / 165 文件，无 workspace 或 catalog 协议，CLI、别名、Node、浏览器、LSP、MCP 正常。pnpm run vsix:dev 在 VS Code 1.151.1 开发态、安装态和重载后验证事件域高亮、导航、引用与安全重命名。pnpm exec vp check 复验通过。
 
 交付复验（e53a680）。修复独立 generate 文件经 export * 汇总时的 TS2308，单机以 rulesX.RuleInputError 识别输入错误，整包共享导出。node scripts/smoke-emit-pkg.mjs 严格编译汇总的 11 份机器并对比已安装包的 Actor 路径与规则轨迹，node scripts/smoke-effect-pkg.mjs 的隔离双宿主均通过。pnpm run example:bundles 改用真实上下文调用 Lookup，对比 27416db 的 option、result、lookup、lookup-effect 四个产物逐字节一致，完整 rules-lookup 的 gzip 从 520 到 1318 字节。Chromium 156 只允许同源脚本，#emotion 跳过 COOL_DOWN 专属除零事实、回滚、公共除零清空轨迹及 trust=20 重试得到 4。最终 pnpm run verify 124 文件 1364 项，node scripts/check-generated.mjs 与 pnpm run check:pack 通过，最终归档 265371 字节 / 165 文件。
+
+合并前复核（P2）。回归先复现不可达 choice 的 unreachable-state 与 rule-event-domain 双诊断。调用形状检查后只跳过无入边 choice 的域比较，保留 covers 原义。初始进入、业务事件混合 after 进入仍报域错误，漏写 (event) 仍报实参错误。event-domain、choice-triggers、optional-projection、guard-editor 共 43 项通过。
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary

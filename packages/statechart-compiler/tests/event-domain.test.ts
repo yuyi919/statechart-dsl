@@ -137,3 +137,24 @@ test("closed event records diagnose unknown nested keys once in facts, condition
   )
   expect(open.diagnostics).toEqual([])
 })
+
+test("an unreachable choice has no incoming trigger, unlike initial and timed entries", async () => {
+  const body = `ruleset r(event: A) -> boolean { _ => true }
+    initial Wait
+    state Wait { on A -> End }
+    choice Unreached { match r(event) { _ => End } }
+    final End`
+  const { diagnostics } = await validateStatechartSource(model(body))
+  expect(diagnostics).toEqual([
+    expect.objectContaining({ code: "unreachable-state", severity: "warning" }),
+  ])
+  expect(await errors(body.replace("match r(event)", "match r"))).toMatchObject([
+    { code: "rule-event-argument" },
+  ])
+  for (const reachable of [
+    body.replace("initial Wait", "initial Unreached"),
+    body.replace("on A -> End", "on A -> Unreached after 1ms -> Unreached"),
+  ]) {
+    expect(await errors(reachable)).toMatchObject([{ code: "rule-event-domain" }])
+  }
+})

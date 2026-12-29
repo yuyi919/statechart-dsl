@@ -92,6 +92,9 @@ export function checkEventDomains(
         "rule-event-argument",
         arg,
       )
+    // An unreachable choice has no trigger to check. Lifecycle entries have
+    // a trigger but supply no business event.
+    if (isChoiceState(node) && !facts.triggers.get(node)?.size) return
     const actual = incoming(node)
     if (domain && !covers(domain, actual)) {
       const outside = actual?.filter((tag) => !domain.includes(tag)).join(" | ")
