@@ -16,7 +16,7 @@ import {
   type LangiumServices,
   type CompletionValueItem,
 } from "langium/lsp"
-import type { Position } from "vscode-languageserver"
+import { InsertTextFormat, type Position } from "vscode-languageserver"
 import {
   EventTransition,
   EventDomain,
@@ -39,6 +39,7 @@ import { collectPatternBindings, isConditionDeclaration } from "./module-symbols
 import { covers, domainNames } from "./event-domains.js"
 import { eventReferences } from "./event-references.js"
 import { isEligibleRulesetGuard } from "./ruleset-guard.js"
+import { ensureRuleResults } from "./machine-values.js"
 
 export class StatechartCompletionProvider extends DefaultCompletionProvider {
   override readonly completionOptions = { triggerCharacters: ["."] }
@@ -107,10 +108,11 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
     ) {
       const machine = AstUtils.getContainerOfType(context.node, isMachine)
       const current = AstUtils.getContainerOfType(context.node, isConditionDeclaration)
+      const table = AstUtils.getContainerOfType(context.node, isRulesetDecl)
       const guard = isGuardDecl(current)
       const locals = new Set<string>()
-      if (current) {
-        for (let n = context.node; n && n !== current; n = n.$container) {
+      if (current || table?.parameter) {
+        for (let n = context.node; n && n !== current && n !== table; n = n.$container) {
           if (!isRuleCompareOrMatch(n)) continue
           // Immediately after "if" the clause itself can still be missing.
           const guardToken =
@@ -120,6 +122,10 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
             collectPatternBindings(n.pattern, locals)
         }
         for (const label of locals) accept(context, { label, detail: "Pattern binding" })
+      }
+      if (table?.parameter?.name && !locals.has(table.parameter.name)) {
+        locals.add(table.parameter.name)
+        accept(context, { label: table.parameter.name, detail: "Ruleset parameter" })
       }
       for (const param of current?.params ?? [])
         if (param.name && !locals.has(param.name)) {
@@ -151,11 +157,25 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
     if (
       (isRulesetGuard(info.container) || isMatchTransitionBody(info.container)) &&
       isRulesetDecl(candidate.node) &&
-      candidate.node.domain &&
       !info.container.args?.length &&
       !context.textDocument.getText().slice(context.tokenEndOffset).trimStart().startsWith("(")
-    )
-      return { ...item, insertText: candidate.name + "(event)" }
+    ) {
+      const { parameter, domain } = candidate.node
+      if (parameter) {
+        const detail = parameter.$cstNode?.text
+        const prefix = domain ? "event, " : ""
+        const hint = candidate.name + "(" + prefix + detail + ")"
+        if (!this.clientCapabilities?.completionItem?.snippetSupport)
+          return { ...item, detail: hint }
+        return {
+          ...item,
+          detail: hint,
+          insertTextFormat: InsertTextFormat.Snippet,
+          insertText: candidate.name + "(" + prefix + "${1:" + parameter.name + "})",
+        }
+      }
+      if (domain) return { ...item, insertText: candidate.name + "(event)" }
+    }
     return item
   }
 
@@ -171,6 +191,8 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
     }
     const guard = isRulesetGuard(info.container)
     if (!guard && !isMatchTransitionBody(info.container)) return candidates
+    const machine = AstUtils.getContainerOfType(info.container, isMachine)
+    if (guard && machine) ensureRuleResults(machine)
     const edge = AstUtils.getContainerOfType(info.container, isEventTransition)
     const domain = edge && eventReferences(edge).map((r) => r.$refText)
     return candidates.filter(
@@ -199,6 +221,8 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
         [
           "Identifier",
           "ActionName",
+          "OrdinaryName",
+          "RuleParameterName",
           "PathSegment",
           "RuleStrategy",
           "ExplicitResultStrategy",

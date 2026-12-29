@@ -203,7 +203,8 @@ function guardExpression(
       return value(guard, guard, machine, bindings)
     case "ruleset": {
       const usesEvent = machine.rulesets.find((r) => r.name === guard.name)?.eventDomain
-      const result = `$rules${machine.name}.run_${guard.name}({context,event: ${usesEvent ? "event" : "undefined"}}).value`
+      const argument = guard.argument ? ", " + value(guard.argument, guard, machine, bindings) : ""
+      const result = `$rules${machine.name}.run_${guard.name}({context,event: ${usesEvent ? "event" : "undefined"}}${argument}).value`
       return `$boolean(${result}, "ruleset '${guard.name}'")`
     }
     case "group":

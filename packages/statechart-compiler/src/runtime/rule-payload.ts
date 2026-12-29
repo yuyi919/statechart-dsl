@@ -22,14 +22,14 @@ export function $unchanged(value: unknown) {
 
 // Only inspect declared keys. Union alternatives reuse the same reads, including
 // reads made by a rejected alternative. No traversal below unknown or any.
-export function $readEvent(
-  event: object,
-  tag: string,
+export function $payloadReader(
   shapes: globalThis.Record<string, $InputShape>,
-  rule: string | null,
-  expected: readonly string[],
+  event: object | undefined,
+  tag: string | null,
 ) {
   const cache = new globalThis.WeakMap<object, globalThis.Map<string, unknown>>()
+  // The discriminator was already read by $dispatch. An argument might alias this event.
+  if (event && tag) cache.set(event, new globalThis.Map([["type", tag]]))
   const active = new globalThis.Map<string, globalThis.Map<object, object>>()
   function read(obj: object, key: string): unknown {
     let fields = cache.get(obj)
@@ -249,16 +249,32 @@ export function $readEvent(
     }
     return fail(path)
   }
-  const payload = copy(shapes["event." + tag]!, event, "event")
-  if (payload === invalid)
-    throw new $RuleInputError(
-      rule,
-      expected,
-      tag,
-      failure,
-      "Invalid or missing required value for " + tag,
-    )
-  const value = { type: tag, ...(payload as object) }
-  origins.set(value, event)
-  return { event: value, original }
+  function capture(
+    key: string,
+    raw: unknown,
+    path: string,
+    rule: string | null,
+    expected: readonly string[],
+  ) {
+    best = 0
+    failure = path
+    const result = copy(shapes[key]!, raw, path)
+    if (result === invalid)
+      throw new $RuleInputError(
+        rule,
+        expected,
+        tag,
+        failure,
+        "Invalid or missing required value for " + (path === "event" ? tag : path),
+      )
+    return result
+  }
+  function readEvent(rule: string | null, expected: readonly string[]) {
+    if (!event || !tag) return
+    const payload = capture("event." + tag, event, "event", rule, expected)
+    const value = { type: tag, ...(payload as object) }
+    origins.set(value, event)
+    return value
+  }
+  return { readEvent, original, read, capture }
 }

@@ -9,7 +9,18 @@ type Field = Extract<Guard, { kind: "object" }>["fields"][number]
 
 // These scalar shapes require no structural or nominal checks. Keep the
 // selection shared with the emitter so both paths use the very same reader.
-export function scalarShapes(events: SignatureIR[]) {
+export function scalarShapes(events: SignatureIR[], parameters: RuleInput[]) {
+  const args: [string, string][] = []
+  for (const { name, type } of parameters) {
+    // A parameter that can alias an object must share the structural reader.
+    if (
+      type.kind !== "named" ||
+      type.args.length ||
+      !["boolean", "string", "number"].includes(type.name)
+    )
+      return
+    args.push(["arg." + name, type.name])
+  }
   const result: [string, [string, string][]][] = []
   for (const e of events) {
     const fields: [string, string][] = []
@@ -24,20 +35,23 @@ export function scalarShapes(events: SignatureIR[]) {
     }
     result.push([e.name, fields])
   }
-  return Object.fromEntries(result)
+  return { events: Object.fromEntries(result), args: Object.fromEntries(args) }
 }
 
-export function eventShapes(
+type RuleInput = { name: string; type: TypeIR }
+
+export function inputShapes(
   shared: TypeDeclIR[],
-  machine: { name: string; types: TypeDeclIR[]; events: SignatureIR[] },
+  machine: { name: string; types: TypeDeclIR[]; events: SignatureIR[]; parameters: RuleInput[] },
 ) {
-  return Object.fromEntries(errorGuards(shared, [machine], machine.events))
+  return Object.fromEntries(errorGuards(shared, [machine], machine.events, machine.parameters))
 }
 
 export function errorGuards(
   shared: TypeDeclIR[],
   machines: { name: string; types: TypeDeclIR[] }[] = [],
   events?: SignatureIR[],
+  parameters: RuleInput[] = [],
 ) {
   const names = new Map<TypeDeclIR, string>()
   const byName = new Map<string, TypeDeclIR>()
@@ -60,6 +74,7 @@ export function errorGuards(
     scope = machines[0]!.types
     for (const e of events)
       guards.set("event." + e.name, { kind: "object", fields: e.params.map(field) })
+    for (const { name, type } of parameters) guards.set("arg." + name, compile(type))
   }
   for (const decl of pending) {
     scope = scopes.get(decl)!

@@ -16,6 +16,10 @@ export interface LiveDiagnostic {
 export interface LiveEvalInput {
   readonly context: Record<string, unknown>
   readonly event?: Record<string, unknown>
+  /** Single-table input. The key is independent of the parameter's local name. */
+  readonly arg?: unknown
+  /** Batch inputs keyed by ruleset name. Skipped domains never read their values. */
+  readonly args?: Readonly<Record<string, unknown>>
 }
 
 export interface LiveRuleArmTrace {

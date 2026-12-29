@@ -1,4 +1,4 @@
-import { eventContract } from "./event-domains.js"
+import { businessArgument, businessTags, eventContract } from "./event-domains.js"
 import { AstUtils, type AstNode, type ValidationAcceptor } from "langium"
 import { isNumericExpression, NumericChecks } from "./numeric-validation.js"
 import { protectedRuleKeys } from "./rule-values.js"
@@ -8,20 +8,23 @@ import { builtinVariant } from "./builtin-adt.js"
 import { resolveConstructor } from "./constructors.js"
 import {
   isAfterTransition,
-  isChoiceArm,
+  isCallOrPathValue,
+  isChoiceState,
   isContextSection,
   isDirectTransitionBody,
+  isEventTransition,
   isFactDecl,
   isGroup,
   isInputSection,
   isInvokeBranch,
   isLiteralValue,
-  isMatchArm,
+  isMatchTransitionBody,
   isNullValue,
   isGuardDecl,
   isPureGuardCall,
   type PureGuardCall,
   isRuleArm,
+  isRulesetGuard,
   isRuleBinaryExpr,
   isRuleCompareOrMatch,
   isRuleUnaryNot,
@@ -29,13 +32,14 @@ import {
   type CallOrPathValue,
   type Machine,
   type RuleExpr,
+  type RulesetDecl,
   type TypeExpr,
   type ValueExpr,
 } from "./generated/ast.js"
 import type { FactTypes } from "./fact-types.js"
 import {
   collectPatternBindings,
-  conditionParameter,
+  lexicalParameter,
   isConditionDeclaration,
   resolvePatternBinding,
   resolveCall,
@@ -91,8 +95,9 @@ export function isRoutingValue(node: CallOrPathValue, strictTransitions: boolean
   return AstUtils.hasContainerOfType(
     node,
     (n) =>
-      isMatchArm(n) ||
-      isChoiceArm(n) ||
+      isMatchTransitionBody(n) ||
+      isChoiceState(n) ||
+      isRulesetGuard(n) ||
       (isInvokeBranch(n) && (!!n.selector || strictTransitions)) ||
       (isDirectTransitionBody(n) &&
         (strictTransitions || n.$container.additionalEvents.length > 0)) ||
@@ -209,7 +214,7 @@ export function createValueChecks(
         path.length > 1 && (required || (isRuleCompareOrMatch(parent) && parent.isMatch))
       const projected =
         (root === "facts" || root === "event") &&
-        !conditionParameter(node, root) &&
+        !lexicalParameter(node, root) &&
         !rulePath &&
         path.length &&
         !resolvePatternBinding(node, root)
@@ -392,6 +397,44 @@ export function createValueChecks(
     }
   }
 
+  function checkRuleArgument(rule: RulesetDecl | undefined, args: ValueExpr[], scope: Scope) {
+    const arg = businessArgument(rule, args)
+    if (!rule?.parameter || !arg) return
+    for (const node of AstUtils.streamAst(arg)) {
+      if (!isCallOrPathValue(node) || node.isCall) continue
+      if (
+        (node.path === "event.type" || node.path?.startsWith("event.type.")) &&
+        !AstUtils.hasContainerOfType(node, isEventTransition)
+      ) {
+        const choice = AstUtils.getContainerOfType(node, isChoiceState)
+        if (!choice || !businessTags(facts.triggers.get(choice))) {
+          accept(
+            "error",
+            "Only business events have a portable 'event.type'. Pass a value such as 'event.output' on invocation completion.",
+            {
+              node,
+              property: "path",
+              code: "rule-argument-scope",
+            },
+          )
+          return
+        }
+      }
+      const event = node.path === "event"
+      if (!event && node.path?.split(".")[0] !== "facts") continue
+      accept(
+        "error",
+        event
+          ? "Pass a field as the business argument. The whole event belongs only in the 'event:' slot."
+          : "Rule arguments run before facts. Pass the source value instead of reading 'facts'.",
+        { node, property: "path", code: "rule-argument-scope" },
+      )
+      return
+    }
+    const actual = check(arg, undefined, scope)
+    if (actual) checkAssignment(arg, actual, rule.parameter.type, "rule-argument-type")
+  }
+
   return {
     machine,
     context,
@@ -401,6 +444,7 @@ export function createValueChecks(
     check,
     infer,
     checkAssignment,
+    checkRuleArgument,
     checkCall,
     numbers,
     runtime,

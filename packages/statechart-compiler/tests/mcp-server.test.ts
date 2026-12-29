@@ -39,6 +39,20 @@ machine Gate {
 describe("StatechartMcpServer (JSON-RPC 2.0 MCP protocol)", () => {
   const server = new StatechartMcpServer()
 
+  test("forwards single and keyed batch arguments, including a falsy value", async () => {
+    const source = "machine M { ruleset yes(value:boolean) { _ => value } }"
+    for (const request of [
+      { ruleset: "yes", input: { arg: false } },
+      { input: { args: { yes: false } } },
+    ]) {
+      const reply = await server.callTool("eval_sc_ruleset", { source, ...request })
+      expect(JSON.parse(reply.content[0]!.text)).toMatchObject({
+        ok: true,
+        results: { yes: { value: false } },
+      })
+    }
+  })
+
   test("handles initialize, notifications/initialized, ping, and tools/list", async () => {
     const init = await server.handleMessage({
       jsonrpc: "2.0",

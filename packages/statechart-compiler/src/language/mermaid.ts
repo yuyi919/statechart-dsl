@@ -89,7 +89,7 @@ export function compileMachineToMermaid(machine: Machine): string {
     if (isChoiceState(state)) {
       lines.push(`${indent}state ${from} <<choice>>`)
       for (const arm of state.arms) {
-        const label = `choice ${from} [${state.selector}${state.args.length ? "(event)" : ""} => ${armLabel(arm)}]`
+        const label = `choice ${from} [${state.selector}${ruleArguments(state.args)} => ${armLabel(arm)}]`
         emitEdge(arm, label)
       }
       return
@@ -128,7 +128,7 @@ export function compileMachineToMermaid(machine: Machine): string {
               for (const arm of tr.body.arms) {
                 emitEdge(
                   arm,
-                  `${evName} [${rsName}${tr.body.args.length ? "(event)" : ""} => ${armLabel(arm)}]`,
+                  `${evName} [${rsName}${ruleArguments(tr.body.args)} => ${armLabel(arm)}]`,
                 )
               }
             }
@@ -200,7 +200,7 @@ function guardLabel(guard: Guard, nested = false): string {
         (nested && guard.args.length ? `(${guard.args.map(valueLabel).join(", ")})` : "")
       )
     case "RulesetGuard":
-      return `ruleset ${guard.ruleset.$refText}${guard.args.length ? "(event)" : ""}`
+      return `ruleset ${guard.ruleset.$refText}${ruleArguments(guard.args)}`
     case "GuardUnaryNot":
       return (guard.op === "!" ? "!" : "not ") + guardLabel(guard.operand, true)
     case "GuardGroup":
@@ -225,6 +225,10 @@ function edgeLabel(edge: Edge): string {
   const patch = assignments.length ? ` / assign ${assignments.map((a) => a.name).join(", ")}` : ""
   const effects = actions.length ? ` / ${actionLabel(actions)}` : ""
   return inputLabel(targetArgs, " / ") + reenter + patch + effects
+}
+
+function ruleArguments(args: ValueExpr[]) {
+  return args.length ? "(" + args.map(valueLabel).join(", ") + ")" : ""
 }
 
 function valueLabel(output: ValueExpr): string {

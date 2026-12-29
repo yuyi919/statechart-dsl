@@ -5,6 +5,32 @@ import { createStatechartServices, type Model } from "../src/index.js"
 
 const { Statechart } = createStatechartServices(EmptyFileSystem)
 const parse = parseHelper<Model>(Statechart)
+
+test("business parameters complete in rules but uncomputed facts are not arguments", async () => {
+  expect(
+    await complete("ruleset r(opts: { limit: number, name: string }) { _ => opts.^ }"),
+  ).toEqual(["limit", "name"])
+  expect(await complete("ruleset r(opts: string) { _ => op^ }")).toContain("opts")
+  expect(
+    await complete(
+      "ruleset r(n:number) { _ => n } state A { on GO -> match r(facts.^) { _ => A } }",
+    ),
+  ).toEqual([])
+  expect(
+    await complete(
+      "ruleset r(n:number) { _ => n } initial A state A { on GO | NEXT -> C } choice C { match r(event.^) { _ => A } }",
+    ),
+  ).toEqual(["id", "type"])
+  const guard = "[ruleset eligible(event.^)] -> End"
+  for (const [body, fields] of [
+    [`after 1s ${guard}`, []],
+    [`invoke load { onDone ${guard} }`, ["output"]],
+    [`invoke load { onError ${guard} }`, ["error"]],
+  ] as const)
+    expect(
+      await complete(`ruleset eligible(n:unknown) { _ => true } state A { ${body} } final End`),
+    ).toEqual(fields)
+})
 let moduleId = 0
 
 async function complete(

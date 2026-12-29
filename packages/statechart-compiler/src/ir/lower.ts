@@ -4,7 +4,8 @@ import { groupValue, normalizeNumber, unwrapRule } from "../language/numeric.js"
 import { bindingName } from "../language/constructors.js"
 import { AstUtils, type AstNode } from "langium"
 import * as AST from "../language/generated/ast.js"
-import { domainNames } from "../language/event-domains.js"
+import { businessArgument, domainNames } from "../language/event-domains.js"
+import { ensureRuleResults } from "../language/machine-values.js"
 import { choiceTriggers } from "../language/choice.js"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
 import {
@@ -63,6 +64,7 @@ export function compileModuleIR(model: AST.Model): ModuleIR {
 // A single-file output has one public namespace, including its local ADTs.
 // Do not lower unrelated sibling machines when compiling one selected file.
 export function compileMachineIR(machine: AST.Machine, model?: AST.Model): ModuleIR {
+  ensureRuleResults(machine)
   const { services } = getModuleSymbols(model ?? machine.$container)
   const declarations = machineTypes(machine, model)
   const builtins = usedBuiltins(declarations, [machine])
@@ -124,7 +126,7 @@ export function declaration(node: AST.TopLevelDecl): TypeDeclIR {
   }
 }
 
-function typeIR(node: AST.TypeExpr): TypeIR {
+export function typeIR(node: AST.TypeExpr): TypeIR {
   const members = node.members.map((member) => {
     let type = primary(member.base)
     for (const _ of member.arrayDims) type = { kind: "array", element: type }
@@ -296,6 +298,7 @@ function machineIR(node: AST.Machine, types = node.typeDecls.map(declaration)): 
     })),
     rulesets: node.rulesets.map((rs) => ({
       ...(rs.domain && { eventDomain: domainNames(rs.domain)! }),
+      ...(rs.parameter && { parameter: param(rs.parameter) }),
       ...named(rs),
       strategy: rs.strategy ?? "first",
       returnType: typeIR(rulesetReturnType(rs)),
@@ -373,10 +376,20 @@ function call(node: AST.ActionCall): CallIR {
   }
 }
 
+function ruleArgument(rule: AST.RulesetDecl | undefined, args: AST.ValueExpr[]) {
+  const arg = businessArgument(rule, args)
+  return arg ? { argument: value(arg) } : {}
+}
+
 function guard(node: AST.Guard): GuardIR {
   switch (node.$type) {
     case "RulesetGuard":
-      return { kind: "ruleset", name: node.ruleset.$refText, source: source(node) }
+      return {
+        kind: "ruleset",
+        name: node.ruleset.$refText,
+        source: source(node),
+        ...ruleArgument(node.ruleset.ref, node.args),
+      }
     case "PureGuardCall": {
       const target = resolveCall(node)
       const args = node.args.map(value)
@@ -494,6 +507,7 @@ function states(machine: AST.Machine): StateIR[] {
             kind: "match",
             event,
             ruleset: body.ruleset.$refText,
+            ...ruleArgument(body.ruleset.ref, body.args),
             ...(projectsFacts && { factDomain: events }),
             arms: body.arms.map(arm),
           },
@@ -552,6 +566,10 @@ function states(machine: AST.Machine): StateIR[] {
           kind: "choice",
           choice: {
             selector: node.selector,
+            ...ruleArgument(
+              machine.rulesets.find((r) => r.name === node.selector),
+              node.args,
+            ),
             arms: node.arms.map(arm),
             ...projectedTriggers(node),
           },

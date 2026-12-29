@@ -1,0 +1,217 @@
+import assert from "node:assert/strict"
+import { createActor, toPromise } from "xstate"
+import { Effect } from "effect"
+import { createEffectActor, join, send } from "@xstate/effect"
+import * as pure from "./src/index.js"
+import * as effects from "./src/effect.js"
+import * as standalone from "./src/rules.js"
+
+const context = { divisor: 1 }
+const p = { min: 5, labels: ["A"], label: "tag" }
+const event = { type: "PAY" as const, policy: p }
+const args = { always: 0, matches: p, tags: p, hidden: p, optional: null }
+const batch = standalone.rulesPrices.evaluateAll({ context, event, args })
+for (const api of [pure, effects, standalone]) {
+  const scalar = api.rulesMinimal
+  assert.equal(scalar.evalRule_fee({ context: {}, arg: -0 }), 0)
+  for (const fee of [Infinity, NaN, "1"] as const) {
+    // @ts-expect-error the untrusted value may be a string
+    const invalid = scalar.evaluateAll({ context: {}, args: { fee } })
+    assert(!invalid.ok)
+    assert.equal(invalid.inputError?.path, "args.fee")
+  }
+  let n = 0
+  const a = {
+    type: "A" as const,
+    get n() {
+      return ++n
+    },
+  }
+  const same = api.rulesFlat.evaluateAll({ context: {}, event: a, args: a })
+  assert(same.ok)
+  assert.equal(same.results.n?.value, 2)
+  assert.equal(n, 1)
+  const skipped = api.rulesFlat.evaluateAll({
+    context: {},
+    event: { type: "B" },
+    get args(): never {
+      throw Error("skipped")
+    },
+  })
+  assert(skipped.ok)
+  assert.deepEqual(skipped.results, {})
+  const rules = api.rulesPrices
+  const all = rules.evaluateAll({ context, event, args })
+  assert.deepEqual(all, batch)
+  assert(all.ok)
+  const receipt: number = rules.evalRule_matches({ context, event, arg: p })
+  const matrix: string[][] = rules.evalRule_tags({ context, event, arg: p })
+  assert.equal(receipt, 5)
+  assert.deepEqual(matrix, [["A"], ["A"]])
+  assert.equal(rules.evalRule_optional({ context, arg: null }), false)
+  assert.deepEqual(rules.evalRule_tagsWithTrace({ context, event, arg: p }), all.results.tags)
+  assert.deepEqual(all.results.hidden.matchedArms[0].bindings, { label: "tag" })
+  assert.deepEqual(all.results.matches!.matchedArms[0].bindings, {})
+  assert.equal(rules.evalRule_matches({ context, event, arg: { ...p } }), -1)
+  const reads: string[] = []
+  const row = {
+    get min() {
+      reads.push("min")
+      return 5
+    },
+    labels: ["A"],
+  }
+  assert(
+    rules.evaluateAll({
+      context,
+      event: { ...event, policy: row },
+      get args() {
+        reads.push("args")
+        return {
+          ...args,
+          get matches() {
+            reads.push("matches")
+            return row
+          },
+          tags: row,
+          hidden: row,
+        }
+      },
+    }).ok,
+  )
+  assert.deepEqual(reads, ["min", "args", "matches"])
+  const omitted = rules.evaluateAll({
+    context,
+    args: {
+      ...args,
+      get tags(): never {
+        throw Error("skipped")
+      },
+    },
+  })
+  assert(omitted.ok)
+  assert.equal(omitted.skipped.tags.reason, "missing-event")
+  const invalid = rules.reportRule_tags({ context, event, arg: { min: 5, labels: [0] } })
+  assert(!invalid.ok)
+  assert.equal(invalid.inputError?.path, "arg.labels[0]")
+  // @ts-expect-error the business argument is mandatory
+  assert.throws(() => rules.evalRule_tags({ context, event }), api.RuleInputError)
+  // @ts-expect-error wrong scalar input
+  assert.throws(() => rules.evalRule_always({ context, arg: "1" }), api.RuleInputError)
+  assert.throws(
+    // @ts-expect-error wrong event domain
+    () => rules.evalRule_tags({ context, event: { type: "SKIP" }, arg: p }),
+    api.RuleInputError,
+  )
+  // @ts-expect-error all unconditional arguments are required
+  const bad = rules.evaluateAll({ context: { divisor: 0 }, args: { optional: null } })
+  assert(!bad.ok)
+  assert.equal(bad.inputError?.path, "args.always")
+  assert.deepEqual(bad.facts, {})
+  assert.deepEqual(bad.results, {})
+  const policy = { enabled: true, limit: 8 }
+  const desk = api.rulesReviewDesk
+  assert.deepEqual(
+    desk.evalRule_reasonsWithTrace({
+      context: { policy },
+      event: { type: "APPLY", total: 8 },
+      arg: policy,
+    }).matchedArms,
+    [],
+  )
+  assert.deepEqual(
+    desk.evalRule_reasons({
+      context: { policy },
+      event: { type: "APPLY", total: 9 },
+      arg: { ...policy, enabled: false },
+    }),
+    ["paused", "over limit"],
+  )
+}
+
+for (const target of ["pure", "effect"]) {
+  for (const n of [1, 2]) {
+    const request = { type: "GO" as const, n }
+    const expected = n === 1 ? "Rejected" : "Accepted"
+    if (target === "pure") {
+      const actor = createActor(pure.implementInvoked({ actors: { load: async () => 3 } })).start()
+      actor.send(request)
+      await toPromise(actor)
+      assert.equal(actor.getSnapshot().value, expected)
+    } else {
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const actor = yield* createEffectActor(
+              effects.implementInvokedEffect({ actors: { load: () => Effect.succeed(3) } }),
+            )
+            yield* send(actor, request)
+            yield* join(actor)
+            assert.equal(actor.getSnapshot().value, expected)
+          }),
+        ),
+      )
+    }
+  }
+  for (const type of ["APPLY", "RETRY"] as const) {
+    for (const [enabled, total, expected] of [
+      [true, 5, "Approved"],
+      [true, 6, "Review"],
+      [false, 1, "Paused"],
+    ] as const) {
+      const input = { policy: { enabled, limit: 5 } }
+      const request = { type, total }
+      if (target === "pure") {
+        const actor = createActor(pure.implementReviewDesk({}), { input }).start()
+        actor.send(request)
+        await toPromise(actor)
+        assert.equal(actor.getSnapshot().value, expected)
+      } else {
+        await Effect.runPromise(
+          Effect.scoped(
+            Effect.gen(function* () {
+              const actor = yield* createEffectActor(effects.implementReviewDeskEffect({}), {
+                input,
+              })
+              yield* send(actor, request)
+              yield* join(actor)
+              assert.equal(actor.getSnapshot().value, expected)
+            }),
+          ),
+        )
+      }
+    }
+  }
+  for (const run of [true, false, "choice"] as const) {
+    const reads: string[] = []
+    const message =
+      run === "choice"
+        ? { type: "TRY" as const, n: 2 }
+        : {
+            type: "CHECK" as const,
+            run,
+            get n() {
+              reads.push("n")
+              return 1
+            },
+          }
+    const expected = run === "choice" ? 6 : run ? 0 : -1
+    if (target === "pure") {
+      const actor = createActor(pure.implementGates({})).start()
+      actor.send(message)
+      assert.equal(await toPromise(actor), expected)
+    } else {
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const actor = yield* createEffectActor(effects.implementGatesEffect({}))
+            yield* send(actor, message)
+            assert.equal(yield* join(actor), expected)
+          }),
+        ),
+      )
+    }
+    assert.deepEqual(reads, run === true ? ["n"] : [])
+  }
+}
+console.log(JSON.stringify(batch))

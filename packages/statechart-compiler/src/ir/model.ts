@@ -124,6 +124,7 @@ export type RuleExprIR =
 
 export interface RulesetIR extends Named {
   eventDomain?: string[]
+  parameter?: ParamIR
   strategy: "first" | "collect" | "sum" | "max" | "count"
   returnType: TypeIR
   arms: (Located & { condition?: RuleExprIR; result: ValueIR })[]
@@ -144,7 +145,7 @@ export type GuardIR =
   | HostGuardIR
   | (Located & PredicateCallIR)
   | (Located & { kind: "literalEq"; field: Extract<ValueIR, { kind: "path" }>; literal: LiteralIR })
-  | (Named & { kind: "ruleset" })
+  | (Named & { kind: "ruleset"; argument?: ValueIR })
 
 export interface EdgeIR extends Located {
   // Canonical machine-relative path, including any enclosing regions.
@@ -168,6 +169,7 @@ export type TransitionIR =
       kind: "match"
       event: string
       ruleset: string
+      argument?: ValueIR
       // Preserve the source consumer domain on each expanded event edge.
       factDomain?: string[]
       arms: MatchArmIR[]
@@ -192,6 +194,7 @@ export interface StateIR extends Named {
   tags?: string[]
   choice?: {
     selector: string
+    argument?: ValueIR
     arms: MatchArmIR[]
     readsFacts?: boolean
     // Business triggers are needed for both selectors and outer fact views.

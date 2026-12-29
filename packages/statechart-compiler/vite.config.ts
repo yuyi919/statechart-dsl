@@ -44,9 +44,8 @@ export default defineConfig({
         // Vitest resolves ?raw natively. Preserve the exact same TypeScript
         // helpers in the installed, dependency-free emitter templates.
         resolveId(source) {
-          const template = /^\.\.\/runtime\/(rule-(?:dispatch|payload|scalar)\.ts)\?raw$/.exec(
-            source,
-          )
+          const template =
+            /^\.\.\/runtime\/(rule-(?:dispatch|payload|scalar|arguments)\.ts)\?raw$/.exec(source)
           if (template) return templates + template[1]
         },
         load(id) {

@@ -3,16 +3,18 @@ import {
   isCallOrPathValue,
   isErrorDecl,
   isEventTransition,
+  isEventsSection,
   isInputSection,
   isNamedTypeRef,
   isOutputSection,
   type Machine,
+  type RulesetDecl,
   type Section,
 } from "./generated/ast.js"
 import { childDiagnostics, resolveChildren } from "./child-invokes.js"
 import { choiceTriggers } from "./choice.js"
 import { StateEntry } from "./state-entry.js"
-import { clearRuleResults } from "./ruleset-result.js"
+import { clearRuleResults, needsRuleInference, rulesetReturnType } from "./ruleset-result.js"
 import { buildTypeRegistry } from "./rule-types.js"
 import { checkEventDomains } from "./event-domains.js"
 import { FactTypes } from "./fact-types.js"
@@ -24,32 +26,44 @@ import { createInitialChecks, checkInputRead } from "./initial-values.js"
 import { createRuleChecks } from "./rule-checks.js"
 import { createTransitionChecks } from "./transition-values.js"
 
-export function checkSignatureSection(section: Section, accept: ValidationAcceptor) {
-  // Only public signatures require the host to know the nominal brand.
-  // Walk declaration identities once per use, including recursive payloads.
-  if (section.$type !== "ContextSection" && section.$type !== "InternalEventsSection") {
-    for (const node of AstUtils.streamAllContents(section)) {
-      if (!isNamedTypeRef(node)) continue
-      const decl = typeDeclaration(node)
-      if (!decl || decl.$container !== section.$container) continue
-      const pending = new Set([decl])
-      for (const type of pending) {
-        if (isErrorDecl(type)) {
-          accept(
-            "error",
-            `Public contract exposes private error '${type.name}'. Move its declaration to the module top level.`,
-            { node, property: "name" },
-          )
-          continue
-        }
-        for (const ref of AstUtils.streamAllContents(type)) {
-          if (!isNamedTypeRef(ref)) continue
-          const dependency = typeDeclaration(ref)
-          if (dependency?.$container === section.$container) pending.add(dependency)
-        }
+// Follow local declaration identities once per use, including aliases and
+// recursive payloads. Synthetic result types have no concrete source span.
+function checkPublicTypes(
+  root: AstNode,
+  machine: Machine,
+  accept: ValidationAcceptor,
+  inferred?: RulesetDecl,
+) {
+  for (const node of AstUtils.streamAllContents(root)) {
+    if (!isNamedTypeRef(node)) continue
+    const decl = typeDeclaration(node)
+    if (!decl || decl.$container !== machine) continue
+    const pending = new Set([decl])
+    for (const type of pending) {
+      if (isErrorDecl(type)) {
+        accept(
+          "error",
+          `Public contract exposes private error '${type.name}'. Move its declaration to the module top level.`,
+          {
+            node: !node.$cstNode && inferred ? inferred : node,
+            property: "name",
+            code: "private-error-exposure",
+          },
+        )
+        continue
+      }
+      for (const ref of AstUtils.streamAllContents(type)) {
+        if (!isNamedTypeRef(ref)) continue
+        const dependency = typeDeclaration(ref)
+        if (dependency?.$container === machine) pending.add(dependency)
       }
     }
   }
+}
+
+export function checkSignatureSection(section: Section, accept: ValidationAcceptor) {
+  if (section.$type !== "ContextSection" && section.$type !== "InternalEventsSection")
+    checkPublicTypes(section, section.$container, accept)
   const sections = section.$container.sections
   if (isOutputSection(section) && sections.find(isOutputSection) !== section)
     accept("error", "Duplicate output declaration.", { node: section })
@@ -83,10 +97,34 @@ function sharedDiagnostics(accept: ValidationAcceptor): ValidationAcceptor {
   }
 }
 
+// A completion can arrive before full validation, with a partial transition
+// after a complete table. Reuse the actual rule checker on the intact prefix.
+export function ensureRuleResults(machine: Machine) {
+  if (!machine.rulesets.some(needsRuleInference)) return
+  const { parserErrors, lexerErrors } = AstUtils.getDocument(machine).parseResult
+  if (lexerErrors.length) return
+  if (parserErrors.length) {
+    const declarations = [
+      ...machine.sections,
+      ...machine.typeDecls,
+      ...machine.predicates,
+      ...machine.factsSections,
+      ...machine.rulesets,
+    ]
+    const end = Math.max(...declarations.map((d) => d.$cstNode?.end ?? Infinity))
+    if (parserErrors.some((e) => !(e.token.startOffset >= end))) return
+  }
+  const decls = machineTypes(machine)
+  const types = new ValueTypes(new Map(decls.map((d) => [d.name, d])))
+  const facts = new FactTypes(machine, types, buildTypeRegistry(machine, decls), new Map())
+  createRuleChecks(createValueChecks(machine, types, facts, () => {})).checkRules()
+}
+
 export function checkMachineValues(machine: Machine, accept: ValidationAcceptor) {
   clearRuleResults(machine.rulesets)
   // Incomplete editor buffers may contain recovery nodes without their value or pattern.
-  if (AstUtils.getDocument(machine).parseResult.parserErrors.length) return
+  if (AstUtils.getDocument(machine).parseResult.parserErrors.length)
+    return ensureRuleResults(machine)
   const analysis = machineAnalysis(machine, accept)
   accept = sharedDiagnostics(accept)
   const children = resolveChildren(machine, accept, analysis.children)
@@ -110,6 +148,14 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
   const initial = createInitialChecks(values, policy, entry)
   const rules = createRuleChecks(values)
   rules.checkRules(analysis)
+  if (machine.typeDecls.some(isErrorDecl)) {
+    for (const rule of machine.rulesets) {
+      if (rule.domain && !rule.domain.events.some((r) => isEventsSection(r.ref?.$container)))
+        continue
+      if (rule.parameter) checkPublicTypes(rule.parameter, machine, accept)
+      checkPublicTypes(rulesetReturnType(rule), machine, accept, rule)
+    }
+  }
   const transitions = createTransitionChecks(values, policy, entry, children, rules.checkWhere)
   transitions.checkChildren()
   initial.checkRootArguments()

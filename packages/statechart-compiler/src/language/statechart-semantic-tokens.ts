@@ -24,7 +24,7 @@ import { builtinVariant } from "./builtin-adt.js"
 import { bindingName } from "./constructors.js"
 import { symbolsFor } from "./editor-symbols.js"
 import { isDataDecl, isVariantDecl, type StatechartAstType } from "./generated/ast.js"
-import { resolvePatternBinding, conditionParameter, resolveCall } from "./module-symbols.js"
+import { resolvePatternBinding, lexicalParameter, resolveCall } from "./module-symbols.js"
 import { segments, tokens } from "./symbol-links.js"
 import { builtinTypeArity } from "./value-types.js"
 
@@ -204,7 +204,7 @@ export class StatechartSemanticTokenProvider extends AbstractSemanticTokenProvid
         if (!first) return
         if (!node.isCall && resolvePatternBinding(node, first.text))
           return this.valuePath(path, accept, true)
-        if (!node.isCall && conditionParameter(node, first.text)) {
+        if (!node.isCall && lexicalParameter(node, first.text)) {
           mark(first, T.parameter)
           for (const field of path.slice(1)) mark(field, T.property, M.readonly)
           return

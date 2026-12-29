@@ -162,10 +162,13 @@ export function isConditionDeclaration(node: AstNode): node is GuardDecl | Predi
   return isPredicateDecl(node) || isGuardDecl(node)
 }
 
-export function conditionParameter(node: AstNode, name: string) {
-  return AstUtils.getContainerOfType(node, isConditionDeclaration)?.params.find(
-    (p) => p.name === name,
+export function lexicalParameter(node: AstNode, name: string) {
+  const owner = AstUtils.getContainerOfType(
+    node,
+    (n) => isConditionDeclaration(n) || isRulesetDecl(n),
   )
+  if (isRulesetDecl(owner)) return owner.parameter?.name === name ? owner.parameter : undefined
+  return owner?.params.find((p) => p.name === name)
 }
 
 export function visibleConstructor(machine: Machine, path: string) {
@@ -206,7 +209,7 @@ export function referencedTypeName(node: AstNode): string | undefined {
     const target = resolveCall(node)
     return target && target.kind !== "constructor" ? undefined : name
   }
-  if (name && conditionParameter(node, name)) return undefined
+  if (name && lexicalParameter(node, name)) return undefined
   if (!name || valueRoots.has(name) || resolvePatternBinding(node, name)) return undefined
   return name
 }

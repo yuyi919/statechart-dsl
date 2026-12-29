@@ -1,10 +1,11 @@
-import { eventShapes, scalarShapes } from "../ir/error-guards.js"
+import { inputShapes, scalarShapes } from "../ir/error-guards.js"
 import type { MachineIR, ModuleIR, TypeDeclIR } from "../ir/model.js"
 import { covers } from "../language/event-domains.js"
 import dispatchSource from "../runtime/rule-dispatch.ts?raw"
 import scalarSource from "../runtime/rule-scalar.ts?raw"
 import payloadSource from "../runtime/rule-payload.ts?raw"
-import { eventUnion } from "./types.js"
+import argumentSource from "../runtime/rule-arguments.ts?raw"
+import { eventUnion, emitType } from "./types.js"
 
 export const hasRules = (m: MachineIR) => !!(m.rulesets.length || m.facts.length)
 // Standalone modules can be combined via export *. Keep the class on rulesX
@@ -21,8 +22,17 @@ function payloadEvents(m: MachineIR) {
   return m.events.filter((e) => declarations.some((d) => d.eventDomain?.includes(e.name)))
 }
 
-export function complexEvents(m: MachineIR) {
-  return !scalarShapes(payloadEvents(m))
+function publicParameters(m: MachineIR) {
+  const tags = new Set(m.events.map((e) => e.name))
+  return m.rulesets.flatMap(({ name, eventDomain, parameter }) =>
+    parameter && (!eventDomain || eventDomain.some((tag) => tags.has(tag)))
+      ? [{ name, type: parameter.type }]
+      : [],
+  )
+}
+
+export function complexInputs(m: MachineIR) {
+  return !scalarShapes(payloadEvents(m), publicParameters(m))
 }
 
 // Use the same source in the zero-eval interpreter and the emitted TS module.
@@ -33,8 +43,9 @@ export function ruleHelpers(ir: ModuleIR) {
     source.replace(/^import [^\n]+\n/gm, "").replace(/^export /gm, "")
   return [
     body(dispatchSource),
-    ir.machines.some(complexEvents) ? body(payloadSource) : "",
-    ir.machines.some((m) => payloadEvents(m).length && !complexEvents(m)) ? body(scalarSource) : "",
+    ir.machines.some(complexInputs) ? body(payloadSource) : "",
+    ir.machines.some((m) => publicParameters(m).length) ? body(argumentSource) : "",
+    ir.machines.some((m) => payloadEvents(m).length && !complexInputs(m)) ? body(scalarSource) : "",
     ir.machines.some((m) => m.facts.length)
       ? `function $pick<T extends object, K extends keyof T>(snapshot:T, keys:readonly K[]):globalThis.Pick<T,K> {
   return globalThis.Object.fromEntries(keys.map(k=>[k,snapshot[k]])) as globalThis.Pick<T,K>
@@ -75,7 +86,12 @@ export function traceFacts(m: MachineIR, domain?: string[], payloadDomain = doma
     : "globalThis.Record<never,never>"
 }
 
-export function selectRule(machine: MachineIR, name: string, branchDomain?: string[]) {
+export function selectRule(
+  machine: MachineIR,
+  name: string,
+  branchDomain?: string[],
+  argument?: string,
+) {
   const scope = machine.rulesets.find((r) => r.name === name)?.eventDomain
   const input = `{ context, event: ${scope || branchDomain ? "event" : "undefined"} }`
   const owner = "$rules" + machine.name
@@ -83,13 +99,16 @@ export function selectRule(machine: MachineIR, name: string, branchDomain?: stri
     branchDomain &&
     machine.facts.some((f) => f.eventDomain && covers(f.eventDomain, branchDomain)) &&
     (!scope || scope.length > branchDomain.length)
-  if (!scope && !extra)
+  if (!scope && !extra && !argument)
     return `const { value: $decision, facts } = ${owner}.public.evalRule_${name}WithTrace({context})`
   if (extra) {
     const keys = JSON.stringify(factKeys(machine, branchDomain))
+    if (argument)
+      return `const $arg = ${argument}
+const { value: $decision, facts } = ${owner}.route(${input}, ${keys} as const, (frame, shared) => ${owner}.run_${name}(frame, $arg, shared))`
     return `const { value: $decision, facts } = ${owner}.route(${input}, ${keys} as const, ${owner}.run_${name})`
   }
-  return `const { value: $decision, facts } = ${owner}.run_${name}(${input})`
+  return `const { value: $decision, facts } = ${owner}.run_${name}(${input}${argument ? ", " + argument : ""})`
 }
 
 export function ruleFrame(m: MachineIR) {
@@ -98,7 +117,7 @@ export function ruleFrame(m: MachineIR) {
   const all = [external && "$PublicEvent", internal, "undefined"].filter(Boolean)
   return `type $PublicEvent = ${external || "never"}
 type $Event = ${all.join(" | ")}
-type $Frame<E extends $Event> = {context: $${m.name}Context, event:E${complexEvents(m) ? ", original?:typeof $unchanged" : ""}}
+type $Frame<E extends $Event> = {context: $${m.name}Context, event:E${complexInputs(m) ? ", original?:typeof $unchanged" : ""}}
 ${m.facts.length ? "type $View<E extends $Event> = globalThis.ReturnType<typeof $snapshot<E>>" : ""}`
 }
 
@@ -130,7 +149,14 @@ export function publicRuleAPI(machine: MachineIR, shared: TypeDeclIR[]) {
     const domain = rule.eventDomain?.filter((tag) => tags.includes(tag))
     return domain && !domain.length
       ? []
-      : [{ name: rule.name, domain: domain ?? null, facts: factKeys(machine, rule.eventDomain) }]
+      : [
+          {
+            name: rule.name,
+            domain: domain ?? null,
+            facts: factKeys(machine, rule.eventDomain),
+            arg: rule.parameter && emitType(rule.parameter.type, rule.parameter, machine),
+          },
+        ]
   })
   const visible = facts.filter(
     (f) => !f.eventDomain || f.eventDomain.some((tag) => tags.includes(tag)),
@@ -149,20 +175,35 @@ export function publicRuleAPI(machine: MachineIR, shared: TypeDeclIR[]) {
   ])
   const events = payloadEvents(machine)
   const typed = events.length > 0
-  const flat = scalarShapes(events)
+  const parameters = publicParameters(machine)
+  const hasArgs = parameters.length > 0
+  const flat = scalarShapes(events, parameters)
   const factTags = tags.filter((t) => visible.some((f) => f.eventDomain?.includes(t)))
-  const schemas = flat ?? eventShapes(shared, { ...machine, events })
-  const reader = flat ? "$scalarEvent" : "$readEvent"
-  const capture = `${reader}(event,tag,$shapes,consumer??null,$domains.find(([n])=>n===consumer)?.[1]??${JSON.stringify(tags)})`
+  const schemas = flat?.events ?? inputShapes(shared, { ...machine, events, parameters })
+  const shapeType = flat
+    ? "globalThis.Parameters<typeof $scalarEvent>[2]"
+    : "globalThis.Record<string, $InputShape>"
+  const capture = `${flat ? "$scalarEvent(event,tag,$shapes," : "reader.readEvent("}consumer??null,$domains.find(([n])=>n===consumer)?.[1]??${JSON.stringify(tags)})`
   const read = typed
     ? `const snapshot = event && tag && (consumer || (onlyFacts && (${JSON.stringify(factTags)} as readonly string[]).includes(tag)))
     ? ${capture} : undefined`
     : ""
-  const frame = !typed
-    ? "{context,event:undefined}"
-    : flat
-      ? "{context,event:snapshot as $PublicEvent | undefined}"
-      : "{context,event:snapshot?.event as $PublicEvent | undefined,original:snapshot?.original??$unchanged}"
+  const frame = `{context,event:${typed ? "snapshot as $PublicEvent | undefined" : "undefined"}${flat ? "" : ",original:reader.original"}}`
+  const prepare = [
+    !flat && "const reader = $payloadReader($shapes,event,tag)",
+    read,
+    hasArgs &&
+      `const args = $readArguments(input,single,active,$domains,tag,${flat ? "$argShapes," + (typed ? "{event,snapshot}" : "{}") : "$shapes,reader"})`,
+  ]
+    .filter(Boolean)
+    .join("\n  ")
+  const argTypes = published.filter((r) => r.arg)
+  const batch = !hasArgs
+    ? "$Input"
+    : `$Input & {args${argTypes.some((r) => !r.domain) ? "" : "?"}: {${argTypes.map((r) => `["${r.name}"]${r.domain ? "?" : ""}: ${r.arg}`).join(", ")}}}`
+  const inputs = hasArgs ? "frame, args" : "frame"
+  const argument = (r: (typeof published)[number]) =>
+    r.arg ? `, args["${r.name}"] as ${r.arg}` : ""
   const members = published.flatMap((r) => [
     "evalRule_" + r.name,
     "evalRule_" + r.name + "WithTrace",
@@ -170,27 +211,30 @@ export function publicRuleAPI(machine: MachineIR, shared: TypeDeclIR[]) {
   ])
   const direct = published
     .map((r) => {
-      const input = r.domain
+      const base = r.domain
         ? `{ context: $${name}Context, event: globalThis.Extract<$PublicEvent,{type:${union(r.domain)}}> }`
         : "$Input"
+      const input = r.arg ? `${base} & { arg: ${r.arg} }` : base
+      const single = r.arg ? inputs : "frame"
       return `function evalRule_${r.name}WithTrace(input:${input}) {
-  const {frame} = $prepare(input,"${r.name}")
-  return run_${r.name}(frame)
+  const {${single}} = $prepare(input,"${r.name}")
+  return run_${r.name}(frame${argument(r)})
 }
 function evalRule_${r.name}(input:${input}) {
   return evalRule_${r.name}WithTrace(input).value
 }
-function reportRule_${r.name}(input:$Input) {
+function reportRule_${r.name}(input:$Input${r.arg ? " & {arg?:unknown}" : ""}) {
   try {
-    const {frame} = $prepare(input,"${r.name}")
-    const trace = run_${r.name}(frame)
+    const {${single}} = $prepare(input,"${r.name}")
+    const trace = run_${r.name}(frame${argument(r)})
     return {ok:true as const, facts:trace.facts, results:{["${r.name}"]:trace}, skipped:{}}
   } catch(error) { return $failedReport(error) }
 }`
     })
     .join("\n")
-  const calls = published.map(({ name, domain }) => {
-    const call = `["${name}"]:run_${name}(frame${facts.length ? ",shared" : ""})`
+  const calls = published.map((r) => {
+    const { name, domain } = r
+    const call = `["${name}"]:run_${name}(frame${argument(r)}${facts.length ? ",shared" : ""})`
     if (!domain) return call
     const when = `$active.includes("${name}") ? {${call}} : {}`
     return published.length === 1 ? when : `...(${when})`
@@ -223,18 +267,18 @@ function computeFacts<I extends $Input>(input: I) {
 type $Input = { context: $${name}Context, event?: $PublicEvent }
 const $domains: readonly (readonly [string, readonly string[] | null])[] = ${JSON.stringify(published.map((r) => [r.name, r.domain]))}
 ${blocks}
-${typed ? `const $shapes: globalThis.Parameters<typeof ${reader}>[2] = ${JSON.stringify(schemas).replaceAll('"__proto__":', '["__proto__"]:')}` : ""}
+${typed || !flat ? `const $shapes: ${shapeType} = ${JSON.stringify(schemas).replaceAll('"__proto__":', '["__proto__"]:')}` : ""}${flat && hasArgs ? `\nconst $argShapes = ${JSON.stringify(flat.args)}` : ""}
 function $prepare(input:$Input, single?:string, onlyFacts=false) {
   const {context,tag,event,consumer,active,skipped} = $dispatch(input, ${JSON.stringify(tags)}, onlyFacts ? [] : $domains, single)
-  ${read}
+  ${prepare}
   const frame = ${frame}
-  return {frame, tag, active, skipped}
+  return {${inputs}, tag, active, skipped}
 }
 ${snapshot}
 ${direct}
-function evaluateAll(input:$Input) {
+function evaluateAll(input:${batch}) {
   try {
-    const {frame, active:$active, skipped} = $prepare(input)
+    const {${inputs}, active:$active, skipped} = $prepare(input)
     ${facts.length ? "const shared = $snapshot(frame)" : ""}
     ${batchFacts}
     const results = ${results}

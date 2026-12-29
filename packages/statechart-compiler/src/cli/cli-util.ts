@@ -80,15 +80,18 @@ export function readJsonInput(
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
       return {
         ok: false,
-        error: "Input JSON must be a plain object with optional 'context' and 'event' objects.",
+        error:
+          "Input JSON must be an object with context, event and optional arg (single) or args (batch).",
       }
     }
     const rec = parsed as Record<string, unknown>
-    const unknownKeys = Object.keys(rec).filter((key) => key !== "context" && key !== "event")
+    const unknownKeys = Object.keys(rec).filter(
+      (key) => !["context", "event", "arg", "args"].includes(key),
+    )
     if (unknownKeys.length > 0) {
       return {
         ok: false,
-        error: `Unknown top-level input keys: ${unknownKeys.map((key) => JSON.stringify(key)).join(", ")}. Only "context" and "event" are allowed.${unknownKeys.includes("ctx") ? ' Use "context" instead of "ctx".' : ""}`,
+        error: `Unknown top-level input keys: ${unknownKeys.map((key) => JSON.stringify(key)).join(", ")}. Use "context", "event", "arg" or "args".${unknownKeys.includes("ctx") ? ' Use "context" instead of "ctx".' : ""}`,
       }
     }
     const context =
@@ -109,7 +112,20 @@ export function readJsonInput(
         error: "'context' and 'event' fields in input JSON must be plain objects.",
       }
     }
-    return { ok: true, input: { context, ...(rec.event !== undefined && { event }) } }
+    if (
+      rec.args !== undefined &&
+      (!rec.args || typeof rec.args !== "object" || Array.isArray(rec.args))
+    )
+      return { ok: false, error: "'args' must be an object keyed by ruleset name." }
+    return {
+      ok: true,
+      input: {
+        context,
+        ...(rec.event !== undefined && { event }),
+        ...(Object.hasOwn(rec, "arg") && { arg: rec.arg }),
+        ...(rec.args && { args: rec.args as Record<string, unknown> }),
+      },
+    }
   } catch (err) {
     return {
       ok: false,

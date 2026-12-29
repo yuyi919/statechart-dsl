@@ -7,6 +7,7 @@ import {
   isInputSection,
   isPureGuardCall,
   isOutputSection,
+  type EventDomain,
   type Param,
   type StatechartAstType,
   type TypeExpr,
@@ -30,6 +31,11 @@ function args(fields: readonly Param[]) {
 
 function fails(type?: TypeExpr) {
   return type ? ` fails ${typeText(type)}` : ""
+}
+
+function ruleInputs(domain?: EventDomain, parameter?: Param) {
+  const inputs = [domain?.$cstNode?.text, parameter && params([parameter])].filter(Boolean)
+  return inputs.length ? "(" + inputs.join(", ") + ")" : ""
 }
 
 type Node = StatechartAstType[keyof StatechartAstType]
@@ -76,7 +82,7 @@ function signature(node: Node) {
     case "DelayDecl":
       return "delay " + name
     case "FactDecl":
-      return `facts${node.$container.domain?.$cstNode?.text ?? ""}.${name} = ${node.expr?.$cstNode?.text ?? "…"}`
+      return `facts${ruleInputs(node.$container.domain)}.${name} = ${node.expr?.$cstNode?.text ?? "…"}`
     case "EventDecl": {
       const parent = node.$container.$type
       const kind =
@@ -107,7 +113,7 @@ function signature(node: Node) {
         (node.body ? ` { ${node.body.$cstNode?.text ?? "…"} } // optional host override` : "")
       )
     case "RulesetDecl":
-      return `ruleset ${name}${node.domain?.$cstNode?.text ?? ""} strategy ${node.strategy ?? "first"} -> ${node.returnType ? typeText(node.returnType) : renderTypeExpr(rulesetReturnType(node))}${fails(node.failure)}`
+      return `ruleset ${name}${ruleInputs(node.domain, node.parameter)} strategy ${node.strategy ?? "first"} -> ${node.returnType ? typeText(node.returnType) : renderTypeExpr(rulesetReturnType(node))}${fails(node.failure)}`
     case "FieldDecl":
     case "Param":
     case "RecordField": {

@@ -66,27 +66,62 @@ test.each([
   expect(report.missing).toContain(miss)
 })
 
-test("CLI dispatch is explicit for the review queue and the original werewolf counterexample", () => {
+function run(model: string, input: unknown, status: number, ...flags: string[]) {
   const cli = join(import.meta.dirname, "../dist/cli/main.mjs")
   const root = join(import.meta.dirname, "../../../examples/models")
-  const run = (model: string, input: unknown, status: number, ...flags: string[]) => {
-    const result = spawnSync(
-      process.execPath,
-      [
-        "--disallow-code-generation-from-strings",
-        cli,
-        "eval",
-        join(root, model),
-        "--json",
-        "-i",
-        JSON.stringify(input),
-        ...flags,
-      ],
-      { encoding: "utf8", timeout: 10000 },
-    )
-    expect(result.status, result.stderr || result.stdout).toBe(status)
-    return JSON.parse(result.stdout)
-  }
+  const result = spawnSync(
+    process.execPath,
+    [
+      "--disallow-code-generation-from-strings",
+      cli,
+      "eval",
+      join(root, model),
+      "--json",
+      "-i",
+      JSON.stringify(input),
+      ...flags,
+    ],
+    { encoding: "utf8", timeout: 10000 },
+  )
+  expect(result.status, result.stderr || result.stdout).toBe(status)
+  return JSON.parse(result.stdout)
+}
+
+test("CLI accepts a single business value or a batch keyed by table", () => {
+  const desk = "features/rule-inputs.sc"
+  const policy = { enabled: true, limit: 10 }
+  const event = { type: "APPLY", total: 11 }
+  expect(run(desk, { event, arg: policy }, 0, "-r", "route")).toMatchObject({
+    ok: true,
+    results: { route: { value: { _tag: "Manual" }, matchedArms: [{ ruleId: "route#1" }] } },
+  })
+  expect(
+    run(
+      desk,
+      { event, args: { route: policy, open: policy, reasons: { ...policy, enabled: false } } },
+      0,
+    ),
+  ).toMatchObject({
+    ok: true,
+    results: {
+      route: { value: { _tag: "Manual" } },
+      open: { value: true },
+      reasons: { value: ["paused", "over limit"] },
+    },
+  })
+  expect(run(desk, { event, args: { open: policy } }, 1)).toMatchObject({
+    ok: false,
+    results: {},
+    inputError: { path: "args.route", rule: "route" },
+  })
+  expect(run(desk, { args: { open: policy } }, 0)).toMatchObject({
+    ok: true,
+    results: { open: { value: true } },
+    skipped: { route: { reason: "missing-event" }, reasons: { reason: "missing-event" } },
+  })
+}, 30000)
+
+test("CLI dispatch is explicit for the review queue and the original werewolf counterexample", () => {
   const queue = "features/rule-event-domains.sc"
   const retry = { context: { limit: 500 }, event: { type: "RETRY", amount: 600 } }
   expect(run(queue, retry, 0)).toMatchObject({

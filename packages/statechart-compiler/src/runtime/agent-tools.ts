@@ -62,6 +62,7 @@ export interface TypeDeclOutline {
 
 export interface RulesetOutline {
   readonly eventDomain?: readonly string[]
+  readonly parameter?: { readonly name: string; readonly type: string }
   readonly name: string
   readonly strategy: RuleStrategyKind
   readonly returnType: string
@@ -233,6 +234,12 @@ function summarizeMachine(machine: Machine, error?: LiveDiagnostic): MachineOutl
     Object.freeze({
       name: rs.name ?? "",
       ...(rs.domain && { eventDomain: Object.freeze(domainNames(rs.domain)!) }),
+      ...(rs.parameter && {
+        parameter: Object.freeze({
+          name: rs.parameter.name,
+          type: renderTypeExpr(rs.parameter.type),
+        }),
+      }),
       strategy: rs.strategy ?? "first",
       returnType: renderTypeExpr(rulesetReturnType(rs)),
       armCount: rs.arms.length,

@@ -1,5 +1,6 @@
 import { businessTags } from "./event-domains.js"
 import { eventReferences } from "./event-references.js"
+import { eventRecord } from "./fact-types.js"
 import { AstUtils, type AstNode } from "langium"
 import { checkCoverage, selectorResult } from "./pattern-coverage.js"
 import { createCallChecks } from "./call-values.js"
@@ -111,6 +112,19 @@ export function createTransitionChecks(
       if (!edge.selector.includes(".")) {
         const incoming = facts.triggers.get(edge)
         const consumers = businessTags(incoming)
+        if (edge.args.length) {
+          const rule = machine.rulesets.find((r) => r.name === edge.selector)
+          // Check the argument against every incoming payload. The outer
+          // choice arms keep their existing, event-independent scope.
+          const local = new Map(scope)
+          if (consumers && incoming) {
+            local.set(
+              "event",
+              [...incoming].flatMap((t) => (t === "lifecycle" ? [] : [eventRecord(t)])),
+            )
+          }
+          values.checkRuleArgument(rule, edge.args, local)
+        }
         scope.set(
           "facts",
           incoming && consumers
@@ -122,6 +136,7 @@ export function createTransitionChecks(
     }
     if (isMatchTransitionBody(edge)) {
       const rule = edge.ruleset.ref
+      values.checkRuleArgument(rule, edge.args, scope)
       const subject = rule ? selectorResult(rule, types) : ["any"]
       if (rule) checkCoverage(edge, subject, types, accept)
       const consumers = shared ? eventReferences(edge.$container).map((r) => r.$refText) : undefined

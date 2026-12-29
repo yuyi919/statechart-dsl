@@ -7,6 +7,7 @@ import {
   isEventsSection,
   isGuardCall,
   isPureGuardCall,
+  isRulesetGuard,
   isInternalEventsSection,
   isInvoke,
   isLifecycleHook,
@@ -98,6 +99,7 @@ export function createCallChecks(
   function checkGuard(guard: Guard, scope: Scope, strict: boolean) {
     const full = strict || usesCheckedValues(guard)
     for (const call of AstUtils.streamAst(guard)) {
+      if (isRulesetGuard(call)) values.checkRuleArgument(call.ruleset.ref, call.args, scope)
       if (isPureGuardCall(call) && !requireExplicitHost(machine, call, values.accept))
         values.checkCall(call, scope)
       if (!isGuardCall(call)) continue

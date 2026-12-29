@@ -120,6 +120,8 @@ export const TRACKED_GRAMMAR_CONSTRUCTS = [
   "RulesetStrategyCount",
   "RulesetStrategyMax",
   "RulesetFailure",
+  "RulesetParameter",
+  "InferredRuleResult",
   "RuleWildcardArm",
   "RuleBinaryAndOr",
   "RuleUnaryBang",
@@ -276,6 +278,12 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
     if (isFactsSection(node)) hits.add("FactsSection")
 
     if (isRulesetDecl(node)) {
+      if (node.parameter) hits.add("RulesetParameter")
+      if (
+        !node.returnType &&
+        (!node.strategy || node.strategy === "first" || node.strategy === "collect")
+      )
+        hits.add("InferredRuleResult")
       if (node.failure) hits.add("RulesetFailure")
       const strat = node.strategy ?? "first"
       if (strat === "first") hits.add("RulesetStrategyFirst")

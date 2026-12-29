@@ -19,7 +19,7 @@ import { groupValue, unwrapRule } from "./numeric.js"
 import type { TypeRegistry } from "./rule-types.js"
 import type { ValueType, ValueTypes } from "./value-types.js"
 
-function eventRecord(event: EventDecl) {
+export function eventRecord(event: EventDecl) {
   return { fields: [{ name: "type", type: [JSON.stringify(event.name)] }, ...event.params] }
 }
 type Fact = { domain?: string[]; name: string; type: ValueType; value?: ValueExpr }

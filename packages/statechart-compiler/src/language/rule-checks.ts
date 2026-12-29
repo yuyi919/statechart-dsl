@@ -1,7 +1,12 @@
 import { AstUtils } from "langium"
 import { checkConditionDeclarations } from "./predicates.js"
 import { unwrapRule } from "./numeric.js"
-import { inferRuleResult, ruleItemType, rulesetReturnType } from "./ruleset-result.js"
+import {
+  inferRuleResult,
+  needsRuleInference,
+  ruleItemType,
+  rulesetReturnType,
+} from "./ruleset-result.js"
 import { renderTypeExpr } from "./render-type.js"
 import {
   isCallOrPathValue,
@@ -132,8 +137,8 @@ export function createRuleChecks(values: ValueChecks) {
     return scope
   }
 
-  function checkRules(analysis: MachineAnalysis) {
-    checkConditionDeclarations(values, condition)
+  function checkRules(analysis?: MachineAnalysis) {
+    if (analysis) checkConditionDeclarations(values, condition)
     const rules: Scope = new Map(runtime)
     function selectDomain(domain?: EventDomain) {
       const visible = facts.scope(domain)
@@ -155,14 +160,26 @@ export function createRuleChecks(values: ValueChecks) {
     }
     for (const rule of machine.rulesets) {
       selectDomain(rule.domain)
-      const infer =
-        !rule.returnType &&
-        !rule.failure &&
-        (!rule.strategy || rule.strategy === "first" || rule.strategy === "collect")
+      const local = new Map(rules)
+      const param = rule.parameter
+      if (param) {
+        if (["ctx", "context", "event", "input", "facts"].includes(param.name))
+          accept(
+            "error",
+            `'${param.name}' is a reserved value root. Give the business parameter a different name.`,
+            {
+              node: param,
+              property: "name",
+              code: "rule-parameter-name",
+            },
+          )
+        else local.set(param.name, types.resolve(param.type))
+      }
+      const infer = needsRuleInference(rule)
       const results: ValueType[] = []
       const expected = infer ? undefined : ruleItemType(rule, types, accept)
       for (const arm of rule.arms) {
-        const scope = arm.condition ? condition(arm.condition, rules) : rules
+        const scope = arm.condition ? condition(arm.condition, local) : local
         if (!arm.result) continue
         const actual = check(arm.result, undefined, scope)
         if (actual && !expected) results.push(actual)
@@ -175,7 +192,7 @@ export function createRuleChecks(values: ValueChecks) {
       }
       if (infer) inferRuleResult(rule, results, types, accept)
     }
-    checkMissingEventFields(machine, facts, accept, analysis)
+    if (analysis) checkMissingEventFields(machine, facts, accept, analysis)
   }
   return { checkRules, checkWhere }
 }

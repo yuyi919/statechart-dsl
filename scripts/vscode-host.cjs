@@ -69,8 +69,9 @@ machine Probe {
     | false => 0.5 // 88 + 1
     _ => 0
   }
+  ruleset allowed(event: GO, limit: number) { ctx.xx <= limit => true _ => false }
   initial A
-  state A { on GO [positive(ctx.xx) and toBe(ctx.xx, 1) and guard enabled and guard within(2)] -> B }
+  state A { on GO [positive(ctx.xx) and toBe(ctx.xx, 1) and guard enabled and guard within(2) and ruleset allowed(event, 3)] -> B }
   final B
 }`
   const saved = source.replace(" failure Declined", "")
@@ -113,6 +114,9 @@ machine Probe {
     ["guards { ^enabled", "function", "declaration"],
     ["guard ^within(2)", "function"],
     ["ctx.xx <= ^cap", "parameter"],
+    ["event: ^GO, limit", "event"],
+    ["GO, ^limit: number", "parameter", "declaration"],
+    ["ctx.xx <= ^limit", "parameter"],
     ["number ^if ctx.xx", "keyword"],
     ["{ ^n > 0", "parameter"],
     ["events { ^GO", "event", "declaration"],
@@ -187,6 +191,12 @@ machine Probe {
   await checkHover(predicate, "predicate positive(n: number)")
   await checkHover(at(doc, "and ^toBe"), "toBe(fieldPath, literal)")
   await checkHover(at(doc, "guard ^within(2)"), "optional host override")
+  await checkHover(
+    at(doc, "and ruleset ^allowed"),
+    "ruleset allowed(event: GO, limit: number) strategy first -> boolean",
+  )
+  await checkDefinition(at(doc, "ctx.xx <= ^limit"), at(doc, "GO, ^limit:"))
+  assert.equal((await rename(at(doc, "ctx.xx <= ^limit"), "threshold"))?.get(uri)?.length, 2)
   await checkDefinition(at(doc, "ctx.xx <= ^cap"), at(doc, "within(^cap:"))
   assert.equal((await rename(at(doc, "ctx.xx <= ^cap"), "ceiling"))?.get(uri)?.length, 2)
   await checkDefinition(predicate, at(doc, "predicate ^positive"))
@@ -255,7 +265,7 @@ machine Probe {
   assert.deepEqual(errors(payment.uri), [])
   await checkSymbols()
   if (dev && !reloaded) await checkModule()
-  assert.ok(report.refs >= 2 && report.rename === 2 && report.completions > 0 && report.symbols > 0)
+  assert.ok(report.refs >= 3 && report.rename === 3 && report.completions > 0 && report.symbols > 0)
   if (process.platform === "linux") {
     // Only the language server forked by this test's own host is eligible.
     const server = () =>

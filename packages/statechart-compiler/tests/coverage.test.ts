@@ -12,7 +12,7 @@ test("invalid programs cannot add domain coverage", async () => {
 
 test("descriptor corpus covers grammar rules independently of domain features", async () => {
   const report = await analyzeCorpus(exampleCorpus())
-  expect(report.scope).toMatchObject({ valid: 21, total: 21, invalid: [] })
+  expect(report.scope).toMatchObject({ valid: 22, total: 22, invalid: [] })
   expect(report.grammar.missing).toEqual([])
   for (const fragment of [
     "Requirements",
@@ -29,9 +29,19 @@ test("descriptor corpus covers grammar rules independently of domain features", 
     expect(report.scope.excluded).toContain(fragment)
     expect(report.grammar.usage).not.toHaveProperty(fragment)
   }
-  expect(report.grammar.total).toBe(119)
+  expect(report.grammar.total).toBe(122)
   expect(report.grammar.diversity.entropy).toBeGreaterThan(0)
-  expect(report.domain.totalConstructs).toBe(101)
+  expect(report.domain.totalConstructs).toBe(103)
+  const desk = report.domain.perFile.find((f) => f.name.endsWith("rule-inputs.sc"))
+  expect(desk?.covered).toEqual(
+    expect.arrayContaining([
+      "RulesetParameter",
+      "InferredRuleResult",
+      "RulesetStrategyCollect",
+      "EventDomain",
+      "ChoiceRuleset",
+    ]),
+  )
   const refunds = report.domain.perFile.find((f) => f.name.endsWith("guard-defaults.sc"))
   expect(refunds?.covered).toContain("GuardDefault")
   const table = report.domain.perFile.find((f) => f.name.endsWith("werewolf-configurable/table.sc"))

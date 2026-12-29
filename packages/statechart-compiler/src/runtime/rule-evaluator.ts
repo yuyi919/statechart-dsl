@@ -1,9 +1,10 @@
-import { declaration, signature } from "../ir/lower.js"
-import { eventShapes, scalarShapes } from "../ir/error-guards.js"
+import { declaration, signature, typeIR } from "../ir/lower.js"
+import { inputShapes, scalarShapes } from "../ir/error-guards.js"
 import { covers, domainNames } from "../language/event-domains.js"
 import { $dispatch, $failedReport } from "./rule-dispatch.js"
 import { $scalarEvent } from "./rule-scalar.js"
-import { $readEvent } from "./rule-payload.js"
+import { $payloadReader } from "./rule-payload.js"
+import { $readArguments } from "./rule-arguments.js"
 import { compareRuleValues, evaluateLiteral, protectedRuleKeys } from "../language/rule-values.js"
 import {
   arithmetic,
@@ -82,6 +83,7 @@ interface LiveTypes extends TypeRegistry {
 }
 
 interface EvaluationScope {
+  readonly argument?: unknown
   readonly input: LiveEvalInput & { original?: (value: unknown) => unknown }
   readonly facts: Readonly<Record<string, unknown>>
   readonly locals: Readonly<Record<string, unknown>>
@@ -143,13 +145,17 @@ export function createImmutableRuleBundle(
   const events = publicEvents.filter(
     (e) => onDemand.has(e.name) || domains.some(([, d]) => d?.includes(e.name)),
   )
-  const flat = scalarShapes(events)
+  const parameters = [...rulesetMap.values()].flatMap(({ name, parameter }) =>
+    parameter ? [{ name, type: typeIR(parameter.type) }] : [],
+  )
+  const flat = scalarShapes(events, parameters)
   const shapes = flat
     ? undefined
-    : eventShapes(declarations.filter((d) => d.$container !== machine).map(declaration), {
+    : inputShapes(declarations.filter((d) => d.$container !== machine).map(declaration), {
         name: machine.name,
         types: machine.typeDecls.map(declaration),
         events,
+        parameters,
       })
   const mermaid = compileMachineToMermaid(machine)
   const factNames = Object.freeze(
@@ -175,12 +181,29 @@ export function createImmutableRuleBundle(
       single,
     )
     const expected = domains.find(([name]) => name === consumer)?.[1] ?? tags
-    let input: EvaluationScope["input"] = { context }
-    if (tag && event && (consumer || (onlyFacts && onDemand.has(tag)))) {
-      input = flat
-        ? { context, event: $scalarEvent(event, tag, flat, consumer ?? null, expected) }
-        : { context, ...$readEvent(event, tag, shapes!, consumer ?? null, expected) }
+    const reader = shapes && $payloadReader(shapes, event, tag)
+    const input: EvaluationScope["input"] = {
+      context,
+      ...(reader && { original: reader.original }),
+      ...(tag &&
+        event &&
+        (consumer || (onlyFacts && onDemand.has(tag))) && {
+          event: flat
+            ? $scalarEvent(event, tag, flat.events, consumer ?? null, expected)
+            : reader!.readEvent(consumer ?? null, expected)!,
+        }),
     }
+    const args = parameters.length
+      ? $readArguments(
+          raw,
+          single,
+          active,
+          domains,
+          tag,
+          flat?.args ?? shapes!,
+          reader ?? { event, snapshot: input.event },
+        )
+      : undefined
     // Account shared work once per *visible* view. Two disjoint projections
     // must not consume one another's step budgets in a batch.
     const views = onlyFacts
@@ -207,7 +230,12 @@ export function createImmutableRuleBundle(
         keys.size === size
           ? facts
           : Object.freeze(Object.fromEntries(Array.from(keys, (f) => [f.name, facts[f.name]])))
-      return { input, facts: projected, budget: { count: costs.get(name) ?? 0, maxSteps } }
+      return {
+        input,
+        argument: args?.[name],
+        facts: projected,
+        budget: { count: costs.get(name) ?? 0, maxSteps },
+      }
     }
     return { view, facts, active, skipped: Object.freeze(skipped) }
   }
@@ -229,6 +257,7 @@ export function createImmutableRuleBundle(
       const ruleId = `${ruleset.name}#${armIndex}`
       const scope = matchRuleArm(arm, {
         input,
+        argument: snapshot.argument,
         facts,
         types,
         budget,
@@ -565,6 +594,8 @@ function evaluateValueExpr(expr: ValueExpr, scope: EvaluationScope): unknown {
     let value: unknown
     if (Object.hasOwn(locals, root)) value = readPath(locals[root], fields)
     else if (scope.owner.$type === "PredicateDecl") value = types.constants.get(rawPath)
+    else if (scope.owner.$type === "RuleArm" && scope.owner.$container.parameter?.name === root)
+      value = readPath(scope.argument, fields)
     else if (root === "ctx" || root === "context") value = readPath(input.context, fields)
     else if (root === "event") value = readPath(input.event, fields)
     else if (root === "facts") value = readPath(facts, fields)

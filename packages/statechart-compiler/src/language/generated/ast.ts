@@ -155,61 +155,10 @@ export function isActionDecl(item: unknown): item is ActionDecl {
   return reflection.isInstance(item, ActionDecl.$type)
 }
 
-export type ActionName =
-  | "assign"
-  | "choice"
-  | "deep"
-  | "delays"
-  | "emit"
-  | "emitted"
-  | "error"
-  | "event"
-  | "fails"
-  | "guard"
-  | "history"
-  | "if"
-  | "input"
-  | "internalEvents"
-  | "output"
-  | "predicate"
-  | "raise"
-  | "reenter"
-  | "services"
-  | "shallow"
-  | "strategy"
-  | "tags"
-  | "timeout"
-  | RuleStrategy
-  | string
+export type ActionName = "event" | OrdinaryName
 
 export function isActionName(item: unknown): item is ActionName {
-  return (
-    isRuleStrategy(item) ||
-    item === "event" ||
-    item === "input" ||
-    item === "output" ||
-    item === "assign" ||
-    item === "choice" ||
-    item === "tags" ||
-    item === "timeout" ||
-    item === "history" ||
-    item === "deep" ||
-    item === "shallow" ||
-    item === "reenter" ||
-    item === "internalEvents" ||
-    item === "emitted" ||
-    item === "raise" ||
-    item === "emit" ||
-    item === "services" ||
-    item === "fails" ||
-    item === "delays" ||
-    item === "error" ||
-    item === "strategy" ||
-    item === "guard" ||
-    item === "predicate" ||
-    item === "if" ||
-    (typeof item === "string" && (/[_a-zA-Z][\w_]*/.test(item) || /failure\b/.test(item)))
-  )
+  return isOrdinaryName(item) || item === "event"
 }
 
 export interface ActionsSection extends langium.AstNode {
@@ -1512,6 +1461,61 @@ export function isNumberLiteral(item: unknown): item is NumberLiteral {
   return reflection.isInstance(item, NumberLiteral.$type)
 }
 
+export type OrdinaryName =
+  | "assign"
+  | "choice"
+  | "deep"
+  | "delays"
+  | "emit"
+  | "emitted"
+  | "error"
+  | "fails"
+  | "guard"
+  | "history"
+  | "if"
+  | "input"
+  | "internalEvents"
+  | "output"
+  | "predicate"
+  | "raise"
+  | "reenter"
+  | "services"
+  | "shallow"
+  | "strategy"
+  | "tags"
+  | "timeout"
+  | RuleStrategy
+  | string
+
+export function isOrdinaryName(item: unknown): item is OrdinaryName {
+  return (
+    isRuleStrategy(item) ||
+    item === "input" ||
+    item === "output" ||
+    item === "assign" ||
+    item === "choice" ||
+    item === "tags" ||
+    item === "timeout" ||
+    item === "history" ||
+    item === "deep" ||
+    item === "shallow" ||
+    item === "reenter" ||
+    item === "internalEvents" ||
+    item === "emitted" ||
+    item === "raise" ||
+    item === "emit" ||
+    item === "services" ||
+    item === "fails" ||
+    item === "delays" ||
+    item === "error" ||
+    item === "strategy" ||
+    item === "guard" ||
+    item === "predicate" ||
+    item === "if" ||
+    (typeof item === "string" && (/[_a-zA-Z][\w_]*/.test(item) || /failure\b/.test(item)))
+  )
+}
+
 export interface OutputSection extends langium.AstNode {
   readonly $container: Machine
   readonly $type: "OutputSection"
@@ -1558,9 +1562,10 @@ export interface Param extends langium.AstNode {
     | GuardDecl
     | InputSection
     | PredicateDecl
+    | RulesetDecl
     | VariantDecl
   readonly $type: "Param"
-  name: Identifier
+  name: Identifier | RuleParameterName
   type: TypeExpr
 }
 
@@ -1908,6 +1913,12 @@ export function isRuleExpr(item: unknown): item is RuleExpr {
   return reflection.isInstance(item, RuleExpr.$type)
 }
 
+export type RuleParameterName = "requires" | OrdinaryName
+
+export function isRuleParameterName(item: unknown): item is RuleParameterName {
+  return isOrdinaryName(item) || item === "requires"
+}
+
 export interface RulesetDecl extends langium.AstNode {
   readonly $container: Machine
   readonly $type: "RulesetDecl"
@@ -1916,6 +1927,7 @@ export interface RulesetDecl extends langium.AstNode {
   failure?: TypeExpr
   legacyFailure?: string
   name: Identifier
+  parameter?: Param
   returnType?: TypeExpr
   strategy?: "count" | ExplicitResultStrategy
 }
@@ -1927,6 +1939,7 @@ export const RulesetDecl = {
   failure: "failure",
   legacyFailure: "legacyFailure",
   name: "name",
+  parameter: "parameter",
   returnType: "returnType",
   strategy: "strategy",
 } as const
@@ -3644,6 +3657,10 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
         },
         name: {
           name: RulesetDecl.name,
+        },
+        parameter: {
+          name: RulesetDecl.parameter,
+          optional: true,
         },
         returnType: {
           name: RulesetDecl.returnType,

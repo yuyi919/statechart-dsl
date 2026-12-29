@@ -32,6 +32,14 @@ function named(
 // Only complete, locally checked arms can establish an omitted result.
 // A revalidated document can keep the same AST after a sibling changes.
 const inferred = new WeakMap<RulesetDecl, TypeExpr>()
+export function needsRuleInference(rule: RulesetDecl) {
+  return (
+    !rule.returnType &&
+    !rule.failure &&
+    !inferred.has(rule) &&
+    (!rule.strategy || rule.strategy === "first" || rule.strategy === "collect")
+  )
+}
 export function clearRuleResults(rules: RulesetDecl[]) {
   for (const rule of rules) inferred.delete(rule)
 }

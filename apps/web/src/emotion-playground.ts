@@ -2,7 +2,6 @@ import {
   createLiveRuleStore,
   toReasonerFacts,
   type LiveDiagnostic,
-  type LiveEvalInput,
   type LiveRuleEvaluation,
   type RuleBundle,
 } from "@stateclause/compiler/browser"
@@ -396,7 +395,7 @@ export function mountEmotionIntakePlayground(
   host.controlsEl.append(stimBox, editorBox, llmBox)
 
   // --- Helpers ---
-  const currentInput = (): Required<LiveEvalInput> => ({
+  const currentInput = () => ({
     context: {
       speaker: { _tag: "SpeakerId", value: "user_01" },
       trust: Number(trustInput.value) || 0,

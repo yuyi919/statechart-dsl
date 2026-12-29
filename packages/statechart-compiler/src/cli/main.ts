@@ -220,7 +220,7 @@ program
   .argument("<file>", "Source .sc file to evaluate")
   .requiredOption(
     "-i, --input <json-or-@file>",
-    "JSON input { context, event? } or @path/to/input.json",
+    "JSON input { context, event?, arg? } for one rule, args? keyed by rule name for a batch, or @path/to/input.json",
   )
   .option(
     "-r, --ruleset <name>",

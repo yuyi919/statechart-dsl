@@ -85,10 +85,13 @@ export const STATECHART_MCP_TOOLS: readonly McpToolDefinition[] = Object.freeze(
         },
         input: {
           type: "object",
-          description: "Runtime evaluation input containing optional context and event objects.",
+          description:
+            "Runtime input with context, optional event and either arg (single rule) or args (batch).",
           properties: {
             context: { type: "object" },
             event: { type: "object" },
+            arg: { description: "Business value for the requested ruleset." },
+            args: { type: "object", description: "Business values keyed by ruleset name." },
           },
         },
         ruleset: {
@@ -178,7 +181,17 @@ function parseEvalInput(
   if (!context || !event) {
     return { ok: false, error: "'input.context' and 'input.event' must be plain objects." }
   }
-  return { ok: true, input: { context, ...(raw.event !== undefined && { event }) } }
+  if (raw.args !== undefined && !isPlainObject(raw.args))
+    return { ok: false, error: "'input.args' must be an object keyed by ruleset name." }
+  return {
+    ok: true,
+    input: {
+      context,
+      ...(raw.event !== undefined && { event }),
+      ...(Object.hasOwn(raw, "arg") && { arg: raw.arg }),
+      ...(raw.args && { args: raw.args }),
+    },
+  }
 }
 
 function textResult(text: string, isError = false): McpToolCallResult {

@@ -82,9 +82,10 @@ test("errors have their own module and machine IR and keep contextual identifier
     error Local(error: string)
     context { error: Local = Local("bad") }
     events { GO(error: Failure) }
+    internalEvents { INSPECT }
     actors { lookup: Promise<string> fails Failure }
     ruleset read(event: GO) -> string { event.error is Declined(reason: r) => r _ => ctx.error.error }
-    ruleset detail -> Local { _ => Local("missing") }
+    ruleset detail(event: INSPECT) -> Local { _ => Local("missing") }
   }`,
   )
   expect(errors).toEqual([])
@@ -96,7 +97,9 @@ test("errors have their own module and machine IR and keep contextual identifier
     params: [{ name: "error" }],
   })
   const machine = model.machines[0]!
-  expect(compileMachineToXState(machine)).not.toContain("export const Local")
+  const source = compileMachineToXState(machine)
+  expect(source).not.toContain("export const Local")
+  expect(source).not.toContain("evalRule_detail")
 })
 
 test.each(["_tag: string", "_adt: number", "x: string, x: number"])(

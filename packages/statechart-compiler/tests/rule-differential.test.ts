@@ -1,8 +1,9 @@
+import { comparable } from "./trace-comparison.js"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { assert, expect, test, vi } from "vite-plus/test"
 import { createActor, type AnyStateMachine } from "xstate"
-import { loadLiveRules, type LiveEvalInput, type LiveRuleEvaluation } from "../src/browser.js"
+import { loadLiveRules, type LiveEvalInput } from "../src/browser.js"
 import { compileFixture } from "./compile-fixture.js"
 
 type RuleModule = Record<string, (input: LiveEvalInput) => unknown>
@@ -93,23 +94,6 @@ const source = `machine Probe {
   initial idle
   state idle { on CHECK -> idle }
 }`
-
-// Only the interpreter reports machine, source lines and execution step counts.
-function comparable({ ruleset, strategy, value, facts, matchedArms }: LiveRuleEvaluation) {
-  return {
-    ruleset,
-    strategy,
-    value,
-    facts,
-    matchedArms: matchedArms.map(({ armIndex, ruleId, wildcard, bindings, result }) => ({
-      armIndex,
-      ruleId,
-      wildcard,
-      bindings,
-      result,
-    })),
-  }
-}
 
 test("ADR 0004 results and fallback traces agree with live rules", async () => {
   const aot = await compileFixture<RuleModule>(source, "rules")

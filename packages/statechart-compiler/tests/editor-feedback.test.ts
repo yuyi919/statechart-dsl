@@ -534,3 +534,25 @@ machine M {
   await hover("event: GO | ^AGAIN", "AGAIN", "event AGAIN(value: GO)")
   await hover("match ^title(event)", "title", "ruleset title(event: GO) strategy first -> string")
 })
+
+test("rule hover and tokens show a typed local parameter and the inferred whole result", async () => {
+  const { highlight, hover } = await open(`type Policy = { min: number }
+machine M {
+  events { A(p: Policy) }
+  ruleset eligible(event: A, policy: Policy) {
+    policy.min > 0 => true _ => false
+  }
+  initial S state S { on A [ruleset eligible(event,event.p)] -> T } final T
+}`)
+  const { has } = await highlight()
+  has("event: ^A,", "A", "event")
+  has("^policy: Policy", "policy", "parameter", "declaration")
+  has("^policy.min", "policy", "parameter")
+  has("policy.^min", "min", "property", "readonly")
+  await hover(
+    "ruleset ^eligible(event,event.p)",
+    "eligible",
+    "ruleset eligible(event: A, policy: Policy) strategy first -> boolean",
+  )
+  await hover("^policy.min", "policy", "policy: Policy")
+})

@@ -20,6 +20,8 @@ import {
   isCallOrPathValue,
   isChildInput,
   isChoiceState,
+  isChoiceArm,
+  isMatchArm,
   isCompoundState,
   isConstructorPattern,
   isContextSection,
@@ -39,6 +41,7 @@ import {
   isGuardDecl,
   GuardCall,
   isRuleArm,
+  isRulesetGuard,
   isServiceDecl,
   isStateNode,
   isTopLevelDecl,
@@ -48,7 +51,7 @@ import {
   type ServiceDecl,
   type TopLevelDecl,
 } from "./generated/ast.js"
-import { getModuleSymbols, resolvePatternBinding, conditionParameter } from "./module-symbols.js"
+import { getModuleSymbols, resolvePatternBinding, lexicalParameter } from "./module-symbols.js"
 import { builtinPredicates } from "./builtin-predicates.js"
 import { hostGuard } from "./predicates.js"
 import { ValueTypes } from "./value-types.js"
@@ -107,23 +110,44 @@ function eventFields(node: CallOrPathValue, documents: LangiumDocuments) {
     return ["type", ...namesOf(common ?? [])]
   }
   const branch = AstUtils.getContainerOfType(node, isInvokeBranch)
+  const choice = AstUtils.getContainerOfType(node, isChoiceState)
+  if (choice && !AstUtils.hasContainerOfType(node, isChoiceArm)) {
+    const incoming = choiceTriggers(AstUtils.getContainerOfType(choice, isMachine)!).get(choice)
+    if (!incoming?.size || incoming.has("lifecycle")) return []
+    const triggers = [...incoming].filter((t) => t !== "lifecycle")
+    return [
+      "type",
+      ...namesOf(
+        triggers[0]!.params.filter((p) =>
+          triggers.every((event) => event.params.some((other) => other.name === p.name)),
+        ),
+      ),
+    ]
+  }
+  const fields = AstUtils.hasContainerOfType(node, isRulesetGuard) ? [] : ["type"]
   if (branch) {
-    if (branch.kind === "onError") return ["type", "error"]
+    if (branch.kind === "onError") return [...fields, "error"]
     const invoke = branch.$container
     if (invoke.actor?.ref || (invoke.child && canMatch(branch, documents)))
-      return ["type", "output"]
+      return [...fields, "output"]
   }
   if (AstUtils.hasContainerOfType(node, (n) => isFactDecl(n) || isRuleArm(n))) {
     const domain = eventContract(node)?.domain
     if (!domain) return []
     return ["type", ...domain.events.flatMap((r) => namesOf(r.ref?.params ?? []))]
   }
-  return ["type"]
+  return fields
 }
 
 function visibleFacts(node: CallOrPathValue, machine: Machine) {
   const current = AstUtils.getContainerOfType(node, isFactDecl)
   const choice = AstUtils.getContainerOfType(node, isChoiceState)
+  if (
+    (choice && !AstUtils.hasContainerOfType(node, isChoiceArm)) ||
+    (AstUtils.hasContainerOfType(node, isMatchTransitionBody) &&
+      !AstUtils.hasContainerOfType(node, isMatchArm))
+  )
+    return []
   if (
     !current &&
     !AstUtils.hasContainerOfType(node, isRuleArm) &&
@@ -198,7 +222,7 @@ function dotted(ctx: CompletionContext, machine: Machine, documents: LangiumDocu
       ? { tokenOffset: tail.offset, tokenEndOffset: tail.end }
       : { tokenOffset: offset, tokenEndOffset: offset }
   const root = head.text
-  const param = conditionParameter(node, root)
+  const param = lexicalParameter(node, root)
   if (param && isCallOrPathValue(node) && !node.isCall && !resolvePatternBinding(node, root)) {
     const types = new ValueTypes(new Map()).resolve(param.type)
     const records = types.flatMap((t) =>

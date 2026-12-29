@@ -1,6 +1,7 @@
 import { EmptyFileSystem, TextDocument } from "langium"
 import { parseHelper } from "langium/test"
 import { assert, expect, test } from "vite-plus/test"
+import { InsertTextFormat } from "vscode-languageserver"
 import { createStatechartServices, type Model } from "../src/index.js"
 
 const { Statechart } = createStatechartServices(EmptyFileSystem)
@@ -248,4 +249,115 @@ test("only compatible event domains are offered in a rule guard", async () => {
   expect(await complete("on GO -> match g^ { _ => B }", extra, { go: "go(event)" })).toContain("go")
   expect(await complete("on GO | RETRY [ruleset ^] -> B", extra)).not.toContain("go")
   expect(await complete("after 1ms [ruleset ^] -> B", extra)).not.toContain("go")
+})
+
+test("completion reuses inferred signatures before the edited transition can validate", async () => {
+  const extra = `ruleset enabled(event: GO, opts: { ok: boolean }) { _ => opts.ok }
+    ruleset enough(n: number) { n > 1 => true _ => false }
+    ruleset total(n: number) { _ => n }`
+  expect(await complete("on GO [ruleset ^] -> B", extra)).toEqual([
+    "enabled",
+    "enough",
+    "first",
+    "needsReview",
+  ])
+  expect(await complete("on RETRY [ruleset ^] -> B", extra)).toEqual([
+    "enough",
+    "first",
+    "needsReview",
+  ])
+})
+
+test("snippet clients insert the event and one editable value only when the call is missing", async () => {
+  const services = createStatechartServices(EmptyFileSystem)
+  const provider = services.Statechart.lsp.CompletionProvider!
+  await services.shared.lsp.LanguageServer.initialize({
+    rootUri: null,
+    processId: null,
+    capabilities: { textDocument: { completion: { completionItem: { snippetSupport: true } } } },
+  })
+  const load = parseHelper<Model>(services.Statechart)
+  for (const [body, replacement] of [
+    ["on GO [ruleset en^] -> End", "enabled(event, ${1:limit})"],
+    ["on GO -> match en^ { _ => End }", "enabled(event, ${1:limit})"],
+    ["on GO [ruleset en^(event, 3)] -> End", "enabled"],
+  ] as const) {
+    const model = `machine M {
+      events { GO }
+      ruleset enabled(event: GO, limit: number) { limit > 0 => true _ => false }
+      initial A state A { ${body} } final End
+    }`
+    const doc = await load(model.replace("^", ""), {
+      documentUri: `file:///snippets-${++moduleId}/model.sc`,
+    })
+    const list = await provider.getCompletion(doc, {
+      textDocument: { uri: doc.uri.toString() },
+      position: doc.textDocument.positionAt(model.indexOf("^")),
+    })
+    const item = list?.items.find((i) => i.label === "enabled")
+    const edit = item?.textEdit
+    assert(edit && "range" in edit, body)
+    if (replacement !== "enabled") expect(item!.insertTextFormat).toBe(InsertTextFormat.Snippet)
+    expect(TextDocument.applyEdits(doc.textDocument, [edit])).toBe(
+      model.replace("en^", replacement),
+    )
+  }
+})
+
+test("a choice argument navigates only to payloads that can reach the selector", async () => {
+  const source = `machine M {
+    events { CHECK(n:number) SKIP(n:string) }
+    ruleset valid(x: number) { x > 0 => true _ => false }
+    initial Ready
+    state Ready { on CHECK -> Gate on SKIP -> End }
+    choice Gate { match valid(event.n) { true => End | false => Ready } }
+    final End
+  }`
+  const uri = "file:///input-rename/choice/model.sc"
+  const doc = await parse(source, { validation: true, documentUri: uri })
+  expect(doc.diagnostics).toEqual([])
+  const params = {
+    textDocument: { uri },
+    position: doc.textDocument.positionAt(source.indexOf("event.n") + 6),
+  }
+  const defs = await Statechart.lsp.DefinitionProvider!.getDefinition(doc, params)
+  expect(defs?.map((d) => d.targetSelectionRange.start)).toEqual([
+    doc.textDocument.positionAt(source.indexOf("n:number")),
+  ])
+  const edit = await Statechart.lsp.RenameProvider!.rename(doc, { ...params, newName: "amount" })
+  expect(TextDocument.applyEdits(doc.textDocument, edit!.changes![uri]!)).toBe(
+    source.replace("CHECK(n:", "CHECK(amount:").replace("event.n", "event.amount"),
+  )
+})
+
+test("ruleset input references support scoped renames without capturing a root or pattern", async () => {
+  const model = (name: string) => `machine M {
+    events { GO(n:number) }
+    ruleset sample(event: GO, ${name}: number) {
+      event is { n } if n > 0 => n
+      _ => ${name}
+    }
+    ruleset other(n:number){ _ => n }
+  }`
+  const source = model("n")
+  const uri = "file:///input-rename/model.sc"
+  const doc = await parse(source, { validation: true, documentUri: uri })
+  expect(doc.diagnostics).toEqual([])
+  const params = {
+    textDocument: { uri },
+    position: doc.textDocument.positionAt(source.indexOf("_ => n") + 5),
+  }
+  const defs = await Statechart.lsp.DefinitionProvider!.getDefinition(doc, params)
+  expect(defs?.map((d) => d.targetSelectionRange.start)).toEqual([
+    doc.textDocument.positionAt(source.indexOf("n: number")),
+  ])
+  const refs = await Statechart.lsp.ReferencesProvider!.findReferences(doc, {
+    ...params,
+    context: { includeDeclaration: true },
+  })
+  expect(refs).toHaveLength(2)
+  const edit = await Statechart.lsp.RenameProvider!.rename(doc, { ...params, newName: "limit" })
+  expect(TextDocument.applyEdits(doc.textDocument, edit!.changes![uri]!)).toBe(model("limit"))
+  for (const newName of ["ctx", "input", "event"])
+    expect(await Statechart.lsp.RenameProvider!.rename(doc, { ...params, newName })).toBeUndefined()
 })

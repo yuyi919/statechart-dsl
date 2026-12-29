@@ -1,6 +1,6 @@
 import {
   ruleFrame,
-  complexEvents,
+  complexInputs,
   ruleHelpers,
   publicRuleAPI,
   selectRule,
@@ -443,7 +443,12 @@ export function emitMatch(
     select = `const $selected = ${edge.selector}\nconst $decision = $selected`
     bindings.set(edge.selector, "$selected")
   } else {
-    select = selectRule(machine, edge.ruleset, edge.factDomain)
+    select = selectRule(
+      machine,
+      edge.ruleset,
+      edge.factDomain,
+      edge.argument && value(edge.argument, edge, machine, bindings),
+    )
   }
   const arms = routeArms(machine, types, edge.arms, bindings, renderEdge)
   return `{
@@ -490,6 +495,7 @@ const event = $raw`
       machine,
       selector,
       state.choice.readsFacts && triggers && !triggers.lifecycle ? triggers.events : undefined,
+      state.choice.argument && value(state.choice.argument, state, machine, scope),
     )
   }
   const branches = routeArms(machine, types, arms, scope, renderEdge)
@@ -525,7 +531,7 @@ function emitMachineRules(
   helpers: { checkBoolean: boolean },
 ) {
   const { name } = machine
-  const withIdentity = complexEvents(machine)
+  const withIdentity = complexInputs(machine)
   const context = `$${name}Context`
   const declarations = machine.types.map((t) => declaration(t, machine))
   declarations.push(`type ${context} = ${fields(machine.context, machine)}`)
@@ -623,6 +629,9 @@ return { ${factObject} }
     const itemType = strategy === "collect" ? collectItemType(rule, visibleTypes) : raw
     const item = emitType(itemType, rule, machine)
     const resultType = strategy === "collect" ? emitType(raw, rule, machine) : item
+    const parameter = rule.parameter
+    const argument = parameter ? ", _$arg: " + emitType(parameter.type, parameter, machine) : ""
+    const locals = parameter ? new Map([[parameter.name, "_$arg"]]) : empty
     function arm(i: number) {
       const { condition: when, result, source } = arms[i]!
       const ruleId = rule.name + "#" + i
@@ -637,10 +646,13 @@ return { ${factObject} }
       const at = JSON.stringify(scope.at)
       const { read, match, simpleTest, condition } = ruleExpressions(machine, types, scope)
       function hit(b: Bindings) {
-        if (b.size) numeric.add("$numericResult")
+        // A parameter is a lexical input. Only bindings created by the
+        // successful pattern are evidence, including a shadowing binding.
+        const captured = [...b].filter(([name, value]) => locals.get(name) !== value)
+        if (captured.length) numeric.add("$numericResult")
         if (aggregate) numeric.add("$finite")
         const bound = Array.from(
-          b,
+          captured,
           ([k, v]) => `${k === "__proto__" ? '["__proto__"]' : k}: $numericResult(${v}, ${at})`,
         ).join(", ")
         const trace = `{ armIndex: ${i}, ruleId: "${ruleId}", wildcard: ${!when}, bindings: { ${bound} }, result: $result }`
@@ -662,11 +674,11 @@ return { ${factObject} }
         return lines.join("\n")
       }
       if (when?.kind === "is") {
-        const test = simpleTest(when, empty)
-        return test ? `if (${test}) { ${hit(empty)} }` : match(when, empty, hit)
+        const test = simpleTest(when, locals)
+        return test ? `if (${test}) { ${hit(locals)} }` : match(when, locals, hit)
       }
-      if (!when) return `${first ? "" : "if (!$matched.length) "}{ ${hit(empty)} }`
-      return `if (${condition(when, empty)}) { ${hit(empty)} }`
+      if (!when) return `${first ? "" : "if (!$matched.length) "}{ ${hit(locals)} }`
+      return `if (${condition(when, locals)}) { ${hit(locals)} }`
     }
     const stop = first ? arms.findIndex((a) => alwaysMatches(a.condition)) : -1
     const reachable = stop < 0 ? arms : arms.slice(0, stop + 1)
@@ -685,11 +697,11 @@ return { ${factObject} }
     const outer = rule.eventDomain?.filter((tag) => machine.events.some((e) => e.name === tag))
     const signatures =
       outer?.length && outer.length !== rule.eventDomain?.length && keys !== "[]"
-        ? `function run_${rule.name}(input:$Frame<$PublicEvent | undefined>, shared?:$View<$Event>): ${trace(outer)}
-function run_${rule.name}(input:$Frame<$Event>, shared?:$View<$Event>): ${trace()}
+        ? `function run_${rule.name}(input:$Frame<$PublicEvent | undefined>${argument}, shared?:$View<$Event>): ${trace(outer)}
+function run_${rule.name}(input:$Frame<$Event>${argument}, shared?:$View<$Event>): ${trace()}
 `
         : ""
-    return `${signatures}function run_${rule.name}(input:$Frame<$Event>${facts.length ? ", shared=$snapshot(input)" : ""}): ${trace()} {
+    return `${signatures}function run_${rule.name}(input:$Frame<$Event>${argument}${facts.length ? ", shared=$snapshot(input)" : ""}): ${trace()} {
 const {context${withIdentity ? ",original:$original=$unchanged" : ""}} = input
 ${domain ? `const event = input.event as globalThis.Extract<$Event,{type:${domain}}>` : ""}
 const facts = ${keys === "[]" ? "{}" : `$pick(shared${domain ? ` as ${eventView(rule.eventDomain)}` : ""},${keys} as const)`}

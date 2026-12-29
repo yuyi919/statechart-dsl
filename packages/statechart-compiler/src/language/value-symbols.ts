@@ -1,4 +1,5 @@
 import { eventContract } from "./event-domains.js"
+import { choiceTriggers } from "./choice.js"
 import { eventReferences } from "./event-references.js"
 import { AstUtils, type AstNode, type LeafCstNode, type NamedAstNode } from "langium"
 import { builtinVariant } from "./builtin-adt.js"
@@ -54,7 +55,7 @@ import {
   getModuleSymbols,
   machineTypes,
   resolvePatternBinding,
-  conditionParameter,
+  lexicalParameter,
   resolveCall,
 } from "./module-symbols.js"
 import { unwrapRule } from "./numeric.js"
@@ -89,6 +90,7 @@ export class ValueSymbols {
   private readonly context
   private readonly entry
   private readonly events
+  private triggers?: ReturnType<typeof choiceTriggers>
   private readonly facts: ValueType
   private readonly factTags = new Map<string, NamedAstNode[]>()
 
@@ -239,6 +241,12 @@ export class ValueSymbols {
       }
       const branch = AstUtils.getContainerOfType(node, isInvokeBranch)
       if (branch) return [{ fields: [{ name: "output", type: this.output(branch) }] }]
+      const choice = AstUtils.getContainerOfType(node, isChoiceState)
+      if (choice && !AstUtils.hasContainerOfType(node, isChoiceArm)) {
+        const incoming = (this.triggers ??= choiceTriggers(this.machine)).get(choice)
+        if (!incoming || incoming.has("lifecycle")) return []
+        return this.events.filter((entry) => incoming.has(entry.event))
+      }
       const owner = eventContract(node)
       const events = owner
         ? this.events.filter((e) => owner.domain?.events.some((r) => r.ref === e.event))
@@ -288,7 +296,7 @@ export class ValueSymbols {
         this.links.add(head, target)
         return this.project(source, tail)
       }
-      const param = conditionParameter(node, head.text)
+      const param = lexicalParameter(node, head.text)
       if (param) {
         this.links.add(head, param)
         return this.project(this.types.resolve(param.type), tail)

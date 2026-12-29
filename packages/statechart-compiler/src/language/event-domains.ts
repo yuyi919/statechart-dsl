@@ -15,7 +15,9 @@ import {
   type EventDomain,
   type Machine,
   type MatchTransitionBody,
+  type RulesetDecl,
   type RulesetGuard,
+  type ValueExpr,
 } from "./generated/ast.js"
 import { tokens } from "./symbol-links.js"
 import { resolvePatternBinding } from "./module-symbols.js"
@@ -39,6 +41,12 @@ export function businessTags(triggers?: ReadonlySet<EventDecl | "lifecycle">) {
 }
 
 type Selector = ChoiceState | MatchTransitionBody | RulesetGuard
+
+// The event is part of the ambient frame. Only the single value that
+// follows it (or the first value of an eventless call) needs lowering.
+export function businessArgument(rule: RulesetDecl | undefined, args: ValueExpr[]) {
+  return rule?.parameter ? args[rule.domain ? 1 : 0] : undefined
+}
 
 export function checkEventDomains(
   machine: Machine,
@@ -77,20 +85,27 @@ export function checkEventDomains(
       return
     }
     const domain = domainNames(rule.domain)
-    const valid = domain
-      ? node.args.length === 1 &&
-        isCallOrPathValue(arg) &&
-        !arg.isCall &&
-        arg.path === "event" &&
-        !resolvePatternBinding(arg, "event")
-      : !arg
-    if (!valid)
+    const count = Number(!!domain) + Number(!!rule.parameter)
+    const signature = [domain && "event", rule.parameter?.name].filter(Boolean).join(", ")
+    if (
+      domain &&
+      (!isCallOrPathValue(arg) ||
+        arg.isCall ||
+        arg.path !== "event" ||
+        resolvePatternBinding(arg, "event"))
+    )
       issue(
-        domain
-          ? `Pass the current event explicitly as '${rule.name}(event)'. No other rule arguments are allowed.`
-          : `Eventless ruleset '${rule.name}' takes no arguments. Use '${rule.name}'.`,
+        `Pass the current event explicitly as '${rule.name}(${signature})'.`,
         "rule-event-argument",
         arg,
+      )
+    else if (node.args.length !== count)
+      issue(
+        count
+          ? `Ruleset '${rule.name}' expects ${count} argument(s). Use '${rule.name}(${signature})'.`
+          : `Eventless ruleset '${rule.name}' takes no arguments. Use '${rule.name}'.`,
+        rule.parameter ? "rule-argument-count" : "rule-event-argument",
+        node.args[count],
       )
     // An unreachable choice has no trigger to check. Lifecycle entries have
     // a trigger but supply no business event.

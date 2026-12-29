@@ -102,7 +102,7 @@ const event = scope("variable.other.event")
 const domain = {
   begin: "\\(\\s*(event)\\s*:",
   beginCaptures: { 1: keyword },
-  end: "\\)|(?=[{}])",
+  end: "\\)|(?=[{},])",
   patterns: [comments, { ...event, match: word }],
 }
 const send = { match: `\\b(emit|raise)\\s+(${word})\\b`, captures: { 1: keyword, 2: event } }
@@ -164,7 +164,9 @@ grammar.repository.names = {
         begin: `\\b(ruleset)\\s+(${word})(?=\\s*\\(\\s*event\\s*:)`,
         beginCaptures: { 1: keyword, 2: call },
         end: "(?<=\\))|(?=[{}])",
-        patterns: [comments, domain],
+        // The comma leaves the event namespace. Record fields and grouped
+        // types inside the single business parameter use normal type scopes.
+        patterns: [comments, domain, label(parameter), nested],
       },
       section("facts", write(constant)),
       section("delays", { ...constant, match: `\\b${word}\\b` }),

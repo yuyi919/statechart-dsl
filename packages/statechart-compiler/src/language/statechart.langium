@@ -109,10 +109,10 @@ ActorsSection:
     'actors' '{' actors+=ActorDecl* '}';
 
 FactsSection:
-    'facts' domain=EventDomain? '{' facts+=FactDecl* '}';
+    'facts' ('(' domain=EventDomain ')')? '{' facts+=FactDecl* '}';
 
 EventDomain:
-    '(' 'event' ':' events+=[EventDecl:Identifier] ('|' events+=[EventDecl:Identifier])* ')';
+    'event' ':' events+=[EventDecl:Identifier] ('|' events+=[EventDecl:Identifier])*;
 
 FactDecl:
     name=Identifier '=' expr=RuleExpr;
@@ -158,9 +158,17 @@ fragment Requirements:
 Param:
     name=Identifier ':' type=TypeExpr;
 
+// 'event:' always starts an event domain, even when there is a type with the same name.
+RuleParameter infers Param:
+    name=RuleParameterName ':' type=TypeExpr;
+
+RuleParameterName returns string:
+    OrdinaryName | 'requires';
+
 // Lightweight Pattern-Matching Ruleset with Multi-Hit Strategy
 RulesetDecl:
-    'ruleset' name=Identifier domain=EventDomain? (
+    'ruleset' name=Identifier
+    ('(' (domain=EventDomain (',' parameter=RuleParameter)? | parameter=RuleParameter) ')')? (
         'strategy' strategy='count' RuleReturn? FailureClause? '{' arms+=FirstCountArm arms+=CountArm* '}'
         | ('strategy' strategy=ExplicitResultStrategy)? RuleReturn? FailureClause? '{' arms+=RuleArm arms+=NextArm* '}'
     );
@@ -457,7 +465,10 @@ Identifier returns string:
     ActionName | 'requires';
 
 ActionName returns string:
-    ID | 'event' | 'input' | 'output' | 'assign' | 'choice' | 'tags' | 'timeout' | 'history' | 'deep' | 'shallow' | 'reenter'
+    'event' | OrdinaryName;
+
+OrdinaryName returns string:
+    ID | 'input' | 'output' | 'assign' | 'choice' | 'tags' | 'timeout' | 'history' | 'deep' | 'shallow' | 'reenter'
     | 'internalEvents' | 'emitted' | 'raise' | 'emit' | 'services' | 'fails' | LEGACY_FAILURE | 'delays' | 'error'
     | 'strategy' | 'guard' | 'predicate' | 'if' | RuleStrategy;
 
