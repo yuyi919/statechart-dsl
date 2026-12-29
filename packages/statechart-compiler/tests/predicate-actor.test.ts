@@ -36,7 +36,7 @@ const calc = `machine Calc {
   events { RUN(divisor: number, n: number) }
   predicate positive(x: number | null) { x is number and x > 0 }
   predicate passes(n: number, d: number) { positive(n / d) }
-  predicate check(o: Option<number>) { o is Option.Some(n) where positive(n) }
+  predicate check(o: Option<number>) { o is Option.Some(n) if positive(n) }
   ruleset ok(event: RUN) -> boolean {
     check(Option.Some(event.n)) => passes(event.n, event.divisor)
     _ => false
@@ -51,7 +51,7 @@ const standalone = `machine Standalone {
   predicate positive(n: number) { n > 0 }
   initial Start
   state Start { on GO [positive(event.n)] -> Decide assign { value = event.n } }
-  choice Decide { match ctx.value { number where positive(ctx.value) => Accepted | _ => Refused } }
+  choice Decide { match ctx.value { number if positive(ctx.value) => Accepted | _ => Refused } }
   final Accepted output positive(ctx.value)
   final Refused output false
 }`

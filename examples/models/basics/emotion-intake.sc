@@ -51,7 +51,7 @@ machine EmotionIntakeEngine {
     | facts.isIntense                                      => 15
     | facts.isLowTrust                                     => 10
     | facts.isFatigued                                     => 8
-    | ctx.tone is StimulusTone.Harsh(sev) where sev >= 70  => 12
+    | ctx.tone is StimulusTone.Harsh(sev) if sev >= 70  => 12
     | facts.isPositive                                     => -18
     _ => 0
   }
@@ -74,7 +74,7 @@ machine EmotionIntakeEngine {
   }
 
   ruleset evaluateTrigger(event: STIMULUS) -> EmotionTrigger {
-    | ctx.tone is StimulusTone.Harsh(sev) where sev >= 85 => EmotionTrigger.Hostility("harsh_tone_override")
+    | ctx.tone is StimulusTone.Harsh(sev) if sev >= 85 => EmotionTrigger.Hostility("harsh_tone_override")
     | facts.escalated                                     => EmotionTrigger.Hostility("intense_hostility")
     | facts.isIntense                                     => EmotionTrigger.Frustration("high_intensity", event.intensity)
     | facts.isPositive                                    => EmotionTrigger.Warmth("positive_stimulus")

@@ -46,16 +46,16 @@
 
 ## Actor 与运行环境
 
-| 能力                     | 状态 | 当前映射和限制                                                                                                    | 核对入口                                                                                                                                  |
-| ------------------------ | ---- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
-| 异步调用                 | 部分 | `createAsyncLogic` 将 input 元组展开为位置参数，末尾追加 AbortSignal。宿主返回 Promise，退出状态时须响应取消      | [调用生成器](../packages/statechart-compiler/src/v6/invoke.ts)                                                                            |
-| 调用结果与分支条件       | 支持 | v6 的 `invoke` 可直接匹配 `event.output`。事件、调用结果和 `choice` 的 `where` 为假时继续，只有无条件分支证明穷尽 | [库存预留](../examples/models/features/stock-reservation.sc)、[双目标 Actor](../packages/statechart-compiler/tests/routing-actor.test.ts) |
-| 完成与失败               | 支持 | invoke 内的 onDone、onError 可用守卫与动作。成功交付 Err 走 onDone。Pure 拒绝值为 unknown，Effect 保留 Cause      | [调用测试](../packages/statechart-compiler/tests/invoke.test.ts)                                                                          |
-| Effect 入口              | 支持 | `emit-pkg --effect` 生成独立子路径。按槽位限制服务，按别名推导实际依赖，最多十条调用边                            | [绑定手册](EMIT-PKG.md#effect-与服务绑定)、[安装验收](../scripts/smoke-effect-pkg.mjs)                                                    |
-| 操作契约                 | 支持 | Effect Actor 省略 `fails` 时 E 为 never。Actor 和 Action 用 `requires` 限制服务，Guard 和 Delay 纯同步            | [支付查询](DSL-SYNTAX.md#操作契约与命名延迟)、[契约测试](../packages/statechart-compiler/tests/operation-contract.test.ts)                |
-| 身份与快照               | 缺口 | 无自定义调用 id、systemId 或 onSnapshot。children 别名仅用于绑定                                                  | `Invoke`                                                                                                                                  |
-| 子机复用与其他逻辑       | 部分 | 仅 emit-pkg 支持同目录子机。具名传参，按别名绑定，退出调用态取消。无跨目录或任意外部逻辑来源                      | [子机消费者](../packages/statechart-compiler/tests/child-consumer.mts.txt)                                                                |
-| 启动、订阅、持久化与检查 | 宿主 | 工厂返回绑定逻辑。宿主创建和停止实例、订阅并管理快照。尚无异步子机跨重启恢复保证                                  | [模拟时钟](../packages/statechart-compiler/tests/simulate.test.ts)、[恢复探针](../experiments/xstate-v6/probes/README.md)                 |
+| 能力                     | 状态 | 当前映射和限制                                                                                                 | 核对入口                                                                                                                                  |
+| ------------------------ | ---- | -------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| 异步调用                 | 部分 | `createAsyncLogic` 将 input 元组展开为位置参数，末尾追加 AbortSignal。宿主返回 Promise，退出状态时须响应取消   | [调用生成器](../packages/statechart-compiler/src/v6/invoke.ts)                                                                            |
+| 调用结果与分支条件       | 支持 | v6 的 `invoke` 可直接匹配 `event.output`。事件、调用结果和 `choice` 的 `if` 为假时继续，只有无条件分支证明穷尽 | [库存预留](../examples/models/features/stock-reservation.sc)、[双目标 Actor](../packages/statechart-compiler/tests/routing-actor.test.ts) |
+| 完成与失败               | 支持 | invoke 内的 onDone、onError 可用守卫与动作。成功交付 Err 走 onDone。Pure 拒绝值为 unknown，Effect 保留 Cause   | [调用测试](../packages/statechart-compiler/tests/invoke.test.ts)                                                                          |
+| Effect 入口              | 支持 | `emit-pkg --effect` 生成独立子路径。按槽位限制服务，按别名推导实际依赖，最多十条调用边                         | [绑定手册](EMIT-PKG.md#effect-与服务绑定)、[安装验收](../scripts/smoke-effect-pkg.mjs)                                                    |
+| 操作契约                 | 支持 | Effect Actor 省略 `fails` 时 E 为 never。Actor 和 Action 用 `requires` 限制服务，Guard 和 Delay 纯同步         | [支付查询](DSL-SYNTAX.md#操作契约与命名延迟)、[契约测试](../packages/statechart-compiler/tests/operation-contract.test.ts)                |
+| 身份与快照               | 缺口 | 无自定义调用 id、systemId 或 onSnapshot。children 别名仅用于绑定                                               | `Invoke`                                                                                                                                  |
+| 子机复用与其他逻辑       | 部分 | 仅 emit-pkg 支持同目录子机。具名传参，按别名绑定，退出调用态取消。无跨目录或任意外部逻辑来源                   | [子机消费者](../packages/statechart-compiler/tests/child-consumer.mts.txt)                                                                |
+| 启动、订阅、持久化与检查 | 宿主 | 工厂返回绑定逻辑。宿主创建和停止实例、订阅并管理快照。尚无异步子机跨重启恢复保证                               | [模拟时钟](../packages/statechart-compiler/tests/simulate.test.ts)、[恢复探针](../experiments/xstate-v6/probes/README.md)                 |
 
 [恢复实验](../experiments/xstate-v6/probes/README.md)仅验证同一进程内的 JSON 往返。在父子机完成竞态中，完整 Durable 检查点能保留排队的完成事件，单独保存快照可能丢失该事件。中断并恢复挂起的调用可能重复外部写入。版本不匹配的快照会被拒绝，直接重放旧事件仍可能产生不同结果。
 

@@ -7,7 +7,7 @@ import { expect, test } from "vite-plus/test"
 import { compileModuleIR, createStatechartServices, type Model } from "../src/index.js"
 import { compileDualFixture } from "./dual-fixture.js"
 
-const conditions = ["facts.repeat", "facts.repeat", "event is { value } where value > 0"]
+const conditions = ["facts.repeat", "facts.repeat", "event is { value } if value > 0"]
 
 function machine(name: string, strategy: "count" | "sum") {
   return `machine ${name} {

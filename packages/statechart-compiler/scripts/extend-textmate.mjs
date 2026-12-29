@@ -132,7 +132,7 @@ grammar.repository.pattern = {
     { ...type, match: "\\b(?:string|number|boolean)\\b" },
   ],
 }
-const stop = "(?=\\b(?:where|and|or|machine)\\b|=>|[|)}]|\\b\\w+\\s*=(?![=>]))"
+const stop = "(?=\\b(?:if|where|and|or|machine)\\b|=>|[|)}]|\\b\\w+\\s*=(?![=>]))"
 grammar.repository.names = {
   patterns: [
     { ...constant, match: "\\bnull\\b" },
@@ -204,7 +204,7 @@ grammar.repository.names = {
           end: "(?=\\}|\\bmachine\\b)",
           patterns: [
             {
-              begin: "\\bwhere\\b",
+              begin: "\\b(?:if|where)\\b",
               beginCaptures: { 0: keyword },
               end: "(?==>|[|}]|\\bmachine\\b)",
               patterns: [normal],
@@ -243,7 +243,7 @@ grammar.repository.names = {
       match: `\\b([A-Z][A-Za-z_0-9]*)\\s*\\.\\s*(${word})\\b`,
       captures: { 1: owner, 2: constant },
     },
-    { ...call, match: `\\b(?!(?:and|or|not|where|output)\\b)${word}(?=\\s*\\()` },
+    { ...call, match: `\\b(?!(?:and|or|not|if|where|output)\\b)${word}(?=\\s*\\()` },
     { match: `\\.\\s*(${word})\\b`, captures: { 1: constant } },
     { match: `:\\s*${namedType}`, captures: { 1: type } },
     // Keep angle brackets local so an unfinished generic or a comparison

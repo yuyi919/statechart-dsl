@@ -90,7 +90,7 @@ machine Greeting {
 | 分隔符与结尾  | 语句间靠空白或换行分隔，**不允许分号**。Struct 字段 `{ a: number, b?: string }` 用逗号分隔，允许尾逗号 |
 | 数组类型      | 推荐用 `string[]`、`number[][]` 等后缀写法，适用于 `actions`、`events` 参数和 `ruleset` 返回类型       |
 
-[ADR 0008](adr/0008-reserved-names.md) 列出了现行保留字、上下文关键字和限定路径的例外。`strategy`、`first`、`collect`、`sum`、`max`、`count` 可以用作名称。下例的 `max` 是规则集名，`strategy first` 指定取首次命中，`ctx.first` 读取同名字段。`type` 和 `facts` 仍是保留字，可按原有路径规则写 `event.type`、`facts.ready`。
+[ADR 0008](adr/0008-reserved-names.md) 列出了现行保留字、上下文关键字和限定路径的例外。`strategy`、`first`、`collect`、`sum`、`max`、`count` 和 `if` 可以用作名称。下例的 `max` 是规则集名，`strategy first` 指定取首次命中，`ctx.first` 读取同名字段。`type` 和 `facts` 仍是保留字，可按原有路径规则写 `event.type`、`facts.ready`。
 
 ```sc
 machine Stats {
@@ -107,7 +107,7 @@ machine Stats {
 用有限的 `number` 做 IEEE 754 双精度运算。`-0` 归一为 `0`。不把字符串或缺失值转换为数字，不支持字符串拼接或三元表达式。
 
 - **优先级**从高到低为一元负号、乘除 `* /`、加减 `+ -`、比较或 `is`、`not` 或 `!`、`and`、`or`。同级二元算术左结合，`8 / 4 / 2` 得 1。可写 `-ctx.n`、`-(ctx.n + 1)`。`ctx.n--1` 表示 `ctx.n - (-1)`。
-- **运行时**可在 `facts`、规则条件、分支 `where`、规则右值、`assign` 右值、转移目标实参、调用实参和终态 `output` 中计算。普通值位置只允许对数值分组，不能写 `assign { ready = (ctx.n > 0) }`。条件仍可用括号组合布尔表达式。
+- **运行时**可在 `facts`、规则条件、分支 `if`、规则右值、`assign` 右值、转移目标实参、调用实参和终态 `output` 中计算。普通值位置只允许对数值分组，不能写 `assign { ready = (ctx.n > 0) }`。条件仍可用括号组合布尔表达式。
 - **守卫与转移**。宿主守卫可接收数值实参，如 `[guard ok(1 / 2)]`，方括号内不能直接写比较式。`-> Review(ctx.total / 2) / log, audit(ctx.total)` 中第一个 `/` 是除法，第二个引出动作列表。多动作用逗号分隔。`//` 和 `/* ... */` 仍是注释。
 - **静态位置**。数值字面量类型和数值模式都可写 `-0.5`，不能写算式。`initial` 实参和 `context` 默认值允许带负号的数字字面量，禁止算术与数值分组，嵌套的构造参数也一样。例如可写 `initial Start(-0.5)`，不能写 `initial Start(1 / 2)` 或 `context { x: Option<number> = Option.Some((1)) }`。
 - **选择器与时长**。需要按计算结果分流时，先用规则集返回结果，再用 `match` 选择该规则集。固定时长只接受无符号整数紧跟 `ms`、`s`、`m` 或 `h`。半秒写 `500ms`，不能写 `0.5s`。一千写 `1000`，不能写 `1_000`。
@@ -279,7 +279,7 @@ facts(event: MSG) {
 | 事件分流 | `on SUBMIT -> match original(event) { _ => Review }` 传当前事件，无事件表写 `match available`。                                                                   |
 | 进入分流 | `choice Route { match manual(event) { true => Review \| false => Approved } }` 的所有入口都须携带域内事件。初态、超时、完成或失败能进入时改用无事件表或 `ctx.*`。 |
 
-检查顺序为 **可达触发 ⊆ 表域 ⊆ 事实域**。`on A | B` 的共享分支只能看到同时覆盖 A 和 B 的事实，传整个 `facts` 也遵守此限制。选择器以外的分支（`where`、目标实参、赋值和动作）按该位置实际可达的触发集合检查。可通过连续 `choice`、历史恢复或并行进入的路径也计入。漏写槽位报 `missing-event-domain`，引用不兼容的事实报 `fact-event-domain`，漏传或传错实参报 `rule-event-argument`，触发不匹配报 `rule-event-domain`。
+检查顺序为 **可达触发 ⊆ 表域 ⊆ 事实域**。`on A | B` 的共享分支只能看到同时覆盖 A 和 B 的事实，传整个 `facts` 也遵守此限制。选择器以外的分支（`if`、目标实参、赋值和动作）按该位置实际可达的触发集合检查。可通过连续 `choice`、历史恢复或并行进入的路径也计入。漏写槽位报 `missing-event-domain`，引用不兼容的事实报 `fact-event-domain`，漏传或传错实参报 `rule-event-argument`，触发不匹配报 `rule-event-domain`。
 
 用同一份输入对比批量分派与单表校验。下面第一条执行 `available` 和 `manual`，`skipped.original.reason` 为 `domain-mismatch`。第二条指定了不接收 `RETRY` 的表，返回 `ok: false` 并以非零状态退出。
 
@@ -346,13 +346,14 @@ ruleset maybeCount(event: A | B) -> number | undefined { _ => event.n }
 
 - 逻辑：`or`、`and`、`!` / `not`、圆括号 `(...)`（优先级：`!` > `and` > `or`）
 - `==`、`!=` 使用严格相等和不等，对象按引用比较。顺序比较 `>=`、`<=`、`>`、`<` 要求两边能同为数字或同为字符串。
-  - `facts`、规则条件和 `where` 在两边类型确定不相容时，对右操作数报 `incompatible-comparison`。例如 `ctx.xx` 是数字，`ctx.xx == ctx` 比较了数字和整条记录，应选择具体字段，如 `ctx.xx == ctx.limit`。
-  - 字面量按基本类型检查，`0.25 | 0.5` 可以与 `0` 比较。联合类型有可比较的分支就允许，`any`、`unknown` 不据此报错。需要保证实际取值时，先在 `where` 用 `is` 收窄。详见 [ADR 0019](adr/0019-comparison-and-constants.md)。
-- 模式匹配：`is <Pattern> [where <RuleExpr>]`
-  - 模式变量只对当前 `where` 条件和顶层 `is` 规则臂的返回值可见。仅加括号仍保留绑定，例如 `(ctx.tone is Tone.Harsh(sev)) => sev`。把新绑定带到这个 `is` 外的 `and` 或 `or` 另一侧会报 `pattern-binding-out-of-scope`。把同一个模式的附加条件移进 `where`，可在其中[收窄已有绑定](#用-where-收窄本臂绑定)。独立的备选路径拆成多条规则臂。
+  - `facts`、规则条件和 `if` 在两边类型确定不相容时，对右操作数报 `incompatible-comparison`。例如 `ctx.xx` 是数字，`ctx.xx == ctx` 比较了数字和整条记录，应选择具体字段，如 `ctx.xx == ctx.limit`。
+  - 字面量按基本类型检查，`0.25 | 0.5` 可以与 `0` 比较。联合类型有可比较的分支就允许，`any`、`unknown` 不据此报错。需要保证实际取值时，先在 `if` 用 `is` 收窄。详见 [ADR 0019](adr/0019-comparison-and-constants.md)。
+- 模式匹配：`is <Pattern> [if <RuleExpr>]`
+  - [票据审核](../examples/models/features/pattern-if.sc)用 `if` 检查读到的票号，再用 `state Issued where { accepted: string }` 约束入态值。`if` 只能跟在模式后，不能用作一般条件表达式。迁移旧模型时，按 `legacy-pattern-where` 的位置将模式后的 `where` 改为 `if`，保留状态类型精化、字符串和注释。详见 [ADR 0024](adr/0024-pattern-if.md)。
+  - 模式变量只对当前 `if` 条件和顶层 `is` 规则臂的返回值可见。仅加括号仍保留绑定，例如 `(ctx.tone is Tone.Harsh(sev)) => sev`。把新绑定带到这个 `is` 外的 `and` 或 `or` 另一侧会报 `pattern-binding-out-of-scope`。把同一个模式的附加条件移进 `if`，可在其中[收窄已有绑定](#用-if-收窄本臂绑定)。独立的备选路径拆成多条规则臂。
     ```sc
-    // ✅ 正确：is 作为顶层条件，额外条件放 where 里
-    | (ctx.tone is Tone.Harsh(sev) where sev >= 85 and facts.isLowTrust) => sev
+    // ✅ 正确：is 作为顶层条件，额外条件放 if 里
+    | (ctx.tone is Tone.Harsh(sev) if sev >= 85 and facts.isLowTrust) => sev
 
     // 避免：顶层混写 and/or，会导致 sev 变量无法绑定到右侧返回值
     // | ctx.tone is Tone.Harsh(sev) and facts.isLowTrust => sev
@@ -389,7 +390,7 @@ machine Signals {
 }
 ```
 
-至少写一条条件。第一臂可省略 `|`，从第二臂起必须用 `|` 分隔，换行和注释不能代替它。`ctx.a | (ctx.b)` 是两个条件，`ctx.a (ctx.b)` 会按一次构造器调用解析。可以使用 `is` 和 `where`，例如[雾港](../examples/models/fog-harbor/fog-harbor.sc)用 `ctx.chart is Option.Some(_)` 判断是否找到海图。`_` 可在模式里忽略载荷。计数臂不接受顶层兜底、`=>` 右值或 `fails`。需要权重或自定义空值时用 `sum`。
+至少写一条条件。第一臂可省略 `|`，从第二臂起必须用 `|` 分隔，换行和注释不能代替它。`ctx.a | (ctx.b)` 是两个条件，`ctx.a (ctx.b)` 会按一次构造器调用解析。可以使用 `is` 和 `if`，例如[雾港](../examples/models/fog-harbor/fog-harbor.sc)用 `ctx.chart is Option.Some(_)` 判断是否找到海图。`_` 可在模式里忽略载荷。计数臂不接受顶层兜底、`=>` 右值或 `fails`。需要权重或自定义空值时用 `sum`。
 
 重复的条件分别计数。上例两项都命中时，`matchedArms` 依次记录 `count#0` 和 `count#1`，每条的 `result` 和导出的 `rule_contribution` 值都是 `1`。无命中时保留主结果 `0`，`matchedArms` 为空，不产生贡献。见 [ADR 0013](adr/0013-count-strategy.md)。
 
@@ -437,7 +438,7 @@ parallel Session {
 
 在机内声明 `predicate stale(sent: number, today: number) { sent != today }`。至少给一个形参并逐一标注类型，可写内联联合。返回类型固定为 `boolean`，主体和逻辑操作数都须为布尔值。只读形参和局部模式绑定，允许构造值和无环调用本机其他谓词。把上下文、事件、状态输入或事实作为实参传入，禁止在函数体内隐式捕获它们、调用宿主或求值规则表。名字不得与可见构造器冲突。`predicate` 和 `guard` 均可用作标识符。
 
-- 调用可出现在守卫、事实、规则条件和结果、分支 `where`、赋值、状态或其他调用的实参和终态输出。静态初值、模式和类型位置不接受调用。谓词不导出收窄证明或绑定。如 [PatrolBot](../examples/models/patrol-bot/patrol-bot.sc) 先用 `value is number` 收窄，再调用 `inRange(value)`。
+- 调用可出现在守卫、事实、规则条件和结果、分支 `if`、赋值、状态或其他调用的实参和终态输出。静态初值、模式和类型位置不接受调用。谓词不导出收窄证明或绑定。如 [PatrolBot](../examples/models/patrol-bot/patrol-bot.sc) 先用 `value is number` 收窄，再调用 `inRange(value)`。
 - `[stale(event.day, ctx.day) or not guard alive(event.by)]` 先按值从左到右各读取一次两个实参，再执行 `stale`。若日期过期，连 `event.by` 也不会读。函数体内的短路无法延迟已经传入的实参，需要延迟时拆为两个叶子。
 - `facts` 是每轮规则求值的派生值，纯谓词可复用且不允许宿主覆盖。需要宿主决策用 `guards`。需要 `matchedArms` 和 `ruleId` 时保留 `ruleset`。谓词调用沿用所在规则的证据，不另建轨迹。
 
@@ -473,7 +474,7 @@ machine ExpenseReview {
 }
 ```
 
-直接事件转移、`after`、`timeout`、容器 `onDone` 和 `invoke` 的 `onDone`、`onError` 都可在效果前写一对方括号。守卫为假就继续尝试下一条，最后可写无守卫的转移兜底。事件 `on EVENT -> match` 要筛选分支时用臂上的 `where`。
+直接事件转移、`after`、`timeout`、容器 `onDone` 和 `invoke` 的 `onDone`、`onError` 都可在效果前写一对方括号。守卫为假就继续尝试下一条，最后可写无守卫的转移兜底。事件 `on EVENT -> match` 要筛选分支时用臂上的 `if`。
 
 - **仅组合具名判断**。方括号内可用 `stale(event.day, ctx.day)`、`guard name` 和 `ruleset name`，禁止裸路径、内联比较和字面量。旧 `[online]` 改为 `[guard online]`。带参宿主也要加前缀，即使同名谓词可用，裸调用也会报错。若宿主名为 `guard`，写 `[guard guard(true)]`。
 - **字段判等**。[配置版狼人杀](../examples/models/werewolf-configurable/table.sc) 用 `[toBe(event.tally.duplicate, true) or invalidTarget(event.by, event.target, event.tally)]` 拒绝重复票，命中即跳过后续检查。也可单独写 `[toBe(event.ready, true)]`。内建 `toBe` 只能作为直接守卫叶子，不能嵌入实参、谓词、事实、规则或赋值。第一个参数必须是可读字段路径，第二个必须是可赋给该字段的字符串、有限数（含负数）、布尔或 `null` 字面量。两参均不能有分组、计算或调用。拒绝 `undefined` 字面量及类型含 `any` 或 `unknown` 的字段。
@@ -519,7 +520,7 @@ machine RefundDesk {
 
 默认情况下，金额 50 直接批准，51 转人工。发送 `SET_LIMIT(60)` 后再请求 51，改为直接批准。宿主可提供 `fast: () => false` 强制转人工。即使两个守卫都返回真，金额 0 或 1001 仍进入 `Invalid`。
 
-- 默认体是严格布尔条件。可用带类型的形参、局部模式绑定、转移前的机级 `ctx`、构造器和纯谓词，支持 `is … where …`。状态的 `where { … }` 收窄不会传进默认体。
+- 默认体是严格布尔条件。可用带类型的形参、局部模式绑定、转移前的机级 `ctx`、构造器和纯谓词，支持 `is … if …`。状态的 `where { … }` 收窄不会传进默认体。
 - 在调用点显式传入事件字段或状态参数。默认体不捕获 `event`、`input` 或 `facts`，不能调用宿主、其他守卫或规则集。内建 `toBe` 只作直接守卫叶子，默认体内用 `==`。
 - 绑定时选定一个实现。到达调用时才从左到右各求值一次实参。显式覆盖返回 `false` 或抛错都不会再执行默认体。见[双入口接线](EMIT-PKG.md#宿主守卫的默认绑定)和 [ADR 0023](adr/0023-default-guards.md)。
 
@@ -544,7 +545,7 @@ machine StockReservation {
   state Checking {
     invoke stock {
       onDone -> match event.output {
-        | Result.Ok(n) where n >= ctx.requested => Reserved / reserve(ctx.requested)
+        | Result.Ok(n) if n >= ctx.requested => Reserved / reserve(ctx.requested)
         | Result.Ok(n) => Availability assign { available = n }
         | Result.Err(reason) => Refused / reject(reason)
       }
@@ -554,13 +555,13 @@ machine StockReservation {
   }
   choice Availability {
     match ctx.available {
-      | _ where ctx.available > 0 => Partial
+      | _ if ctx.available > 0 => Partial
       | _ => SoldOut
     }
   }
   state Partial {
     on ACCEPT -> match offer(event) {
-      | Option.Some(n) where facts.positive and n <= ctx.available => Reserved / reserve(n)
+      | Option.Some(n) if facts.positive and n <= ctx.available => Reserved / reserve(n)
       | _ => Partial
     }
     on CANCEL -> Cancelled
@@ -574,9 +575,9 @@ machine StockReservation {
 ```
 
 - **选择值**。`on ACCEPT -> match offer(event)` 选择规则集，`choice` 可选规则集或 `ctx.*`。`invoke` 的 `onDone` 只允许直接匹配 `event.output`，类型取 Actor 成功值或子机声明的输出。可在箭头前加[转移守卫](#转移守卫)，如 `onDone [guard ready and !guard locked] -> match event.output`。先判守卫，再读一次选择值。`onError`、无输出的子机和容器完成不提供这种匹配。
-- **分支条件**。三处都可以写 `模式 where 条件 => 目标`。先匹配，再用本臂绑定计算条件。条件为假便继续尝试下一臂。外层模式绑定可在本臂条件和右侧读取。条件内部 `is` 新引入的绑定只供它自己的 `where` 使用。分支条件不会改写上下文，也不替代状态进入约束。
-- **可选字段**。用 `{ memo } where memo is string` 将本次捕获的 `memo` 作为必填字符串传给目标或动作。详见[本臂收窄](#用-where-收窄本臂绑定)。
-- **覆盖与执行**。带条件的分支不计入穷尽性证明，连 `_ where ...` 也要有后备分支。删掉第二个 `Result.Ok(n)` 或 `Availability` 中的无条件 `_` 都会报错。传参、赋值和动作实参读取本次决策前的快照，进入目标后才读到更新。两种转移 `match` 允许动作，`choice` 禁止动作和重入。
+- **分支条件**。三处都可以写 `模式 if 条件 => 目标`。先匹配，再用本臂绑定计算条件。条件为假便继续尝试下一臂。外层模式绑定可在本臂条件和右侧读取。条件内部 `is` 新引入的绑定只供它自己的 `if` 使用。分支条件不会改写上下文，也不替代状态进入约束。
+- **可选字段**。用 `{ memo } if memo is string` 将本次捕获的 `memo` 作为必填字符串传给目标或动作。详见[本臂收窄](#用-if-收窄本臂绑定)。
+- **覆盖与执行**。带条件的分支不计入穷尽性证明，连 `_ if ...` 也要有后备分支。删掉第二个 `Result.Ok(n)` 或 `Availability` 中的无条件 `_` 都会报错。传参、赋值和动作实参读取本次决策前的快照，进入目标后才读到更新。两种转移 `match` 允许动作，`choice` 禁止动作和重入。
 - **验证**。CLI `eval` 和浏览器规则求值可核对 `offer` 与 `facts.positive`。例如库存为 2 时，接受 3 件仍得 `Option.Some(3)`，实际 Actor 因 `n <= ctx.available` 不成立而留在 `Partial`。转移由 v6 Actor 执行。
 
 ### 纯路由与容器完成
@@ -970,9 +971,9 @@ machine OrderCheck {
 
 事件转移用 `on EVENT -> match 规则名(event)` 或无事件表的 `on EVENT -> match 规则名` 匹配规则结果。只需分流时用 [`onDone -> match event.output`](#调用结果与分支条件)。需要保留回复时，可像[支付查询](../examples/models/features/payment-check.sc)一样在 `onDone` 用 `assign` 保存结果，再在 `choice` 中匹配上下文字段。[雾港回声](../examples/models/fog-harbor/fog-harbor.sc)演示了如何根据调查进度更新目标并区分线索缺失和解码失败。
 
-### 用 `where` 收窄本臂绑定
+### 用 `if` 收窄本臂绑定
 
-[OfferDesk](../skills/stateclause/examples/offer-desk.sc) 接受 `Offer = { cents: number, memo?: string }`，显示动作要求 `show(text: string)`。在 `on FILE -> match incoming(event)` 中写 `{ cents, memo } where cents > 0 and memo is string => Reviewing(cents, memo)`，再用 `_ => Invalid` 收尾。`Reviewing` 可以直接在 `entry` 调用 `show(input.memo)`。
+[OfferDesk](../skills/stateclause/examples/offer-desk.sc) 接受 `Offer = { cents: number, memo?: string }`，显示动作要求 `show(text: string)`。在 `on FILE -> match incoming(event)` 中写 `{ cents, memo } if cents > 0 and memo is string => Reviewing(cents, memo)`，再用 `_ => Invalid` 收尾。`Reviewing` 可以直接在 `entry` 调用 `show(input.memo)`。
 
 | 正金额的输入                    | 匹配与结果                                                    |
 | ------------------------------- | ------------------------------------------------------------- |
@@ -980,17 +981,17 @@ machine OrderCheck {
 | `{ cents: 1, memo: undefined }` | 记录模式成功，`memo is string` 失败。这个输入需在宿主中构造。 |
 | `{ cents: 1, memo: "" }`        | 空串通过类型检查，调用一次 `show("")`。                       |
 
-`ruleset` 的 `is … where`、两种 `match` 和 `choice` 遵循同一规则。沿 `where` 最外层的 `and` 从左到右，成功的 `is` 检查只收窄被检查的局部绑定，供后续条件和同一臂的返回值、传参或赋值使用。例如 `code is Option.Some(_) and code.value > 0` 可以安全读取载荷。括号可分组，`or` 或 `not` 内的判断不会向外证明类型。换臂、同名遮蔽或重新读取 `event.offer.memo` 都不能沿用 `memo` 的证明。
+`ruleset` 的 `is … if`、两种 `match` 和 `choice` 遵循同一规则。沿 `if` 最外层的 `and` 从左到右，成功的 `is` 检查只收窄被检查的局部绑定，供后续条件和同一臂的返回值、传参或赋值使用。例如 `code is Option.Some(_) and code.value > 0` 可以安全读取载荷。括号可分组，`or` 或 `not` 内的判断不会向外证明类型。换臂、同名遮蔽或重新读取 `event.offer.memo` 都不能沿用 `memo` 的证明。
 
-若 Union 中某个 Struct 没有声明 `memo`，宿主仍可传入带这个额外键的对象。对 `unknown` 或 `object` 做 ADT 或 Newtype 匹配时，标签也不能保证载荷类型。先捕获值，再显式检查。例如写 `{ item: { memo } } where memo is string` 或 `{ item: Answer.Present(memo) } where memo is string`，右侧传 `memo`。
+若 Union 中某个 Struct 没有声明 `memo`，宿主仍可传入带这个额外键的对象。对 `unknown` 或 `object` 做 ADT 或 Newtype 匹配时，标签也不能保证载荷类型。先捕获值，再显式检查。例如写 `{ item: { memo } } if memo is string` 或 `{ item: Answer.Present(memo) } if memo is string`，右侧传 `memo`。
 
 ## 9. 常见报错速查
 
 | 报错关键词                                        | 原因                                                    | 怎么改                                                                          |
 | ------------------------------------------------- | ------------------------------------------------------- | ------------------------------------------------------------------------------- |
 | `Unbound identifier 'xxx' in action`              | `match` 分支动作里用了当前分支没绑定的变量名            | 确认变量名与左侧模式括号里的名字一致，或改用 `ctx.*`/`event.*`/`facts.*`/字面量 |
-| `Non-exhaustive match` 或 `Non-exhaustive choice` | 缺少变体或只列出带 `where` 的分支                       | 补齐无条件分支或加 `\| _ => ...`                                                |
-| `possibly-undefined`                              | 可能缺值的表达式传给了必填槽位                          | 用 `where memo is string` 检查并传递同一个绑定，或让接收方处理 `undefined`      |
+| `Non-exhaustive match` 或 `Non-exhaustive choice` | 缺少变体或只列出带 `if` 的分支                          | 补齐无条件分支或加 `\| _ => ...`                                                |
+| `possibly-undefined`                              | 可能缺值的表达式传给了必填槽位                          | 用 `if memo is string` 检查并传递同一个绑定，或让接收方处理 `undefined`         |
 | `Cyclic dependency in facts: ...`                 | `facts` 里出现循环引用（如 `a` 依赖 `b`，`b` 依赖 `a`） | 拆开或改为单向依赖                                                              |
 | `Duplicate fact 'xxx'`                            | 同一台机器里写了两个同名 `fact`                         | 改名或合并                                                                      |
 | `missing-rule-arm-separator`                      | 带值规则的后续条件缺少分隔符                            | 按原分支边界在下一条件前补 `\|`                                                 |

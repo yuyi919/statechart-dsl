@@ -246,7 +246,7 @@ function valueLabel(output: ValueExpr): string {
 
 function armLabel(arm: MatchArm | ChoiceArm): string {
   return (
-    patternLabel(arm.pattern) + (arm.whereClause ? ` where ${conditionLabel(arm.whereClause)}` : "")
+    patternLabel(arm.pattern) + (arm.whereClause ? ` if ${conditionLabel(arm.whereClause)}` : "")
   )
 }
 
@@ -263,7 +263,7 @@ function conditionLabel(expr: RuleExpr): string {
       if (expr.pattern)
         return (
           `${subject} is ${patternLabel(expr.pattern)}` +
-          (expr.whereClause ? ` where ${conditionLabel(expr.whereClause)}` : "")
+          (expr.whereClause ? ` if ${conditionLabel(expr.whereClause)}` : "")
         )
       return expr.right ? `${subject} ${expr.compOp} ${valueLabel(expr.right)}` : subject
     }

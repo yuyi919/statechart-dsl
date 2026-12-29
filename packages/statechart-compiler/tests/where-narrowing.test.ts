@@ -6,7 +6,7 @@ import { assert, expect, test } from "vite-plus/test"
 import { loadLiveRules, type LiveEvalInput } from "../src/browser.js"
 import { compileDualFixture } from "./dual-fixture.js"
 
-const pattern = `{ memo } where ctx.probe.matched and
+const pattern = `{ memo } if ctx.probe.matched and
   (memo is string and Label(memo) is Label(_)) and ctx.probe.accepted`
 const branch = `${pattern} => Ready(memo) assign { saved = memo }`
 const source = `type Row = { memo?: string, code?: Option<number> }
@@ -25,8 +25,8 @@ machine Narrow {
     _ => "-"
   }
   ruleset unbox(event: VIEW | FETCH) -> number {
-    ctx.row is { code } where code is Option.Some(_) and
-      (code is Option.Some(code) where code >= 0) => code.value
+    ctx.row is { code } if code is Option.Some(_) and
+      (code is Option.Some(code) if code >= 0) => code.value
     _ => -1
   }
   initial Idle
@@ -48,7 +48,7 @@ machine Narrow {
 
 type Rules = Record<string, (input: LiveEvalInput) => unknown>
 
-test("where narrows one capture for subsequent checks and the selected rule or transition", async ({
+test("if narrows one capture for subsequent checks and the selected rule or transition", async ({
   onTestFinished,
 }) => {
   const live = await loadLiveRules(source)

@@ -48,11 +48,31 @@ const ruleset = (body: string) =>
   `machine M { context { n: number = 1 } ruleset r -> number { ${body} _ => 0 } }`
 
 test.each([
+  ruleset("ctx.n is number /* where */ where ctx.n > 0 => 42"),
+  `machine M {
+     context { s: string | null = "where" }
+     initial A choice A { match ctx.s { _ where ctx.s is string => B assign { s = "where" } _ => C } }
+     state B where { s: string } { after 1s -> C } final C
+   }`,
+  `machine M { actors { read: Option<string> } initial A
+     state A { invoke read { onDone -> match event.output { Option.Some(text) where text == "where" => B _ => C } } }
+     final B final C }`,
+])("only migrate an obsolete pattern guard in %s", async (model) => {
+  const { doc, fixes } = await open(model)
+  const diagnostic = issue(doc, "legacy-pattern-where")
+  const actions = await fixes(diagnostic)
+  expect(actions).toHaveLength(1)
+  const result = apply(doc, actions[0]!)
+  expect(result).toBe(model.replace(/ where (?=ctx|text)/, " if "))
+  expect((await open(result)).doc.diagnostics?.filter((d) => d.severity === 1)).toEqual([])
+})
+
+test.each([
   ["1 // | =>\r\n  ", "false", "false"],
   ["ctx.n /* | => */ ", "-1 == ctx.n", "-"],
   ["ctx.n", "-1 == ctx.n", "-"],
   ["ctx.n ", "(ctx.n == 1)", "("],
-  ["0 ", "ctx is { n } where n > 1", "ctx"],
+  ["0 ", "ctx is { n } if n > 1", "ctx"],
 ])("a missing separator before %s %s preserves the entire condition", async (last, next, token) => {
   const source = ruleset(`true => ${last}${next} => 2`)
   const { doc, fixes } = await open(source)
@@ -110,6 +130,7 @@ test.each([actor, rule, rule.replace(" strategy first", "")])(
 
 test.each([
   [actor, legacy, "failure /* reason", "fails /* reason"],
+  [ruleset("ctx.n is number where ctx.n > 0 => 42"), "legacy-pattern-where", "where", "if"],
   [ruleset("true => 1 false => 2"), separator, "false", "| false"],
 ] as const)("edits only the validated, current buffer for %s", async (source, code, from, to) => {
   const { doc, fixes, workspace } = await open(source)

@@ -100,7 +100,7 @@ export function createTransitionChecks(
       for (const arm of arms) {
         const local = new Map(scope)
         bind(arm.pattern, subject, local, types, accept)
-        // Bindings from a nested 'is' stay inside that pattern's own where.
+        // Bindings from a nested 'is' stay inside that pattern's own guard.
         if (arm.whereClause) checkWhere(arm.whereClause, local)
         checkEffect(arm, local, owner, true)
       }

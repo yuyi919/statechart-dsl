@@ -31,7 +31,7 @@ const nested = `machine Nested {
   context { cap: number = 5 }
   events { TEST(n: number) }
   guards {
-    accepts(n: number) { Option.Some(Option.Some(n)) is Option.Some(Option.Some(ctx)) where ctx > 0 }
+    accepts(n: number) { Option.Some(Option.Some(n)) is Option.Some(Option.Some(ctx)) if ctx > 0 }
     shadow(ctx: number) { ctx > 0 }
     cap(n: number) { n <= ctx.cap }
   }

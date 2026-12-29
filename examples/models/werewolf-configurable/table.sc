@@ -77,13 +77,13 @@ machine Table {
 
   // Poison suppresses gun rights even when the knife hit the very same seat.
   ruleset verdict(event: REPORT) -> Verdict {
-    | event.census is { fallen } where fallen is number and event.census.hunter
+    | event.census is { fallen } if fallen is number and event.census.hunter
         and not event.census.poisoned => Verdict.Shot(fallen)
     | event.census.wolves == 0 and (event.census.gods == 0 or event.census.villagers == 0)
         => Verdict.End("Draw")
     | event.census.wolves == 0 => Verdict.End("VillageWins")
     | event.census.gods == 0 or event.census.villagers == 0 => Verdict.End("WolvesWin")
-    | event.census is { firstSeat } where ctx.fromNight and firstSeat is number => Verdict.Speak(firstSeat)
+    | event.census is { firstSeat } if ctx.fromNight and firstSeat is number => Verdict.Speak(firstSeat)
     | _ => Verdict.Night
   }
 

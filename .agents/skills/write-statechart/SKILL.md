@@ -20,6 +20,8 @@ Start with the [portable StateClause skill](../../../skills/stateclause/SKILL.md
 
    For a rule change, check the value and `matchedArms` on both sides of the boundary. In [Speed](../../../skills/stateclause/examples/speed.sc), expect `speed#1` to return 2. Change `seconds` to 0 and expect `speed#0` to return 0.
 
+   For a pattern change, check [TicketReview](../../../examples/models/features/pattern-if.sc). A nonempty ticket of at most eight characters passes both `if` guards. Preserve the `where` refinement on `Issued`.
+
    For an event domain change, exercise [ReviewQueue](../../../examples/models/features/rule-event-domains.sc) with `RETRY`. Batch evaluation skips `original`. Single-table `-r original` must fail. Check that eventless guards still work on timers.
 
    For a predicate change, compare guard argument reads in both targets. Keep a traced rule if consumers need individual arm IDs. Check `outline --json` for predicate signatures outside host slots. For `toBe`, verify guard-only placement, an assignable literal, and no new predicate or host slot.

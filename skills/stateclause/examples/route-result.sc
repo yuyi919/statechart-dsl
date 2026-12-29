@@ -9,7 +9,7 @@ machine RouteResult {
   state Querying {
     invoke query {
       onDone -> match event.output {
-        | Result.Ok(n) where n >= ctx.minimum => Accepted / report(n)
+        | Result.Ok(n) if n >= ctx.minimum => Accepted / report(n)
         | Result.Ok(_) => BelowMinimum
         | Result.Err(reason) => Declined / log(reason)
       }

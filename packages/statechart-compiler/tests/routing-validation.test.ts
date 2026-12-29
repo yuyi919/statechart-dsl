@@ -20,10 +20,10 @@ machine Query {
   state Run(minimum: number) {
     invoke load {
       onDone [guard ready(event.output)] -> match event.output {
-        | Result.Ok(n) where n >= input.minimum and (event.output is Result.Ok(inner) where inner == n)
+        | Result.Ok(n) if n >= input.minimum and (event.output is Result.Ok(inner) if inner == n)
           => Accepted(n) assign { last = n } / audit(n), show(event.output)
         | Result.Ok(n) => Run(n) reenter
-        | Result.Err(reason) where reason.length > 0 => Rejected
+        | Result.Err(reason) if reason.length > 0 => Rejected
         | Result.Err(_) => Empty
       }
       onError -> Failed
@@ -51,12 +51,12 @@ test.each([
   ["match event.output", "match event.output.value", /selector.*event.output/i],
   ["match event.output", "match ctx.last", /selector.*event.output/i],
   ["match event.output", "match load", /selector.*event.output/i],
-  ["Result.Ok(n) where", 'Result.Ok("bad") where', /cannot match/],
+  ["Result.Ok(n) if", 'Result.Ok("bad") if', /cannot match/],
   ["| Result.Err(_) => Empty", "", /Non-exhaustive match.*event.output.*Result.Err/],
-  ["where reason.length", "where n", /unavailable value 'n'/],
-  ["where reason.length", "where event.error", /event.error/],
-  ["where reason.length", "where reason.bad", /reason.bad/],
-  ["where reason.length", "where facts.enabled", /facts.enabled/],
+  ["if reason.length", "if n", /unavailable value 'n'/],
+  ["if reason.length", "if event.error", /event.error/],
+  ["if reason.length", "if reason.bad", /reason.bad/],
+  ["if reason.length", "if facts.enabled", /facts.enabled/],
   ["inner == n)", "inner == n) or inner > 0", /binding 'inner'.*'and' or 'or'/],
   ["Accepted(n)", "Accepted(inner)", /unavailable value 'inner'/],
   ["Accepted(n)", "Accepted(event.output)", /event.output.*not assignable/],
@@ -76,7 +76,7 @@ test("a record binding stays local with no built-in ADTs or nominal errors", asy
   initial A
   state A {
     invoke load {
-      onDone [guard enabled] -> match event.output { { n } where n > 0 => B _ => B }
+      onDone [guard enabled] -> match event.output { { n } if n > 0 => B _ => B }
       onDone [guard valid(n)] -> B / use(n)
       onError -> B / use(n)
     }
@@ -112,7 +112,7 @@ test("a sibling child must expose the selected output and determines its payload
   const caller = `machine Parent {
     initial A
     state A { invoke job: Child { onDone -> match event.output {
-      Option.Some(n) where n > 0 => B(n)
+      Option.Some(n) if n > 0 => B(n)
       _ => C
     } } }
     state B(n: number) { after 1s -> C }
@@ -158,26 +158,24 @@ test.each(["event", "choice", "invoke"] as const)(
   "%s proves coverage from unconditional patterns only",
   async (kind) => {
     const check = (arms: string) => errors(route(kind, arms))
-    expect(await check("_ where false => B true where true => B true => B false => B")).toEqual([])
+    expect(await check("_ if false => B true if true => B true => B false => B")).toEqual([])
     for (const pattern of ["true", "_"]) {
-      expect(await check(`${pattern} where true => B false => B`)).toEqual([
+      expect(await check(`${pattern} if true => B false => B`)).toEqual([
         expect.stringMatching(/Non-exhaustive.*true/),
       ])
     }
-    expect(await check("true => B true where true => B false => B")).toEqual([
+    expect(await check("true => B true if true => B false => B")).toEqual([
       expect.stringMatching(/Duplicate/),
     ])
-    expect(await check("_ => B true where true => B")).toEqual([
-      expect.stringMatching(/Unreachable/),
-    ])
-    expect(await check("true => B false => B _ where true => B")).toEqual([
+    expect(await check("_ => B true if true => B")).toEqual([expect.stringMatching(/Unreachable/)])
+    expect(await check("true => B false => B _ if true => B")).toEqual([
       expect.stringMatching(/Unreachable/),
     ])
   },
 )
 
 test("only ruleset selectors supply facts and choice still rejects actions and reentry", async () => {
-  const arms = "_ where facts.enabled => B _ => B"
+  const arms = "_ if facts.enabled => B _ => B"
   expect(
     await errors(
       route("event", arms.replace("facts.enabled", "facts.enabled and event.limit > 0")),
@@ -233,7 +231,9 @@ test("LSP proposes match only on invoke success and completes the whole event.ou
   expect(await complete("onDone -> match ev^")).toEqual(["event.output"])
   expect(await complete("onDone -> match event.^")).toEqual(["event.output"])
   expect(await complete("onDone -> match event.o^ { _ => B }")).toEqual(["event.output"])
-  expect(await complete("onDone -> match event.output { _ ^=> B }")).toContain("where")
+  const guard = await complete("onDone -> match event.output { _ ^=> B }")
+  expect(guard).toContain("if")
+  expect(guard).not.toContain("where")
   expect(await complete("onDone -> match event.output { _ => ^B }")).toContain("B")
 })
 
@@ -243,7 +243,7 @@ test("the LSP rename includes the arm condition and ignores a shadowing is bindi
     actors { load: Option<number> }
     initial A
     state A { invoke load { onDone -> match event.output {
-      Option.Some(Timeout) where Timeout > 0 and (event.output is Option.Some(Timeout) where Timeout > 1) => B
+      Option.Some(Timeout) if Timeout > 0 and (event.output is Option.Some(Timeout) if Timeout > 1) => B
       _ => B
     } } }
     final B
@@ -270,7 +270,7 @@ test("the LSP rename includes the arm condition and ignores a shadowing is bindi
   })
   const fixed = TextDocument.applyEdits(doc.textDocument, edits)
   expect(fixed).toBe(
-    source.replace("Some(Timeout) where Timeout", "Some(boundTimeout) where boundTimeout"),
+    source.replace("Some(Timeout) if Timeout", "Some(boundTimeout) if boundTimeout"),
   )
   expect(await errors(fixed)).toEqual([])
 })
@@ -281,9 +281,9 @@ test.each(["event", "choice", "invoke"] as const)(
     const source = route(
       kind,
       `
-      Option.Some(event) where event.n > 0 => B assign { n = event.n }
-      Option.Some(input) where input.n > 0 => B assign { n = input.n }
-      Option.Some(ctx) where ctx.n > 0 => B assign { n = ctx.n }
+      Option.Some(event) if event.n > 0 => B assign { n = event.n }
+      Option.Some(input) if input.n > 0 => B assign { n = input.n }
+      Option.Some(ctx) if ctx.n > 0 => B assign { n = ctx.n }
       _ => B
     `,
     )
@@ -294,7 +294,7 @@ test.each(["event", "choice", "invoke"] as const)(
         "decide -> Option<{ n: number }> { _ => Option.None }",
       )
     expect((await validateStatechartSource(source)).diagnostics).toEqual([])
-    expect(await errors(source.replace("_ => B", "_ where event.n > 0 => B _ => B"))).toEqual([
+    expect(await errors(source.replace("_ => B", "_ if event.n > 0 => B _ => B"))).toEqual([
       expect.stringMatching(/Unknown field 'event.n'/),
     ])
   },
@@ -310,7 +310,7 @@ test("invalid selectors are diagnosed on the selector itself", async () => {
   expect(line.slice(issue.column - 1, issue.endColumn - 1)).toBe("event.error")
 })
 
-test.each(["match event.", "match event.output { _ where", "match event.output { _ where true =>"])(
+test.each(["match event.", "match event.output { _ if", "match event.output { _ if true =>"])(
   "recovers during invoke routing edits ending at %s",
   async (fragment) => {
     const source = `machine M { actors { load: number } initial A state A { invoke load { onDone -> ${fragment}`

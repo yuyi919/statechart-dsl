@@ -90,12 +90,12 @@ test("product coverage preserves correlations between fields", async () => {
   )
 })
 
-test("is binds through aliases in where and direct results, never in failed or compound paths", async () => {
+test("is binds through aliases in if and direct results, never in failed or compound paths", async () => {
   const source = `${declarations}
  machine M {
    events { GO(packet: Answer) }
    ruleset read(event: GO) -> string {
-     event.packet is Reply.Err(Problem.Denied(Id(name))) where name != "" => name
+     event.packet is Reply.Err(Problem.Denied(Id(name))) if name != "" => name
      _ => ""
    }
  }`
@@ -104,8 +104,8 @@ test("is binds through aliases in where and direct results, never in failed or c
     ["=> name", "=> name.nope", /Unknown field/],
     ["=> name", "=> Id(name)", /not assignable/],
     ['_ => ""', "_ => name", /unavailable.*name/],
-    ['where name != ""', "or true", /unavailable.*name/],
-    ['where name != ""', "where name.nope", /Unknown field/],
+    ['if name != ""', "or true", /unavailable.*name/],
+    ['if name != ""', "if name.nope", /Unknown field/],
     ["Id(name)", "Id(name,name)", /Unexpected argument/],
   ] as const)
     expect(await errors(source.replace(from, to)), to).toContainEqual(

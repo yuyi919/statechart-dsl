@@ -47,10 +47,10 @@ function evalCli(source: string, input: LiveEvalInput | string, status: 0 | 1) {
   }
 }
 
-test("where consumes its boolean tail and never prefixes CLI JSON with parser debugging", async () => {
+test("if consumes its boolean tail and never prefixes CLI JSON with parser debugging", async () => {
   const source = `machine Discount {
     context { n: Option<number> = Option.None b: boolean = false d: number = 1 }
-    ruleset r -> number { ctx.n is Option.Some(x) where x == 2 and ctx.b => x / ctx.d _ => 0 }
+    ruleset r -> number { ctx.n is Option.Some(x) if x == 2 and ctx.b => x / ctx.d _ => 0 }
   }`
   for (const [b, d, exit] of [
     [true, 4, 0],

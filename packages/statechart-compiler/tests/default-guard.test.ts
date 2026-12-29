@@ -78,7 +78,7 @@ test.each([
 test("default parameters are lexical, including root aliases and local shadowing", async () => {
   const text = source(
     "local(event: { amount: number }, ctx: boolean, input: boolean) { ctx and input and positive(event.amount) } " +
-      "matches(v: Option<boolean>, flag: number) { v is Option.Some(flag) where flag }",
+      "matches(v: Option<boolean>, flag: number) { v is Option.Some(flag) if flag }",
   )
   expect(await errors(text)).toEqual([])
 })
@@ -103,7 +103,7 @@ test("standalone defaulted calls check argument types without tightening unrelat
 
 test("a built-in used only inside a guard body does not switch on machine-wide checks", async () => {
   const legacy = "legacy(n: number)"
-  const body = "free(n: number) { Option.Some(n) is Option.Some(x) where x > 0 }"
+  const body = "free(n: number) { Option.Some(n) is Option.Some(x) if x > 0 }"
   const call = "guard legacy(true)"
   expect(await errors(source(legacy, call))).toEqual([])
   expect(await errors(source(`${legacy} ${body}`, call))).toEqual([])

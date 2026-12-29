@@ -46,7 +46,7 @@ describe("@stateclause/compiler", () => {
         ruleset evaluate(event: SUBMIT) -> Decision {
           | ctx.risk is "bypass"                               => Decision.Approve
           | ctx.risk is { manualFlag: true }                   => Decision.Review("manual")
-          | ctx.risk is RiskLevel.High(score) where score > 80 => Decision.Reject("high")
+          | ctx.risk is RiskLevel.High(score) if score > 80 => Decision.Reject("high")
           | event.amount >= 10000                              => Decision.Review("amount")
           _ => Decision.Approve
         }

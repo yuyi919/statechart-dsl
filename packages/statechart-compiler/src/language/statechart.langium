@@ -207,7 +207,7 @@ RuleUnaryNot:
 
 RuleCompareOrMatch:
     subject=ValueExpr (
-        (isMatch?='is' pattern=Pattern ('where' whereClause=RuleExpr)?)
+        (isMatch?='is' pattern=Pattern PatternGuard?)
         | (compOp=('==' | '!=' | '>=' | '<=' | '>' | '<') right=ValueExpr)
     )?;
 
@@ -355,7 +355,11 @@ MatchArm:
     ArmCondition '=>' EdgeTarget;
 
 fragment ArmCondition:
-    '|'? pattern=Pattern ('where' whereClause=RuleExpr)?;
+    '|'? pattern=Pattern PatternGuard?;
+
+// Recognize the legacy word for local recovery only. State refinement keeps "where".
+fragment PatternGuard:
+    ('if' | 'where') whereClause=RuleExpr;
 
 CompletionTransition:
     'onDone' ('[' guard=Guard ']')? TransitionEffect;
@@ -455,7 +459,7 @@ Identifier returns string:
 ActionName returns string:
     ID | 'event' | 'input' | 'output' | 'assign' | 'choice' | 'tags' | 'timeout' | 'history' | 'deep' | 'shallow' | 'reenter'
     | 'internalEvents' | 'emitted' | 'raise' | 'emit' | 'services' | 'fails' | LEGACY_FAILURE | 'delays' | 'error'
-    | 'strategy' | 'guard' | 'predicate' | RuleStrategy;
+    | 'strategy' | 'guard' | 'predicate' | 'if' | RuleStrategy;
 
 PathSegment returns string:
     Identifier | 'facts';

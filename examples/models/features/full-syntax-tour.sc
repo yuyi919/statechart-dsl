@@ -57,14 +57,14 @@ machine FullSyntaxTour {
   ruleset severityScore(event: PING) strategy sum -> number {
     | facts.isActive => 10
     | event.score >= 80 => 40
-    | ctx.alert is Alert.Elevated(lvl, _) where lvl >= 50 => 30
+    | ctx.alert is Alert.Elevated(lvl, _) if lvl >= 50 => 30
     _ => 0
   }
 
   ruleset count(event: PING) strategy count -> number {
     | facts.isActive
     | event.score >= 80
-    | ctx.alert is Alert.Elevated(lvl, _) where lvl >= 50
+    | ctx.alert is Alert.Elevated(lvl, _) if lvl >= 50
   }
 
   ruleset peakScore(event: PING) strategy max -> number {
@@ -74,7 +74,7 @@ machine FullSyntaxTour {
 
   // A ping moves halfway toward the observed score. Reset drops the old level.
   ruleset scoreDelta(event: PING | RESET) -> number {
-    ctx.alert is Alert.Elevated(level, _) where event.type == "PING" => (event.score + level) / 2 - level
+    ctx.alert is Alert.Elevated(level, _) if event.type == "PING" => (event.score + level) / 2 - level
     | ctx.alert is Alert.Elevated(level, _) => -level
     | event.type == "PING" => event.score * 0.5
     _ => 0

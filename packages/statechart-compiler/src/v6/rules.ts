@@ -323,7 +323,7 @@ function ruleExpressions(machine: MachineIR, types: TypeDeclIR[], scope?: RuleSc
         const body = hit(locals)
         if (!arm.where) return body
         if (prefix === "$") return where(arm.where, body)
-        // A nested where may check an inherited capture. Keep that extra
+        // A nested pattern guard may check an inherited capture. Keep that extra
         // proof local, exporting only the enclosing pattern's own test.
         const guard = where(arm.where, "return true")
         return `if ((() => { ${guard} return false })()) { ${body} }`
@@ -463,7 +463,7 @@ export function emitChoice(
   const { selector, arms, triggers } = state.choice
   for (const arm of arms)
     if (arm.guard || arm.actions.length) unsupported(arm, "choice guards or actions")
-  // A branch must use the value that selected it, even without a where.
+  // A branch must use the value that selected it, even without a guard.
   const scope = new Map<string, string>()
   let event = normalizeEvent
   let select: string

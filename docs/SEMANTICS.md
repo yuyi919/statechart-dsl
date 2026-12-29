@@ -10,7 +10,7 @@
 
 按 [ADR 0007](adr/0007-builtin-adt-errors.md)，默认或显式 `first` 的 `-> T fails E` 等价于 `-> Result<T, E>`。每个分支都要返回完整结果。显式 `collect -> Result<T, E>` 按命中顺序保留每项，包括重复的 Err。first 零命中或执行超出步数预算会中止求值。
 
-规则返回 Err 时可继续匹配。Actor 成功交付 Err 走 `onDone`，可在 [`match event.output`](DSL-SYNTAX.md#调用结果与分支条件) 中直接解构。分支 `where` 筛选目标，不改变选择规则的结果、`matchedArms` 或贡献。Pure 的 Promise 拒绝走 `onError`，拒绝值为 `unknown`。Effect Actor 的 `EffectFailure<E>` 保留原始 Cause，可区分业务失败、缺陷和中断。
+规则返回 Err 时可继续匹配。Actor 成功交付 Err 走 `onDone`，可在 [`match event.output`](DSL-SYNTAX.md#调用结果与分支条件) 中直接解构。分支 `if` 筛选目标，不改变选择规则的结果、`matchedArms` 或贡献。Pure 的 Promise 拒绝走 `onError`，拒绝值为 `unknown`。Effect Actor 的 `EffectFailure<E>` 保留原始 Cause，可区分业务失败、缺陷和中断。
 
 ## 转移守卫与规则求值
 
@@ -46,7 +46,7 @@ CLI `eval` 和浏览器解释器可单独核对规则值、事实及 `matchedArm
 
 ## 分支绑定
 
-记录模式先要求自有键，再捕获字段值。捕获的值可能是 `undefined`。`where` 的正向模式检查沿顶层 `and` 从左到右收窄同一个绑定，不重复读取原字段。内层模式的局部名只在自己的条件里可见，规则的 `matchedArms.bindings` 记录外层模式实际捕获的值。未通过条件的分支不产生证据。见[可选字段的三种输入](DSL-SYNTAX.md#用-where-收窄本臂绑定)。
+记录模式先要求自有键，再捕获字段值。捕获的值可能是 `undefined`。`if` 的正向模式检查沿顶层 `and` 从左到右收窄同一个绑定，不重复读取原字段。内层模式的局部名只在自己的条件里可见，规则的 `matchedArms.bindings` 记录外层模式实际捕获的值。未通过条件的分支不产生证据。见[可选字段的三种输入](DSL-SYNTAX.md#用-if-收窄本臂绑定)。
 
 ## 事实种子的表示范围
 

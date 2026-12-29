@@ -112,9 +112,12 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
       if (current) {
         for (let n = context.node; n && n !== current; n = n.$container) {
           if (!isRuleCompareOrMatch(n)) continue
-          // Immediately after "where" the clause itself can still be missing.
-          const where = GrammarUtils.findNodeForKeyword(n.$cstNode, "where")
-          if (where && where.end <= context.tokenOffset) collectPatternBindings(n.pattern, locals)
+          // Immediately after "if" the clause itself can still be missing.
+          const guardToken =
+            GrammarUtils.findNodeForKeyword(n.$cstNode, "if") ??
+            GrammarUtils.findNodeForKeyword(n.$cstNode, "where")
+          if (guardToken && guardToken.end <= context.tokenOffset)
+            collectPatternBindings(n.pattern, locals)
         }
         for (const label of locals) accept(context, { label, detail: "Pattern binding" })
       }
@@ -179,6 +182,11 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
   }
 
   protected override filterKeyword(context: CompletionContext, keyword: GrammarAST.Keyword) {
+    if (
+      keyword.value === "where" &&
+      AstUtils.getContainerOfType(keyword, GrammarAST.isParserRule)?.name === "PatternGuard"
+    )
+      return false
     // Identifier includes contextual keywords. In a default expression a name
     // such as "event" is only available through a lexical declaration.
     if (

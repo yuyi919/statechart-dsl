@@ -328,7 +328,7 @@ export async function checkCommands(stage, dest, runtime) {
   assert.match(read(join(stage, "routing/route-result.machine.ts")), /implementRouteResult/)
   assert.match(
     read(join(stage, "routing/route-result.mmd")),
-    /onDone \[event.output => Result.Ok\(n\) where n >= ctx.minimum\]/,
+    /onDone \[event.output => Result.Ok\(n\) if n >= ctx.minimum\]/,
   )
   const validation = JSON.parse(
     run([bin("cli"), "validate", join(examples, "triage.sc"), "--json"]),

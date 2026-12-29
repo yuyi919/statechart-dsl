@@ -176,7 +176,7 @@ test("initial and context defaults stay static through nested constructors", asy
 test("condition groups preserve direct pattern scope, but never export across boolean operators", async () => {
   const model = rule("0").replace(
     "_ => 0",
-    "((ctx.t is Option.Some(ctx) where ctx + 1 > 0)) => ctx _ => 0",
+    "((ctx.t is Option.Some(ctx) if ctx + 1 > 0)) => ctx _ => 0",
   )
   const doc = await parse(model, { validation: true })
   expect(doc.diagnostics).toEqual([])
@@ -198,7 +198,7 @@ test("division stays inside value slots beside action separators and comments", 
       on GO [guard ok(1 / 2)] -> S(ctx.a /* split */ / ctx.b) / log
       on MOVE assign { x = ctx.a / ctx.b } / log
       on ROUTE -> match decide {
-        _ where ctx.a / ctx.b > 0 => S(ctx.a / ctx.b) / log, audit(ctx.a / ctx.b)
+        _ if ctx.a / ctx.b > 0 => S(ctx.a / ctx.b) / log, audit(ctx.a / ctx.b)
         _ => S(ctx.a // ignore / log
         )
       }
@@ -307,7 +307,7 @@ test("guard diagnostics follow only definite numeric reads through conditions an
     "1 == ((event.n))",
     "Option.Some((event.n)) is Option.Some(_)",
     "ctx.limit == (event.n / 2)",
-    'event.type is "EMPTY" where -event.n < 1',
+    'event.type is "EMPTY" if -event.n < 1',
     "false or event.n + 1 > 0",
     "true and event.n - 2 < 0",
   ])
@@ -326,7 +326,7 @@ test("guard diagnostics follow only definite numeric reads through conditions an
     "true or (event.n) > 0",
     'event.type == "GO" and event.n + 1 > 0',
     'event.type == "EMPTY" or -event.n > 1',
-    'event.type is "GO" where -event.n < 1',
+    'event.type is "GO" if -event.n < 1',
     "ctx.flag and event.n + 1 > 1",
     "ctx.flag => true | event.n / 2 > 0",
   ])

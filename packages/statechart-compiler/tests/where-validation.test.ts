@@ -13,7 +13,7 @@ import { compileDualFixture } from "./dual-fixture.js"
 const row = `type Row = { memo?: string, other: Option<string> }
 newtype Label = string`
 
-function model(where: string, target = "memo", extra = "") {
+function model(guard: string, target = "memo", extra = "") {
   return `${row}
 machine View {
   events { READ(row: Row) }
@@ -22,7 +22,7 @@ machine View {
   initial Start
   state Start {
     on READ -> match incoming(event) {
-      { memo, other } where ${where} => End / show(${target})
+      { memo, other } if ${guard} => End / show(${target})
       ${extra}
       _ => End
     }
@@ -38,7 +38,7 @@ test.each([
   "true and (memo is string and Label(memo) is Label(_))",
   '(memo is "") and true',
   "(memo is string and true) and (false or Label(memo) is Label(_))",
-  "memo is string and (other is Option.Some(memo) where memo is string)",
+  "memo is string and (other is Option.Some(memo) if memo is string)",
 ])("a positive proof protects the same captured binding in %s", async (expr) => {
   expect(await diagnostics(model(expr))).toEqual([])
 })
@@ -53,7 +53,7 @@ test.each([
   "not (memo is string)",
   "not not (memo is string)",
   "!(memo is string)",
-  "other is Option.Some(memo) where memo is string",
+  "other is Option.Some(memo) if memo is string",
   "event.row.memo is string",
 ])("no positive proof escapes %s", async (expr) => {
   expect(await diagnostics(model(expr))).toMatchObject([
@@ -66,7 +66,7 @@ test("proofs cannot travel backwards, between arms, to a fresh read or from a ne
     model("Label(memo) is Label(_) and memo is string", '"ok"'),
     model("memo is string", "memo", "{ memo } => End / show(memo)"),
     model("memo is string", "event.row.memo"),
-    model("(other is Option.Some(memo) where memo is string) and Label(memo) is Label(_)", '"ok"'),
+    model("(other is Option.Some(memo) if memo is string) and Label(memo) is Label(_)", '"ok"'),
   ]) {
     expect(await diagnostics(source)).toMatchObject([
       { severity: "error", message: expect.stringContaining("undefined") },
@@ -86,24 +86,24 @@ test("a present optional key still needs a value proof on every route and in rul
     events { READ(row: Row) }
     actors { load: Row }
     context { current: Row | undefined }
-    ruleset text(event: READ) -> string { event.row is { memo } where memo is string => memo _ => "-" }
+    ruleset text(event: READ) -> string { event.row is { memo } if memo is string => memo _ => "-" }
     initial Start
     state Start {
       on READ -> Route
       invoke load { onDone -> match event.output {
-        { memo } where memo is string => Show(memo)
+        { memo } if memo is string => Show(memo)
         _ => Start
       } }
     }
     choice Route { match ctx.current {
-      { memo } where memo is string => Show(memo)
+      { memo } if memo is string => Show(memo)
       _ => Start
     } }
     state Show(text: string) { on READ -> Start }
   }`
   expect(await diagnostics(source)).toEqual([])
-  for (const expr of ["", " where memo is string or true", " where not (memo is string)"]) {
-    const bad = await diagnostics(source.replaceAll(" where memo is string", expr))
+  for (const expr of ["", " if memo is string or true", " if not (memo is string)"]) {
+    const bad = await diagnostics(source.replaceAll(" if memo is string", expr))
     expect(bad.map((d) => d.message)).toEqual(
       Array(3).fill(expect.stringMatching(/'memo'.*not assignable/)),
     )
@@ -115,7 +115,7 @@ test("a record check narrows the captured record only, without proving optional 
   machine M {
     events { GO(message: Message) }
     ruleset selected(event: GO) -> string {
-      event.message is { detail } where detail is { memo } => detail.memo
+      event.message is { detail } if detail is { memo } => detail.memo
       _ => ""
     }
   }`
@@ -135,26 +135,26 @@ type InputRow = {
 machine Proof {
   events { READ(row: InputRow) }
   ruleset selected(event: READ) -> string {
-    event.row is { chosen } where chosen is Decision.Accept(_) => chosen.title
-    | event.row is { detail } where detail is { note } => detail.note
-    | event.row is { failure } where failure is Refused(_) => failure.reason
-    | event.row is { memo } where memo is "" => memo
-    | event.row is { memo, alt } where
-        (alt is Option.Some(memo) where memo is string) and memo is string => memo
+    event.row is { chosen } if chosen is Decision.Accept(_) => chosen.title
+    | event.row is { detail } if detail is { note } => detail.note
+    | event.row is { failure } if failure is Refused(_) => failure.reason
+    | event.row is { memo } if memo is "" => memo
+    | event.row is { memo, alt } if
+        (alt is Option.Some(memo) if memo is string) and memo is string => memo
     _ => "-"
   }
   ruleset safe(event: READ) -> boolean {
-    event.row is { memo, alt } where
-      (alt is Option.Some(other) where memo is string and Title(memo) is Title(_)) => true
+    event.row is { memo, alt } if
+      (alt is Option.Some(other) if memo is string and Title(memo) is Title(_)) => true
     _ => false
   }
   ruleset amount(event: READ) -> number {
-    event.row is { memo } where memo is number and memo + 1 > 0 => memo + 1
+    event.row is { memo } if memo is number and memo + 1 > 0 => memo + 1
     _ => 0
   }
-  ruleset flag(event: READ) -> boolean { event.row is { active } where active is boolean => active _ => false }
+  ruleset flag(event: READ) -> boolean { event.row is { active } if active is boolean => active _ => false }
   ruleset keep(event: READ) -> Decision {
-    event.row is { chosen } where chosen is Decision.Accept(_) => chosen
+    event.row is { chosen } if chosen is Decision.Accept(_) => chosen
     _ => Decision.Skip
   }
 }`
@@ -214,7 +214,7 @@ test.each([
     initial Start
     state Start {
       on GO -> match select(event) {
-        { item } where item is ${test} => End / show(${path})
+        { item } if item is ${test} => End / show(${path})
         _ => Skip
       }
     }
@@ -224,10 +224,10 @@ test.each([
       { severity: "error", message: expect.stringContaining(path) },
     ])
     const safe = source
-      .replace(`{ item } where item is ${test}`, `{ item: ${capture} } where memo is string`)
+      .replace(`{ item } if item is ${test}`, `{ item: ${capture} } if memo is string`)
       .replace(`show(${path})`, "show(memo)")
     expect(await diagnostics(safe)).toEqual([])
-    expect(await diagnostics(safe.replace(" where memo is string", ""))).toMatchObject([
+    expect(await diagnostics(safe.replace(" if memo is string", ""))).toMatchObject([
       { severity: "error", message: expect.stringMatching(/'memo'.*not assignable/) },
     ])
   },

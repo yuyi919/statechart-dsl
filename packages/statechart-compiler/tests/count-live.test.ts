@@ -84,15 +84,15 @@ test("FogHarbor progress preserves the evidence for every subset of the five clu
   }
 })
 
-test("count keeps facts and per-occurrence bindings on duplicate conditions with where", async () => {
+test("count keeps facts and per-occurrence bindings on duplicate conditions with if", async () => {
   const compare = await compareWithSum(
     `machine M {
     events { GO(hit: Option<number>, limit: number) }
     facts(event: GO) { positive = event.limit > 0 }
     ruleset count(event: GO) strategy count -> number {
-      | event.hit is Option.Some(n) where n >= event.limit
+      | event.hit is Option.Some(n) if n >= event.limit
       | facts.positive
-      | event.hit is Option.Some(n) where n >= event.limit
+      | event.hit is Option.Some(n) if n >= event.limit
     }
   }`,
     "count",

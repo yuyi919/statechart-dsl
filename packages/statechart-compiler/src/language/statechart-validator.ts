@@ -58,6 +58,7 @@ import {
   type ActorDecl,
   type ActionCall,
   type CallOrPathValue,
+  type ChoiceArm,
   type ConstructorPattern,
   type CompoundState,
   type ParallelState,
@@ -72,6 +73,7 @@ import {
   type NamedTypeRef,
   type RecordType,
   type Region,
+  type RuleCompareOrMatch,
   type RulesetDecl,
   type StatechartAstType,
   type StateNode,
@@ -100,7 +102,9 @@ export function registerValidationChecks(services: StatechartServices): void {
     RecordType: [validator.checkRecordNoReservedFields],
     ActorDecl: [checkFailureClause],
     RulesetDecl: [checkFailureClause, validator.checkRulesetWildcardPosition],
-    MatchArm: [validator.checkMatchArmActionBindings],
+    RuleCompareOrMatch: checkPatternGuard,
+    ChoiceArm: checkPatternGuard,
+    MatchArm: [checkPatternGuard, validator.checkMatchArmActionBindings],
     Machine: [
       validator.checkPrivateTypes,
       checkMachineValues,
@@ -137,6 +141,21 @@ function checkBuiltinTypeName(node: TopLevelDecl, accept: ValidationAcceptor) {
       node,
       property: "name",
       code: "builtin-type-redeclaration",
+    })
+}
+
+export const legacyPatternWhereCode = "legacy-pattern-where"
+
+function checkPatternGuard(
+  node: RuleCompareOrMatch | ChoiceArm | MatchArm,
+  accept: ValidationAcceptor,
+) {
+  const old = GrammarUtils.findNodeForKeyword(node.$cstNode, "where")
+  if (old)
+    accept("error", "Use 'if' for a pattern guard. Reserve 'where { ... }' for state refinement.", {
+      node,
+      range: old.range,
+      code: legacyPatternWhereCode,
     })
 }
 

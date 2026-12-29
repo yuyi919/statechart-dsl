@@ -51,13 +51,13 @@ machine PatrolBot {
     invoke probe(input.point) {
       onDone -> match event.output {
         // Check the same captured value that will be stored. Another arm can read it again.
-        | Result.Ok({ value }) where input.point == "A" and ctx.a is Option.None
+        | Result.Ok({ value }) if input.point == "A" and ctx.a is Option.None
             and value is number and inRange(value)
             => Ready assign { a = Option.Some(value), last = "accepted" }
-        | Result.Ok({ value }) where input.point == "B" and ctx.b is Option.None
+        | Result.Ok({ value }) if input.point == "B" and ctx.b is Option.None
             and value is number and inRange(value)
             => Ready assign { b = Option.Some(value), last = "accepted" }
-        | Result.Ok({ value }) where value is number and inRange(value)
+        | Result.Ok({ value }) if value is number and inRange(value)
             and ((input.point == "A" and ctx.a is Option.Some(_))
               or (input.point == "B" and ctx.b is Option.Some(_)))
             => Ready assign { last = "repeat" }

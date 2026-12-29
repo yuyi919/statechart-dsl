@@ -150,7 +150,7 @@ test("rule bindings and facts stay inside the guard, even for ordinary action ca
   const source = guarded(
     `actions { log(x: boolean) }
     facts(event: GO) { active = event.ok }
-    ruleset ready(event: GO) -> boolean { event is { ok } where ok => true _ => false }`,
+    ruleset ready(event: GO) -> boolean { event is { ok } if ok => true _ => false }`,
     "on GO [ruleset ready(event)] -> B / log(ok), log(facts.active)",
   )
   expect(await errors(source)).toEqual([

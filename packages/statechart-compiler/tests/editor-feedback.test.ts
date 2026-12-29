@@ -160,7 +160,7 @@ machine count {
   guards { failure }
   actors { fetch: Promise<string> failure Timeout }
   ruleset collect -> Option<number> {
-    ctx.sum is Tone.first(value: count) where count > 0 => Option.Some(count)
+    ctx.sum is Tone.first(value: count) if count > 0 => Option.Some(count)
     | _ => Option.None
   }
   initial choice
@@ -178,11 +178,12 @@ machine count {
   has("guards { ^failure", "failure", "function", "declaration")
   has("[guard ^failure]", "failure", "function")
   has("string> ^failure", "failure", "keyword", "deprecated")
+  has("count) ^if count", "if", "keyword")
   has("is ^Tone", "Tone", "enum")
   has("is Tone.^first", "first", "type")
   has("Tone.first(^value", "value", "property", "readonly")
   has("value: ^count", "count", "variable", "declaration", "readonly")
-  has("where ^count", "count", "variable", "readonly")
+  has("if ^count", "count", "variable", "readonly")
   has("=> ^Option.Some", "Option", "type", "defaultLibrary")
   has("Option.^Some", "Some", "function", "defaultLibrary")
   has("Some(^count", "count", "variable", "readonly")
@@ -208,7 +209,7 @@ test("payload parameters become readonly fields when read or destructured", asyn
       initial Open
       state Open {
         on SHOW -> match selected(event) {
-          Stage.Ready(item: row) where row.price > 0 => Done assign { stage = Stage.count }
+          Stage.Ready(item: row) if row.price > 0 => Done assign { stage = Stage.count }
           _ => Open
         }
       }
@@ -320,7 +321,7 @@ machine Review {
   input { offer: Offer }
   context { offer: Offer = input.offer reason: Timeout = Timeout() }
   ruleset label -> string {
-    ctx.offer is { memo } where memo is string => memo
+    ctx.offer is { memo } if memo is string => memo
     | _ => ""
   }
   ruleset unwrap -> string {
@@ -354,7 +355,7 @@ machine Bot {
   guards { ok(key: Id) }
   actors { check(code: Id): Promise<string> }
   ruleset choose -> stage {
-    ctx.slot is stage.ready(Id(ctx)) where ctx > 0 => stage.ready(Id(ctx))
+    ctx.slot is stage.ready(Id(ctx)) if ctx > 0 => stage.ready(Id(ctx))
     | _ => stage.open
   }
   ruleset result -> Option<number> {
@@ -382,7 +383,7 @@ machine Bot {
   has("check(input.^id", "id", "parameter")
   has("is stage.^ready", "ready", "type")
   has("is stage.ready(^Id", "Id", "type")
-  has("where ^ctx", "ctx", "variable", "readonly")
+  has("if ^ctx", "ctx", "variable", "readonly")
   has("=> stage.^ready", "ready", "function")
   has("=> stage.ready(^Id", "Id", "function")
   has("=> stage.^open", "open", "enumMember", "readonly")

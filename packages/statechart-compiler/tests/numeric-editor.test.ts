@@ -28,8 +28,8 @@ test.each([
   ["ctx.b => ctx.n (ctx.n == 1) => 3", "("],
   ["ctx.b => ctx.n (!ctx.b) => 3", "("],
   ["ctx.b => ctx.n (ctx.n is _) => 3", "("],
-  ["ctx.b => ctx.n (ctx is {n} where n > 0) => 3", "("],
-  ["ctx.b => 1 ctx is {n} where n > 0 => n", "ctx"],
+  ["ctx.b => ctx.n (ctx is {n} if n > 0) => 3", "("],
+  ["ctx.b => 1 ctx is {n} if n > 0 => n", "ctx"],
   ["ctx.b => ctx.n(1,2) -1 == ctx.n => 2 _ => 0", "-"],
   ["ctx.b => (ctx.n - 1) -1 == ctx.n => 2 _ => 0", "-"],
   ["ctx.b => ctx.n(1) -1 == ctx.n => 2 _ => 0", "=="],
@@ -75,7 +75,7 @@ test.each([
   ["facts.a == 1 => ctx.n", "facts"],
   ["-1 == facts.a => 2", "-"],
   ["(facts.a == 1) => 2", "("],
-  ["ctx is { n } where n > 1 => facts.a", "ctx"],
+  ["ctx is { n } if n > 1 => facts.a", "ctx"],
 ])("recovers when facts in a missing arm looks like a new declaration: %s", async (arm, token) => {
   const src = `machine M {
     context { n: number = 1 }

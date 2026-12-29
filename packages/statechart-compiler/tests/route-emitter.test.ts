@@ -68,7 +68,7 @@ test("a pre-guard runs before selection and all successful arm reads share the o
     state Wait(limit: number) {
       invoke load {
         onDone [guard enabled] -> match event.output {
-          | _ where event.output is Option.Some(event) where event.output < input.limit => Low
+          | _ if event.output is Option.Some(event) if event.output < input.limit => Low
           | Option.Some(row) => High(row.output) assign { saved = event.output }
           | Option.None => Skip
         }
@@ -117,7 +117,7 @@ test("a standalone choice reuses the selected context path and loads nested patt
     initial Route
     choice Route {
       match ctx.flags.ready {
-        | true where ctx.flags.ready and (ctx.value is Option.Some(Option.Some(n)) where n > 2) => Good
+        | true if ctx.flags.ready and (ctx.value is Option.Some(Option.Some(n)) if n > 2) => Good
         | _ => Bad
       }
     }

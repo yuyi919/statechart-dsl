@@ -29,7 +29,7 @@ export const quote = `machine Quote {
     flag = not (ctx.n < 0 or ctx.d != 0)
   }
   ruleset discount -> Option<number> {
-    ((ctx.rate is Option.Some(x) where x * 2 >= ctx.n)) => Option.Some(x + facts.total)
+    ((ctx.rate is Option.Some(x) if x * 2 >= ctx.n)) => Option.Some(x + facts.total)
     _ => Option.None
   }
   ruleset checks strategy collect -> number[] {
@@ -48,7 +48,7 @@ export const division = `machine Divide {
   events { GO(n: number, d: number, rate: Option<number>) }
   ruleset condition(event: GO) -> number { event.n / event.d > 0 => 1 _ => 0 }
   ruleset filtered(event: GO) -> number {
-    (event.rate is Option.Some(x) where x / event.d > 0) => x
+    (event.rate is Option.Some(x) if x / event.d > 0) => x
     _ => 0
   }
   ruleset nested(event: GO) -> Option<number> { _ => Option.Some(1 + (2 / event.d)) }

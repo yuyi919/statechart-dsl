@@ -16,10 +16,18 @@ import type {
   TextEdit,
 } from "vscode-languageserver"
 import { errorBindingCode, errorBindingFixes } from "./error-binding.js"
-import { isActorDecl, isConstructorPattern, isModel, isRulesetDecl } from "./generated/ast.js"
+import {
+  isActorDecl,
+  isConstructorPattern,
+  isModel,
+  isRulesetDecl,
+  isMatchArm,
+  isChoiceArm,
+  isRuleCompareOrMatch,
+} from "./generated/ast.js"
 import { getModuleSymbols } from "./module-symbols.js"
 import { missingSeparator } from "./statechart-document-validator.js"
-import { legacyFailureCode } from "./statechart-validator.js"
+import { legacyFailureCode, legacyPatternWhereCode } from "./statechart-validator.js"
 
 function sameRange(a: Range, b: Range) {
   return (
@@ -92,6 +100,7 @@ export class StatechartCodeActions implements CodeActionProvider {
     for (const diagnostic of context.diagnostics) {
       if (
         diagnostic.code !== missingSeparator &&
+        diagnostic.code !== legacyPatternWhereCode &&
         diagnostic.code !== legacyFailureCode &&
         diagnostic.code !== errorBindingCode
       )
@@ -143,6 +152,18 @@ export class StatechartCodeActions implements CodeActionProvider {
     const node = CstUtils.findLeafNodeAtOffset(root, offset)?.astNode
     if (code === errorBindingCode && isConstructorPattern(node))
       return errorBindingFixes(node, range, this.preview, token)
+    if (code === legacyPatternWhereCode && text.getText(range) === "where") {
+      if (!isRuleCompareOrMatch(node) && !isMatchArm(node) && !isChoiceArm(node)) return []
+      const keyword = GrammarUtils.findNodeForKeyword(node.$cstNode, "where")
+      if (!keyword || !sameRange(range, keyword.range)) return []
+      const source = text.getText()
+      const parsed = this.services.parser.LangiumParser.parse(
+        source.slice(0, offset) + "if" + source.slice(keyword.end),
+        { buildCst: false },
+      )
+      if (!parsed.lexerErrors.length && !parsed.parserErrors.length)
+        return [{ title: "Replace pattern 'where' with 'if'", edits: [{ range, newText: "if" }] }]
+    }
     if (code === legacyFailureCode && text.getText(range) === "failure") {
       if (!isActorDecl(node) && !(isRulesetDecl(node) && (node.strategy ?? "first") === "first"))
         return []

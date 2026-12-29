@@ -98,7 +98,7 @@ export class NumericChecks {
       if (!value) {
         this.accept(
           "error",
-          "Only a numeric expression can be grouped in a value position. Use a condition in a rule or 'where'.",
+          "Only a numeric expression can be grouped in a value position. Use a condition in a rule or 'if'.",
           { node, code: "numeric-operand" },
         )
         return

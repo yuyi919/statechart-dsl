@@ -60,21 +60,22 @@ node packages/statechart-compiler/dist/cli/main.mjs check examples/models/checko
 
 ## 语言特性
 
-| 模型                                                    | 重点                                         |
-| ------------------------------------------------------- | -------------------------------------------- |
-| [语法巡览](models/features/full-syntax-tour.sc)         | 类型声明、派生事实、同一组条件的加权与计数   |
-| [支付凭据](models/features/payment-receipt.sc)          | 机器输入、上下文赋值与终态输出               |
-| [包裹入柜](models/features/parcel-locker.sc)            | `toBe` 判等、复用谓词与宿主守卫短路          |
-| [事件输入域](models/features/rule-event-domains.sc)     | 比较提交、重试与取消时的事实投影和跳过报告   |
-| [退款审核](models/features/guard-defaults.sc)           | 纯谓词限定金额范围，宿主可覆盖默认免审策略   |
-| [费用审核](models/features/expense-review.sc)           | 短路检查凭证，再用布尔规则决定是否转人工审核 |
-| [库存预留](models/features/stock-reservation.sc)        | 直接匹配调用结果，按分支条件接受部分库存     |
-| [支付状态](models/features/payment-status.sc)           | 状态参数与上下文类型收窄                     |
-| [支付路由](models/features/payment-routing.sc)          | 瞬时选择、复合态与并行态完成                 |
-| [最小子机调用](models/features/child/child-checkout.sc) | 主备别名、调用失败后返回 `null`              |
-| [文档编辑器](models/features/document-editor.sc)        | 历史状态、重入、标签与超时                   |
-| [付款通知](models/features/receipt-notice.sc)           | 内部事件和对外通知                           |
-| [订单校验](models/features/order-check.sc)              | `Option`、`Result` 与命名错误                |
+| 模型                                                    | 重点                                                        |
+| ------------------------------------------------------- | ----------------------------------------------------------- |
+| [语法巡览](models/features/full-syntax-tour.sc)         | 类型声明、派生事实、同一组条件的加权与计数                  |
+| [支付凭据](models/features/payment-receipt.sc)          | 机器输入、上下文赋值与终态输出                              |
+| [包裹入柜](models/features/parcel-locker.sc)            | `toBe` 判等、复用谓词与宿主守卫短路                         |
+| [事件输入域](models/features/rule-event-domains.sc)     | 比较提交、重试与取消时的事实投影和跳过报告                  |
+| [票据审核](models/features/pattern-if.sc)               | `is` 与 `match` 用 `if` 过滤票号，状态用 `where` 约束入态值 |
+| [退款审核](models/features/guard-defaults.sc)           | 纯谓词限定金额范围，宿主可覆盖默认免审策略                  |
+| [费用审核](models/features/expense-review.sc)           | 短路检查凭证，再用布尔规则决定是否转人工审核                |
+| [库存预留](models/features/stock-reservation.sc)        | 直接匹配调用结果，按分支条件接受部分库存                    |
+| [支付状态](models/features/payment-status.sc)           | 状态参数与上下文类型收窄                                    |
+| [支付路由](models/features/payment-routing.sc)          | 瞬时选择、复合态与并行态完成                                |
+| [最小子机调用](models/features/child/child-checkout.sc) | 主备别名、调用失败后返回 `null`                             |
+| [文档编辑器](models/features/document-editor.sc)        | 历史状态、重入、标签与超时                                  |
+| [付款通知](models/features/receipt-notice.sc)           | 内部事件和对外通知                                          |
+| [订单校验](models/features/order-check.sc)              | `Option`、`Result` 与命名错误                               |
 
 运行 `pnpm exec vp test run packages/statechart-compiler/tests/guides.test.ts -t ParcelLocker` 可验证包裹入柜的五种情况。未封箱或尺寸不合格时，宿主不会收到空柜查询。
 

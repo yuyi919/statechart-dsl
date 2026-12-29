@@ -87,7 +87,7 @@ Pure、Effect 和 `./rules` 共享 `rules<Name>`。机外可以省略无事件�
 
 [审核队列示例](DSL-SYNTAX.md#事件输入域)展示三种输入的差异。CLI、浏览器与生成包都先分派再验证选中事件的声明字段。一次求值共享已读字段，额外键不进入事件快照。规则直接看到传入的上下文，机外不会运行初始化器。
 
-在 [OfferDesk](../skills/stateclause/examples/offer-desk.sc) 中，两端都接受省略 `memo` 的 `Offer`，动作 `show` 仍只接收 `string`。生成的 TypeScript 在 `where` 分支内检查本次捕获的值，直接把已收窄的绑定传给 `Reviewing`。宿主无需填入占位字符串。
+在 [OfferDesk](../skills/stateclause/examples/offer-desk.sc) 中，两端都接受省略 `memo` 的 `Offer`，动作 `show` 仍只接收 `string`。生成的 TypeScript 在 `if` 分支内检查本次捕获的值，直接把已收窄的绑定传给 `Reviewing`。宿主无需填入占位字符串。
 
 在仓库根运行以下回归检查，可核对嵌套状态缩进、带转义的长字符串、局部修改和旧目录升级。
 
@@ -269,7 +269,7 @@ Actor 成功返回 `Result.Err(...)` 时走 `onDone`。声明 `fails PaymentDecl
 
 支持顶层 `type` 别名、普通状态、终态、嵌套状态、并行区域、entry、exit、事件和定时转移。相同触发器按源码顺序尝试，守卫通过后才将动作入队。全部拒绝时事件可继续冒泡。参数支持字面量、事件与上下文字段及[数值表达式](DSL-SYNTAX.md#数值表达式)。每个 Actor 独立初始化上下文，支持机器输入、字面量和构造器作为初值。`context` 默认值和 `initial` 实参可用负小数，不能包含算术或数值分组。省略默认值时，直接声明的 `string`、`number`、`boolean` 分别初始化为空字符串、0、false。允许 `undefined` 的类型及其别名（如 `type Maybe = string | undefined`）初始化为 `undefined`。其他类型须显式给出默认值，例如 `newtype OrderId = string` 对应 `context { id: OrderId = OrderId("pending") }`。缺失时生成失败，不会自动切换目标。
 
-支持共享与机内声明的 [ADT、Newtype、类型别名（含 Struct 与 Union）和名义错误](DSL-SYNTAX.md#3-类型声明)，以及 `first`、`collect`、`sum`、`max`、`count` 五种规则策略。Pure 和 Effect 的 `count` 共用规则实现，`evalRule_<名称>WithTrace` 中每条命中的 `result` 均为 `1`。[支付路由](DSL-SYNTAX.md#纯路由与容器完成)的 `choice` 可用模式绑定传参和赋值，不能执行动作。Pure 与 Effect 的事件 `match` 和 [`onDone -> match event.output`](DSL-SYNTAX.md#调用结果与分支条件) 对每次决策求值一次，按顺序匹配并将绑定值传给动作。分支 `where` 只在模式命中后计算。规则入口不执行这些转移。以 `RiskOrderFlow` 为例，`rulesRiskOrderFlow.evalRule_evaluateOrderWithTrace({ context, event })` 返回结果、派生事实与命中分支，`evalRule_evaluateOrder` 只返回结果。上下文可从 Actor 的 `getSnapshot().context` 取得。
+支持共享与机内声明的 [ADT、Newtype、类型别名（含 Struct 与 Union）和名义错误](DSL-SYNTAX.md#3-类型声明)，以及 `first`、`collect`、`sum`、`max`、`count` 五种规则策略。Pure 和 Effect 的 `count` 共用规则实现，`evalRule_<名称>WithTrace` 中每条命中的 `result` 均为 `1`。[支付路由](DSL-SYNTAX.md#纯路由与容器完成)的 `choice` 可用模式绑定传参和赋值，不能执行动作。Pure 与 Effect 的事件 `match` 和 [`onDone -> match event.output`](DSL-SYNTAX.md#调用结果与分支条件) 对每次决策求值一次，按顺序匹配并将绑定值传给动作。分支 `if` 只在模式命中后计算。规则入口不执行这些转移。以 `RiskOrderFlow` 为例，`rulesRiskOrderFlow.evalRule_evaluateOrderWithTrace({ context, event })` 返回结果、派生事实与命中分支，`evalRule_evaluateOrder` 只返回结果。上下文可从 Actor 的 `getSnapshot().context` 取得。
 
 Pure 和 Effect 共用[有限数检查](SEMANTICS.md#有限数与求值错误)。宿主传入的数字也要满足这一约束，例如 `sum` 每次累加后都必须有限。动态除零或溢出时，普通规则函数与 `WithTrace` 版本都会抛出带源码位置和可用 `ruleId` 的求值错误。调用方无法取得部分结果。不要用 `fails` 或 `Result.Err` 接收这类错误。
 

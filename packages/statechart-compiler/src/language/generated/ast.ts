@@ -70,6 +70,7 @@ export type StatechartKeywordNames =
   | "guard"
   | "guards"
   | "history"
+  | "if"
   | "initial"
   | "input"
   | "internalEvents"
@@ -166,6 +167,7 @@ export type ActionName =
   | "fails"
   | "guard"
   | "history"
+  | "if"
   | "input"
   | "internalEvents"
   | "output"
@@ -205,6 +207,7 @@ export function isActionName(item: unknown): item is ActionName {
     item === "strategy" ||
     item === "guard" ||
     item === "predicate" ||
+    item === "if" ||
     (typeof item === "string" && (/[_a-zA-Z][\w_]*/.test(item) || /failure\b/.test(item)))
   )
 }

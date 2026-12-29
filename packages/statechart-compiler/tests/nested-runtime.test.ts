@@ -20,7 +20,7 @@ machine Probe {
   events { CHECK(packet: Envelope) }
   ruleset inspect(event: CHECK) -> string {
     | event.packet is Envelope.Wrap(Decision.Pick(Ticket(discarded), 0)) => discarded
-    | event.packet is Envelope.Wrap(decision: Decision.Pick(Ticket(id), 1)) where id != "" => id
+    | event.packet is Envelope.Wrap(decision: Decision.Pick(Ticket(id), 1)) if id != "" => id
     _ => "miss"
   }
   initial Idle
@@ -73,7 +73,7 @@ machine Route {
   actions { log(text: string) }
   facts { known = ctx.selected is _ }
   ruleset inspect -> string { ctx.selected is _ => ctx.selected _ => "miss" }
-  ruleset guarded -> string { ctx.selected is _ where ctx.selected != "" => ctx.selected }
+  ruleset guarded -> string { ctx.selected is _ if ctx.selected != "" => ctx.selected }
   ruleset decide -> Envelope { _ => Envelope.Wrap(Decision.Pick(Ticket("T"), 1)) }
   initial Idle
   state Idle {

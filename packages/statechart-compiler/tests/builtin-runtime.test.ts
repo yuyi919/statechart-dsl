@@ -52,7 +52,7 @@ machine Probe {
   ruleset wrap(event: A | B) -> Count { _ => Option.Some(event.n) }
   ruleset loose(event: A | B) -> Loose { _ => Option.Some(event.n) }
   ruleset inspect(event: A | B) -> Option<Count> {
-    | event.count is Option.Some(n) where n >= 0 => Option.Some(Option.Some(n))
+    | event.count is Option.Some(n) if n >= 0 => Option.Some(Option.Some(n))
     | event.count is Option.None => Option.Some(Option.None)
     _ => Option.None
   }

@@ -91,7 +91,7 @@ test("a bare nullary error matches any payload and offers two explicit quick fix
     ).toEqual([])
   }
   expect(await fixes(d, ["source.fixAll"])).toEqual([])
-  const read = await parse(source.replace("=> true", "where Timeout is Timeout() => true"))
+  const read = await parse(source.replace("=> true", "if Timeout is Timeout() => true"))
   expect(await read.fixes(d)).toEqual([])
 })
 
@@ -166,9 +166,9 @@ test("only reads of the visible binding count in conditions and results", async 
     context { other: unknown = null }
     facts(event: GO) {
       ignored = event.reply is Result.Err(error: Timeout)
-      read = event.reply is Result.Err(Timeout) where Timeout is Timeout()
-      hidden = event.reply is Result.Err(Timeout) where event.reply is Result.Err(Timeout) where Timeout is Denied(_)
-      record = event.reply is Result.Err(Timeout) where ctx.other is { Timeout } where Timeout == true
+      read = event.reply is Result.Err(Timeout) if Timeout is Timeout()
+      hidden = event.reply is Result.Err(Timeout) if event.reply is Result.Err(Timeout) if Timeout is Denied(_)
+      record = event.reply is Result.Err(Timeout) if ctx.other is { Timeout } if Timeout == true
     }
     ruleset get(event: GO) -> Failure {
       event.reply is Result.Err(Timeout) => Timeout()
@@ -188,10 +188,10 @@ test("renaming preserves shadowed bindings, constructor calls, comments and fiel
     machine M {
       events { GO(reply: Option<{reason:string}>, other: Option<number>) }
       ruleset decide(event: GO) -> string {
-        event.reply is Option.Some(Timeout) where
+        event.reply is Option.Some(Timeout) if
           Timeout /* keep */ .reason != "" and
-          (event.other is Option.Some(boundTimeout2) where boundTimeout2 > 0 and Timeout.reason != "no") and
-          (event.other is Option.Some(Timeout) where Timeout > 0) and Timeout() is Timeout()
+          (event.other is Option.Some(boundTimeout2) if boundTimeout2 > 0 and Timeout.reason != "no") and
+          (event.other is Option.Some(Timeout) if Timeout > 0) and Timeout() is Timeout()
         => Timeout.reason
         _ => ""
       }

@@ -126,7 +126,7 @@ test("a possible eager read is unsafe, but short-circuited calls are never evalu
         hasPayload = event.type == "A"
         guarded = facts.hasPayload and Count(event.n) is Count(_)
         record = event is { n } and Count(event.n) is Count(_)
-        guardedWhere = event.type is "A" where Count(event.n) is Count(_)
+        guardedWhere = event.type is "A" if Count(event.n) is Count(_)
         skipped = event.type == "B" or Count(event.n) is Count(_)
         never = false and Count(event.n) is Count(_)
         possible = ctx.enabled and Count(event.n) is Count(_)
@@ -378,10 +378,10 @@ test("guards and bindings have their own scope, and output events are never inpu
     emitted { Out }
     context { event: { n: number } }
     facts(event: A | B) { copy = event }
-    ruleset guarded(event: A | B) -> number { event.type is "A" where true => event.n _ => 0 }
-    ruleset shadow(event: A | B) -> number { ctx is {event} where event.n > 0 => event.n _ => 0 }
-    ruleset unknown(event: A | B) -> number { ctx is {event} where event.n > 0 => 1 _ => event.n }
-    ruleset filtered(event: A | B) -> number { event.type is _ where event.type != "A" => facts.copy.n _ => 0 }
+    ruleset guarded(event: A | B) -> number { event.type is "A" if true => event.n _ => 0 }
+    ruleset shadow(event: A | B) -> number { ctx is {event} if event.n > 0 => event.n _ => 0 }
+    ruleset unknown(event: A | B) -> number { ctx is {event} if event.n > 0 => 1 _ => event.n }
+    ruleset filtered(event: A | B) -> number { event.type is _ if event.type != "A" => facts.copy.n _ => 0 }
     ruleset all(event: A | B) -> number { event.type == "A" or event.type == "B" => 0 _ => event.n }
   }`)
   expect(diagnostics).toMatchObject([

@@ -62,7 +62,7 @@ machine Probe {
   context { xx: number = 1 }
   predicate positive(n: number) { n > 0 }
   guards { enabled { ctx.xx > 0 } within(cap: number) { ctx.xx <= cap } }
-  facts { same = ctx.xx == 0 copy = ctx copied = facts.copy.xx == 0 }
+  facts { same = ctx.xx == 0 copy = ctx copied = facts.copy.xx == 0 valid = ctx.xx is number if ctx.xx > 0 }
   actors { fails: string fails Declined fetch: string failure Declined }
   ruleset ratio -> number {
     true => -1.25 + 2 * 3 / 4 /* 99 / 0 */
@@ -113,6 +113,7 @@ machine Probe {
     ["guards { ^enabled", "function", "declaration"],
     ["guard ^within(2)", "function"],
     ["ctx.xx <= ^cap", "parameter"],
+    ["number ^if ctx.xx", "keyword"],
     ["{ ^n > 0", "parameter"],
     ["events { ^GO", "event", "declaration"],
     ["on ^GO", "event"],
@@ -121,6 +122,16 @@ machine Probe {
     ["fetch: string ^failure", "keyword", "deprecated"],
   ])
   report.fixes = [await applyQuickFix(doc, diagnostic)]
+  assert.equal(doc.getText(), source.replace("failure", "fails"))
+  const guardKeyword = at(doc, "number ^if ctx.xx")
+  assert.ok(await editor.edit((edit) => edit.replace(guardKeyword.range, "where")))
+  const oldGuard = await until(
+    () => errors(uri).find((d) => d.code === "legacy-pattern-where"),
+    "pattern guard migration",
+  )
+  assert.equal(doc.getText(oldGuard.range), "where")
+  await checkSemanticTokens(doc, [["number ^where ctx.xx", "keyword", "deprecated"]])
+  report.fixes.push(await applyQuickFix(doc, oldGuard))
   assert.equal(doc.getText(), source.replace("failure", "fails"))
 
   const end = doc.positionAt(doc.getText().indexOf("/* 99"))
@@ -430,7 +441,7 @@ data Refund { Paid(ticket: Ticket) Denied }`
   initial Start
   state Start {
     on SUBMIT -> match pick(event) {
-      Payment.Paid(ticket: t) where t.price > 0 => Flow.Pending assign { price = t.price } / log(t.price)
+      Payment.Paid(ticket: t) if t.price > 0 => Flow.Pending assign { price = t.price } / log(t.price)
       | _ => Accepted
     }
   }
@@ -534,8 +545,8 @@ async function checkSymbols() {
     ["=> Payment.^Paid", "function"],
     ["=> Payment.^Denied", "enumMember", "readonly"],
     ["Payment.^Paid(ticket:", "type"],
-    ["where ^t.price", "variable", "readonly"],
-    ["where t.^price", "property", "readonly"],
+    ["if ^t.price", "variable", "readonly"],
+    ["if t.^price", "property", "readonly"],
   ])
   await checkSymbol(
     "APPLY",
@@ -566,7 +577,7 @@ async function checkSymbols() {
   await checkSymbol(
     "selected",
     at(desk, "ticket: ^t)"),
-    at(desk, "where ^t.price"),
+    at(desk, "if ^t.price"),
     at(desk, "price = ^t.price"),
     at(desk, "log(^t.price"),
   )
@@ -574,7 +585,7 @@ async function checkSymbols() {
     "amount",
     at(types, "{ ^price:"),
     at(desk, "event.ticket.^price"),
-    at(desk, "where t.^price"),
+    at(desk, "if t.^price"),
     at(desk, "price = t.^price"),
     at(desk, "log(t.^price"),
   )

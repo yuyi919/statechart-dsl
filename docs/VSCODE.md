@@ -46,7 +46,7 @@ F2 会先在内存中重新校验模块并核对引用目标。若字段可能�
 
 ## 快速修复
 
-在问题处按 Ctrl+. 查看当前可用的修复。旧 Actor 或 `first` 规则子句出现 `legacy-failure` 时，可把 `failure` 改为 `fails`。普通标识符、字符串和注释中的同名文本保持原样。
+在问题处按 Ctrl+. 查看当前可用的修复。旧 Actor 或 `first` 规则子句出现 `legacy-failure` 时，可把 `failure` 改为 `fails`。`legacy-pattern-where` 可将模式后的 `where` 改为 `if`。只替换诊断对应的单词，保留状态精化 `where { ... }`、普通标识符、字符串和注释。
 
 当 `error Timeout` 在当前作用域可见时，选中 `Result.Err(Timeout)` 中的 `Timeout`，使用「快速修复」查看建议。未读取该绑定时，可选 `_` 忽略任意载荷。编辑器还会用当前模块预检 `Timeout()`，若只匹配超时会造成类型冲突或遗漏其他分支，就不提供此选项。已读取时仅提供重命名，连同这一绑定的引用一起修改。
 
@@ -54,7 +54,7 @@ F2 会先在内存中重新校验模块并核对引用目标。若字段可能�
 
 升级旧规则时，遇到 `missing-rule-arm-separator`，在边界唯一且补齐后可完整解析时，可逐处使用快速修复插入 `|`。有歧义时请先确认下一条件的起点，再手动补 `|`。例如 `ctx.n > 0 => ctx.n | -1 == ctx.n => 2 _ => 0` 把 `-1` 留给下一条件。首臂和兜底 `_` 前可省略竖线。详见[分臂迁移](DSL-SYNTAX.md#带值规则的分臂迁移)。
 
-`division-by-zero` 表示除数可静态确定为零。对依赖输入的除数，用条件或分支 `where` 先排除零，再在命中后计算。运行时错误见[有限数与求值错误](SEMANTICS.md#有限数与求值错误)。
+`division-by-zero` 表示除数可静态确定为零。对依赖输入的除数，用条件或分支 `if` 先排除零，再在命中后计算。运行时错误见[有限数与求值错误](SEMANTICS.md#有限数与求值错误)。
 
 ## 转移守卫
 
@@ -66,7 +66,7 @@ F2 会先在内存中重新校验模块并核对引用目标。若字段可能�
 
 ## 调用结果分流
 
-在 `invoke` 内输入 `onDone ->` 可补全 `match`，随后补全 `event.output`。`onError` 和未声明输出的子机不会推荐这种匹配。模式之后可补全 `where`，目标状态支持跳转与查找引用。编辑未保存的分支时，只有带条件的模式仍会触发覆盖错误。补全用例见[路由校验测试](../packages/statechart-compiler/tests/routing-validation.test.ts)。
+在 `invoke` 内输入 `onDone ->` 可补全 `match`，随后补全 `event.output`。`onError` 和未声明输出的子机不会推荐这种匹配。模式之后可补全 `if`，目标状态支持跳转与查找引用。编辑未保存的分支时，只有带条件的模式仍会触发覆盖错误。补全用例见[路由校验测试](../packages/statechart-compiler/tests/routing-validation.test.ts)。
 
 ## 复现实验
 
@@ -106,6 +106,6 @@ ls "$tmp/package/templates/packages/extension"
 ## 宿主行为
 
 - [分词回归](../packages/statechart-compiler/tests/textmate.test.ts)通过 `vscode-textmate/wasm` 对照示例语法树检查名称范围。桌面探针对照 2026 深浅主题和 Dark+、Light+，检查类型、变体、机器和字段的词法作用域与实际主题样式，再验证各段语义标记。
-- 在包含旧子句的文件中，TextMate 将 `fails` 标为关键字。语义高亮将同名 Actor 标为函数声明，将旧子句 `failure` 标为弃用关键字。实测在未保存文本中分别应用两种迁移修复，确认诊断消失、磁盘文件不变。测试调用 VS Code 内部的 `_workbench.captureSyntaxTokens`，升级宿主时应核对该命令。
+- 在包含旧子句的文件中，TextMate 将 `fails` 标为关键字。语义高亮将同名 Actor 标为函数声明，将旧子句 `failure` 标为弃用关键字。实测在未保存文本中分别应用旧子句、模式守卫和规则臂分隔符三种修复，确认诊断消失、磁盘文件不变。测试调用 VS Code 内部的 `_workbench.captureSyntaxTokens`，升级宿主时应核对该命令。
 - 对探针中的 `on GO`，跳转返回事件声明，引用两处、重命名两处、文档符号两项、补全一项。悬停显示 `event GO`，范围只覆盖 `GO`。另核对子机和上下文字段的补全，以及 `PaymentFlow` 的两处调用、子机输入、跨文件类型、同名变体与字段。在未保存的缓冲区中应用重命名后，分别核对 `Flow.Accepted` 和根状态 `Accepted` 的定义。
 - 同时打开 checkout.sc 和 payment.sc，等待符号返回，再在未保存的 payment.sc 中改名 PaymentFlow，验证 checkout.sc 报错并在撤销后清除。第二个根目录包含空格和中文，测试新增类型、未保存改名、撤销并关闭、移至其他根、移回和删除。切换为纯文本会触发文档关闭并清理诊断。关闭标签页时编辑器可能暂时保留缓冲区。

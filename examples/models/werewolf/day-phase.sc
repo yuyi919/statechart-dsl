@@ -89,11 +89,11 @@ machine DayPhase {
       | Ballot.Abstain => Check assign {
           box = BallotBox.Tally(facts.proposed, ctx.box.counts, ctx.box.peak, ctx.box.leader, ctx.box.tied)
         }
-      | Ballot.Vote(n, counts) where n > ctx.box.peak => Check assign {
+      | Ballot.Vote(n, counts) if n > ctx.box.peak => Check assign {
           box = BallotBox.Tally(facts.proposed, counts, n, ctx.target, false)
         }
       // On a tie retain the first seat to reach the peak for the audit log.
-      | Ballot.Vote(n, counts) where n == ctx.box.peak => Check assign {
+      | Ballot.Vote(n, counts) if n == ctx.box.peak => Check assign {
           box = BallotBox.Tally(facts.proposed, counts, n, ctx.box.leader, true)
         }
       | Ballot.Vote(_, counts) => Check assign {
@@ -109,7 +109,7 @@ machine DayPhase {
   }
   choice Close {
     match ctx.box {
-      | BallotBox.Tally(leader: seat, tied: false) where seat is number
+      | BallotBox.Tally(leader: seat, tied: false) if seat is number
         => Done assign { reply = DayReply.Exile(seat, ctx.box) }
       | _ => NoExile
     }

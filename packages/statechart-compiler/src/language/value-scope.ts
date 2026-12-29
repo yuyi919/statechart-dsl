@@ -327,7 +327,7 @@ export function createValueChecks(
     if ((!params || ctor.error) && crossesBooleanBinding(node, root!)) {
       accept(
         "error",
-        `Pattern binding '${root}' is unavailable across 'and' or 'or'. Read '${root}' in the pattern's 'where' condition or the result of a top-level 'is' arm. Split alternatives into separate arms.`,
+        `Pattern binding '${root}' is unavailable across 'and' or 'or'. Read '${root}' in the pattern's 'if' condition or the result of a top-level 'is' arm. Split alternatives into separate arms.`,
         { node, property: "path", code: "pattern-binding-out-of-scope" },
       )
       return

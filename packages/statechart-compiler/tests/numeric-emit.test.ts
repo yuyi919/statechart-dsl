@@ -66,7 +66,7 @@ test("facts keep declaration locations and grouped matches can shadow ctx", asyn
     context { n: number = 40 rate: Option<number> = Option.None }
     facts { copied = (ctx.n) }
     ruleset choose -> number {
-      ((ctx.rate is Option.Some(ctx) where ctx / 2 > 0)) => ctx * 3
+      ((ctx.rate is Option.Some(ctx) if ctx / 2 > 0)) => ctx * 3
       _ => facts.copied
     }
   }`
@@ -324,10 +324,10 @@ test("constructed values and recorded scalar bindings cannot publish invalid num
   }
 })
 
-test("a grouped event binding shadows the outer trigger in its where and result", async () => {
+test("a grouped event binding shadows the outer trigger in its if and result", async () => {
   const source = `machine M {
     events { GO(t: Option<{n: number}>) }
-    ruleset r(event: GO) -> number { ((event.t is Option.Some(event) where event.n / 2 > 0)) => event.n + 1 _ => 0 }
+    ruleset r(event: GO) -> number { ((event.t is Option.Some(event) if event.n / 2 > 0)) => event.n + 1 _ => 0 }
   }`
   const live = await loadLiveRules(source)
   assert(live.ok, JSON.stringify(live.diagnostics))

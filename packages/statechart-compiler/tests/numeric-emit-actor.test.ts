@@ -31,7 +31,7 @@ machine Checkout {
     entry record(input.start + ctx.amount)
     invoke quote(Cost(-(input.start + 0.5) / ctx.divisor)) {
       onDone -> match event.output {
-        number where event.output * 2 == -7 => Use(event.output * 2)
+        number if event.output * 2 == -7 => Use(event.output * 2)
           assign { amount = ctx.amount - event.output } / record(event.output / 2)
         _ => Unexpected
       }

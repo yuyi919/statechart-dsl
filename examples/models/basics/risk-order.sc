@@ -43,7 +43,7 @@ machine RiskOrderFlow {
     | ctx.blacklisted                                    => Decision.Reject("blacklisted")
     | ctx.risk is "bypass"                               => Decision.Approve
     | ctx.risk is { manualFlag: true }                   => Decision.Review("manual_flag")
-    | ctx.risk is RiskLevel.High(score) where score > 80 => Decision.Reject("high_risk")
+    | ctx.risk is RiskLevel.High(score) if score > 80 => Decision.Reject("high_risk")
     | ctx.risk is RiskLevel.Medium(reason)               => Decision.Review(reason)
     | event.money.amount >= 10000 and !ctx.isVip         => Decision.Review("high_amount")
     _ => Decision.Approve

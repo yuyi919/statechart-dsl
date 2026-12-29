@@ -321,7 +321,7 @@ function mountDemo(key: DemoKey) {
   const riskPresetOptions: Array<[string, string]> = [
     ["low", "RiskLevel.Low (ADT)"],
     ["medium", 'RiskLevel.Medium("velocity_check") (ADT)'],
-    ["high92", "RiskLevel.High(92) (ADT where score > 80)"],
+    ["high92", "RiskLevel.High(92) (ADT if score > 80)"],
     ["manualObj", "{ manualFlag: true } (Struct)"],
     ["bypass", '"bypass" (字面量)'],
     ["orderId", 'OrderId("ord_88") (Newtype)'],

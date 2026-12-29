@@ -317,11 +317,11 @@ type Last = { row:Product } | { row:Basic }
 machine Inventory {
   events { A(left:First, right:Last) }
   ruleset quantity(event:A) -> number {
-    event.left.row is { qty } where qty is number => qty
+    event.left.row is { qty } if qty is number => qty
     _ => 0
   }
   ruleset reversed(event:A) -> number {
-    event.right.row is { qty } where qty is number => qty
+    event.right.row is { qty } if qty is number => qty
     _ => 0
   }
 }`

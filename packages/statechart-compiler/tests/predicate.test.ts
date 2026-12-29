@@ -111,12 +111,12 @@ test("boolean facts and predicates have distinct data flow and no caller narrowi
 test("qualified constructors and local pattern bindings are legal in a predicate", async () => {
   const source = machine(
     `data Box { B(n: number) }
-    predicate valid(n: number) { Box.B(n) is Box.B(v) where v > 1 }
+    predicate valid(n: number) { Box.B(n) is Box.B(v) if v > 1 }
     predicate p(event: boolean) { event }`,
     "valid(4) and p(event.ok)",
   )
   expect(await issues(source)).toEqual([])
-  expect(await issues(source.replace("where v > 1", "where v"))).toContainEqual(
+  expect(await issues(source.replace("if v > 1", "if v"))).toContainEqual(
     expect.objectContaining({ code: "predicate-boolean" }),
   )
 })

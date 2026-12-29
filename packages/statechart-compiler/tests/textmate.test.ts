@@ -131,7 +131,7 @@ machine Desk {
   delays { pause }
   facts { flag = ctx.row.price > 0 blank = ctx.row.memo is null reset = Option.None }
   ruleset next -> Stage {
-    ctx.status is Stage.Ready(x) where facts.flag => Stage.Ready(x)
+    ctx.status is Stage.Ready(x) if facts.flag => Stage.Ready(x)
     | _ => Stage.Empty
   }
   initial Open
@@ -162,7 +162,8 @@ machine Desk {
   has("= ^ctx.row.price", "keyword.control")
   has("ctx.^row.price", "variable.object.property")
   has("ctx.row.^price", "variable.other.constant.ts")
-  has("where ^facts.flag", "keyword.control")
+  has("if ^facts.flag", "keyword.control")
+  has("Ready(x) ^if", "keyword.control")
   has("facts.^flag", "variable.other.constant.ts")
   has("after ^pause", "variable.other.constant.ts")
   has("is Stage.^Ready", "entity.name.type.variant")

@@ -26,7 +26,7 @@ export const routing = `machine Route {
   state Query {
     invoke load {
       onDone [guard allowed and not guard locked] -> match event.output {
-        Option.Some(n) where n > 0 => Positive
+        Option.Some(n) if n > 0 => Positive
         _ => Other
       }
       onDone [ruleset fallback] -> Other

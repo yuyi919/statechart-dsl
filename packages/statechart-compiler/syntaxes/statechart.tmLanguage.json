@@ -11,7 +11,7 @@
     },
     {
       "name": "keyword.control.statechart",
-      "match": "\\b(internalEvents|predicate|parallel|requires|services|strategy|actions|collect|context|emitted|history|initial|machine|newtype|onError|reenter|ruleset|shallow|timeout|actors|assign|choice|delays|events|guards|invoke|onDone|output|region|after|count|entry|error|event|facts|fails|false|final|first|guard|input|match|raise|state|where|data|deep|emit|exit|null|tags|true|type|and|max|not|sum|is|on|or)\\b"
+      "match": "\\b(internalEvents|predicate|parallel|requires|services|strategy|actions|collect|context|emitted|history|initial|machine|newtype|onError|reenter|ruleset|shallow|timeout|actors|assign|choice|delays|events|guards|invoke|onDone|output|region|after|count|entry|error|event|facts|fails|false|final|first|guard|input|match|raise|state|where|data|deep|emit|exit|null|tags|true|type|and|max|not|sum|if|is|on|or)\\b"
     },
     {
       "name": "string.quoted.double.statechart",
@@ -708,7 +708,7 @@
               "name": "keyword.control.statechart"
             }
           },
-          "end": "(?=\\b(?:where|and|or|machine)\\b|=>|[|)}]|\\b\\w+\\s*=(?![=>]))",
+          "end": "(?=\\b(?:if|where|and|or|machine)\\b|=>|[|)}]|\\b\\w+\\s*=(?![=>]))",
           "patterns": [
             {
               "include": "#pattern"
@@ -735,7 +735,7 @@
               "end": "(?=\\}|\\bmachine\\b)",
               "patterns": [
                 {
-                  "begin": "\\bwhere\\b",
+                  "begin": "\\b(?:if|where)\\b",
                   "beginCaptures": {
                     "0": {
                       "name": "keyword.control.statechart"
@@ -926,7 +926,7 @@
         },
         {
           "name": "entity.name.function.statechart",
-          "match": "\\b(?!(?:and|or|not|where|output)\\b)[A-Za-z_][A-Za-z_0-9]*(?=\\s*\\()"
+          "match": "\\b(?!(?:and|or|not|if|where|output)\\b)[A-Za-z_][A-Za-z_0-9]*(?=\\s*\\()"
         },
         {
           "match": "\\.\\s*([A-Za-z_][A-Za-z_0-9]*)\\b",

@@ -93,7 +93,7 @@ test.each([
   "ruleset price(event: BUY | EMPTY) -> number { _ => facts.item.prcie }",
   "ruleset price(event: BUY | EMPTY) -> number { _ => facts.item.prcie + 1 }",
   "ruleset take(event: BUY | EMPTY) -> boolean { 0 < facts.item.prcie => true | _ => false }",
-  "ruleset take(event: BUY | EMPTY) -> boolean { event.type is string where facts.item.prcie > 0 => true | _ => false }",
+  "ruleset take(event: BUY | EMPTY) -> boolean { event.type is string if facts.item.prcie > 0 => true | _ => false }",
   `ruleset take -> boolean { _ => true }
    actions { show(n: number) } initial Start
    state Start { on BUY -> match take { _ => Done / show(facts.item.prcie) } } final Done`,

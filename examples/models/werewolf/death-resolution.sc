@@ -51,19 +51,19 @@ machine DeathResolution {
   // A repeated poison target is already absent on the second pass.
   ruleset remove -> Life {
     | ctx.primary == null => ctx.life
-    | ctx.life is Life.Slots(a, b, s, w, h, x, y) where a == ctx.primary
+    | ctx.life is Life.Slots(a, b, s, w, h, x, y) if a == ctx.primary
         => Life.Slots(null, b, s, w, h, x, y)
-    | ctx.life is Life.Slots(a, b, s, w, h, x, y) where b == ctx.primary
+    | ctx.life is Life.Slots(a, b, s, w, h, x, y) if b == ctx.primary
         => Life.Slots(a, null, s, w, h, x, y)
-    | ctx.life is Life.Slots(a, b, s, w, h, x, y) where s == ctx.primary
+    | ctx.life is Life.Slots(a, b, s, w, h, x, y) if s == ctx.primary
         => Life.Slots(a, b, null, w, h, x, y)
-    | ctx.life is Life.Slots(a, b, s, w, h, x, y) where w == ctx.primary
+    | ctx.life is Life.Slots(a, b, s, w, h, x, y) if w == ctx.primary
         => Life.Slots(a, b, s, null, h, x, y)
-    | ctx.life is Life.Slots(a, b, s, w, h, x, y) where h == ctx.primary
+    | ctx.life is Life.Slots(a, b, s, w, h, x, y) if h == ctx.primary
         => Life.Slots(a, b, s, w, null, x, y)
-    | ctx.life is Life.Slots(a, b, s, w, h, x, y) where x == ctx.primary
+    | ctx.life is Life.Slots(a, b, s, w, h, x, y) if x == ctx.primary
         => Life.Slots(a, b, s, w, h, null, y)
-    | ctx.life is Life.Slots(a, b, s, w, h, x, y) where y == ctx.primary
+    | ctx.life is Life.Slots(a, b, s, w, h, x, y) if y == ctx.primary
         => Life.Slots(a, b, s, w, h, x, null)
     | _ => ctx.life
   }

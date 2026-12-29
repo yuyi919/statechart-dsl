@@ -82,8 +82,8 @@ test("guard defaults complete parameters, ctx and predicates without ambient eve
   expect(await complete("guards { local(event: boolean) { ^ } }")).toContain("event")
   const local = (expr: string) =>
     `guards { local(v: Option<boolean>) { v is Option.Some(count) ${expr} } }`
-  expect(await complete(local("where ^"))).toContain("count")
-  expect(await complete(local("where not ^"))).toContain("count")
+  expect(await complete(local("if ^"))).toContain("count")
+  expect(await complete(local("if not ^"))).toContain("count")
   expect(await complete(local("and ^"))).not.toContain("count")
   expect(await complete("guards { local(event: { localFlag: boolean }) { event.^ } }")).toEqual([
     "localFlag",
@@ -96,9 +96,9 @@ test("a local name hides the same predicate in a guard default", async () => {
       (s) => s.startsWith("readyNow:"),
     )
   expect(await details("local(readyNow: boolean) { ^ }")).toEqual(["readyNow:Guard parameter"])
-  expect(await details("local(v: Option<boolean>) { v is Option.Some(readyNow) where ^ }")).toEqual(
-    ["readyNow:Pattern binding"],
-  )
+  expect(await details("local(v: Option<boolean>) { v is Option.Some(readyNow) if ^ }")).toEqual([
+    "readyNow:Pattern binding",
+  ])
   expect(await details("local(v: Option<boolean>) { v is Option.Some(readyNow) and ^ }")).toEqual([
     "readyNow:Predicate",
   ])

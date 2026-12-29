@@ -251,7 +251,7 @@ test("ADT variants belong to their owner, including zero-argument values and pat
       m: `machine M {
       context { a: A = A.«Trouble»(2) b: B = B.Trouble(2) }
       ruleset code -> number {
-        ctx.a is A.«Trouble»(code: n) where n > 0 => n
+        ctx.a is A.«Trouble»(code: n) if n > 0 => n
         | ctx.b is B.Trouble(code: n) => n
         | _ => 0
       }
@@ -278,7 +278,7 @@ test("named payload keys follow the ADT or error, positional and named bindings 
       m: `error Failure(code: number) machine M {
     context { p: Failure = Failure(1) }
     ruleset code -> number {
-      ctx.p is Failure(«code») where «code» > 1 => «code»
+      ctx.p is Failure(«code») if «code» > 1 => «code»
       | ctx.p is Failure(code: code) => code
       | _ => ctx.p.code
     }
@@ -294,7 +294,7 @@ test("shadowed value roots never capture constructor calls or nested bindings", 
       m: `newtype Id = number machine M {
     context { x: Id = Id(1) }
     ruleset result -> Id {
-      ctx.x is Id(«Id») where ctx.x is Id(Id) where Id > 0 => Id(«Id»)
+      ctx.x is Id(«Id») if ctx.x is Id(Id) if Id > 0 => Id(«Id»)
       | _ => ctx.x
     }
   }`,
@@ -340,7 +340,7 @@ test("field resolution crosses aliases, nested records, facts, choice, shorthand
       events { ADD(sale: Sale, price: number) CANCEL(line: Other) }
       facts(event: ADD) { item = event.sale.line cost = facts.item.«price» }
       ruleset total -> number {
-        ctx.sale is { line: { «price» } } where «price» > 0 => «price»
+        ctx.sale is { line: { «price» } } if «price» > 0 => «price»
         | _ => ctx.sale.line.«price»
       }
       actions { log(price: number) }
@@ -357,7 +357,7 @@ test("field resolution crosses aliases, nested records, facts, choice, shorthand
   )
 })
 
-test("binding projections retain the selected payload including child output and where narrowing", async () => {
+test("binding projections retain the selected payload including child output and if narrowing", async () => {
   await check({
     types: "type Entry = { «price»: number } data Reply { Paid(item: Entry) Empty }",
     child: "machine Child { output: Reply initial D final D output Reply.Empty }",
@@ -366,7 +366,7 @@ test("binding projections retain the selected payload including child output and
       initial A
       state A { invoke order: Child {
         onDone -> match event.output {
-          Reply.Paid(item: p) where p.«price» > 0 => Done / log(p.«price»)
+          Reply.Paid(item: p) if p.«price» > 0 => Done / log(p.«price»)
           | _ => Done
         }
       } }
@@ -375,7 +375,7 @@ test("binding projections retain the selected payload including child output and
     more: `machine Proof {
       events { GO(reply: Option<Reply>) }
       ruleset price(event: GO) -> number {
-        event.reply is Option.Some(r) where r is Reply.Paid(_) and r.item.«price» > 0 => r.item.«price»
+        event.reply is Option.Some(r) if r is Reply.Paid(_) and r.item.«price» > 0 => r.item.«price»
         | _ => 0
       }
     }`,
@@ -415,7 +415,7 @@ function patrolBot() {
   )
 }
 
-test("PatrolBot links Reading.value through Result.Ok patterns, where and assignments", async () => {
+test("PatrolBot links Reading.value through Result.Ok patterns, if and assignments", async () => {
   const source = patrolBot()
   const bot = source.replace(/\/\/.*|\bvalue\b/g, (token) =>
     token === "value" ? "«value»" : token,
@@ -461,7 +461,7 @@ test("unsafe edits fail closed even when the renamed source would still parse", 
     `machine M {
     context { n: number = 1 }
     events { GO(v: Option<number>) }
-    ruleset r(event: GO) -> number { event.v is Option.Some(^v) where ctx.n > 0 => v | _ => 0 }
+    ruleset r(event: GO) -> number { event.v is Option.Some(^v) if ctx.n > 0 => v | _ => 0 }
   }`,
     "ctx",
   )
@@ -654,7 +654,7 @@ test("read-only captures on unknown shapes have local navigation without inventi
   const { docs, lsp } = await open({
     m: `machine M {
     events { GO(dataIn: unknown) }
-    ruleset r(event: GO) -> string { event.dataIn is { memo } where memo is string => memo | _ => "" }
+    ruleset r(event: GO) -> string { event.dataIn is { memo } if memo is string => memo | _ => "" }
   }`,
   })
   const doc = docs[0]!

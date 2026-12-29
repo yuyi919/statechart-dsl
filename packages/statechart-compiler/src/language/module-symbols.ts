@@ -140,7 +140,7 @@ export function collectPatternBindings(pattern: Pattern | undefined, out: Set<st
 }
 
 // Only a direct 'is' condition binds variables for its arm's result.
-// Nested patterns still bind inside their own 'where' clauses.
+// Nested patterns still bind inside their own 'if' clauses.
 export function resolvePatternBinding(node: AstNode, name: string) {
   for (let child = node; child.$container; child = child.$container) {
     const parent = child.$container

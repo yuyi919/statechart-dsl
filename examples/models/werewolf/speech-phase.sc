@@ -25,20 +25,20 @@ machine SpeechPhase {
   // The highest negative seat picks the smallest remaining number, regardless of role.
   // Zero is the no-hit fallback, never a candidate. There is no second lap.
   ruleset priority strategy max -> number {
-    | ctx.life is Life.Slots(wolfA: s) where s is number and (facts.opening or s > ctx.current) => -s
-    | ctx.life is Life.Slots(wolfB: s) where s is number and (facts.opening or s > ctx.current) => -s
-    | ctx.life is Life.Slots(seer: s) where s is number and (facts.opening or s > ctx.current) => -s
-    | ctx.life is Life.Slots(witch: s) where s is number and (facts.opening or s > ctx.current) => -s
-    | ctx.life is Life.Slots(hunter: s) where s is number and (facts.opening or s > ctx.current) => -s
-    | ctx.life is Life.Slots(villageA: s) where s is number and (facts.opening or s > ctx.current) => -s
-    | ctx.life is Life.Slots(villageB: s) where s is number and (facts.opening or s > ctx.current) => -s
+    | ctx.life is Life.Slots(wolfA: s) if s is number and (facts.opening or s > ctx.current) => -s
+    | ctx.life is Life.Slots(wolfB: s) if s is number and (facts.opening or s > ctx.current) => -s
+    | ctx.life is Life.Slots(seer: s) if s is number and (facts.opening or s > ctx.current) => -s
+    | ctx.life is Life.Slots(witch: s) if s is number and (facts.opening or s > ctx.current) => -s
+    | ctx.life is Life.Slots(hunter: s) if s is number and (facts.opening or s > ctx.current) => -s
+    | ctx.life is Life.Slots(villageA: s) if s is number and (facts.opening or s > ctx.current) => -s
+    | ctx.life is Life.Slots(villageB: s) if s is number and (facts.opening or s > ctx.current) => -s
     | _ => 0
   }
 
   initial Advance
   choice Advance {
     match priority {
-      | _ where not facts.valid => Rejected
+      | _ if not facts.valid => Rejected
       | -1 => Done assign { reply = SpeechReply.Next(1) }
       | -2 => Done assign { reply = SpeechReply.Next(2) }
       | -3 => Done assign { reply = SpeechReply.Next(3) }

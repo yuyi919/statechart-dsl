@@ -22,7 +22,7 @@ test("only count has condition-only arms and accepts the existing condition gram
     "ctx.a /* next */ | ctx.b",
     "ctx.a\n| ctx.b",
     "ctx.a or ctx.b | (ctx.a and !ctx.b)",
-    "facts.active | ctx.n is number where ctx.n > 0",
+    "facts.active | ctx.n is number if ctx.n > 0",
   ]) {
     const parse = parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)
     const doc = await parse(model(text), { validation: true })

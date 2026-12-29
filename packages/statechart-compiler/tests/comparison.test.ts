@@ -75,7 +75,7 @@ test("only diagnose proven conflicts, not literal ranges, aliases, open inputs o
       empty = ctx.opt == null or null == ctx.opt
       order = event.type >= "A" and ctx.opt < 2
       records = ctx == ctx and event.rec == event.rec.next
-      guard = Option.Some(1) is Option.Some(ctx) where ctx > 0
+      guard = Option.Some(1) is Option.Some(ctx) if ctx > 0
     }
     initial Active
     state Active { on A -> Active on B -> Active }
@@ -83,14 +83,14 @@ test("only diagnose proven conflicts, not literal ranges, aliases, open inputs o
   expect((await validateStatechartSource(source)).diagnostics).toEqual([])
 })
 
-test("rules and all where sites use the current scope after narrowing", async () => {
+test("rules and all if sites use the current scope after narrowing", async () => {
   const source = `type Row = { id: string | number }
   machine Probe {
     events { READ(row: Row) }
     actors { load: Row }
     context { current: Row | undefined }
     ruleset check(event: READ) -> boolean {
-      event.row is { id } where id is number and id == "1" => true
+      event.row is { id } if id is number and id == "1" => true
       | not (event.type == 1) => false
       | _ => false
     }
@@ -98,12 +98,12 @@ test("rules and all where sites use the current scope after narrowing", async ()
     state Start {
       on READ -> Route
       invoke load { onDone -> match event.output {
-        { id } where id is number and id == "1" => End
+        { id } if id is number and id == "1" => End
         _ => Start
       } }
     }
     choice Route { match ctx.current {
-      { id } where id is number and id == "1" => End
+      { id } if id is number and id == "1" => End
       _ => Start
     } }
     final End

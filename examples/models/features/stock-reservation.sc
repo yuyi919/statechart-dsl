@@ -14,7 +14,7 @@ machine StockReservation {
   state Checking {
     invoke stock {
       onDone -> match event.output {
-        | Result.Ok(n) where n >= ctx.requested => Reserved / reserve(ctx.requested)
+        | Result.Ok(n) if n >= ctx.requested => Reserved / reserve(ctx.requested)
         | Result.Ok(n) => Availability assign { available = n }
         | Result.Err(reason) => Refused / reject(reason)
       }
@@ -24,13 +24,13 @@ machine StockReservation {
   }
   choice Availability {
     match ctx.available {
-      | _ where ctx.available > 0 => Partial
+      | _ if ctx.available > 0 => Partial
       | _ => SoldOut
     }
   }
   state Partial {
     on ACCEPT -> match offer(event) {
-      | Option.Some(n) where facts.positive and n <= ctx.available => Reserved / reserve(n)
+      | Option.Some(n) if facts.positive and n <= ctx.available => Reserved / reserve(n)
       | _ => Partial
     }
     on CANCEL -> Cancelled

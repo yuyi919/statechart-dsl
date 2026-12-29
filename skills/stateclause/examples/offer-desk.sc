@@ -10,7 +10,7 @@ machine OfferDesk {
   initial Waiting
   state Waiting {
     on FILE -> match incoming(event) {
-      | { cents, memo } where cents > 0 and memo is string => Reviewing(cents, memo)
+      | { cents, memo } if cents > 0 and memo is string => Reviewing(cents, memo)
       | _ => Invalid
     }
   }

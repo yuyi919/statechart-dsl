@@ -126,7 +126,7 @@ machine Parent {
     invoke load {
       onDone [not ruleset system and guard crash] -> match event.output { { n } => Wrong }
       onDone [ruleset system or guard crash] -> match event.output {
-        { n } where n == 9 => Good
+        { n } if n == 9 => Good
         _ => Wrong
       }
       onError [not ruleset system and guard crash] -> Wrong

@@ -357,7 +357,7 @@ export class ValueSymbols {
 
   private captured(binding: Binding, read: CallOrPathValue): ValueType {
     let source = isRecordPatternField(binding) ? this.recordField(binding) : this.subject(binding)
-    // Only completed conjuncts of this binder's own where can select an
+    // Only completed conjuncts of this binder's own guard can select an
     // individual ADT variant. Do not leak a proof from another arm or shadow.
     const owner = AstUtils.getContainerOfType(
       binding,

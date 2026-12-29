@@ -61,11 +61,11 @@ machine Levels {
     expect(d).toMatchObject({
       code: "pattern-binding-out-of-scope",
       severity: "error",
-      message: expect.stringMatching(/'n'.*where/),
+      message: expect.stringMatching(/'n'.*if/),
     })
     expect(source.split("\n")[d.line - 1]!.slice(d.column - 1, d.endColumn - 1)).toBe("n")
   }
-  const guarded = model(`${pattern} where n > 1 ${op} n == 0`)
+  const guarded = model(`${pattern} if n > 1 ${op} n == 0`)
   expect((await validateStatechartSource(guarded)).diagnostics).toEqual([])
   const typo = model(`${pattern} ${op} other > 1`, "1")
   expect((await validateStatechartSource(typo)).diagnostics).toMatchObject([

@@ -185,7 +185,7 @@ test("input paths are scoped to initialization unless a pattern binds input", as
     actions { audit(n: number) }
     context { count: number = 0 }
     ruleset numberOf(event: GO) -> number {
-      event.payload is Payload.Event(input) where input.value > 0 => input.value
+      event.payload is Payload.Event(input) if input.value > 0 => input.value
       _ => 0
     }
     ruleset pick(event: GO) -> Payload { _ => event.payload }

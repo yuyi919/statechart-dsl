@@ -48,16 +48,16 @@ test("browser tools show guarded edges and evaluate only the selector rule", asy
   expect(structure).toMatchObject({ dataOnly: false, effectsExecuted: false, definition: null })
   const { mermaid } = await compileStatechartSourceToMermaid(stock)
   expect(mermaid).toContain(
-    "Checking --> Reserved : onDone [event.output => Result.Ok(n) where n >= ctx.requested] / action reserve",
+    "Checking --> Reserved : onDone [event.output => Result.Ok(n) if n >= ctx.requested] / action reserve",
   )
   expect(mermaid).toContain(
     "Checking --> Availability : onDone [event.output => Result.Ok(n)] / assign available",
   )
   expect(mermaid).toContain(
-    "Availability --> Partial : choice Availability [ctx.available => _ where ctx.available > 0]",
+    "Availability --> Partial : choice Availability [ctx.available => _ if ctx.available > 0]",
   )
   expect(mermaid).toContain(
-    "Partial --> Reserved : ACCEPT [offer(event) => Option.Some(n) where (facts.positive and n <= ctx.available)]",
+    "Partial --> Reserved : ACCEPT [offer(event) => Option.Some(n) if (facts.positive and n <= ctx.available)]",
   )
   expect(mermaid).not.toContain("targetless")
   for (const units of [0, 1, 8]) {
@@ -81,7 +81,7 @@ test("Mermaid retains invocation guards and nested conditions without copying co
     initial A
     state A { invoke load {
       onDone [guard ready] -> match event.output {
-        _ where not (event.output is Option.Some(n) where n /* hidden */ > 2) => B
+        _ if not (event.output is Option.Some(n) if n /* hidden */ > 2) => B
         _ => C
       }
       onDone -> A
@@ -91,7 +91,7 @@ test("Mermaid retains invocation guards and nested conditions without copying co
   }`
   const { mermaid } = await compileStatechartSourceToMermaid(source)
   expect(mermaid).toContain(
-    "A --> B : onDone [guard ready] [event.output => _ where not (event.output is Option.Some(n) where n > 2)]",
+    "A --> B : onDone [guard ready] [event.output => _ if not (event.output is Option.Some(n) if n > 2)]",
   )
   expect(mermaid).not.toContain("hidden")
 })

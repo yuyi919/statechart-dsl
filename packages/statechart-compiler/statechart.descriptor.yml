@@ -10,11 +10,11 @@ languages:
       StateClause (.sc) is a typed statechart language with nominal ADTs (data) and constant nullary variants, newtypes, structural TS type aliases,
       built-in Option and Result types, nominal errors and first rulesets with a `fails` clause,
       finite decimal numbers, unary minus and numeric +, -, *, / with grouping,
-      explicit event domains on facts and rulesets, acyclic derived facts with checked record fields and preserved optionality, checked comparison operands, rulesets (first / collect / sum / max / count), pattern matching with where guards,
+      explicit event domains on facts and rulesets, acyclic derived facts with checked record fields and preserved optionality, checked comparison operands, rulesets (first / collect / sum / max / count), pattern matching with if guards,
       hierarchical/parallel states, fixed and named timers (after and timeout), logical service requirements, optional `fails` types for Effect actors (default `never`), state tags, shallow and deep history,
       shared event bodies (`on A | B`), targetless transitions, explicit reentry, internal events (raise), typed notifications (emit), async actor invocations, child machines with named inputs, typed machine input and output,
       machine-local typed pure predicates without captures, optional host guard bindings with replaceable boolean defaults over parameters and ctx, short-circuit guards mixing predicate calls, built-in `toBe(fieldPath, literal)` leaves, explicit `guard` host calls and `ruleset` first boolean references (not or !, and, or), required wildcard on guard rules,
-      direct onDone matching of event.output, local narrowing of captured values along positive where conjunctions in rules, match and choice,
+      direct onDone matching of event.output, local narrowing of captured values along positive if conjunctions in rules, match and choice,
       transient choices, container completion, state inputs, context refinements and explicit context assignments. It compiles to XState v6 TypeScript.
     caseInsensitive: false
     grammar: ./src/language/statechart.langium
@@ -79,13 +79,13 @@ examples:
     file: ../../examples/models/features/expense-review.sc
     tags: [intermediate, guards, ruleset, facts]
   - name: Stock Reservation
-    description: Match an invocation result without storing the entire reply. Filter partial stock and counteroffers with where on choice and event match arms.
+    description: Match an invocation result without storing the entire reply. Filter partial stock and counteroffers with if on choice and event match arms.
     file: ../../examples/models/features/stock-reservation.sc
-    tags: [intermediate, invoke, Result, where, choice, ruleset]
+    tags: [intermediate, invoke, Result, if, choice, ruleset]
   - name: Offer Desk
-    description: Check a captured optional string with where before passing it to a required state input and action. Keep empty strings and reject missing values.
+    description: Check a captured optional string with if before passing it to a required state input and action. Keep empty strings and reject missing values.
     file: ../../skills/stateclause/examples/offer-desk.sc
-    tags: [intermediate, where, match, optional, state-input]
+    tags: [intermediate, if, match, optional, state-input]
   - name: Payment Receipt
     description: Initializes context from input, writes the receipt on success and clears it on failure before returning final output.
     file: ../../examples/models/features/payment-receipt.sc

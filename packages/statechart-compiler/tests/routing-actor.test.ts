@@ -22,10 +22,10 @@ machine Query {
   state Loading(minimum: number) {
     invoke query {
       onDone [guard permit] -> match event.output {
-        | Result.Ok(Option.Some(n)) where n >= input.minimum and
-            (event.output is Result.Ok(Option.Some(m)) where (m == n and Id(m) is Id(5)))
+        | Result.Ok(Option.Some(n)) if n >= input.minimum and
+            (event.output is Result.Ok(Option.Some(m)) if (m == n and Id(m) is Id(5)))
           => Report(n) assign { amount = n } / mark(ctx.amount, n)
-        | Result.Ok(Option.Some(n)) where n > 0 => Small
+        | Result.Ok(Option.Some(n)) if n > 0 => Small
         | Result.Ok(_) => Empty
         | Result.Err(why) => Refused / reject(why)
       }
@@ -62,7 +62,7 @@ machine Packet {
   state Idle { on GO -> Check(event.packet) }
   state Check(packet: { constructor?: unknown, active?: boolean }) {
     on NEXT -> match pick {
-      _ where input.packet.constructor or input.packet.active => Found
+      _ if input.packet.constructor or input.packet.active => Found
       _ => Missing
     }
   }
@@ -76,8 +76,8 @@ machine Flag {
   state Check {
     invoke probe {
       onDone -> match event.output {
-        true where event.output == false or ctx.override => Forced
-        true where event.output is false => Forced
+        true if event.output == false or ctx.override => Forced
+        true if event.output is false => Forced
         _ => Normal
       }
     }
@@ -92,8 +92,8 @@ machine Parent {
   state Waiting {
     invoke lookup: Catalog {
       onDone -> match event.output {
-        | Option.None where event.output is Option.Some(n) where Id(n) is Id(3) => Empty
-        | Option.Some(n) where n >= 5 => Ready assign { amount = n }
+        | Option.None if event.output is Option.Some(n) if Id(n) is Id(3) => Empty
+        | Option.Some(n) if n >= 5 => Ready assign { amount = n }
         | _ => Empty
       }
     }

@@ -58,7 +58,7 @@ node "$demo/run.ts"
 
 [退款审核](examples/models/features/guard-defaults.sc)用 `guards { fast(amount: number) { amount <= ctx.limit } }` 声明可覆盖的免审策略。宿主可省略 `fast`，也可以完全替换它。不可绕过的金额限制由独立谓词检查。
 
-[库存预留](examples/models/features/stock-reservation.sc)用 `onDone -> match event.output` 直接处理查询结果。模式命中后还可以用 `where` 筛选，如只接受不超过可用库存的数量。见[调用结果与分支条件](docs/DSL-SYNTAX.md#调用结果与分支条件)。
+[库存预留](examples/models/features/stock-reservation.sc)用 `onDone -> match event.output` 直接处理查询结果。模式命中后还可以用 `if` 筛选，如只接受不超过可用库存的数量。见[调用结果与分支条件](docs/DSL-SYNTAX.md#调用结果与分支条件)。
 
 [支付路由](examples/models/features/payment-routing.sc)用 `choice` 判断是否需要审核。免审或审核通过后，零元订单直接完成，其他订单等扣款和归档都结束才通知宿主。见[纯路由与容器完成](docs/DSL-SYNTAX.md#纯路由与容器完成)。
 

@@ -110,6 +110,15 @@ export class StatechartSemanticTokenProvider extends AbstractSemanticTokenProvid
         mark(segments(ref)[0], T.interface)
 
     switch (node.$type) {
+      case "RuleCompareOrMatch":
+      case "MatchArm":
+      case "ChoiceArm":
+        mark(segments(GrammarUtils.findNodeForKeyword(node.$cstNode, "if"))[0], T.keyword)
+        return mark(
+          segments(GrammarUtils.findNodeForKeyword(node.$cstNode, "where"))[0],
+          T.keyword,
+          M.deprecated,
+        )
       case "Machine":
         return name(T.class)
       case "Invoke":

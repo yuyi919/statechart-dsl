@@ -530,8 +530,8 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       }
     }
     if (globalThis.Boolean(facts.isPositive)) {
-      const $result: number = $finite(-18, "line 55, offset 1436 (arousalDelta#5)")
-      $aggregate = $finite($aggregate + $result, "line 55, offset 1436 (arousalDelta#5)")
+      const $result: number = $finite(-18, "line 55, offset 1433 (arousalDelta#5)")
+      $aggregate = $finite($aggregate + $result, "line 55, offset 1433 (arousalDelta#5)")
       $matched.push({
         armIndex: 5,
         ruleId: "arousalDelta#5",
@@ -541,8 +541,8 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (!$matched.length) {
-      const $result: number = $finite(0, "line 56, offset 1502 (arousalDelta#6)")
-      $aggregate = $finite($aggregate + $result, "line 56, offset 1502 (arousalDelta#6)")
+      const $result: number = $finite(0, "line 56, offset 1499 (arousalDelta#6)")
+      $aggregate = $finite($aggregate + $result, "line 56, offset 1499 (arousalDelta#6)")
       $matched.push({
         armIndex: 6,
         ruleId: "arousalDelta#6",
@@ -574,7 +574,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
     const $matched: $Arm<number>[] = []
     let $aggregate = 0
     if (globalThis.Boolean(facts.isHostile)) {
-      const $result: number = $finite(85, "line 60, offset 1584 (peakIntensity#0)")
+      const $result: number = $finite(85, "line 60, offset 1581 (peakIntensity#0)")
       if (!$matched.length || $result > $aggregate) $aggregate = $result
       $matched.push({
         armIndex: 0,
@@ -587,7 +587,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
     if (globalThis.Boolean(facts.isIntense)) {
       const $result: number = $finite(
         $required($field(event, "intensity"), "peakIntensity#1 event.intensity"),
-        "line 61, offset 1612 (peakIntensity#1)",
+        "line 61, offset 1609 (peakIntensity#1)",
       )
       if (!$matched.length || $result > $aggregate) $aggregate = $result
       $matched.push({
@@ -599,7 +599,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (globalThis.Boolean(facts.isPositive)) {
-      const $result: number = $finite(20, "line 62, offset 1653 (peakIntensity#2)")
+      const $result: number = $finite(20, "line 62, offset 1650 (peakIntensity#2)")
       if (!$matched.length || $result > $aggregate) $aggregate = $result
       $matched.push({
         armIndex: 2,
@@ -610,7 +610,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (!$matched.length) {
-      const $result: number = $finite(10, "line 63, offset 1682 (peakIntensity#3)")
+      const $result: number = $finite(10, "line 63, offset 1679 (peakIntensity#3)")
       if (!$matched.length || $result > $aggregate) $aggregate = $result
       $matched.push({
         armIndex: 3,
@@ -753,7 +753,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
                 ruleId: "evaluateTrigger#0",
                 wildcard: false,
                 bindings: {
-                  sev: $numericResult($binding$sev, "line 77, offset 2069 (evaluateTrigger#0)"),
+                  sev: $numericResult($binding$sev, "line 77, offset 2066 (evaluateTrigger#0)"),
                 },
                 result: $result,
               },
@@ -784,7 +784,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         "high_intensity",
         $numericResult(
           $required($field(event, "intensity"), "evaluateTrigger#2 event.intensity"),
-          "line 79, offset 2285 (evaluateTrigger#2)",
+          "line 79, offset 2279 (evaluateTrigger#2)",
         ),
       )
       return {
@@ -820,7 +820,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
     {
       const $result: EmotionTrigger = $numericResult(
         $new$EmotionTrigger.Calm,
-        "line 81, offset 2512 (evaluateTrigger#4)",
+        "line 81, offset 2506 (evaluateTrigger#4)",
       )
       return {
         ...$base,

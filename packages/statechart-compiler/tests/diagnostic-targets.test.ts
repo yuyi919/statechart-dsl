@@ -13,7 +13,7 @@ machine Probe {
   ruleset peak(event: TEST | EMPTY) strategy max -> number { facts.sample > 0 => -2 | facts.sample > 1 => -5 }
   ruleset reason(event: TEST | EMPTY) -> string {
     event.reply is Result.Err(Timeout()) => "expired"
-    | event.reply is Result.Err(Denied(msg)) where msg != "" => msg
+    | event.reply is Result.Err(Denied(msg)) if msg != "" => msg
     _ => "other"
   }
   ruleset original(event: TEST | EMPTY) -> Failure { event.reply is Result.Err(Timeout) => Timeout _ => Timeout() }
