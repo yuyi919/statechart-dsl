@@ -206,6 +206,39 @@ test("a selection uses the outer indentation but does not edit the rest of the d
   ).toEqual([])
 })
 
+test.each([
+  ["\n", "      "],
+  ["\r\n", ""],
+])(
+  "formatting from column zero corrects just the selected line's indent (%j, %j)",
+  async (eol, indent) => {
+    const { parse, formatter, params } = editor()
+    const source = (prefix: string) =>
+      ["machine  M {   ", prefix + "state A", "state   B", "}"].join(eol)
+    for (const prefix of [indent, "  "]) {
+      const doc = await parse(source(prefix))
+      const range = {
+        start: { line: 1, character: 0 },
+        end: { line: 1, character: prefix.length + "state A".length },
+      }
+      const edits = await formatter.formatDocumentRange(doc, { ...params(doc), range })
+      expect(TextDocument.applyEdits(doc.textDocument, edits)).toBe(source("  "))
+      if (prefix === "  ") expect(edits).toEqual([])
+      else
+        expect(edits).toEqual([
+          {
+            range: { start: range.start, end: { line: 1, character: prefix.length } },
+            newText: "  ",
+          },
+        ])
+      const partial = { ...range, start: { line: 1, character: 1 } }
+      expect(await formatter.formatDocumentRange(doc, { ...params(doc), range: partial })).toEqual(
+        [],
+      )
+    }
+  },
+)
+
 test("a wrapped header and a field named tags do not indent the following body twice", async () => {
   const { Statechart } = editor()
   await expectFormatting(Statechart)({

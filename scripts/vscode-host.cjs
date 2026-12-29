@@ -369,6 +369,21 @@ async function checkFormatting(editor) {
       ),
     )
   const comment = "/* 📦\n  * keep */"
+  const selected = "machine  M {   \nstate A\nstate   B\n}"
+  assert.ok(await replace(selected))
+  const rangeEdits = await command(
+    "vscode.executeFormatRangeProvider",
+    doc.uri,
+    doc.lineAt(1).range,
+    {
+      tabSize: 2,
+      insertSpaces: true,
+    },
+  )
+  const selection = new vscode.WorkspaceEdit()
+  selection.set(doc.uri, rangeEdits)
+  assert.ok(await workspace.applyEdit(selection))
+  assert.equal(doc.getText(), selected.replace("\nstate A", "\n  state A"))
   assert.ok(await replace(original.replace("GO UPDATE", "GO // wait\n" + comment + "\nUPDATE")))
   const edits = await format(doc)
   assert.ok(edits.length > 0 && doc.isDirty)

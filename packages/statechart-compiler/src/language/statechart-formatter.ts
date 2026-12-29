@@ -129,12 +129,23 @@ export class StatechartFormatter extends AbstractFormatter {
     if (!range) return edits
     const start = text.offsetAt(range.start)
     const end = text.offsetAt(range.end)
-    return edits.filter(
-      (edit) =>
-        text.offsetAt(edit.range.start) >= start &&
-        text.offsetAt(edit.range.start) < end &&
-        text.offsetAt(edit.range.end) <= end,
-    )
+    if (start >= end) return []
+    const selected: TextEdit[] = []
+    for (const edit of edits) {
+      const from = text.offsetAt(edit.range.start)
+      if (from >= end || text.offsetAt(edit.range.end) > end) continue
+      if (from >= start) selected.push(edit)
+      // The leading indent shares a gap with the previous line's EOL.
+      // Clip only an actual line break, never a proposed join of two lines.
+      else if (range.start.character === 0 && edit.range.end.line === range.start.line) {
+        const newline = edit.newText.lastIndexOf("\n")
+        if (newline < 0) continue
+        const indent = { start: range.start, end: edit.range.end }
+        const newText = edit.newText.slice(newline + 1)
+        if (text.getText(indent) !== newText) selected.push({ range: indent, newText })
+      }
+    }
+    return selected
   }
 
   // Langium's default hidden-token renderer can reindent the inside of a
