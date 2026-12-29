@@ -23,6 +23,7 @@ import {
   isRulesetDecl,
   isMatchArm,
   isChoiceArm,
+  isRuleArm,
   isRuleCompareOrMatch,
 } from "./generated/ast.js"
 import { getModuleSymbols } from "./module-symbols.js"
@@ -153,7 +154,13 @@ export class StatechartCodeActions implements CodeActionProvider {
     if (code === errorBindingCode && isConstructorPattern(node))
       return errorBindingFixes(node, range, this.preview, token)
     if (code === legacyPatternWhereCode && text.getText(range) === "where") {
-      if (!isRuleCompareOrMatch(node) && !isMatchArm(node) && !isChoiceArm(node)) return []
+      if (
+        !isRuleCompareOrMatch(node) &&
+        !isMatchArm(node) &&
+        !isChoiceArm(node) &&
+        !isRuleArm(node)
+      )
+        return []
       const keyword = GrammarUtils.findNodeForKeyword(node.$cstNode, "where")
       if (!keyword || !sameRange(range, keyword.range)) return []
       const source = text.getText()

@@ -11,7 +11,8 @@ import {
 } from "langium"
 import type { CancellationToken, Diagnostic, Range } from "vscode-languageserver"
 import { hostGuard, prefixMessage } from "./predicates.js"
-import { isArithmetic, isCallOrPathValue, isModel } from "./generated/ast.js"
+import { isArithmetic, isCallOrPathValue, isModel, isRuleArm } from "./generated/ast.js"
+import { eventCase } from "./optional-events.js"
 
 type ParserError = ParseResult["parserErrors"][number]
 export const missingSeparator = "missing-rule-arm-separator"
@@ -32,20 +33,59 @@ export class StatechartDocumentValidator extends DefaultDocumentValidator {
     // A lost arm can cause cascading syntax errors in later declarations.
     // Suppress only parser fallout proven to disappear with the indicated
     // pipes. The original document, its AST and other diagnostics stay intact.
-    const fixes = diagnostics.filter((d) => d.code === missingSeparator)
+    // count has no result or arrow to delimit the next arm. Keep its native
+    // errors unless inserting a pipe actually repairs the entire document.
+    const count = this.countSeparators(document.parseResult)
+    const fixes = [...diagnostics.filter((d) => d.code === missingSeparator), ...count]
     if (!fixes.length || fixes.some((d) => d.data?.ambiguous)) return diagnostics
     const text = document.textDocument
     let source = text.getText()
-    for (const offset of fixes.map((d) => text.offsetAt(d.range.start)).sort((a, b) => b - a))
+    const offsets = fixes.map((d) => text.offsetAt(d.range.start)).sort((a, b) => a - b)
+    for (const offset of offsets.toReversed())
       source = source.slice(0, offset) + "|" + source.slice(offset)
-    const probe = this.services.parser.LangiumParser.parse(source, { buildCst: false })
+    const probe = this.services.parser.LangiumParser.parse(source, { buildCst: count.length > 0 })
     if (probe.parserErrors.length || probe.lexerErrors.length) return diagnostics
+    // A bare Some also parses as a binding. Verify the actual repaired head.
+    for (const fix of count) {
+      const start = text.offsetAt(fix.range.start)
+      const arm = CstUtils.findLeafNodeAtOffset(
+        probe.value.$cstNode!,
+        start + offsets.indexOf(start),
+      )?.astNode
+      if (!isRuleArm(arm)) return diagnostics
+      const head = eventCase(arm)
+      if (!head || (head.tag === "None" && arm.whereClause)) return diagnostics
+    }
     // Only the server's validated diagnostic can authorize a quick fix.
     // An incomplete buffer or another syntax error invalidates this proof.
     for (const fix of fixes) fix.data.canInsertSeparator = true
-    return diagnostics.filter(
+    return [...diagnostics, ...count].filter(
       (d) => d.code === missingSeparator || d.data?.code !== DocumentValidator.ParsingError,
     )
+  }
+
+  private countSeparators({ value, parserErrors }: ParseResult): Diagnostic[] {
+    if (!isModel(value)) return []
+    const fixes: Diagnostic[] = []
+    for (const rule of value.machines.flatMap((m) => m.rulesets)) {
+      if (rule.strategy !== "count" || !rule.domain?.wrapper || !rule.$cstNode) continue
+      const last = rule.arms.at(-1)?.$cstNode
+      if (!last) continue
+      const end = rule.$cstNode.end
+      const token = parserErrors.find(
+        ({ token }) => token.startOffset >= last.end && token.startOffset < end,
+      )?.token
+      if (!token || (token.image !== "Some" && token.image !== "None")) continue
+      fixes.push({
+        severity: 1,
+        source: this.metadata.languageId,
+        code: missingSeparator,
+        data: { code: DocumentValidator.ParsingError },
+        message: "Start every Some or None arm after the first with '|', for example '| None'.",
+        range: CstUtils.tokenToRange(token),
+      })
+    }
+    return fixes
   }
 
   protected override processParsingErrors(

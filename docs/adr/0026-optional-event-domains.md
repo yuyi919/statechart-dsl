@@ -20,6 +20,7 @@ ruleset retry(event: Option<GO | AGAIN>, limit: number) {
 
 - `facts` 和 `ruleset` 的事件槽只接受本机事件名联合或包一层 `Option<…>`。`Option` 保持上下文词，`event: Option` 仍能引用名为 Option 的事件。Langium 由表头向臂传布尔参数，复用 `Pattern` 与 `if`。不改无分隔符声明、保留字、类型保护或普通规则中 `Some(x)` 的调用含义。
 - 仅可选表的臂首允许 `Some(pattern)` 与裸 `None`。前者恰有一个位置模式，支持记录、已有嵌套模式及 `if`。`Some(event)` 在本臂守卫和结果里把 `event` 绑定到内部业务事件，遮蔽同名外层槽。其他位置的外层 `event` 仍是 Option。嵌套构造器沿用原限定名。
+- `Some(event) if event.type == "A"` 只筛选事件名。匹配绑定遵守 [ADR 0016](0016-optional-value-narrowing.md) 的局部证明规则，不能凭名字借用外层必选事件槽的路径校验。比较标签不收窄绑定的联合字段。读取专有字段用 `Some({ amount }) if amount is number => amount`，若还要限定事件名，见[联合记录的写法](../DSL-SYNTAX.md#显式可选事件域)。
 - 五种策略都要求恰好一个独立无条件 `None`。拒绝顶层 `_`、裸绑定、条件表达式、`None if …` 和重复缺席臂。`first` 还须有无条件 `Some(_)` 或 `Some(名字)` 覆盖有值输入，守卫表和 `choice` 以此代替普通表的 `_`。穷尽检查不猜测任意守卫恒真。
 - 臂按源码顺序编号。`Some(_)` 是有值模式，多命中策略中会和其他成功臂一起贡献。`None` 只在明确缺席时贡献一次，`count` 也计 1。想让缺席贡献 0 可用 `sum` 写 `None => 0`。有值但无命中时沿用空数组或数值 0，`max` 仍提示空命中风险。保留 `ruleId`、绑定、`matchedArms` 和事实投影。
 

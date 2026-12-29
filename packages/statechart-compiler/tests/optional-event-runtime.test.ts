@@ -403,6 +403,11 @@ const open = `machine OpenBid {
     | None => -2
   }
   ruleset tag(event: Option<BID | KEEP>) -> string { Some(e) => e.type | None => "empty" }
+  ruleset bidOnly(event: Option<BID | KEEP>) -> number {
+    Some({amount}) if amount is number and (event is Option.Some(e) if e.type == "BID") => amount
+    | Some(_) => -1
+    | None => -2
+  }
   output: boolean
   initial Wait
   state Wait {
@@ -439,9 +444,13 @@ test("open event unions retain peer keys lazily and read them once across option
     expect(reads).toBe(0)
     expect(engine.evaluateAll({ context, event: some(keep) })).toMatchObject({
       ok: true,
-      results: { amount: { value: 9 }, repeat: { value: 9 } },
+      results: { amount: { value: 9 }, repeat: { value: 9 }, bidOnly: { value: -1 } },
     })
     expect(reads).toBe(1)
+    expect(engine.evaluateAll({ context, event: some({ type: "BID", amount: 9 }) })).toMatchObject({
+      ok: true,
+      results: { bidOnly: { value: 9 } },
+    })
     expect(
       engine.evaluateAll({ context, event: some({ type: "KEEP", note: "ok" }) }),
     ).toMatchObject({

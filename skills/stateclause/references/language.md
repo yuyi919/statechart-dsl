@@ -154,7 +154,7 @@ Use `ruleset ready(event: Option<GO | AGAIN>) { Some(event) if event.attempt < 3
 
 Only these arm heads drop the `Option.` prefix. In `Some(event)` the name shadows the wrapper inside the arm guard and result. `Some({ attempt })` binds a field and leaves `event` wrapped. For a field absent from some event shapes, use `Some({ attempt }) if attempt is number`. Nested patterns such as `Some({ token: Option.Some(t) })` and `facts(event: Option<GO>) { young = event is Option.Some(e) if e.attempt < 3 }` keep qualified constructors. Only common and compatible optional facts are visible. Outer route arms still see facts for the actual trigger.
 
-An open record can carry a field declared by another member of the union. To select by event name, use `Some(e) if e.type == "GO"`.
+An open record can carry a field declared by another member of the union. `Some(e) if e.type == "GO"` selects an event name but does not narrow its union fields. To require both the tag and a field, use `Some({ attempt }) if attempt is number and (event is Option.Some(e) if e.type == "GO")`.
 
 Every strategy requires exactly one unconditional `None` arm. Reject `None if …`, bare bindings and top-level `_`. In `first` also cover all present events with an unguarded `Some(_)` or `Some(name)`. For multi-hit tables `Some(_)` contributes on every present event, even alongside specific hits. On absence, only `None` contributes. In `count` that is 1. Use `sum` with `None => 0` for zero. A present event without hits returns `[]` or `0`. Partial `max` coverage warns.
 

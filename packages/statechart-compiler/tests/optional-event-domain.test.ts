@@ -41,6 +41,28 @@ test("the header selects pattern arms without changing ordinary Some calls or th
   ).toEqual([])
 })
 
+test.each([
+  "ruleset which(event: Option | GO) -> string { _ => event.type }",
+  "facts(event: Option | GO) { which = event.type }",
+  'ruleset wrapped(event: Option<Option>) -> string { Some(e) => e.type | None => "none" }',
+])("a machine event named Option is distinct from the wrapper in %s", async (body) => {
+  expect(await issues(`events { GO } ${body}`)).toEqual([])
+})
+
+test("a tag comparison selects an event but only a local field check narrows a union-specific key", async () => {
+  const price = (head: string) => `ruleset price(event: Option<A | C>) -> number {
+    ${head} | Some(_) => 0 | None => -1
+  }`
+  expect(await issues(price('Some(event) if event.type == "A" => event.x'))).toContainEqual(
+    expect.objectContaining({ message: "Unknown field 'event.x'." }),
+  )
+  expect(
+    await issues(
+      price('Some({x}) if x is number and (event is Option.Some(e) if e.type == "A") => x'),
+    ),
+  ).toEqual([])
+})
+
 test("top-level tags do not consume nominal names, nested patterns retain ordinary qualification and local narrowing", async () => {
   expect(
     await issues(`

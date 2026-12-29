@@ -63,7 +63,43 @@ test.each([
   expect((await open(fixed)).doc.diagnostics).toEqual([])
 })
 
+const counted = (body: string) =>
+  `machine M { events { A(x:number) } ruleset r(event: Option<A>) strategy count { ${body} } }`
+
 test.each([
+  ["Some(_) /* | */ ", "None"],
+  ["None // =>\r\n  ", "Some({x}) if x > 0 | Some(_)"],
+  ["Some({x}) if x > 0 ", "None"],
+])("optional count diagnoses a missing separator after %s", async (prefix, next) => {
+  const { doc, fixes } = await open(counted(prefix + next))
+  const diagnostic = issue(doc, separator)
+  expect(doc.textDocument.getText(diagnostic.range)).toBe(next.slice(0, 4))
+  expect(diagnostic.message).not.toContain("=>")
+  const actions = await fixes(diagnostic)
+  expect(actions).toHaveLength(1)
+  const fixed = apply(doc, actions[0]!)
+  expect(fixed).toBe(counted(prefix + "| " + next))
+  expect((await open(fixed)).doc.diagnostics).toEqual([])
+})
+
+test.each([
+  "Some(_) Some(",
+  "Some(_) Some",
+  "Some(_) None if true",
+  "Some(_) None => 1",
+  "Some(_) if None",
+  "Some(_) if x. Some(_)",
+])("optional count does not guess at a broken boundary in %s", async (body) => {
+  const { doc } = await open(counted(body))
+  expect(doc.diagnostics?.some((d) => d.severity === 1)).toBe(true)
+  expect(doc.diagnostics?.some((d) => d.code === separator)).toBe(false)
+})
+
+test.each([
+  counted("Some({x}) /* where */ where x > 0 | None"),
+  `machine M { events { A(text:string) } ruleset r(event: Option<A>) {
+    Some({text}) where text == "where" => text | Some(_) => "" | None => "where"
+  } }`,
   ruleset("ctx.n is number /* where */ where ctx.n > 0 => 42"),
   `machine M {
      context { s: string | null = "where" }
@@ -79,7 +115,7 @@ test.each([
   const actions = await fixes(diagnostic)
   expect(actions).toHaveLength(1)
   const result = apply(doc, actions[0]!)
-  expect(result).toBe(model.replace(/ where (?=ctx|text)/, " if "))
+  expect(result).toBe(model.replace(/ where (?=ctx|text|x)/, " if "))
   expect((await open(result)).doc.diagnostics?.filter((d) => d.severity === 1)).toEqual([])
 })
 

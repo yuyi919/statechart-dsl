@@ -75,6 +75,7 @@ machine Probe {
     | Some(_) => false
     | None => false
   }
+  ruleset visits(event: Option<GO>) strategy count { Some(_) | None }
   initial A
   state A { on GO [positive(ctx.xx) and toBe(ctx.xx, 1) and guard enabled and guard within(2) and ruleset allowed(event, 3)] -> B }
   final B
@@ -141,28 +142,38 @@ machine Probe {
   ])
   report.fixes = [await applyQuickFix(doc, diagnostic)]
   assert.equal(doc.getText(), source.replace("failure", "fails"))
-  const guardKeyword = at(doc, "number ^if ctx.xx")
-  assert.ok(await editor.edit((edit) => edit.replace(guardKeyword.range, "where")))
-  const oldGuard = await until(
-    () => errors(uri).find((d) => d.code === "legacy-pattern-where"),
-    "pattern guard migration",
-  )
-  assert.equal(doc.getText(oldGuard.range), "where")
-  await checkSemanticTokens(doc, [["number ^where ctx.xx", "keyword", "deprecated"]])
-  report.fixes.push(await applyQuickFix(doc, oldGuard))
-  assert.equal(doc.getText(), source.replace("failure", "fails"))
+  for (const marker of ["number ^if ctx.xx", "Some(event) ^if event.n"]) {
+    const guardKeyword = at(doc, marker)
+    assert.ok(await editor.edit((edit) => edit.replace(guardKeyword.range, "where")))
+    const oldGuard = await until(
+      () => errors(uri).find((d) => d.code === "legacy-pattern-where"),
+      "pattern guard migration",
+    )
+    assert.ok(oldGuard.range.isEqual(at(doc, marker.replace("^if", "^where")).range))
+    await checkSemanticTokens(doc, [[marker.replace("^if", "^where"), "keyword", "deprecated"]])
+    report.fixes.push(await applyQuickFix(doc, oldGuard))
+    assert.equal(doc.getText(), source.replace("failure", "fails"))
+  }
 
   const end = doc.positionAt(doc.getText().indexOf("/* 99"))
   const items = (await command("vscode.executeCompletionItemProvider", uri, end)).items
   assert.ok(items.some((item) => item.label === "|"))
-  const pipe = doc.positionAt(doc.getText().indexOf("| false"))
-  assert.ok(await editor.edit((edit) => edit.delete(new vscode.Range(pipe, pipe.translate(0, 2)))))
-  const separator = await until(
-    () => errors(uri).find((d) => d.code === "missing-rule-arm-separator"),
-    "missing rule separator",
-  )
-  assert.equal(doc.getText(separator.range), "false")
-  report.fixes.push(await applyQuickFix(doc, separator))
+  for (const [marker, next] of [
+    ["| false", "false"],
+    ["| None }", "None"],
+  ]) {
+    const pipe = doc.positionAt(doc.getText().indexOf(marker))
+    assert.ok(
+      await editor.edit((edit) => edit.delete(new vscode.Range(pipe, pipe.translate(0, 2)))),
+    )
+    const separator = await until(
+      () => errors(uri).find((d) => d.code === "missing-rule-arm-separator"),
+      "missing rule separator",
+    )
+    assert.equal(doc.getText(separator.range), next)
+    report.fixes.push(await applyQuickFix(doc, separator))
+    assert.equal(doc.getText(), source.replace("failure", "fails"))
+  }
   const absent = at(doc, "| ^None =>")
   assert.ok(await editor.edit((edit) => edit.replace(absent.range, "_")))
   await until(
@@ -291,7 +302,8 @@ machine Probe {
   assert.deepEqual(errors(payment.uri), [])
   await checkSymbols()
   if (dev && !reloaded) await checkModule()
-  assert.ok(report.refs >= 3 && report.rename === 3 && report.completions > 0 && report.symbols > 0)
+  // GO appears in its declaration, a transition and both kinds of event domain.
+  assert.ok(report.refs >= 4 && report.rename === 4 && report.completions > 0 && report.symbols > 0)
   if (process.platform === "linux") {
     // Only the language server forked by this test's own host is eligible.
     const server = () =>

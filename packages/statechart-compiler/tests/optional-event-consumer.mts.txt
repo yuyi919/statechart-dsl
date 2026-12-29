@@ -70,6 +70,11 @@ assert.equal(nested.evalRule_field(absent), 0)
 const keep = { type: "KEEP", note: "ok", amount: 9 } as const
 for (const api of [pure, effects, standalone]) {
   assert.equal(api.rulesOpenBid.evalRule_amount({ context, event: api.Option.Some(keep) }), 9)
+  assert.equal(api.rulesOpenBid.evalRule_bidOnly({ context, event: api.Option.Some(keep) }), -1)
+  assert.equal(
+    api.rulesOpenBid.evalRule_bidOnly({ context, event: api.Option.Some({ type: "BID", amount: 9 }) }),
+    9,
+  )
 }
 const opened = createActor(pure.implementOpenBid({})).start()
 opened.send(keep)
