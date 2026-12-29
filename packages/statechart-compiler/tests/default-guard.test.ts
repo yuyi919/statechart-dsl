@@ -92,6 +92,21 @@ test("standalone defaulted calls check argument types without tightening unrelat
   expect(await errors(source(decl, "free(2)"))).toMatchObject([{ code: "explicit-host-guard" }])
 })
 
+test("a built-in used only inside a guard body does not switch on machine-wide checks", async () => {
+  const legacy = "legacy(n: number)"
+  const body = "free(n: number) { Option.Some(n) is Option.Some(x) where x > 0 }"
+  const call = "guard legacy(true)"
+  expect(await errors(source(legacy, call))).toEqual([])
+  expect(await errors(source(`${legacy} ${body}`, call))).toEqual([])
+  expect(await errors(source(`${legacy} ${body}`, "guard free(true)"))).toMatchObject([
+    { code: "guard-argument-type" },
+  ])
+  // Existing parameter types must still participate in the legacy policy.
+  expect(await errors(source(`${legacy} other(v: Option<number>) { true }`, call))).toMatchObject([
+    { message: expect.stringContaining("not assignable") },
+  ])
+})
+
 test("no implicit invocation, new empty parameter list or silent missing body", async () => {
   for (const decl of [
     "bad { online }",

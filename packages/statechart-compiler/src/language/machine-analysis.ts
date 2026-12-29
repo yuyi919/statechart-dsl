@@ -11,6 +11,7 @@ import {
   isErrorDecl,
   isGuard,
   isGuardCall,
+  isGuardDecl,
   isInputSection,
   isInternalEventsSection,
   isInvoke,
@@ -86,7 +87,14 @@ function analyzeMachine(machine: Machine) {
         if (parent === machine) break
       }
     }
-    hasBuiltin ||= !!referencedBuiltin(node)
+    // A default body is checked locally. A constructor there must not tighten
+    // unrelated legacy call sites. Types in the guard signature still count.
+    hasBuiltin ||=
+      !!referencedBuiltin(node) &&
+      !AstUtils.hasContainerOfType(
+        node,
+        (n) => isGuardDecl(n.$container) && n.$container.body === n,
+      )
     strictTransitions ||= isGuard(node) && !isGuardCall(node)
     armConditions ||=
       (isInvokeBranch(node) && !!node.selector) ||
