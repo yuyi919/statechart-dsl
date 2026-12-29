@@ -57,7 +57,7 @@ test("where consumes its boolean tail and never prefixes CLI JSON with parser de
     [false, 0, 0],
     [true, 0, 1],
   ] as const) {
-    const input = { context: { n: { _adt: "Option", _tag: "Some", value: 2 }, b, d }, event: {} }
+    const input = { context: { n: { _adt: "Option", _tag: "Some", value: 2 }, b, d } }
     const report = evalCli(source, input, exit)
     expect(report).toStrictEqual(await evalStatechartSource(source, input))
     if (exit) expect(report.error).toContain("Division by zero at line 3")
@@ -70,7 +70,7 @@ test("an overflowing JSON input cannot become a successful null constructor payl
     context { n: number = 1 }
     ruleset r -> Option<number> { _ => Option.Some(ctx.n) }
   }`
-  const report = evalCli(source, '{"context":{"n":1e309},"event":{}}', 1)
+  const report = evalCli(source, '{"context":{"n":1e309}}', 1)
   expect(report).toMatchObject({ ok: false, facts: {}, results: {} })
   expect(report.error).toMatch(/Expected a finite number at line 3, offset \d+ \(r#0\)/)
 })
@@ -92,7 +92,7 @@ test("the live interpreter stops at the first overflowing contribution", async (
       throw new Error("read after overflow")
     },
   }
-  expect(() => loaded.bundle.evaluateRuleset("total", { context, event: {} })).toThrow(
+  expect(() => loaded.bundle.evaluateRuleset("total", { context })).toThrow(
     new RangeError(overflowError),
   )
 })
@@ -101,8 +101,7 @@ test("numeric outputs reject nonfinite values and aggregates never coerce inputs
   const loaded = await loadLiveRules(outputs)
   assert(loaded.ok, JSON.stringify(loaded.diagnostics))
   for (const name of ["direct", "list", "total", "peak"]) {
-    const evaluate = (n: unknown) =>
-      loaded.bundle.evaluateRuleset(name, { context: { n }, event: {} })
+    const evaluate = (n: unknown) => loaded.bundle.evaluateRuleset(name, { context: { n } })
     const wrongTypes = name === "total" || name === "peak" ? ["7", null, true, {}] : []
     for (const n of [NaN, Infinity, -Infinity, ...wrongTypes]) {
       expect(() => evaluate(n)).toThrow(/Expected a finite number at line /)
@@ -118,10 +117,10 @@ test("negative zero literals and directly returned numeric facts are normalized"
     outputs.replace("ruleset direct", "facts { copy = ctx.n } ruleset direct"),
   )
   assert(loaded.ok, JSON.stringify(loaded.diagnostics))
-  const zero = loaded.bundle.evaluateRuleset("literal", { context: { n: -0 }, event: {} })
+  const zero = loaded.bundle.evaluateRuleset("literal", { context: { n: -0 } })
   expect(zero.value).toBe(0)
   expect(zero.facts.copy).toBe(0)
-  expect(() => loaded.bundle.evaluateFacts({ context: { n: NaN }, event: {} })).toThrow(
+  expect(() => loaded.bundle.evaluateFacts({ context: { n: NaN } })).toThrow(
     /Expected a finite number at line 3, offset \d+$/,
   )
 })
@@ -171,9 +170,9 @@ test("failed fact arithmetic has its own source location and no rule ID", async 
     facts { scaled = 1 + (facts.base * 2) / 2 base = ctx.n }
     ruleset result -> number { _ => facts.scaled }
   }`
-  const ordinary = await evalStatechartSource(source, { context: { n: 2 }, event: {} })
+  const ordinary = await evalStatechartSource(source, { context: { n: 2 } })
   expect(ordinary).toMatchObject({ ok: true, facts: { base: 2, scaled: 3 } })
-  const report = await evalStatechartSource(source, { context: { n: 1e308 }, event: {} })
+  const report = await evalStatechartSource(source, { context: { n: 1e308 } })
   expect(report).toMatchObject({
     ok: false,
     error: `Expected a finite number at line 3, offset ${source.indexOf("facts.base * 2")}`,
@@ -197,7 +196,6 @@ test("invalid arithmetic operands abort in order, while grouped paths keep requi
           throw new Error("read after invalid operand")
         },
       },
-      event: {},
     })
   const addError = new RangeError(
     `Expected a finite number at line 3, offset ${source.indexOf("ctx.n +")} (add#0)`,
@@ -207,9 +205,9 @@ test("invalid arithmetic operands abort in order, while grouped paths keep requi
   )
   for (const n of [undefined, null, true, "2", 2n, NaN, Infinity, -Infinity]) {
     expect(() => run("add", n)).toThrow(addError)
-    expect(() =>
-      loaded.bundle.evaluateRuleset("add", { context: { n: 1, next: n }, event: {} }),
-    ).toThrow(addError)
+    expect(() => loaded.bundle.evaluateRuleset("add", { context: { n: 1, next: n } })).toThrow(
+      addError,
+    )
     expect(() => run("negate", n)).toThrow(negateError)
   }
   expect(run("negate", 0).value).toBe(0)

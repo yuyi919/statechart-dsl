@@ -57,7 +57,7 @@ test("browser tools show guarded edges and evaluate only the selector rule", asy
     "Availability --> Partial : choice Availability [ctx.available => _ where ctx.available > 0]",
   )
   expect(mermaid).toContain(
-    "Partial --> Reserved : ACCEPT [offer => Option.Some(n) where (facts.positive and n <= ctx.available)]",
+    "Partial --> Reserved : ACCEPT [offer(event) => Option.Some(n) where (facts.positive and n <= ctx.available)]",
   )
   expect(mermaid).not.toContain("targetless")
   for (const units of [0, 1, 8]) {

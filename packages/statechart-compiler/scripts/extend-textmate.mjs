@@ -99,6 +99,12 @@ const destination = {
   captures: { 1: scope("keyword.operator"), 2: statePath },
 }
 const event = scope("variable.other.event")
+const domain = {
+  begin: "\\(\\s*(event)\\s*:",
+  beginCaptures: { 1: keyword },
+  end: "\\)|(?=[{}])",
+  patterns: [comments, { ...event, match: word }],
+}
 const send = { match: `\\b(emit|raise)\\s+(${word})\\b`, captures: { 1: keyword, 2: event } }
 const owner = scope("entity.name.type.enum")
 const qualified = `\\b(${word})\\s*\\.\\s*(${word})\\b`
@@ -142,6 +148,22 @@ grammar.repository.names = {
       section("context", label(field)),
       section("events|internalEvents|emitted", { ...event, match: `\\b${word}\\b` }),
       section("actors", { ...call, match: `\\b${word}(?=\\s*[:(])` }),
+      {
+        begin: "\\bfacts(?=\\s*\\()",
+        beginCaptures: { 0: keyword },
+        end: endBlock,
+        patterns: [
+          comments,
+          domain,
+          { begin: "\\{", end: "(?=\\})|" + recover, patterns: [write(constant), nested] },
+        ],
+      },
+      {
+        begin: `\\b(ruleset)\\s+(${word})(?=\\s*\\(\\s*event\\s*:)`,
+        beginCaptures: { 1: keyword, 2: call },
+        end: "(?<=\\))|(?=[{}])",
+        patterns: [comments, domain],
+      },
       section("facts", write(constant)),
       section("delays", { ...constant, match: `\\b${word}\\b` }),
       braces,

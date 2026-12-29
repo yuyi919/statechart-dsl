@@ -1,3 +1,4 @@
+import type { $RuleInputError, $SkippedRule } from "./rule-dispatch.js"
 import type { RuleStrategy } from "../language/generated/ast.js"
 
 export type RuleStrategyKind = RuleStrategy
@@ -14,7 +15,7 @@ export interface LiveDiagnostic {
 
 export interface LiveEvalInput {
   readonly context: Record<string, unknown>
-  readonly event: Record<string, unknown>
+  readonly event?: Record<string, unknown>
 }
 
 export interface LiveRuleArmTrace {
@@ -55,6 +56,14 @@ export interface LiveRuleOptions {
   readonly version?: number
 }
 
+export interface RuleReport {
+  readonly ok: boolean
+  readonly facts: Readonly<Record<string, unknown>>
+  readonly results: Readonly<Record<string, LiveRuleEvaluation>>
+  readonly skipped: Readonly<Record<string, $SkippedRule>>
+  readonly error?: string
+  readonly inputError?: $RuleInputError
+}
 export interface RuleBundle {
   readonly version: number
   readonly source: string
@@ -69,7 +78,8 @@ export interface RuleBundle {
     input: LiveEvalInput,
     maxSteps?: number,
   ): LiveRuleEvaluation<T>
-  evaluateAll(input: LiveEvalInput, maxSteps?: number): Readonly<Record<string, LiveRuleEvaluation>>
+  reportRuleset(rulesetName: string, input: LiveEvalInput, maxSteps?: number): RuleReport
+  evaluateAll(input: LiveEvalInput, maxSteps?: number): RuleReport
 }
 
 export type LoadLiveRulesResult =

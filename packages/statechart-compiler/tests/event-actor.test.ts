@@ -20,7 +20,7 @@ machine Checkout {
   internalEvents { TICK(count: number) FINISH(result: string) }
   emitted { Notice(receipt: Receipt) Phase(label: string) }
   actions { record(count: number) }
-  ruleset decide -> Receipt { _ => Receipt.Paid(event.result) }
+  ruleset decide(event: BUY | TICK | FINISH) -> Receipt { _ => Receipt.Paid(event.result) }
   initial Idle
   state Idle {
     exit emit Phase("exit")
@@ -30,7 +30,7 @@ machine Checkout {
   state Active(label: string) where { id: string } {
     entry emit Phase(input.label), raise TICK(ctx.n)
     on TICK / record(event.count), raise FINISH("ok")
-    on FINISH -> match decide {
+    on FINISH -> match decide(event) {
       Receipt.Paid(result) => Seen / emit Phase(ctx.id), emit Notice(Receipt.Paid(result))
     }
   }

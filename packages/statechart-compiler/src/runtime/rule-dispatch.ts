@@ -1,0 +1,104 @@
+// Shared verbatim with standalone ./rules output. No imports or target-specific tags.
+export type $SkippedRule = {
+  status: "skipped"
+  reason: "missing-event" | "domain-mismatch"
+  expected: readonly string[]
+  actual: string | null
+}
+
+export class $RuleInputError extends globalThis.TypeError {
+  readonly code = "rule-input" as const
+  readonly rule: string | null
+  readonly expected: readonly string[]
+  readonly actual: string | null
+  readonly path: string
+  constructor(
+    rule: string | null,
+    expected: readonly string[],
+    actual: string | null,
+    path: string,
+    reason: string,
+  ) {
+    super((rule ? "Ruleset '" + rule + "': " : "") + reason + " at " + path)
+    this.name = "RuleInputError"
+    this.rule = rule
+    this.expected = [...expected]
+    this.actual = actual
+    this.path = path
+  }
+}
+
+export function $failedReport(error: unknown) {
+  return {
+    ok: false as const,
+    results: {},
+    skipped: {},
+    facts: {},
+    error: error instanceof globalThis.Error ? error.message : globalThis.String(error),
+    ...(error instanceof $RuleInputError && { inputError: error }),
+  }
+}
+
+export function $dispatch<I extends { context: object; event?: object }>(
+  input: I,
+  events: readonly string[],
+  domains: readonly (readonly [string, readonly string[] | null])[],
+  single?: string,
+) {
+  const selected = single === undefined ? domains : domains.filter(([name]) => name === single)
+  if (single !== undefined && !selected.length)
+    throw new $RuleInputError(single, [], null, "ruleset", "Unknown ruleset '" + single + "'")
+  const expected = single === undefined ? events : (selected[0]?.[1] ?? events)
+  const context = input?.context
+  if (!context || typeof context !== "object" || globalThis.Array.isArray(context))
+    throw new $RuleInputError(
+      single ?? null,
+      expected,
+      null,
+      "context",
+      "Expected a context record",
+    )
+  const provided = globalThis.Object.hasOwn(input, "event")
+  const event = provided ? input.event : undefined
+  const value: unknown =
+    event && !globalThis.Array.isArray(event) && globalThis.Object.hasOwn(event, "type")
+      ? globalThis.Reflect.get(event, "type")
+      : undefined
+  const tag = typeof value === "string" ? value : null
+  if (provided && (!tag || !events.includes(tag)))
+    throw new $RuleInputError(
+      single ?? null,
+      expected,
+      tag,
+      "event.type",
+      "Expected a public event, got " + (tag ?? "no valid tag"),
+    )
+  const skipped: globalThis.Record<string, $SkippedRule> = {}
+  const active: string[] = []
+  let consumer: string | undefined
+  for (const [name, domain] of selected) {
+    if (!domain || (tag && domain.includes(tag))) {
+      active.push(name)
+      if (domain) consumer ??= name
+    } else if (single !== undefined) {
+      throw new $RuleInputError(
+        name,
+        domain,
+        tag,
+        tag ? "event.type" : "event",
+        "Expected " + domain.join(" | ") + ", got " + (tag ?? "no event"),
+      )
+    } else {
+      globalThis.Object.defineProperty(skipped, name, {
+        enumerable: true,
+        value: {
+          status: "skipped",
+          reason: tag ? "domain-mismatch" : "missing-event",
+          expected: [...domain],
+          actual: tag,
+        },
+      })
+    }
+  }
+  return { context: context as I["context"], event, tag, active, skipped, consumer }
+}

@@ -13,7 +13,7 @@ const forward = `type Row = { memo?: string }
 machine Forward {
   events { GO(row: Row) }
   actions { show(text: string) }
-  facts { label = event.row.memo }
+  facts(event: GO) { label = event.row.memo }
   ruleset take -> boolean { _ => true }
   initial Start
   state Start { on GO -> match take { _ => Done / show(facts.label) } }
@@ -87,7 +87,7 @@ test.each([
     events { GO(row: Payload) }
     actions { show(value: Slot) }
     guards { accepts(value: Slot) }
-    facts {
+    facts(event: GO) {
       row = event.row
       copy = facts.label
       label = facts.row.memo
@@ -105,8 +105,11 @@ test.each([
 })
 
 test.each([
-  ["facts { boxed = Message.Send(Label(event.row.memo)) }", "event.row.memo"],
-  ["facts { raw = event.row.alternative boxed = Message.Send(Label(facts.raw)) }", "facts.raw"],
+  ["facts(event: GO) { boxed = Message.Send(Label(event.row.memo)) }", "event.row.memo"],
+  [
+    "facts(event: GO) { raw = event.row.alternative boxed = Message.Send(Label(facts.raw)) }",
+    "facts.raw",
+  ],
   [
     `initial Start
      state Start { on GO -> Done / save(Message.Send(Label(event.row.memo))) }
@@ -136,15 +139,15 @@ machine Checked {
   events { GO(payload: Payload) }
   guards { blocked(text: Maybe) }
   actions { show(text: string) observe(text: Maybe) }
-  facts { row = event.payload.row label = facts.row.memo saved = Saved(facts.label) }
-  ruleset checked -> Option<string> {
+  facts(event: GO) { row = event.payload.row label = facts.row.memo saved = Saved(facts.label) }
+  ruleset checked(event: GO) -> Option<string> {
     facts.label is string => Option.Some(facts.label)
     _ => Option.None
   }
   initial Start
   state Start {
     on GO [guard blocked(event.payload.row.memo)] -> Skipped
-    on GO -> match checked {
+    on GO -> match checked(event) {
       Option.Some(text) => Shown / show(text), observe(facts.saved.value)
       Option.None => Skipped / observe(facts.saved.value)
     }
@@ -188,16 +191,16 @@ machine Unavailable {
 machine Numeric {
   events { A(row: { n: number }) B(row: { n?: number }) EMPTY }
   actions { observe(value: number | undefined) }
-  facts { n = event.row.n valid = event.type == "A" and Num(facts.n) is Num(_) }
-  ruleset read -> number { facts.n is number => facts.n + 1 _ => 0 }
+  facts(event: A | B | EMPTY) { n = event.row.n valid = event.type == "A" and Num(facts.n) is Num(_) }
+  ruleset read(event: A | B | EMPTY) -> number { facts.n is number => facts.n + 1 _ => 0 }
   initial Start
   state Start { on EMPTY -> End / observe(event.row.n) }
   final End
 }
 machine MixedValue {
   events { A(row: { n?: number | string }) }
-  facts { n = event.row.n valid = facts.n is number and Num(facts.n) is Num(_) }
-  ruleset read -> boolean { facts.n is number and Num(facts.n) is Num(_) => true _ => false }
+  facts(event: A) { n = event.row.n valid = facts.n is number and Num(facts.n) is Num(_) }
+  ruleset read(event: A) -> boolean { facts.n is number and Num(facts.n) is Num(_) => true _ => false }
 }`
 
 test("a required record cannot silently inherit an optional field", async () => {

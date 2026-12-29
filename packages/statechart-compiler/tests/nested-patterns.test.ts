@@ -94,7 +94,7 @@ test("is binds through aliases in where and direct results, never in failed or c
   const source = `${declarations}
  machine M {
    events { GO(packet: Answer) }
-   ruleset read -> string {
+   ruleset read(event: GO) -> string {
      event.packet is Reply.Err(Problem.Denied(Id(name))) where name != "" => name
      _ => ""
    }
@@ -145,8 +145,8 @@ test.each(["event", "facts"])("is diagnoses invalid nested %s projections", asyn
   const source = `${declarations}
   machine M {
     events { GO(packet: Answer) }
-    facts { packet = event.packet }
-    ruleset read -> string {
+    facts(event: GO) { packet = event.packet }
+    ruleset read(event: GO) -> string {
       ${root}.packet.bad is Reply.Err(Problem.Denied(Id(name))) => name
       _ => ""
     }
@@ -158,9 +158,9 @@ test("repeated record fields cannot establish exhaustive coverage", async () => 
   const source = `data Packet { Wrap(row: {flag: boolean}) }
     machine M {
       events { GO(packet: Packet) }
-      ruleset decide -> Packet { _ => event.packet }
+      ruleset decide(event: GO) -> Packet { _ => event.packet }
       initial A
-      state A { on GO -> match decide {
+      state A { on GO -> match decide(event) {
         Packet.Wrap({flag: true, flag: false}) => A
         Packet.Wrap({flag: false}) => A
       } }
@@ -171,12 +171,14 @@ test("repeated record fields cannot establish exhaustive coverage", async () => 
 })
 
 test("live and v6 check each built-in payload once per match and read only needed values", async () => {
+  // Exercise the matcher on raw host values independently of the public event validator.
   const source = `type Maybe = Option<number | undefined>
     machine Probe {
-      events { GO(reply: Result<Maybe, string>, opt: Maybe) }
-      ruleset nested -> boolean { event.reply is Result.Ok(Option.Some(_)) => true _ => false }
-      ruleset read -> number | undefined { event.opt is Option.Some(n) => n _ => -1 }
-      ruleset simple -> boolean { event.opt is Option.None or event.reply is Result.Err(_) => true _ => false }
+      input { reply: Result<Maybe, string> opt: Maybe }
+      context { reply: Result<Maybe, string> = input.reply opt: Maybe = input.opt }
+      ruleset nested -> boolean { ctx.reply is Result.Ok(Option.Some(_)) => true _ => false }
+      ruleset read -> number | undefined { ctx.opt is Option.Some(n) => n _ => -1 }
+      ruleset simple -> boolean { ctx.opt is Option.None or ctx.reply is Result.Err(_) => true _ => false }
     }`
   const live = await loadLiveRules(source)
   assert(live.ok, JSON.stringify(live.diagnostics))
@@ -210,13 +212,13 @@ test("live and v6 check each built-in payload once per match and read only neede
       })
     }
     for (const opt of [some, Object.assign(Object.create({ value: 7 }), some)]) {
-      const input = { context: {}, event: { type: "GO", opt, reply: { ...ok, value: opt } } }
+      const input = { context: { opt, reply: { ...ok, value: opt } } }
       expect(run("nested", input).value).toBe(false)
       expect(run("read", input).value).toBe(-1)
     }
     const opt = watch(some, undefined)
     const reply = watch(ok, opt)
-    const input = { context: {}, event: { type: "GO", opt, reply } }
+    const input = { context: { opt, reply } }
     expect(run("nested", input)).toMatchObject({
       value: true,
       matchedArms: [{ ruleId: "nested#0" }],
@@ -228,17 +230,16 @@ test("live and v6 check each built-in payload once per match and read only neede
     expect.soft(log.splice(0)).toEqual(["Some.value", "read Some"])
 
     const err = watch({ _adt: "Result", _tag: "Err" }, "denied")
-    const event = {
-      type: "GO",
+    const context = {
       opt,
       get reply() {
         log.push("reply")
         return err
       },
     }
-    expect(run("simple", { context: {}, event }).value).toBe(true)
-    event.opt = { _adt: "Option", _tag: "None" }
-    expect(run("simple", { context: {}, event }).value).toBe(true)
+    expect(run("simple", { context }).value).toBe(true)
+    context.opt = { _adt: "Option", _tag: "None" }
+    expect(run("simple", { context }).value).toBe(true)
     expect(log).toEqual(["reply", "Err.error"])
   }
 })
@@ -259,7 +260,7 @@ test.each([
     const source = `${decl}
     machine M {
       events { GO(v: ${type}) }
-      ruleset read -> number { event.v is ${pattern} => x _ => 0 }
+      ruleset read(event: GO) -> number { event.v is ${pattern} => x _ => 0 }
       initial A
       state A { on GO -> A }
     }`

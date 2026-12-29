@@ -41,8 +41,8 @@ machine Swap {
   context { a: string = "A" b: string = "B" selected: boolean = false }
   events { SWAP PICK(next: string) }
   actions { see(a: string, b: string) }
-  facts { take = event.next == "C" }
-  ruleset pick -> Decision {
+  facts(event: SWAP | PICK) { take = event.next == "C" }
+  ruleset pick(event: SWAP | PICK) -> Decision {
     facts.take => Decision.Take(event.next)
     _ => Decision.Skip
   }
@@ -55,7 +55,7 @@ machine Swap {
     after 1s -> ready assign { b = "timer" } / see(ctx.a, ctx.b)
   }
   state ready {
-    on PICK -> match pick {
+    on PICK -> match pick(event) {
       Decision.Take(next) => done assign { a = next, selected = facts.take } / see(ctx.a, ctx.b)
       _ => done assign { b = "skipped" }
     }

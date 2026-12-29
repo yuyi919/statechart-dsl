@@ -5,7 +5,7 @@ machine ExpenseReview {
 
   facts(event: SUBMIT) { overLimit = event.amount > ctx.limit }
   ruleset needsReview(event: SUBMIT) -> boolean {
-    | event.type == "SUBMIT" and facts.overLimit => true
+    | facts.overLimit => true
     | _ => false
   }
 

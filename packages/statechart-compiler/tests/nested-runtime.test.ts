@@ -18,7 +18,7 @@ test("nested is keeps successful bindings local and discards failed matches in l
   const source = `${types}
 machine Probe {
   events { CHECK(packet: Envelope) }
-  ruleset inspect -> string {
+  ruleset inspect(event: CHECK) -> string {
     | event.packet is Envelope.Wrap(Decision.Pick(Ticket(discarded), 0)) => discarded
     | event.packet is Envelope.Wrap(decision: Decision.Pick(Ticket(id), 1)) where id != "" => id
     _ => "miss"

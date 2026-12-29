@@ -19,7 +19,7 @@ machine Basket {
   initial Done
   final Done
 }`
-const input = { context: { row: { price: 10 } }, event: { type: "CHECK" } }
+const input = { context: { row: { price: 10 } } }
 
 function cli(file: string, command: "validate" | "eval", status: number, ...args: string[]) {
   const main = join(import.meta.dirname, "../dist/cli/main.mjs")
@@ -81,27 +81,27 @@ const aliases = `type Row = { price: number, memo?: string, next?: Row }
   newtype Amount = number
   machine Sales {
     events { BUY(row: Alias) EMPTY }
-    facts { item = facts.copy.next copy = event.row }
+    facts(event: BUY | EMPTY) { item = facts.copy.next copy = event.row }
 `
 
 test.each([
-  "facts { bad = facts.copy. /* 💡 */ prcie.amount > 0 }",
-  "facts { bad = facts.item.next.prcie == 1 }",
-  "facts { bad = facts.item.prcie is number }",
-  "facts { bad = Amount(facts.item.prcie) }",
-  "facts { bad = facts.item.prcie forwarded = Amount(facts.bad) }",
-  "ruleset price -> number { _ => facts.item.prcie }",
-  "ruleset price -> number { _ => facts.item.prcie + 1 }",
-  "ruleset take -> boolean { 0 < facts.item.prcie => true | _ => false }",
-  "ruleset take -> boolean { event.type is string where facts.item.prcie > 0 => true | _ => false }",
+  "facts(event: BUY | EMPTY) { bad = facts.copy. /* 💡 */ prcie.amount > 0 }",
+  "facts(event: BUY | EMPTY) { bad = facts.item.next.prcie == 1 }",
+  "facts(event: BUY | EMPTY) { bad = facts.item.prcie is number }",
+  "facts(event: BUY | EMPTY) { bad = Amount(facts.item.prcie) }",
+  "facts(event: BUY | EMPTY) { bad = facts.item.prcie forwarded = Amount(facts.bad) }",
+  "ruleset price(event: BUY | EMPTY) -> number { _ => facts.item.prcie }",
+  "ruleset price(event: BUY | EMPTY) -> number { _ => facts.item.prcie + 1 }",
+  "ruleset take(event: BUY | EMPTY) -> boolean { 0 < facts.item.prcie => true | _ => false }",
+  "ruleset take(event: BUY | EMPTY) -> boolean { event.type is string where facts.item.prcie > 0 => true | _ => false }",
   `ruleset take -> boolean { _ => true }
    actions { show(n: number) } initial Start
    state Start { on BUY -> match take { _ => Done / show(facts.item.prcie) } } final Done`,
-  `facts { bad = facts.copy.prcie }
+  `facts(event: BUY | EMPTY) { bad = facts.copy.prcie }
    ruleset take -> boolean { _ => true }
    actions { show(n: number) } initial Start
    state Start { on BUY | EMPTY -> match take { _ => Done / show(facts.bad) } } final Done`,
-  "facts { boxed = Option.Some(facts.item) unpacked = facts.boxed.value bad = facts.unpacked.prcie }",
+  "facts(event: BUY | EMPTY) { boxed = Option.Some(facts.item) unpacked = facts.boxed.value bad = facts.unpacked.prcie }",
 ])("rejects the typo once through forward and optional aliases in %s", async (body) => {
   const source = aliases + body + " }"
   const { diagnostics } = await validateStatechartSource(source)
@@ -114,9 +114,9 @@ test("rejecting a typo leaves independent eager and selected event reads checked
   const { diagnostics } = await validateStatechartSource(
     aliases +
       `
-    facts { bad = facts.copy.prcie invalid = Amount(facts.bad) valid = Amount(facts.copy.price) }
-    ruleset invalidPrice -> number { _ => facts.bad }
-    ruleset validPrice -> number { _ => facts.copy.price }
+    facts(event: BUY | EMPTY) { bad = facts.copy.prcie invalid = Amount(facts.bad) valid = Amount(facts.copy.price) }
+    ruleset invalidPrice(event: BUY | EMPTY) -> number { _ => facts.bad }
+    ruleset validPrice(event: BUY | EMPTY) -> number { _ => facts.copy.price }
   }`,
   )
   expect(diagnostics).toMatchObject([
@@ -139,9 +139,9 @@ test("a missing member must be absent from all known alternatives", async () => 
   type Info = { note: string }
   machine M {
     events { BUY(row: Price | Info) REFUND(row: { cost: number }) EMPTY }
-    facts { copy = event.row amount = facts.copy.price memo = facts.copy.memo
+    facts(event: BUY | REFUND | EMPTY) { copy = event.row amount = facts.copy.price memo = facts.copy.memo
             note = facts.copy.note cost = facts.copy.cost }
-    ruleset price -> number { facts.amount is number => facts.amount | _ => 0 }
+    ruleset price(event: BUY | REFUND | EMPTY) -> number { facts.amount is number => facts.amount | _ => 0 }
   }`
   expect((await validateStatechartSource(source)).diagnostics).toEqual([])
   const invalid = source.replace("copy.price", "copy.prcie")
@@ -150,7 +150,8 @@ test("a missing member must be absent from all known alternatives", async () => 
 
 test("only the selected rule result requires the declared event field", async () => {
   const source =
-    aliases + `ruleset price -> number { event.type == "BUY" => facts.copy.price | _ => 0 } }`
+    aliases +
+    `ruleset price(event: BUY | EMPTY) -> number { event.type == "BUY" => facts.copy.price | _ => 0 } }`
   for (const [event, value, ruleId] of [
     [{ type: "BUY", row: { price: 10 } }, 10, "price#0"],
     [{ type: "EMPTY" }, 0, "price#1"],
@@ -168,7 +169,7 @@ test("unknown sources, index signatures and implicit ADT tags stay open to rule 
   data Tag { Ready }
   machine M {
     events { GO(raw: unknown, obj: object, dyn: any, dict: Record<string, number>, maybe: Row | unknown) }
-    facts {
+    facts(event: GO) {
       a = event.raw b = event.obj c = event.dyn d = event.dict
       e = event.maybe child = facts.e.child
       boxed = Option.Some(facts.child) unpacked = facts.boxed.value
@@ -230,7 +231,6 @@ test("DayPhase checks the single-variant payload declared in the sibling types f
       read("types.sc") + "\n" + source,
       {
         context: { life, box, by: 1, target: 2 },
-        event: {},
       },
       { ruleset: "ballot" },
     ),

@@ -4,30 +4,31 @@ import { Effect } from "effect"
 import { createEffectActor, join, send } from "@xstate/effect"
 import {
   implementProjection, implementViaChoice, implementMixed, implementCompletion,
-  implementCrossRegion, implementResume,
+  implementSharedView, implementCrossRegion, implementResume,
 } from "./src/index.js"
 import {
   implementProjectionEffect, implementViaChoiceEffect, implementMixedEffect, implementCompletionEffect,
-  implementCrossRegionEffect, implementResumeEffect,
+  implementSharedViewEffect, implementCrossRegionEffect, implementResumeEffect,
 } from "./src/effect.js"
 import { rulesProjection, Option, Wrap } from "./src/rules.js"
 
 const input = { context: {}, event: { type: "A" as const, row: { n: 7 } } }
 if (false) {
-  // @ts-expect-error the public fact still covers events without row
+  // A known event projects the matching facts.
   const n: number = rulesProjection.computeFacts(input).n
-  // @ts-expect-error traces retain the same public union
+  // @ts-expect-error eventless traces never see the event block
   const copy: number = rulesProjection.evalRule_takeWithTrace(input).facts.copy
   // @ts-expect-error public callers still need the entire payload
   rulesProjection.evalRule_take({ context: {}, event: { type: "A" } })
 }
-const trace = rulesProjection.evalRule_takeWithTrace(input)
+assert.deepEqual(rulesProjection.evalRule_takeWithTrace(input).facts,{})
+const trace = rulesProjection.evalRule_readWithTrace(input)
 const publicN: number | undefined = trace.facts.copy
 const publicOption: Option<number | undefined> = trace.facts.some
 assert.equal(publicN, 7)
 assert.deepEqual(publicOption, Option.Some(7))
 assert.deepEqual(trace.facts, { row: input.event.row, n: 7, copy: 7, memo: undefined, guarded: true, some: Option.Some(7), wrapped: Wrap(Option.Some(7)) })
-assert.deepEqual(trace.matchedArms.map(a => a.ruleId), ["take#0"])
+assert.deepEqual(trace.matchedArms.map(a => a.ruleId), ["read#0"])
 const missing = rulesProjection.evalRule_readWithTrace({ context: {}, event: { type: "B" } })
 assert.deepEqual(missing.facts.some, Option.Some(undefined))
 assert.deepEqual(missing.facts.wrapped.value, Option.Some(undefined))
@@ -65,6 +66,25 @@ for (const target of ["pure", "effect"]) {
     }
   }
 
+  // Expanding a shared transition must not activate narrower facts or
+  // expose them through a whole-record argument, even on the A edge.
+  for (const type of ["A", "B"] as const) {
+    const seen: unknown[]=[]
+    const event={type,n:0}
+    const save=(view:unknown)=>{ seen.push(view) }
+    if (target==="pure") {
+      const actor=createActor(implementSharedView({actions:{save}})).start()
+      actor.send(event)
+      await toPromise(actor)
+    } else {
+      await Effect.runPromise(Effect.scoped(Effect.gen(function*(){
+        const actor=yield* createEffectActor(implementSharedViewEffect({actions:{save}}))
+        yield* send(actor,event)
+        yield* join(actor)
+      })))
+    }
+    assert.deepEqual(seen,[{common:true,shared:0}])
+  }
   const back = { type: "BACK", n: 19 } as const
   const stop = { type: "STOP" } as const
   const restore = [{ type: "GO", n: 7 }, { type: "LEAVE" }, back, stop] as const

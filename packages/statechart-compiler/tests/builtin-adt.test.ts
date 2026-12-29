@@ -49,13 +49,13 @@ test("type arguments survive aliases, union binding and nested arrays", async ()
  type Reply = Result<Count,string>
  machine M {
    events { GO(answer: Reply, counts: Count[], item: Option<number> | Option<string>) }
-   ruleset next -> string {
+   ruleset next(event: GO) -> string {
      | event.answer is Result.Ok(Option.Some(x)) => x
      | event.answer is Result.Err(e) => e
      | event.item is Option.Some(y) => y
      _ => event.answer.error
    }
-   ruleset all -> Option<string>[] { _ => event.counts }
+   ruleset all(event: GO) -> Option<string>[] { _ => event.counts }
  }`
   expect(await errors(source)).toEqual(
     expect.arrayContaining([
@@ -174,8 +174,8 @@ test.each([
       type B = { y: string }
       machine M {
         events { GO(v: ${source}) }
-        ruleset read -> Option<string> { _ => event.v.x }
-        ruleset unsafe -> number { _ => event.v.x.value }
+        ruleset read(event: GO) -> Option<string> { _ => event.v.x }
+        ruleset unsafe(event: GO) -> number { _ => event.v.x.value }
       }
     `)
   expect(issues).toContainEqual(expect.stringContaining("event.v.x'"))
@@ -194,7 +194,7 @@ test.each([
   expect(
     await errors(`
     type Shape = { n: number }
-    machine M { events { GO(v: ${source}) } ruleset read -> ${target} { _ => event.v } }
+    machine M { events { GO(v: ${source}) } ruleset read(event: GO) -> ${target} { _ => event.v } }
   `),
   ).toEqual([])
 })
@@ -214,7 +214,7 @@ test.each([
     type Shape = { n: Option<number> }
     machine M {
     events { GO(v: ${source}) }
-    ruleset read -> ${target} { _ => event.v }
+    ruleset read(event: GO) -> ${target} { _ => event.v }
   }`),
   ).toContainEqual(expect.stringContaining("not assignable"))
 })

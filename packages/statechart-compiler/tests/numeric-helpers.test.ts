@@ -67,7 +67,7 @@ test.each([
   {
     label: "scalar binding retained only in a trace",
     body: `events { GO(opt: Option<number>) }
-      ruleset ok -> boolean { event.opt is Option.Some(n) => true _ => false }`,
+      ruleset ok(event: GO) -> boolean { event.opt is Option.Some(n) => true _ => false }`,
     core: scalar,
     entry: [],
   },

@@ -7,7 +7,7 @@ const { Statechart } = createStatechartServices(EmptyFileSystem)
 const parse = parseHelper<Model>(Statechart)
 let moduleId = 0
 
-async function complete(marked: string, extra = "") {
+async function complete(marked: string, extra = "", insertions: Record<string, string> = {}) {
   const source = `type Flag = boolean
     machine Other { guards { foreignGuard } ruleset foreignRule -> boolean { _ => false } }
     machine M {
@@ -36,7 +36,7 @@ async function complete(marked: string, extra = "") {
     .map(({ label, textEdit }) => {
       assert(textEdit && "range" in textEdit)
       expect(TextDocument.applyEdits(doc.textDocument, [textEdit])).toBe(
-        source.replace(/\w*\^/, label),
+        source.replace(/\w*\^/, insertions[label] ?? label),
       )
       return label
     })
@@ -132,7 +132,7 @@ test("predicate, parameter and field links rename only the selected declaration"
       newtype Box = number
       predicate ${name}(${x}: Request) { ${x}.${field} > 0 }
       predicate sibling(row: Request) { ${name}(row) }
-      facts { qualified = ${name}(event.dataIn) }
+      facts(event: GO) { qualified = ${name}(event.dataIn) }
       initial A state A { on GO [${name}(event.dataIn)] -> B } final B
     }`
   const src = model("positive", "row", "total")
@@ -195,4 +195,13 @@ test("a built-in only completes on an unambiguous guard leaf and has no rename t
     await Statechart.lsp.RenameProvider!.rename(doc, { ...at, newName: "renamed" }),
   ).toBeUndefined()
   expect((await Statechart.lsp.DefinitionProvider!.getDefinition(doc, at)) ?? []).toEqual([])
+})
+
+test("only compatible event domains are offered in a rule guard", async () => {
+  const extra = "ruleset go(event: GO) -> boolean { _ => true }"
+  expect(await complete("on GO [ruleset ^] -> B", extra, { go: "go(event)" })).toContain("go")
+  expect(await complete("on GO [ruleset g^(event)] -> B", extra)).toContain("go")
+  expect(await complete("on GO -> match g^ { _ => B }", extra, { go: "go(event)" })).toContain("go")
+  expect(await complete("on GO | RETRY [ruleset ^] -> B", extra)).not.toContain("go")
+  expect(await complete("after 1ms [ruleset ^] -> B", extra)).not.toContain("go")
 })

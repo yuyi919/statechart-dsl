@@ -99,10 +99,7 @@ for (const result of [Result.Ok(Option.None), Result.Err(Timeout())]) {
   )
   // onError would construct a different Err. Successful results keep their identity.
   assert.equal(output, result)
-  assert.equal(
-    rulesLookup.evalRule_lookup({ context: { result }, event: { type: "CHECK" } }),
-    result,
-  )
+  assert.equal(rulesLookup.evalRule_lookup({ context: { result } }), result)
   console.log(
     "lookup → onDone",
     result._tag === "Ok" ? "Result.Ok(Option.None)" : "Result.Err(Timeout)",

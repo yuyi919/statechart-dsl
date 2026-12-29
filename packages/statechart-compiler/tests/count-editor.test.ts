@@ -84,12 +84,12 @@ test("count remains a name and renaming the rule leaves its strategy and other s
     guards { count next }
     delays { later count }
     actions { count then }
-    facts { count = ctx.count and event.count }
-    ruleset ${name} strategy count -> number { | facts.count }
+    facts(event: count) { count = ctx.count and event.count }
+    ruleset ${name}(event: count) strategy count -> number { | facts.count }
     initial count
     state count {
       on count [guard count] -> count / count
-      on count -> match ${name} { _ => Done }
+      on count -> match ${name}(event) { _ => Done }
       after count -> Done
     }
     final Done

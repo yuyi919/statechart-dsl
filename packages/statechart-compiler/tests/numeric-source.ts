@@ -9,7 +9,7 @@ export const totals = `machine Ledger {
     | true => ctx.later
   }
 }`
-export const overflowInput = { context: { n: 1e308, later: -1e308 }, event: {} }
+export const overflowInput = { context: { n: 1e308, later: -1e308 } }
 export const overflowError = `Expected a finite number at line 7, offset ${totals.indexOf("| true")} (total#1)`
 
 export const outputs = `machine Outputs {
@@ -42,17 +42,16 @@ export const quote = `machine Quote {
 }`
 export const quoteInput = {
   context: { n: 2, d: 0, x: 40, rate: { _adt: "Option", _tag: "Some", value: 7 } },
-  event: {},
 }
 
 export const division = `machine Divide {
   events { GO(n: number, d: number, rate: Option<number>) }
-  ruleset condition -> number { event.n / event.d > 0 => 1 _ => 0 }
-  ruleset filtered -> number {
+  ruleset condition(event: GO) -> number { event.n / event.d > 0 => 1 _ => 0 }
+  ruleset filtered(event: GO) -> number {
     (event.rate is Option.Some(x) where x / event.d > 0) => x
     _ => 0
   }
-  ruleset nested -> Option<number> { _ => Option.Some(1 + (2 / event.d)) }
+  ruleset nested(event: GO) -> Option<number> { _ => Option.Some(1 + (2 / event.d)) }
 }`
 export const divideInput = {
   context: {},

@@ -1,3 +1,9 @@
+import { declaration, signature } from "../ir/lower.js"
+import { eventShapes, scalarShapes } from "../ir/error-guards.js"
+import { covers, domainNames } from "../language/event-domains.js"
+import { $dispatch, $failedReport } from "./rule-dispatch.js"
+import { $scalarEvent } from "./rule-scalar.js"
+import { $readEvent } from "./rule-payload.js"
 import { compareRuleValues, evaluateLiteral, protectedRuleKeys } from "../language/rule-values.js"
 import {
   arithmetic,
@@ -13,6 +19,7 @@ import { machineTypes } from "../language/module-symbols.js"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
 import {
   isArithmetic,
+  isEventsSection,
   isCallOrPathValue,
   isConstructorPattern,
   isGroup,
@@ -75,7 +82,7 @@ interface LiveTypes extends TypeRegistry {
 }
 
 interface EvaluationScope {
-  readonly input: LiveEvalInput
+  readonly input: LiveEvalInput & { original?: (value: unknown) => unknown }
   readonly facts: Readonly<Record<string, unknown>>
   readonly locals: Readonly<Record<string, unknown>>
   readonly types: LiveTypes
@@ -114,29 +121,100 @@ export function createImmutableRuleBundle(
     )
   }
   const orderedFacts = factSort.ordered
+  const publicEvents = machine.sections.flatMap((s) =>
+    isEventsSection(s) ? s.events.map(signature) : [],
+  )
+  const tags = publicEvents.map((e) => e.name)
+  const onDemand = new Set(orderedFacts.flatMap((f) => domainNames(f.$container.domain) ?? []))
+  const domains: [string, string[] | null][] = []
   const rulesetMap = new Map<string, RulesetDecl>()
+  const factDomains = new Map(orderedFacts.map((f) => [f.name, domainNames(f.$container.domain)]))
+  const visible = (domain?: string[]) =>
+    orderedFacts.filter((f) => covers(factDomains.get(f.name), domain))
+  const selections = new Map<string, ReadonlySet<FactDecl>>()
   for (const rs of machine.rulesets) {
+    const domain = domainNames(rs.domain)
+    const allowed = domain?.filter((tag) => tags.includes(tag))
+    if (allowed && !allowed.length) continue
+    domains.push([rs.name, allowed ?? null])
     rulesetMap.set(rs.name, rs)
+    selections.set(rs.name, new Set(visible(domain)))
   }
+  const events = publicEvents.filter(
+    (e) => onDemand.has(e.name) || domains.some(([, d]) => d?.includes(e.name)),
+  )
+  const flat = scalarShapes(events)
+  const shapes = flat
+    ? undefined
+    : eventShapes(declarations.filter((d) => d.$container !== machine).map(declaration), {
+        name: machine.name,
+        types: machine.typeDecls.map(declaration),
+        events,
+      })
   const mermaid = compileMachineToMermaid(machine)
-  const factNames = Object.freeze(orderedFacts.map((f) => f.name))
-  const rulesetNames = Object.freeze(machine.rulesets.map((r) => r.name))
+  const factNames = Object.freeze(
+    orderedFacts
+      .filter(
+        (f) => !f.$container.domain || factDomains.get(f.name)?.some((tag) => tags.includes(tag)),
+      )
+      .map((f) => f.name),
+  )
+  const rulesetNames = Object.freeze([...rulesetMap.keys()])
   const frozenWarnings = Object.freeze([...warnings])
 
-  const prepareEvaluation = (input: LiveEvalInput, maxSteps: number) => {
-    const budget: StepBudget = { count: 0, maxSteps }
-    const facts: Record<string, unknown> = {}
-    const scope = { input, facts, locals: {}, types, budget }
-    for (const fact of orderedFacts) {
-      tick(budget)
-      facts[fact.name] = evaluateFactExpr(fact, { ...scope, owner: fact })
+  function prepareEvaluation(
+    raw: LiveEvalInput,
+    maxSteps: number,
+    single?: string,
+    onlyFacts = false,
+  ) {
+    const { context, event, tag, active, skipped, consumer } = $dispatch(
+      raw,
+      tags,
+      onlyFacts ? [] : domains,
+      single,
+    )
+    const expected = domains.find(([name]) => name === consumer)?.[1] ?? tags
+    let input: EvaluationScope["input"] = { context }
+    if (tag && event && (consumer || (onlyFacts && onDemand.has(tag)))) {
+      input = flat
+        ? { context, event: $scalarEvent(event, tag, flat, consumer ?? null, expected) }
+        : { context, ...$readEvent(event, tag, shapes!, consumer ?? null, expected) }
     }
-    return { input, facts: Object.freeze(facts), budget }
+    // Account shared work once per *visible* view. Two disjoint projections
+    // must not consume one another's step budgets in a batch.
+    const views = onlyFacts
+      ? new Map([["", new Set(visible(tag ? [tag] : undefined))]])
+      : new Map(active.map((name) => [name, selections.get(name)!]))
+    const costs = new Map<string, number>()
+    const facts: Record<string, unknown> = {}
+    const scope = { input, facts, locals: {}, types }
+    for (const fact of orderedFacts) {
+      const consumers = [...views].filter(([, view]) => view.has(fact))
+      if (!consumers.length) continue
+      const start = Math.max(...consumers.map(([key]) => costs.get(key) ?? 0))
+      const budget: StepBudget = { count: start, maxSteps }
+      tick(budget)
+      const value = evaluateFactExpr(fact, { ...scope, budget, owner: fact })
+      Object.defineProperty(facts, fact.name, { value, enumerable: true })
+      for (const [key] of consumers) costs.set(key, (costs.get(key) ?? 0) + budget.count - start)
+    }
+    Object.freeze(facts)
+    const size = Object.keys(facts).length
+    function view(name: string) {
+      const keys = views.get(name)!
+      const projected =
+        keys.size === size
+          ? facts
+          : Object.freeze(Object.fromEntries(Array.from(keys, (f) => [f.name, facts[f.name]])))
+      return { input, facts: projected, budget: { count: costs.get(name) ?? 0, maxSteps } }
+    }
+    return { view, facts, active, skipped: Object.freeze(skipped) }
   }
 
   const evaluateWithFacts = <T = unknown>(
     ruleset: RulesetDecl,
-    snapshot: ReturnType<typeof prepareEvaluation>,
+    snapshot: ReturnType<ReturnType<typeof prepareEvaluation>["view"]>,
   ): LiveRuleEvaluation<T> => {
     const { input, facts } = snapshot
     // Each rule starts with the cost of the shared facts, independent of earlier rules.
@@ -221,6 +299,34 @@ export function createImmutableRuleBundle(
     })
   }
 
+  function evaluateRuleset<T = unknown>(
+    name: string,
+    input: LiveEvalInput,
+    maxSteps = defaultMaxSteps,
+  ) {
+    const snapshot = prepareEvaluation(input, maxSteps, name)
+    return evaluateWithFacts<T>(rulesetMap.get(name)!, snapshot.view(name))
+  }
+
+  function report(input: LiveEvalInput, maxSteps = defaultMaxSteps, single?: string) {
+    try {
+      const snapshot = prepareEvaluation(input, maxSteps, single)
+      const results = Object.fromEntries(
+        snapshot.active.map((name) => [
+          name,
+          evaluateWithFacts(rulesetMap.get(name)!, snapshot.view(name)),
+        ]),
+      )
+      return Object.freeze({
+        ok: true as const,
+        results: Object.freeze(results),
+        facts: snapshot.facts,
+        skipped: snapshot.skipped,
+      })
+    } catch (error) {
+      return Object.freeze($failedReport(error))
+    }
+  }
   return Object.freeze({
     version,
     source,
@@ -230,28 +336,14 @@ export function createImmutableRuleBundle(
     rulesetNames,
     warnings: frozenWarnings,
     evaluateFacts(input: LiveEvalInput, maxSteps = defaultMaxSteps) {
-      return prepareEvaluation(input, maxSteps).facts
+      return prepareEvaluation(input, maxSteps, undefined, true).facts
     },
-    evaluateRuleset<T = unknown>(
-      rulesetName: string,
-      input: LiveEvalInput,
-      maxSteps = defaultMaxSteps,
-    ) {
-      const ruleset = rulesetMap.get(rulesetName)
-      if (!ruleset) {
-        throw new Error(`Unknown ruleset '${rulesetName}' in machine '${machine.name}'.`)
-      }
-      return evaluateWithFacts<T>(ruleset, prepareEvaluation(input, maxSteps))
+    evaluateRuleset,
+    reportRuleset(name: string, input: LiveEvalInput, maxSteps?: number) {
+      return report(input, maxSteps, name)
     },
-    evaluateAll(input: LiveEvalInput, maxSteps = defaultMaxSteps) {
-      const out: Record<string, LiveRuleEvaluation> = {}
-      if (rulesetMap.size) {
-        const snapshot = prepareEvaluation(input, maxSteps)
-        for (const [name, ruleset] of rulesetMap) {
-          out[name] = evaluateWithFacts(ruleset, snapshot)
-        }
-      }
-      return Object.freeze(out)
+    evaluateAll(input: LiveEvalInput, maxSteps?: number) {
+      return report(input, maxSteps)
     },
   })
 }
@@ -327,8 +419,13 @@ function evaluateRuleExpr(condition: RuleExpr, scope: EvaluationScope): boolean 
   if (isRuleUnaryNot(expr)) return !evaluateRuleExpr(expr.operand, scope)
   if (expr.isMatch) return matchRulePattern(expr, scope) !== undefined
   const subject = evaluateValueExpr(expr.subject, scope)
-  if (expr.compOp && expr.right)
-    return compareRuleValues(expr.compOp, subject, evaluateValueExpr(expr.right, scope))
+  if (expr.compOp && expr.right) {
+    const other = evaluateValueExpr(expr.right, scope)
+    const original = scope.input.original
+    if (original && (expr.compOp === "==" || expr.compOp === "!="))
+      return compareRuleValues(expr.compOp, original(subject), original(other))
+    return compareRuleValues(expr.compOp, subject, other)
+  }
   if (scope.owner.$type === "PredicateDecl" && typeof subject !== "boolean")
     throw new TypeError(`Expected a boolean in predicate '${scope.owner.name}'.`)
   return Boolean(subject)

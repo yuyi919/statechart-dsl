@@ -117,9 +117,9 @@ test("bundled machines still validate bindings, register children and enqueue ac
     actor.stop()
     // A discarded result may still throw while computing constructor arguments.
     assert.throws(() => {
-      rulesPolicy.evalRule_choose({ context: { divisor: 0 }, event: { type: "GO" } })
+      rulesPolicy.evalRule_choose({ context: { divisor: 0 } })
     }, /Division by zero/)
-    const some = rulesPolicy.evalRule_choose({ context: { divisor: 1 }, event: { type: "GO" } })
+    const some = rulesPolicy.evalRule_choose({ context: { divisor: 1 } })
     console.log(JSON.stringify([seen, some.value.value]))
   `,
   )

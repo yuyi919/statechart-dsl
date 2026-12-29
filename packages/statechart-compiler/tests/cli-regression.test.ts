@@ -1,3 +1,5 @@
+import { spawnSync } from "node:child_process"
+import { join } from "node:path"
 import { expect, test } from "vite-plus/test"
 import { readJsonInput } from "../src/cli/cli-util.js"
 import {
@@ -20,7 +22,7 @@ test.each(["ctx", "extra"])(
 test("eval accepts optional context and event with arbitrary nested fields", () => {
   const input = { context: { ctx: 42 }, event: { type: "GO", extra: true } }
   expect(readJsonInput(JSON.stringify(input))).toEqual({ ok: true, input })
-  expect(readJsonInput("{}")).toEqual({ ok: true, input: { context: {}, event: {} } })
+  expect(readJsonInput("{}")).toEqual({ ok: true, input: { context: {} } })
 })
 
 test("outline distinguishes leaf, nested, parallel and final states", async () => {
@@ -63,3 +65,73 @@ test.each([
   expect(report.covered).toContain(hit)
   expect(report.missing).toContain(miss)
 })
+
+test("CLI dispatch is explicit for the review queue and the original werewolf counterexample", () => {
+  const cli = join(import.meta.dirname, "../dist/cli/main.mjs")
+  const root = join(import.meta.dirname, "../../../examples/models")
+  const run = (model: string, input: unknown, status: number, ...flags: string[]) => {
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--disallow-code-generation-from-strings",
+        cli,
+        "eval",
+        join(root, model),
+        "--json",
+        "-i",
+        JSON.stringify(input),
+        ...flags,
+      ],
+      { encoding: "utf8", timeout: 10000 },
+    )
+    expect(result.status, result.stderr || result.stdout).toBe(status)
+    return JSON.parse(result.stdout)
+  }
+  const queue = "features/rule-event-domains.sc"
+  const retry = { context: { limit: 500 }, event: { type: "RETRY", amount: 600 } }
+  expect(run(queue, retry, 0)).toMatchObject({
+    ok: true,
+    results: {
+      available: { value: true, facts: { enabled: true } },
+      manual: { value: true, matchedArms: [{ ruleId: "manual#0" }] },
+    },
+    skipped: { original: { reason: "domain-mismatch", expected: ["SUBMIT"], actual: "RETRY" } },
+  })
+  expect(run(queue, retry, 1, "-r", "original")).toMatchObject({
+    ok: false,
+    results: {},
+    skipped: {},
+    inputError: { code: "rule-input", path: "event.type", rule: "original" },
+  })
+  expect(run(queue, { context: retry.context }, 0)).toMatchObject({
+    ok: true,
+    results: { available: { value: true } },
+    skipped: { manual: { reason: "missing-event" }, original: { reason: "missing-event" } },
+  })
+  const table = "werewolf-configurable/table.sc"
+  const census = {
+    wolves: 1,
+    gods: 1,
+    villagers: 1,
+    firstSeat: null,
+    fallen: null,
+    hunter: false,
+    poisoned: false,
+  }
+  const frame = (type: string) => ({ context: { fromNight: false }, event: { type, census } })
+  expect(run(table, frame("VOTE"), 1, "-r", "verdict")).toMatchObject({
+    ok: false,
+    inputError: { path: "event.type", expected: ["REPORT"], actual: "VOTE" },
+    results: {},
+  })
+  expect(run(table, frame("VOTE"), 0)).toMatchObject({
+    ok: true,
+    skipped: { verdict: { reason: "domain-mismatch" } },
+    facts: {},
+    results: {},
+  })
+  expect(run(table, frame("REPORT"), 0, "-r", "verdict")).toMatchObject({
+    ok: true,
+    results: { verdict: { value: { _adt: "Verdict", _tag: "Night" } } },
+  })
+}, 30000)

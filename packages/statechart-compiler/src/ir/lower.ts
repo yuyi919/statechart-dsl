@@ -404,21 +404,28 @@ function states(machine: AST.Machine): StateIR[] {
   const paths = new Map(collectQualifiedStates(machine).map(([path, state]) => [state, path]))
   let triggers: ReturnType<typeof choiceTriggers> | undefined
 
-  function projectedTriggers(node: AST.ChoiceState) {
-    if (node.selector.startsWith("ctx.") || (!node.args.length && !machine.factsSections.length))
-      return {}
-    const readsFacts = AstUtils.streamAllContents(node).some(
+  function readsArmFacts(node: AST.ChoiceState | AST.MatchTransitionBody) {
+    return AstUtils.streamAllContents(node).some(
       (n) =>
         AST.isCallOrPathValue(n) &&
         !n.isCall &&
         (n.path === "facts" || n.path.startsWith("facts.")) &&
         !resolvePatternBinding(n, "facts"),
     )
+  }
+
+  function projectedTriggers(node: AST.ChoiceState) {
+    if (node.selector.startsWith("ctx.") || (!node.args.length && !machine.factsSections.length))
+      return {}
+    const readsFacts = readsArmFacts(node)
     if (!readsFacts && !node.args.length) return {}
     const incoming = (triggers ??= choiceTriggers(machine)).get(node)
     if (!incoming?.size) return {}
     const events = [...incoming].flatMap((t) => (t === "lifecycle" ? [] : [t.name]))
-    return { triggers: { events, lifecycle: incoming.has("lifecycle") } }
+    return {
+      triggers: { events, lifecycle: incoming.has("lifecycle") },
+      ...(readsFacts && { readsFacts: true }),
+    }
   }
 
   function resolveTarget(ref: AST.HistoryState["target"]): string {
@@ -472,7 +479,9 @@ function states(machine: AST.Machine): StateIR[] {
     // actual trigger, including internal events and per-trigger fact types.
     const body = node.body
     const location = source(node)
-    return eventReferences(node).map(({ $refText: event }): TransitionIR =>
+    const events = eventReferences(node).map((r) => r.$refText)
+    const projectsFacts = body.$type === "MatchTransitionBody" && readsArmFacts(body)
+    return events.map((event): TransitionIR =>
       body.$type === "DirectTransitionBody"
         ? { ...edge(body), source: location, kind: "event", event }
         : {
@@ -480,6 +489,7 @@ function states(machine: AST.Machine): StateIR[] {
             kind: "match",
             event,
             ruleset: body.ruleset.$refText,
+            ...(projectsFacts && { factDomain: events }),
             arms: body.arms.map(arm),
           },
     )

@@ -3,8 +3,8 @@ import { createLiveRuleStore, loadLiveRules, toReasonerFacts } from "../src/brow
 
 const source = `machine Intake {
   events { STIMULUS(kind: string, intensity: number) }
-  facts { intense = event.intensity >= 70 }
-  ruleset arousalDelta strategy sum -> number {
+  facts(event: STIMULUS) { intense = event.intensity >= 70 }
+  ruleset arousalDelta(event: STIMULUS) strategy sum -> number {
     | event.kind == "insult" => 25
     | facts.intense => 15
     _ => 0
@@ -95,7 +95,7 @@ test("TASK-6.3 exports the sum separately from its supporting arms", async () =>
 })
 
 test("count exports facts, the total and optional contribution in order, even at timestamp zero", async () => {
-  const count = "ruleset hits strategy count -> number { | facts.intense }"
+  const count = "ruleset hits(event: STIMULUS) strategy count -> number { | facts.intense }"
   const loaded = await loadLiveRules(source.replace("initial idle", count + "\n  initial idle"))
   assert(loaded.ok)
   for (const intense of [false, true]) {

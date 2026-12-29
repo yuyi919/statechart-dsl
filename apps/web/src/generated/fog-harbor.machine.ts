@@ -56,6 +56,143 @@ type $Arm<T> = {
   result: T
 }
 
+// Shared verbatim with standalone ./rules output. No imports or target-specific tags.
+type $SkippedRule = {
+  status: "skipped"
+  reason: "missing-event" | "domain-mismatch"
+  expected: readonly string[]
+  actual: string | null
+}
+
+class $RuleInputError extends globalThis.TypeError {
+  readonly code = "rule-input" as const
+  readonly rule: string | null
+  readonly expected: readonly string[]
+  readonly actual: string | null
+  readonly path: string
+  constructor(
+    rule: string | null,
+    expected: readonly string[],
+    actual: string | null,
+    path: string,
+    reason: string,
+  ) {
+    super((rule ? "Ruleset '" + rule + "': " : "") + reason + " at " + path)
+    this.name = "RuleInputError"
+    this.rule = rule
+    this.expected = [...expected]
+    this.actual = actual
+    this.path = path
+  }
+}
+
+function $failedReport(error: unknown) {
+  return {
+    ok: false as const,
+    results: {},
+    skipped: {},
+    facts: {},
+    error: error instanceof globalThis.Error ? error.message : globalThis.String(error),
+    ...(error instanceof $RuleInputError && { inputError: error }),
+  }
+}
+
+function $dispatch<I extends { context: object; event?: object }>(
+  input: I,
+  events: readonly string[],
+  domains: readonly (readonly [string, readonly string[] | null])[],
+  single?: string,
+) {
+  const selected = single === undefined ? domains : domains.filter(([name]) => name === single)
+  if (single !== undefined && !selected.length)
+    throw new $RuleInputError(single, [], null, "ruleset", "Unknown ruleset '" + single + "'")
+  const expected = single === undefined ? events : (selected[0]?.[1] ?? events)
+  const context = input?.context
+  if (!context || typeof context !== "object" || globalThis.Array.isArray(context))
+    throw new $RuleInputError(
+      single ?? null,
+      expected,
+      null,
+      "context",
+      "Expected a context record",
+    )
+  const provided = globalThis.Object.hasOwn(input, "event")
+  const event = provided ? input.event : undefined
+  const value: unknown =
+    event && !globalThis.Array.isArray(event) && globalThis.Object.hasOwn(event, "type")
+      ? globalThis.Reflect.get(event, "type")
+      : undefined
+  const tag = typeof value === "string" ? value : null
+  if (provided && (!tag || !events.includes(tag)))
+    throw new $RuleInputError(
+      single ?? null,
+      expected,
+      tag,
+      "event.type",
+      "Expected a public event, got " + (tag ?? "no valid tag"),
+    )
+  const skipped: globalThis.Record<string, $SkippedRule> = {}
+  const active: string[] = []
+  let consumer: string | undefined
+  for (const [name, domain] of selected) {
+    if (!domain || (tag && domain.includes(tag))) {
+      active.push(name)
+      if (domain) consumer ??= name
+    } else if (single !== undefined) {
+      throw new $RuleInputError(
+        name,
+        domain,
+        tag,
+        tag ? "event.type" : "event",
+        "Expected " + domain.join(" | ") + ", got " + (tag ?? "no event"),
+      )
+    } else {
+      globalThis.Object.defineProperty(skipped, name, {
+        enumerable: true,
+        value: {
+          status: "skipped",
+          reason: tag ? "domain-mismatch" : "missing-event",
+          expected: [...domain],
+          actual: tag,
+        },
+      })
+    }
+  }
+  return { context: context as I["context"], event, tag, active, skipped, consumer }
+}
+
+// A complete snapshot of a flat payload needs neither graph traversal nor
+// a field cache. Each declared parameter is unique and read exactly once.
+function $scalarEvent(
+  event: object,
+  tag: string,
+  shapes: globalThis.Record<string, readonly (readonly [string, string])[]>,
+  rule: string | null,
+  expected: readonly string[],
+) {
+  const entries: [string, unknown][] = [["type", tag]]
+  for (const [name, type] of shapes[tag]!) {
+    const present = globalThis.Object.hasOwn(event, name)
+    const value: unknown = present ? globalThis.Reflect.get(event, name) : undefined
+    if (
+      !present ||
+      (type !== "any" && type !== "unknown" && typeof value !== type) ||
+      (type === "number" && !globalThis.Number.isFinite(value))
+    )
+      throw new $RuleInputError(
+        rule,
+        expected,
+        tag,
+        "event." + name,
+        "Invalid or missing required value for " + tag,
+      )
+    entries.push([name, type === "number" && value === 0 ? 0 : value])
+  }
+  return globalThis.Object.fromEntries(entries)
+}
+
+export { $RuleInputError as RuleInputError }
+
 export type Option<T> =
   | { readonly _adt: "Option"; readonly _tag: "Some"; readonly value: T }
   | { readonly _adt: "Option"; readonly _tag: "None" }
@@ -293,9 +430,8 @@ type $FogHarborContext = {
   distress: Option<string>
   feedback: string
 }
-type $FogHarborRuleInput = {
-  context: $FogHarborContext
-  event:
+const $rulesFogHarbor = /*#__PURE__*/ (() => {
+  type $PublicEvent =
     | { type: "DOCK" }
     | { type: "RADIO" }
     | { type: "BOATHOUSE" }
@@ -304,25 +440,15 @@ type $FogHarborRuleInput = {
     | ({ type: "TUNE" } & { frequency: string })
     | { type: "EAST" }
     | { type: "WEST" }
-}
-type $FogHarborRouterInput = {
-  context: $FogHarborContext
-  event: $FogHarborRuleInput["event"] | { type: string }
-}
-const $rulesFogHarbor = /*#__PURE__*/ (() => {
-  function computeFacts({ context, event }: $FogHarborRouterInput) {
-    return {}
-  }
-  function evalRule_progressWithTrace({
-    context,
-    event,
-  }: $FogHarborRouterInput): $Trace<
-    number,
-    number,
-    globalThis.ReturnType<typeof computeFacts>,
-    "count"
-  > {
-    const facts = computeFacts({ context, event })
+  type $Event = $PublicEvent | undefined
+  type $Frame<E extends $Event> = { context: $FogHarborContext; event: E }
+
+  function run_progress(
+    input: $Frame<$Event>,
+  ): $Trace<number, number, globalThis.Record<never, never>, "count"> {
+    const { context } = input
+
+    const facts = {}
     const $base = { ruleset: "progress", strategy: "count", facts } as const
     const $matched: $Arm<number>[] = []
     if ($new$Option.isSome($field(context, "dockClue"))) {
@@ -377,18 +503,12 @@ const $rulesFogHarbor = /*#__PURE__*/ (() => {
     }
     return { ...$base, value: $matched.length, matchedArms: $matched }
   }
-  function evalRule_progress(input: $FogHarborRouterInput): number {
-    return evalRule_progressWithTrace(input).value
-  }
-  function evalRule_objectiveWithTrace({
-    context,
-    event,
-  }: $FogHarborRouterInput): $Trace<
-    JournalEntry,
-    JournalEntry,
-    globalThis.ReturnType<typeof computeFacts>
-  > {
-    const facts = computeFacts({ context, event })
+  function run_objective(
+    input: $Frame<$Event>,
+  ): $Trace<JournalEntry, JournalEntry, globalThis.Record<never, never>> {
+    const { context } = input
+
+    const facts = {}
     const $base = { ruleset: "objective", strategy: "first", facts } as const
 
     if (
@@ -486,14 +606,12 @@ const $rulesFogHarbor = /*#__PURE__*/ (() => {
       }
     }
   }
-  function evalRule_objective(input: $FogHarborRouterInput): JournalEntry {
-    return evalRule_objectiveWithTrace(input).value
-  }
-  function evalRule_towerOpenWithTrace({
-    context,
-    event,
-  }: $FogHarborRouterInput): $Trace<boolean, boolean, globalThis.ReturnType<typeof computeFacts>> {
-    const facts = computeFacts({ context, event })
+  function run_towerOpen(
+    input: $Frame<$Event>,
+  ): $Trace<boolean, boolean, globalThis.Record<never, never>> {
+    const { context } = input
+
+    const facts = {}
     const $base = { ruleset: "towerOpen", strategy: "first", facts } as const
 
     if ($new$Option.isSome($field(context, "message"))) {
@@ -517,14 +635,12 @@ const $rulesFogHarbor = /*#__PURE__*/ (() => {
       }
     }
   }
-  function evalRule_towerOpen(input: $FogHarborRouterInput): boolean {
-    return evalRule_towerOpenWithTrace(input).value
-  }
-  function evalRule_canSignalWithTrace({
-    context,
-    event,
-  }: $FogHarborRouterInput): $Trace<boolean, boolean, globalThis.ReturnType<typeof computeFacts>> {
-    const facts = computeFacts({ context, event })
+  function run_canSignal(
+    input: $Frame<$Event>,
+  ): $Trace<boolean, boolean, globalThis.Record<never, never>> {
+    const { context } = input
+
+    const facts = {}
     const $base = { ruleset: "canSignal", strategy: "first", facts } as const
 
     if ($new$Option.isSome($field(context, "chart"))) {
@@ -548,18 +664,16 @@ const $rulesFogHarbor = /*#__PURE__*/ (() => {
       }
     }
   }
-  function evalRule_canSignal(input: $FogHarborRouterInput): boolean {
-    return evalRule_canSignalWithTrace(input).value
-  }
-  function evalRule_decodeWithTrace({
-    context,
-    event,
-  }: $FogHarborRouterInput): $Trace<
+  function run_decode(
+    input: $Frame<$Event>,
+  ): $Trace<
     Result<Option<string>, RadioError>,
     Result<Option<string>, RadioError>,
-    globalThis.ReturnType<typeof computeFacts>
+    globalThis.Record<never, never>
   > {
-    const facts = computeFacts({ context, event })
+    const { context } = input
+    const event = input.event as globalThis.Extract<$Event, { type: "TUNE" }>
+    const facts = {}
     const $base = { ruleset: "decode", strategy: "first", facts } as const
 
     if ($new$Option.isSome($field(context, "message"))) {
@@ -625,18 +739,12 @@ const $rulesFogHarbor = /*#__PURE__*/ (() => {
       }
     }
   }
-  function evalRule_decode(input: $FogHarborRouterInput): Result<Option<string>, RadioError> {
-    return evalRule_decodeWithTrace(input).value
-  }
-  function evalRule_searchBoatWithTrace({
-    context,
-    event,
-  }: $FogHarborRouterInput): $Trace<
-    Discovery,
-    Discovery,
-    globalThis.ReturnType<typeof computeFacts>
-  > {
-    const facts = computeFacts({ context, event })
+  function run_searchBoat(
+    input: $Frame<$Event>,
+  ): $Trace<Discovery, Discovery, globalThis.Record<never, never>> {
+    const { context } = input
+
+    const facts = {}
     const $base = { ruleset: "searchBoat", strategy: "first", facts } as const
 
     if ($new$Option.isNone($field(context, "boatClue"))) {
@@ -669,7 +777,7 @@ const $rulesFogHarbor = /*#__PURE__*/ (() => {
     {
       const $result: Discovery = $numericResult(
         $new$Discovery.Revisit,
-        "line 69, offset 2526 (searchBoat#2)",
+        "line 69, offset 2539 (searchBoat#2)",
       )
       return {
         ...$base,
@@ -680,30 +788,229 @@ const $rulesFogHarbor = /*#__PURE__*/ (() => {
       }
     }
   }
-  function evalRule_searchBoat(input: $FogHarborRouterInput): Discovery {
+
+  type $Input = { context: $FogHarborContext; event?: $PublicEvent }
+  const $domains: readonly (readonly [string, readonly string[] | null])[] = [
+    ["progress", null],
+    ["objective", null],
+    ["towerOpen", null],
+    ["canSignal", null],
+    ["decode", ["TUNE"]],
+    ["searchBoat", null],
+  ]
+
+  const $shapes: globalThis.Parameters<typeof $scalarEvent>[2] = { TUNE: [["frequency", "string"]] }
+  function $prepare(input: $Input, single?: string, onlyFacts = false) {
+    const { context, tag, event, consumer, active, skipped } = $dispatch(
+      input,
+      ["DOCK", "RADIO", "BOATHOUSE", "TOWER", "INSPECT", "TUNE", "EAST", "WEST"],
+      onlyFacts ? [] : $domains,
+      single,
+    )
+    const snapshot =
+      event && tag && (consumer || (onlyFacts && ([] as readonly string[]).includes(tag)))
+        ? $scalarEvent(
+            event,
+            tag,
+            $shapes,
+            consumer ?? null,
+            $domains.find(([n]) => n === consumer)?.[1] ?? [
+              "DOCK",
+              "RADIO",
+              "BOATHOUSE",
+              "TOWER",
+              "INSPECT",
+              "TUNE",
+              "EAST",
+              "WEST",
+            ],
+          )
+        : undefined
+    const frame = { context, event: snapshot as $PublicEvent | undefined }
+    return { frame, tag, active, skipped }
+  }
+  function computeFacts(input: $Input) {
+    $prepare(input, undefined, true)
+    return {}
+  }
+  function evalRule_progressWithTrace(input: $Input) {
+    const { frame } = $prepare(input, "progress")
+    return run_progress(frame)
+  }
+  function evalRule_progress(input: $Input) {
+    return evalRule_progressWithTrace(input).value
+  }
+  function reportRule_progress(input: $Input) {
+    try {
+      const { frame } = $prepare(input, "progress")
+      const trace = run_progress(frame)
+      return {
+        ok: true as const,
+        facts: trace.facts,
+        results: { ["progress"]: trace },
+        skipped: {},
+      }
+    } catch (error) {
+      return $failedReport(error)
+    }
+  }
+  function evalRule_objectiveWithTrace(input: $Input) {
+    const { frame } = $prepare(input, "objective")
+    return run_objective(frame)
+  }
+  function evalRule_objective(input: $Input) {
+    return evalRule_objectiveWithTrace(input).value
+  }
+  function reportRule_objective(input: $Input) {
+    try {
+      const { frame } = $prepare(input, "objective")
+      const trace = run_objective(frame)
+      return {
+        ok: true as const,
+        facts: trace.facts,
+        results: { ["objective"]: trace },
+        skipped: {},
+      }
+    } catch (error) {
+      return $failedReport(error)
+    }
+  }
+  function evalRule_towerOpenWithTrace(input: $Input) {
+    const { frame } = $prepare(input, "towerOpen")
+    return run_towerOpen(frame)
+  }
+  function evalRule_towerOpen(input: $Input) {
+    return evalRule_towerOpenWithTrace(input).value
+  }
+  function reportRule_towerOpen(input: $Input) {
+    try {
+      const { frame } = $prepare(input, "towerOpen")
+      const trace = run_towerOpen(frame)
+      return {
+        ok: true as const,
+        facts: trace.facts,
+        results: { ["towerOpen"]: trace },
+        skipped: {},
+      }
+    } catch (error) {
+      return $failedReport(error)
+    }
+  }
+  function evalRule_canSignalWithTrace(input: $Input) {
+    const { frame } = $prepare(input, "canSignal")
+    return run_canSignal(frame)
+  }
+  function evalRule_canSignal(input: $Input) {
+    return evalRule_canSignalWithTrace(input).value
+  }
+  function reportRule_canSignal(input: $Input) {
+    try {
+      const { frame } = $prepare(input, "canSignal")
+      const trace = run_canSignal(frame)
+      return {
+        ok: true as const,
+        facts: trace.facts,
+        results: { ["canSignal"]: trace },
+        skipped: {},
+      }
+    } catch (error) {
+      return $failedReport(error)
+    }
+  }
+  function evalRule_decodeWithTrace(input: {
+    context: $FogHarborContext
+    event: globalThis.Extract<$PublicEvent, { type: "TUNE" }>
+  }) {
+    const { frame } = $prepare(input, "decode")
+    return run_decode(frame)
+  }
+  function evalRule_decode(input: {
+    context: $FogHarborContext
+    event: globalThis.Extract<$PublicEvent, { type: "TUNE" }>
+  }) {
+    return evalRule_decodeWithTrace(input).value
+  }
+  function reportRule_decode(input: $Input) {
+    try {
+      const { frame } = $prepare(input, "decode")
+      const trace = run_decode(frame)
+      return { ok: true as const, facts: trace.facts, results: { ["decode"]: trace }, skipped: {} }
+    } catch (error) {
+      return $failedReport(error)
+    }
+  }
+  function evalRule_searchBoatWithTrace(input: $Input) {
+    const { frame } = $prepare(input, "searchBoat")
+    return run_searchBoat(frame)
+  }
+  function evalRule_searchBoat(input: $Input) {
     return evalRule_searchBoatWithTrace(input).value
   }
+  function reportRule_searchBoat(input: $Input) {
+    try {
+      const { frame } = $prepare(input, "searchBoat")
+      const trace = run_searchBoat(frame)
+      return {
+        ok: true as const,
+        facts: trace.facts,
+        results: { ["searchBoat"]: trace },
+        skipped: {},
+      }
+    } catch (error) {
+      return $failedReport(error)
+    }
+  }
+  function evaluateAll(input: $Input) {
+    try {
+      const { frame, active: $active, skipped } = $prepare(input)
+
+      const facts = {}
+      const results = {
+        ["progress"]: run_progress(frame),
+        ["objective"]: run_objective(frame),
+        ["towerOpen"]: run_towerOpen(frame),
+        ["canSignal"]: run_canSignal(frame),
+        ...($active.includes("decode") ? { ["decode"]: run_decode(frame) } : {}),
+        ["searchBoat"]: run_searchBoat(frame),
+      }
+      return { ok: true as const, results, skipped, facts }
+    } catch (error) {
+      return $failedReport(error)
+    }
+  }
   return {
-    computeFacts,
-    evalRule_progress,
-    evalRule_progressWithTrace,
-    evalRule_objective,
-    evalRule_objectiveWithTrace,
-    evalRule_towerOpen,
-    evalRule_towerOpenWithTrace,
-    evalRule_canSignal,
-    evalRule_canSignalWithTrace,
-    evalRule_decode,
-    evalRule_decodeWithTrace,
-    evalRule_searchBoat,
-    evalRule_searchBoatWithTrace,
+    run_progress,
+    run_objective,
+    run_towerOpen,
+    run_canSignal,
+    run_decode,
+    run_searchBoat,
+    public: {
+      RuleInputError: $RuleInputError,
+      computeFacts,
+      evaluateAll,
+      evalRule_progress,
+      evalRule_progressWithTrace,
+      reportRule_progress,
+      evalRule_objective,
+      evalRule_objectiveWithTrace,
+      reportRule_objective,
+      evalRule_towerOpen,
+      evalRule_towerOpenWithTrace,
+      reportRule_towerOpen,
+      evalRule_canSignal,
+      evalRule_canSignalWithTrace,
+      reportRule_canSignal,
+      evalRule_decode,
+      evalRule_decodeWithTrace,
+      reportRule_decode,
+      evalRule_searchBoat,
+      evalRule_searchBoatWithTrace,
+      reportRule_searchBoat,
+    },
   }
 })()
-export const rulesFogHarbor: {
-  [K in keyof typeof $rulesFogHarbor]: (
-    input: $FogHarborRuleInput,
-  ) => globalThis.ReturnType<(typeof $rulesFogHarbor)[K]>
-} = $rulesFogHarbor
+export const rulesFogHarbor = /*#__PURE__*/ (() => $rulesFogHarbor.public)()
 
 type $FogHarborImplementations = {}
 
@@ -755,10 +1062,8 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
             enqueue: $Enqueue,
           ) => {
             {
-              const { value: $decision, facts } = rulesFogHarbor.evalRule_towerOpenWithTrace({
-                context,
-                event,
-              })
+              const { value: $decision, facts } =
+                $rulesFogHarbor.public.evalRule_towerOpenWithTrace({ context })
               if ($decision === true) {
                 return {
                   target: "#FogHarbor.Tower",
@@ -843,10 +1148,8 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
             enqueue: $Enqueue,
           ) => {
             {
-              const { value: $decision, facts } = rulesFogHarbor.evalRule_towerOpenWithTrace({
-                context,
-                event,
-              })
+              const { value: $decision, facts } =
+                $rulesFogHarbor.public.evalRule_towerOpenWithTrace({ context })
               if ($decision === true) {
                 return {
                   target: "#FogHarbor.Tower",
@@ -882,21 +1185,9 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
           context: $FogHarborContext
           event: { type: string }
         }) => {
-          const $type = $raw.type
-          const event =
-            $type === "DOCK" ||
-            $type === "RADIO" ||
-            $type === "BOATHOUSE" ||
-            $type === "TOWER" ||
-            $type === "INSPECT" ||
-            $type === "TUNE" ||
-            $type === "EAST" ||
-            $type === "WEST"
-              ? $raw
-              : { type: $event($raw).type }
-          const { value: $decision, facts } = $rulesFogHarbor.evalRule_searchBoatWithTrace({
+          const event: { type: string; frequency?: string } = $event($raw)
+          const { value: $decision, facts } = $rulesFogHarbor.public.evalRule_searchBoatWithTrace({
             context,
-            event,
           })
           if ($new$Discovery.isRegister($decision) && globalThis.Object.hasOwn($decision, "note")) {
             const $binding$note = $decision.note
@@ -985,10 +1276,8 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
             enqueue: $Enqueue,
           ) => {
             {
-              const { value: $decision, facts } = rulesFogHarbor.evalRule_towerOpenWithTrace({
-                context,
-                event,
-              })
+              const { value: $decision, facts } =
+                $rulesFogHarbor.public.evalRule_towerOpenWithTrace({ context })
               if ($decision === true) {
                 return {
                   target: "#FogHarbor.Tower",
@@ -1025,9 +1314,9 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
             enqueue: $Enqueue,
           ) => {
             {
-              const { value: $decision, facts } = rulesFogHarbor.evalRule_decodeWithTrace({
+              const { value: $decision, facts } = $rulesFogHarbor.run_decode({
                 context,
-                event,
+                event: event,
               })
               {
                 const $read = /*#__PURE__*/ $patternReads()
@@ -1162,10 +1451,8 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
             enqueue: $Enqueue,
           ) => {
             {
-              const { value: $decision, facts } = rulesFogHarbor.evalRule_canSignalWithTrace({
-                context,
-                event,
-              })
+              const { value: $decision, facts } =
+                $rulesFogHarbor.public.evalRule_canSignalWithTrace({ context })
               if ($decision === true) {
                 return { target: "#FogHarbor.Grounded" }
               }
@@ -1184,10 +1471,8 @@ function $configFogHarbor(impl: $FogHarborImplementations) {
             enqueue: $Enqueue,
           ) => {
             {
-              const { value: $decision, facts } = rulesFogHarbor.evalRule_canSignalWithTrace({
-                context,
-                event,
-              })
+              const { value: $decision, facts } =
+                $rulesFogHarbor.public.evalRule_canSignalWithTrace({ context })
               if ($decision === true) {
                 return { target: "#FogHarbor.Guide" }
               }

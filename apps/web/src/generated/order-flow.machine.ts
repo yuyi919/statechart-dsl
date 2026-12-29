@@ -51,20 +51,128 @@ type $Arm<T> = {
   result: T
 }
 
-type $OrderFlowContext = { orderId: string; retryCount: number }
-type $OrderFlowRuleInput = {
-  context: $OrderFlowContext
-  event: ({ type: "SUBMIT" } & { amount: number }) | { type: "APPROVE" } | { type: "CANCEL" }
+// Shared verbatim with standalone ./rules output. No imports or target-specific tags.
+type $SkippedRule = {
+  status: "skipped"
+  reason: "missing-event" | "domain-mismatch"
+  expected: readonly string[]
+  actual: string | null
 }
-export const rulesOrderFlow = /*#__PURE__*/ (() => {
-  function computeFacts({ context, event }: $OrderFlowRuleInput) {
-    return {}
+
+class $RuleInputError extends globalThis.TypeError {
+  readonly code = "rule-input" as const
+  readonly rule: string | null
+  readonly expected: readonly string[]
+  readonly actual: string | null
+  readonly path: string
+  constructor(
+    rule: string | null,
+    expected: readonly string[],
+    actual: string | null,
+    path: string,
+    reason: string,
+  ) {
+    super((rule ? "Ruleset '" + rule + "': " : "") + reason + " at " + path)
+    this.name = "RuleInputError"
+    this.rule = rule
+    this.expected = [...expected]
+    this.actual = actual
+    this.path = path
   }
-  function evalRule_mayRetryWithTrace({
-    context,
-    event,
-  }: $OrderFlowRuleInput): $Trace<boolean, boolean, globalThis.ReturnType<typeof computeFacts>> {
-    const facts = computeFacts({ context, event })
+}
+
+function $failedReport(error: unknown) {
+  return {
+    ok: false as const,
+    results: {},
+    skipped: {},
+    facts: {},
+    error: error instanceof globalThis.Error ? error.message : globalThis.String(error),
+    ...(error instanceof $RuleInputError && { inputError: error }),
+  }
+}
+
+function $dispatch<I extends { context: object; event?: object }>(
+  input: I,
+  events: readonly string[],
+  domains: readonly (readonly [string, readonly string[] | null])[],
+  single?: string,
+) {
+  const selected = single === undefined ? domains : domains.filter(([name]) => name === single)
+  if (single !== undefined && !selected.length)
+    throw new $RuleInputError(single, [], null, "ruleset", "Unknown ruleset '" + single + "'")
+  const expected = single === undefined ? events : (selected[0]?.[1] ?? events)
+  const context = input?.context
+  if (!context || typeof context !== "object" || globalThis.Array.isArray(context))
+    throw new $RuleInputError(
+      single ?? null,
+      expected,
+      null,
+      "context",
+      "Expected a context record",
+    )
+  const provided = globalThis.Object.hasOwn(input, "event")
+  const event = provided ? input.event : undefined
+  const value: unknown =
+    event && !globalThis.Array.isArray(event) && globalThis.Object.hasOwn(event, "type")
+      ? globalThis.Reflect.get(event, "type")
+      : undefined
+  const tag = typeof value === "string" ? value : null
+  if (provided && (!tag || !events.includes(tag)))
+    throw new $RuleInputError(
+      single ?? null,
+      expected,
+      tag,
+      "event.type",
+      "Expected a public event, got " + (tag ?? "no valid tag"),
+    )
+  const skipped: globalThis.Record<string, $SkippedRule> = {}
+  const active: string[] = []
+  let consumer: string | undefined
+  for (const [name, domain] of selected) {
+    if (!domain || (tag && domain.includes(tag))) {
+      active.push(name)
+      if (domain) consumer ??= name
+    } else if (single !== undefined) {
+      throw new $RuleInputError(
+        name,
+        domain,
+        tag,
+        tag ? "event.type" : "event",
+        "Expected " + domain.join(" | ") + ", got " + (tag ?? "no event"),
+      )
+    } else {
+      globalThis.Object.defineProperty(skipped, name, {
+        enumerable: true,
+        value: {
+          status: "skipped",
+          reason: tag ? "domain-mismatch" : "missing-event",
+          expected: [...domain],
+          actual: tag,
+        },
+      })
+    }
+  }
+  return { context: context as I["context"], event, tag, active, skipped, consumer }
+}
+
+export { $RuleInputError as RuleInputError }
+
+type $OrderFlowContext = { orderId: string; retryCount: number }
+const $rulesOrderFlow = /*#__PURE__*/ (() => {
+  type $PublicEvent =
+    | ({ type: "SUBMIT" } & { amount: number })
+    | { type: "APPROVE" }
+    | { type: "CANCEL" }
+  type $Event = $PublicEvent | undefined
+  type $Frame<E extends $Event> = { context: $OrderFlowContext; event: E }
+
+  function run_mayRetry(
+    input: $Frame<$Event>,
+  ): $Trace<boolean, boolean, globalThis.Record<never, never>> {
+    const { context } = input
+
+    const facts = {}
     const $base = { ruleset: "mayRetry", strategy: "first", facts } as const
 
     if (
@@ -93,11 +201,70 @@ export const rulesOrderFlow = /*#__PURE__*/ (() => {
       }
     }
   }
-  function evalRule_mayRetry(input: $OrderFlowRuleInput): boolean {
+
+  type $Input = { context: $OrderFlowContext; event?: $PublicEvent }
+  const $domains: readonly (readonly [string, readonly string[] | null])[] = [["mayRetry", null]]
+
+  function $prepare(input: $Input, single?: string, onlyFacts = false) {
+    const { context, tag, event, consumer, active, skipped } = $dispatch(
+      input,
+      ["SUBMIT", "APPROVE", "CANCEL"],
+      onlyFacts ? [] : $domains,
+      single,
+    )
+
+    const frame = { context, event: undefined }
+    return { frame, tag, active, skipped }
+  }
+  function computeFacts(input: $Input) {
+    $prepare(input, undefined, true)
+    return {}
+  }
+  function evalRule_mayRetryWithTrace(input: $Input) {
+    const { frame } = $prepare(input, "mayRetry")
+    return run_mayRetry(frame)
+  }
+  function evalRule_mayRetry(input: $Input) {
     return evalRule_mayRetryWithTrace(input).value
   }
-  return { computeFacts, evalRule_mayRetry, evalRule_mayRetryWithTrace }
+  function reportRule_mayRetry(input: $Input) {
+    try {
+      const { frame } = $prepare(input, "mayRetry")
+      const trace = run_mayRetry(frame)
+      return {
+        ok: true as const,
+        facts: trace.facts,
+        results: { ["mayRetry"]: trace },
+        skipped: {},
+      }
+    } catch (error) {
+      return $failedReport(error)
+    }
+  }
+  function evaluateAll(input: $Input) {
+    try {
+      const { frame, active: $active, skipped } = $prepare(input)
+
+      const facts = {}
+      const results = { ["mayRetry"]: run_mayRetry(frame) }
+      return { ok: true as const, results, skipped, facts }
+    } catch (error) {
+      return $failedReport(error)
+    }
+  }
+  return {
+    run_mayRetry,
+    public: {
+      RuleInputError: $RuleInputError,
+      computeFacts,
+      evaluateAll,
+      evalRule_mayRetry,
+      evalRule_mayRetryWithTrace,
+      reportRule_mayRetry,
+    },
+  }
 })()
+export const rulesOrderFlow = /*#__PURE__*/ (() => $rulesOrderFlow.public)()
 
 type $OrderFlowImplementations<$R0, $R1, $R2> = {
   actions: {
@@ -143,13 +310,6 @@ function $configOrderFlow<$R0, $R1, $R2>(impl: $OrderFlowImplementations<$R0, $R
     if (typeof value !== "boolean")
       throw new globalThis.TypeError("Expected boolean from " + source)
     return value
-  }
-  function $lifecycleGuard<$E extends { type: string }>(
-    run: (input: { context: $OrderFlowContext; event: $E }) => boolean,
-    context: $OrderFlowContext,
-    type: string,
-  ): boolean {
-    return run({ context, event: { type } as $E })
   }
   return {
     id: "OrderFlow",
@@ -233,7 +393,7 @@ function $configOrderFlow<$R0, $R1, $R2>(impl: $OrderFlowImplementations<$R0, $R
             ) => {
               if (
                 $boolean(
-                  $lifecycleGuard(rulesOrderFlow.evalRule_mayRetry, context, event.type),
+                  $rulesOrderFlow.run_mayRetry({ context, event: undefined }).value,
                   "ruleset 'mayRetry'",
                 )
               ) {

@@ -11,11 +11,13 @@ import {
   isRulesetDecl,
   isRulesetGuard,
   type ChoiceState,
+  type EventDecl,
   type EventDomain,
   type Machine,
   type MatchTransitionBody,
   type RulesetGuard,
 } from "./generated/ast.js"
+import { tokens } from "./symbol-links.js"
 import { resolvePatternBinding } from "./module-symbols.js"
 
 export function domainNames(domain?: EventDomain) {
@@ -26,6 +28,14 @@ export function domainNames(domain?: EventDomain) {
 // empty subset of every event domain.
 export function covers(provider?: readonly string[], consumer?: readonly string[]) {
   return !provider || (!!consumer?.length && consumer.every((name) => provider.includes(name)))
+}
+
+export function eventContract(node: AstNode) {
+  return AstUtils.getContainerOfType(node, (n) => isFactsSection(n) || isRulesetDecl(n))
+}
+export function businessTags(triggers?: ReadonlySet<EventDecl | "lifecycle">) {
+  if (!triggers?.size || triggers.has("lifecycle")) return
+  return [...triggers].flatMap((t) => (t === "lifecycle" ? [] : [t.name]))
 }
 
 type Selector = ChoiceState | MatchTransitionBody | RulesetGuard
@@ -43,9 +53,7 @@ export function checkEventDomains(
   )
   function incoming(node: Selector) {
     if (isChoiceState(node)) {
-      const triggers = facts.triggers.get(node)
-      if (!triggers || triggers.has("lifecycle")) return
-      return [...triggers].map((t) => (t === "lifecycle" ? "" : t.name))
+      return businessTags(facts.triggers.get(node))
     }
     const edge = AstUtils.getContainerOfType(node, isEventTransition)
     return edge && eventReferences(edge).map((ref) => ref.$refText)
@@ -130,12 +138,15 @@ export function checkEventDomains(
           key &&
           key !== "type" &&
           owner.domain.events.every((ref) => ref.ref && !ref.ref.params.some((p) => p.name === key))
-        )
+        ) {
+          facts.invalidReads.add(node)
+          const range = tokens(node, "path")[1]?.range
           accept("error", `Unknown event field 'event.${key}' in domain ${domain?.join(" | ")}.`, {
             node,
-            property: "path",
+            ...(range && { range }),
             code: "event-domain-field",
           })
+        }
       }
       if (root === "facts" && key) {
         const required = declared.get(key)

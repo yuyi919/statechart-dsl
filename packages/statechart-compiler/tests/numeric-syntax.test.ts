@@ -144,7 +144,7 @@ test("only numeric values enter arithmetic or a value group", async () => {
     ).toContain("numeric-operand")
   }
   for (const type of ["number | null", "unknown", "string", "number | boolean", "any"]) {
-    const source = `machine M { events { GO(n: ${type}) } ruleset r -> number { _ => event.n + 2 } }`
+    const source = `machine M { events { GO(n: ${type}) } ruleset r(event: GO) -> number { _ => event.n + 2 } }`
     expect(
       (await diagnostics(source)).map((d) => d.code),
       type,
@@ -260,8 +260,8 @@ test("the arithmetic validator reaches plain host slots without special machine 
 test("arithmetic preserves fact ordering, cycles and required reads from event variants", async () => {
   const model = `machine M {
     events { GO(n: number) RESET }
-    facts { a = -(facts.b + 3) b = event.n }
-    ruleset r -> number { _ => 1 + (event.n / 2) }
+    facts(event: GO | RESET) { a = -(facts.b + 3) b = event.n }
+    ruleset r(event: GO | RESET) -> number { _ => 1 + (event.n / 2) }
   }`
   const bad = await diagnostics(model)
   expect(bad.filter((d) => d.code === "missing-event-field").map((d) => d.text)).toContain(
@@ -281,7 +281,7 @@ test("a grouped pattern binding named facts shadows immutable constants", async 
   const model = `machine M {
     events { GO(reply: Option<{z: number}>) }
     facts { z = 0 }
-    ruleset r -> number { (event.reply is Option.Some(facts)) => 2 / facts.z _ => 0 }
+    ruleset r(event: GO) -> number { (event.reply is Option.Some(facts)) => 2 / facts.z _ => 0 }
   }`
   expect(await diagnostics(model)).toEqual([])
 })
@@ -292,8 +292,8 @@ test("guard diagnostics follow only definite numeric reads through conditions an
       context { flag: boolean = false limit: number = 0 }
       events { GO(n: number) EMPTY }
       ${prelude}
-      ruleset ok -> boolean { ${condition} => true _ => false }
-      initial A state A { on EMPTY [ruleset ok] -> B } final B
+      ruleset ok(event: GO | EMPTY) -> boolean { ${condition} => true _ => false }
+      initial A state A { on EMPTY [ruleset ok(event)] -> B } final B
     }`
     const issues = await diagnostics(model)
     expect(
@@ -312,9 +312,14 @@ test("guard diagnostics follow only definite numeric reads through conditions an
     "true and event.n - 2 < 0",
   ])
     expect(await reads(condition), condition).toEqual(["ok"])
-  expect(await reads("facts.hit", "facts { hit = event.n + 1 > 0 }")).toEqual(["ok"])
+  expect(await reads("facts.hit", "facts(event: GO | EMPTY) { hit = event.n + 1 > 0 }")).toEqual([
+    "ok",
+  ])
   expect(
-    await reads("facts.hit", 'facts { hit = event.type == "GO" and event.n + 1 > 0 }'),
+    await reads(
+      "facts.hit",
+      'facts(event: GO | EMPTY) { hit = event.type == "GO" and event.n + 1 > 0 }',
+    ),
   ).toEqual([])
   for (const condition of [
     "(event.n > 0)",
@@ -332,7 +337,7 @@ test("portable rule paths cannot bypass protected keys inside arithmetic", async
   for (const key of ["prototype", "constructor", "__proto__"]) {
     const model = `machine M {
       events { GO(rec: { ${key}: number }) }
-      ruleset r -> number { _ => event.rec.${key} + 1 }
+      ruleset r(event: GO) -> number { _ => event.rec.${key} + 1 }
     }`
     expect(await diagnostics(model)).toContainEqual(
       expect.objectContaining({

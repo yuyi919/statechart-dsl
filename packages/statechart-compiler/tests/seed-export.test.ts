@@ -6,7 +6,7 @@ async function trace(rule: string) {
     `data Inner { Some(n:number) } data Outer { Wrap(inner:Inner) } machine M { ruleset score ${rule} }`,
   )
   assert(loaded.ok, JSON.stringify(loaded.diagnostics))
-  return loaded.bundle.evaluateRuleset("score", { context: {}, event: {} })
+  return loaded.bundle.evaluateRuleset("score", { context: {} })
 }
 test.each(["sum", "max"])(
   "TASK-6.3 %s emits one result without fallback contributions",
@@ -81,7 +81,7 @@ test("derived facts cannot silently drop a nested payment error", async () => {
     }`)
   assert(live.ok, JSON.stringify(live.diagnostics))
   const evaluate = (payment: unknown) =>
-    live.bundle.evaluateRuleset("score", { context: { payment }, event: {} })
+    live.bundle.evaluateRuleset("score", { context: { payment } })
   const error = { _tag: "PaymentDeclined", reason: "limit" }
   const trace = evaluate({ _adt: "Result", _tag: "Err", error })
   expect(() => toReasonerFacts(trace)).toThrow(TypeError)
@@ -116,7 +116,7 @@ test("flat results export tag and scalar payloads, nested results preserve the r
       }
     }`)
   assert(live.ok, JSON.stringify(live.diagnostics))
-  const evaluate = (name: string) => live.bundle.evaluateRuleset(name, { context: {}, event: {} })
+  const evaluate = (name: string) => live.bundle.evaluateRuleset(name, { context: {} })
   for (const [name, ...args] of [
     ["none", "None"],
     ["some", "Some", 0],

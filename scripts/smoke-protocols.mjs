@@ -12,7 +12,7 @@ export const ambiguous = `error Timeout
 error Denied(reason: string)
 machine Check {
   events { REPLY(reply: Result<string, Timeout | Denied>) }
-  ruleset expired -> boolean {
+  ruleset expired(event: REPLY) -> boolean {
     event.reply is Result.Err(Timeout) => true
     _ => false
   }
@@ -209,7 +209,14 @@ export async function checkLsp(cwd, bin, consumer, order, legacyOrder) {
           send(
             message("textDocument/didChange", {
               textDocument: { uri, version: 2 },
-              contentChanges: [{ text: order.replace("lookup ->", "lookup strategy sum ->") }],
+              contentChanges: [
+                {
+                  text: order.replace(
+                    "lookup(event: CHECK) ->",
+                    "lookup(event: CHECK) strategy sum ->",
+                  ),
+                },
+              ],
             }),
           )
         } else if (step === 5) {

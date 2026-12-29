@@ -11,6 +11,7 @@ import {
   isRuleBinaryExpr,
   isRuleCompareOrMatch,
   isRuleUnaryNot,
+  type EventDomain,
   type RuleExpr,
 } from "./generated/ast.js"
 import { checkMissingEventFields } from "./missing-event-field.js"
@@ -130,7 +131,7 @@ export function createRuleChecks(values: ValueChecks) {
   function checkRules(analysis: MachineAnalysis) {
     checkPredicates(values, condition)
     const rules: Scope = new Map(runtime)
-    function selectDomain(domain?: import("./generated/ast.js").EventDomain) {
+    function selectDomain(domain?: EventDomain) {
       const visible = facts.scope(domain)
       rules.set("event", visible.event)
       rules.set("facts", visible.facts)

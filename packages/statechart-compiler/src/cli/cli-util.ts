@@ -109,7 +109,7 @@ export function readJsonInput(
         error: "'context' and 'event' fields in input JSON must be plain objects.",
       }
     }
-    return { ok: true, input: { context, event } }
+    return { ok: true, input: { context, ...(rec.event !== undefined && { event }) } }
   } catch (err) {
     return {
       ok: false,

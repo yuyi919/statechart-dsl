@@ -372,6 +372,86 @@
                   ]
                 },
                 {
+                  "begin": "\\bfacts(?=\\s*\\()",
+                  "beginCaptures": {
+                    "0": {
+                      "name": "keyword.control.statechart"
+                    }
+                  },
+                  "end": "\\}|(?=\\bmachine\\b)",
+                  "patterns": [
+                    {
+                      "include": "#comments"
+                    },
+                    {
+                      "begin": "\\(\\s*(event)\\s*:",
+                      "beginCaptures": {
+                        "1": {
+                          "name": "keyword.control.statechart"
+                        }
+                      },
+                      "end": "\\)|(?=[{}])",
+                      "patterns": [
+                        {
+                          "include": "#comments"
+                        },
+                        {
+                          "name": "variable.other.event.statechart",
+                          "match": "[A-Za-z_][A-Za-z_0-9]*"
+                        }
+                      ]
+                    },
+                    {
+                      "begin": "\\{",
+                      "end": "(?=\\})|(?=\\b(?:machine|data|newtype|type)\\b)",
+                      "patterns": [
+                        {
+                          "name": "variable.other.constant.ts.statechart",
+                          "match": "\\b[A-Za-z_][A-Za-z_0-9]*(?=\\s*=(?![=>]))"
+                        },
+                        {
+                          "include": "#nested"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
+                  "begin": "\\b(ruleset)\\s+([A-Za-z_][A-Za-z_0-9]*)(?=\\s*\\(\\s*event\\s*:)",
+                  "beginCaptures": {
+                    "1": {
+                      "name": "keyword.control.statechart"
+                    },
+                    "2": {
+                      "name": "entity.name.function.statechart"
+                    }
+                  },
+                  "end": "(?<=\\))|(?=[{}])",
+                  "patterns": [
+                    {
+                      "include": "#comments"
+                    },
+                    {
+                      "begin": "\\(\\s*(event)\\s*:",
+                      "beginCaptures": {
+                        "1": {
+                          "name": "keyword.control.statechart"
+                        }
+                      },
+                      "end": "\\)|(?=[{}])",
+                      "patterns": [
+                        {
+                          "include": "#comments"
+                        },
+                        {
+                          "name": "variable.other.event.statechart",
+                          "match": "[A-Za-z_][A-Za-z_0-9]*"
+                        }
+                      ]
+                    }
+                  ]
+                },
+                {
                   "begin": "\\b(?:facts)\\b(?=\\s*(?:\\{|/|$))",
                   "beginCaptures": {
                     "0": {

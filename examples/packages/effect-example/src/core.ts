@@ -60,6 +60,117 @@ type $Arm<T> = {
   result: T
 }
 
+// Shared verbatim with standalone ./rules output. No imports or target-specific tags.
+type $SkippedRule = {
+  status: "skipped"
+  reason: "missing-event" | "domain-mismatch"
+  expected: readonly string[]
+  actual: string | null
+}
+
+class $RuleInputError extends globalThis.TypeError {
+  readonly code = "rule-input" as const
+  readonly rule: string | null
+  readonly expected: readonly string[]
+  readonly actual: string | null
+  readonly path: string
+  constructor(
+    rule: string | null,
+    expected: readonly string[],
+    actual: string | null,
+    path: string,
+    reason: string,
+  ) {
+    super((rule ? "Ruleset '" + rule + "': " : "") + reason + " at " + path)
+    this.name = "RuleInputError"
+    this.rule = rule
+    this.expected = [...expected]
+    this.actual = actual
+    this.path = path
+  }
+}
+
+function $failedReport(error: unknown) {
+  return {
+    ok: false as const,
+    results: {},
+    skipped: {},
+    facts: {},
+    error: error instanceof globalThis.Error ? error.message : globalThis.String(error),
+    ...(error instanceof $RuleInputError && { inputError: error }),
+  }
+}
+
+function $dispatch<I extends { context: object; event?: object }>(
+  input: I,
+  events: readonly string[],
+  domains: readonly (readonly [string, readonly string[] | null])[],
+  single?: string,
+) {
+  const selected = single === undefined ? domains : domains.filter(([name]) => name === single)
+  if (single !== undefined && !selected.length)
+  throw new $RuleInputError(single, [], null, "ruleset", "Unknown ruleset '" + single + "'")
+  const expected = single === undefined ? events : (selected[0]?.[1] ?? events)
+  const context = input?.context
+  if (!context || typeof context !== "object" || globalThis.Array.isArray(context))
+  throw new $RuleInputError(
+    single ?? null,
+    expected,
+    null,
+    "context",
+    "Expected a context record",
+  )
+  const provided = globalThis.Object.hasOwn(input, "event")
+  const event = provided ? input.event : undefined
+  const value: unknown =
+  event && !globalThis.Array.isArray(event) && globalThis.Object.hasOwn(event, "type")
+    ? globalThis.Reflect.get(event, "type")
+  : undefined
+  const tag = typeof value === "string" ? value : null
+  if (provided && (!tag || !events.includes(tag)))
+  throw new $RuleInputError(
+    single ?? null,
+    expected,
+    tag,
+    "event.type",
+    "Expected a public event, got " + (tag ?? "no valid tag"),
+  )
+  const skipped: globalThis.Record<string, $SkippedRule> = {}
+  const active: string[] = []
+  let consumer: string | undefined
+  for (const [name, domain] of selected) {
+    if (!domain || (tag && domain.includes(tag))) {
+      active.push(name)
+      if (domain) consumer ??= name
+    } else if (single !== undefined) {
+      throw new $RuleInputError(
+        name,
+        domain,
+        tag,
+        tag ? "event.type" : "event",
+        "Expected " + domain.join(" | ") + ", got " + (tag ?? "no event"),
+      )
+    } else {
+      globalThis.Object.defineProperty(
+        skipped,
+        name,
+        {
+          enumerable: true,
+          value: {
+            status: "skipped",
+            reason: tag ? "domain-mismatch" : "missing-event",
+            expected: [...domain],
+            actual: tag,
+          },
+        }
+      )
+    }
+  }
+  return { context: context as I["context"], event, tag, active, skipped, consumer }
+}
+
+export { $RuleInputError as RuleInputError }
+
 export type Result<T, E> = { readonly _adt: "Result"; readonly _tag: "Ok"; readonly value: T } |
   { readonly _adt: "Result"; readonly _tag: "Err"; readonly error: E }
 export const Result = /*#__PURE__*/ globalThis.Object.freeze(
@@ -127,21 +238,15 @@ export const Timeout = /*#__PURE__*/ globalThis.Object.assign(
 const $new$Timeout = Timeout
 type $PaymentFlowContext = { receipt: string }
 type $CheckoutContext = { result: string }
-type $CheckoutRuleInput = {
-  context: $CheckoutContext,
-  event: { type: "PAY" } | { type: "SWITCH" } | { type: "CANCEL" }
-}
-export const rulesCheckout = /*#__PURE__*/ (
+const $rulesCheckout = /*#__PURE__*/ (
   () => {
-    function computeFacts({context,event}: $CheckoutRuleInput) {
-      return {}
-    }
-    function evalRule_pendingWithTrace({context,event}: $CheckoutRuleInput): $Trace<
-      boolean,
-      boolean,
-      globalThis.ReturnType<typeof computeFacts>
-    > {
-      const facts = computeFacts({context,event})
+    type $PublicEvent = { type: "PAY" } | { type: "SWITCH" } |
+      { type: "CANCEL" }
+    type $Event = $PublicEvent | undefined
+    type $Frame<E extends $Event> = {context: $CheckoutContext, event:E}
+    function run_pending(input:$Frame<$Event>): $Trace<boolean, boolean, globalThis.Record<never,never>> {
+      const {context} = input
+      const facts = {}
       const $base = { ruleset: "pending", strategy: "first", facts } as const
       if ((($field(context, "result") as unknown) === "pending")) {
         const $result: boolean = true
@@ -160,25 +265,71 @@ export const rulesCheckout = /*#__PURE__*/ (
         }
       }
     }
-    function evalRule_pending(input: $CheckoutRuleInput): boolean {
-      return evalRule_pendingWithTrace(input).value
+    type $Input = { context: $CheckoutContext, event?: $PublicEvent }
+    const $domains: readonly (readonly [string, readonly string[] | null])[] = [["pending",null]]
+    function $prepare(input:$Input, single?:string, onlyFacts=false) {
+      const {context,tag,event,consumer,active,skipped} = $dispatch(
+        input,
+        ["PAY","SWITCH","CANCEL"],
+        onlyFacts ? [] : $domains,
+        single
+      )
+      const frame = {context,event:undefined}
+      return {frame, tag, active, skipped}
     }
-    return { computeFacts, evalRule_pending, evalRule_pendingWithTrace }
-  }
-)()
-type $LookupContext = { result: Result<Option<string>, Timeout> }
-type $LookupRuleInput = { context: $LookupContext, event: { type: string } }
-export const rulesLookup = /*#__PURE__*/ (
-  () => {
-    function computeFacts({context,event}: $LookupRuleInput) {
+    function computeFacts(input:$Input) {
+      $prepare(input,undefined,true)
       return {}
     }
-    function evalRule_lookupWithTrace({context,event}: $LookupRuleInput): $Trace<
+    function evalRule_pendingWithTrace(input:$Input) {
+      const {frame} = $prepare(input,"pending")
+      return run_pending(frame)
+    }
+    function evalRule_pending(input:$Input) {
+      return evalRule_pendingWithTrace(input).value
+    }
+    function reportRule_pending(input:$Input) {
+      try {
+        const {frame} = $prepare(input,"pending")
+        const trace = run_pending(frame)
+        return {ok:true as const, facts:trace.facts, results:{["pending"]:trace}, skipped:{}}
+      } catch(error) { return $failedReport(error) }
+    }
+    function evaluateAll(input:$Input) {
+      try {
+        const {frame, active:$active, skipped} = $prepare(input)
+        const facts = {}
+        const results = {["pending"]:run_pending(frame)}
+        return { ok:true as const, results, skipped, facts }
+      } catch(error) { return $failedReport(error) }
+    }
+    return {
+      run_pending,
+      public:{
+        RuleInputError:$RuleInputError,
+        computeFacts,
+        evaluateAll,
+        evalRule_pending,
+        evalRule_pendingWithTrace,
+        reportRule_pending
+      }
+    }
+  }
+)()
+export const rulesCheckout = /*#__PURE__*/ (() => $rulesCheckout.public)()
+type $LookupContext = { result: Result<Option<string>, Timeout> }
+const $rulesLookup = /*#__PURE__*/ (
+  () => {
+    type $PublicEvent = never
+    type $Event = undefined
+    type $Frame<E extends $Event> = {context: $LookupContext, event:E}
+    function run_lookup(input:$Frame<$Event>): $Trace<
       Result<Option<string>, Timeout>,
       Result<Option<string>, Timeout>,
-      globalThis.ReturnType<typeof computeFacts>
+      globalThis.Record<never,never>
     > {
-      const facts = computeFacts({context,event})
+      const {context} = input
+      const facts = {}
       const $base = { ruleset: "lookup", strategy: "first", facts } as const
       {
         const $result: Result<Option<string>, Timeout> = $numericResult(
@@ -192,12 +343,58 @@ export const rulesLookup = /*#__PURE__*/ (
         }
       }
     }
-    function evalRule_lookup(input: $LookupRuleInput): Result<Option<string>, Timeout> {
+    type $Input = { context: $LookupContext, event?: $PublicEvent }
+    const $domains: readonly (readonly [string, readonly string[] | null])[] = [["lookup",null]]
+    function $prepare(input:$Input, single?:string, onlyFacts=false) {
+      const {context,tag,event,consumer,active,skipped} = $dispatch(
+        input,
+        [],
+        onlyFacts ? [] : $domains,
+        single
+      )
+      const frame = {context,event:undefined}
+      return {frame, tag, active, skipped}
+    }
+    function computeFacts(input:$Input) {
+      $prepare(input,undefined,true)
+      return {}
+    }
+    function evalRule_lookupWithTrace(input:$Input) {
+      const {frame} = $prepare(input,"lookup")
+      return run_lookup(frame)
+    }
+    function evalRule_lookup(input:$Input) {
       return evalRule_lookupWithTrace(input).value
     }
-    return { computeFacts, evalRule_lookup, evalRule_lookupWithTrace }
+    function reportRule_lookup(input:$Input) {
+      try {
+        const {frame} = $prepare(input,"lookup")
+        const trace = run_lookup(frame)
+        return {ok:true as const, facts:trace.facts, results:{["lookup"]:trace}, skipped:{}}
+      } catch(error) { return $failedReport(error) }
+    }
+    function evaluateAll(input:$Input) {
+      try {
+        const {frame, active:$active, skipped} = $prepare(input)
+        const facts = {}
+        const results = {["lookup"]:run_lookup(frame)}
+        return { ok:true as const, results, skipped, facts }
+      } catch(error) { return $failedReport(error) }
+    }
+    return {
+      run_lookup,
+      public:{
+        RuleInputError:$RuleInputError,
+        computeFacts,
+        evaluateAll,
+        evalRule_lookup,
+        evalRule_lookupWithTrace,
+        reportRule_lookup
+      }
+    }
   }
 )()
+export const rulesLookup = /*#__PURE__*/ (() => $rulesLookup.public)()
 export {
   $field,
   $required,
@@ -209,7 +406,9 @@ export {
   $numericResult,
   type $PaymentFlowContext,
   type $CheckoutContext,
+  $rulesCheckout,
   type $LookupContext,
+  $rulesLookup,
   $is$PaymentDeclined,
   $new$PaymentDeclined,
   $is$Timeout,

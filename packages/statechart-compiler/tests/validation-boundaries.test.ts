@@ -37,9 +37,9 @@ test("unavailable bindings under negation and colliding error names still get th
   const report = await validateStatechartSource(`error Timeout
     machine M {
       events { GO(x: Option<number>) }
-      ruleset r -> number { not (event.x is Option.Some(n)) and n > 0 => n _ => 0 }
-      ruleset s -> number { (event.x is Option.Some(Timeout)) and Timeout > 0 => Timeout _ => 0 }
-      ruleset t -> number { not (event.x is Option.Some(n) and true) => n _ => 0 }
+      ruleset r(event: GO) -> number { not (event.x is Option.Some(n)) and n > 0 => n _ => 0 }
+      ruleset s(event: GO) -> number { (event.x is Option.Some(Timeout)) and Timeout > 0 => Timeout _ => 0 }
+      ruleset t(event: GO) -> number { not (event.x is Option.Some(n) and true) => n _ => 0 }
     }`)
   expect(report.diagnostics.filter((d) => d.code === "pattern-binding-out-of-scope")).toHaveLength(
     5,
@@ -50,7 +50,7 @@ test.each(["and", "or"])("a binding cannot escape across %s", async (op) => {
   const model = (condition: string, result = "n") => `data Tone { Loud(v: number) }
 machine Levels {
   events { GO(t: Tone) }
-  ruleset level -> number { | ${condition} => ${result} | _ => 0 }
+  ruleset level(event: GO) -> number { | ${condition} => ${result} | _ => 0 }
 }`
   const pattern = "event.t is Tone.Loud(n)"
   const source = model(`(${pattern}) ${op} n > 1`)
@@ -75,12 +75,12 @@ machine Levels {
 
 const valid = `type User = { name: string }
 machine Dispatch {
- events { GO(user: User) STOP(amount: number) }
+ events { GO(user: User, amount: number) STOP(amount: number) }
  actors { fetchUser: Promise<string> }
  actions { save(x: string) }
  guards { valid(x: string) }
- facts { active = event.type == "GO" }
- ruleset choose -> number { | facts.active and event.user.name == "A" => event.amount _ => 0 }
+ facts(event: GO | STOP) { active = event.type == "GO" }
+ ruleset choose(event: GO | STOP) -> number { | facts.active and event.user.name == "A" => event.amount _ => 0 }
  initial idle
  state idle {
    on GO [guard valid(event.user.name)] -> idle / save(event)

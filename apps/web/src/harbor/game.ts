@@ -6,7 +6,7 @@ import diagram from "../generated/fog-harbor.mmd?raw"
 import scene from "./scene.html?raw"
 import "./style.css"
 
-type Input = Parameters<typeof rules.evalRule_progress>[0]
+type Input = Required<Parameters<typeof rules.evaluateAll>[0]>
 type HarborEvent = Input["event"]
 const clues = ["dockClue", "boatClue", "message", "chart", "distress"] as const
 const places = [
@@ -34,7 +34,7 @@ export function mountHarbor(host: HTMLElement) {
   function render() {
     const { context, value, status, output } = actor.getSnapshot()
     // These projections only read context. No event is sent while rendering.
-    const input: Input = { context, event: last?.event ?? { type: "INSPECT" } }
+    const input = { context }
     const progress = rules.evalRule_progressWithTrace(input)
     const objective = rules.evalRule_objectiveWithTrace(input)
     const open = rules.evalRule_towerOpen(input)
@@ -83,7 +83,14 @@ export function mountHarbor(host: HTMLElement) {
     text("#progress-trace", JSON.stringify(done ? { progress } : { progress, objective }, null, 2))
     el("#decode-trace").hidden = last?.event.type !== "TUNE"
     if (last?.event.type === "TUNE") {
-      text("#decode-trace pre", JSON.stringify(rules.evalRule_decodeWithTrace(last), null, 2))
+      text(
+        "#decode-trace pre",
+        JSON.stringify(
+          rules.evalRule_decodeWithTrace({ context: last.context, event: last.event }),
+          null,
+          2,
+        ),
+      )
     }
   }
 

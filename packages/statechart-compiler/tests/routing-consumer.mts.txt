@@ -5,7 +5,7 @@ import { Effect } from "effect"
 import { createEffectActor, join, send } from "@xstate/effect"
 import {
   Option, Result, implementCatalog, implementFlag, implementParent, implementPacket, implementQuery,
-  implementStockReservation, rulesStockReservation,
+  implementStockReservation,
 } from "./src/index.js"
 import {
   implementCatalogEffect, implementParentEffect, implementPacketEffect, implementQueryEffect,
@@ -135,14 +135,13 @@ for (const [packet, expected] of [
   })))
 }
 
-// Both package entries share one rules module. Each event evaluates the
-// selector once, even when several arms need its value and facts.
-let calls = 0
-const offer = rulesStockReservation.evalRule_offerWithTrace
-rulesStockReservation.evalRule_offerWithTrace = (input) => {
-  calls++
-  return offer(input)
-}
+// Each ACCEPT reads units once in the fact and once in the selector. Observe
+// the actual actor path, which must not run public payload validation first.
+let reads = 0
+const accept = (units: number) => ({
+  type: "ACCEPT" as const,
+  get units() { reads++; return units },
+})
 const reserved: number[] = []
 const actions = {
   reserve(n: number) { reserved.push(n) },
@@ -151,23 +150,23 @@ const actions = {
 const pure = implementStockReservation({ actions, actors: { stock: async () => Result.Ok(2) } })
 const actor = createActor(pure).start()
 await waitFor(actor, (s) => s.value === "Partial", { timeout: 2000 })
-for (const units of [0, 3, 1]) actor.send({ type: "ACCEPT", units })
+for (const units of [0, 3, 1]) actor.send(accept(units))
 assert.equal(actor.getSnapshot().value, "Reserved")
-assert.equal(calls, 3)
+assert.equal(reads, 6)
 assert.deepEqual(reserved, [1])
 
 const effect = implementStockReservationEffect({ actions, actors: { stock: () => Effect.succeed(Result.Ok(2)) } })
 await Effect.runPromise(Effect.gen(function* () {
   const actor = yield* createEffectActor(effect)
   yield* Effect.promise(() => waitFor(actor, (s) => s.value === "Partial", { timeout: 2000 }))
-  for (const units of [0, 3, 1]) yield* send(actor, { type: "ACCEPT", units })
+  for (const units of [0, 3, 1]) yield* send(actor, accept(units))
   yield* join(actor)
   assert.equal(actor.getSnapshot().value, "Reserved")
 }).pipe(Effect.scoped, Effect.timeout("5 seconds")))
-assert.equal(calls, 6)
+assert.equal(reads, 12)
 assert.deepEqual(reserved, [1, 1])
 const none = implementStockReservation({ actions, actors: { stock: async () => Result.Ok(0) } })
 const empty = createActor(none).start()
 await toPromise(empty)
 assert.equal(empty.getSnapshot().value, "SoldOut")
-assert.equal(calls, 6)
+assert.equal(reads, 12)

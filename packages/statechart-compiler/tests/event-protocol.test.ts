@@ -98,13 +98,13 @@ machine Checkout {
   internalEvents { TICK(count: number) }
   emitted { Paid(id: string, count: number) Seen(count: number | undefined) Failed(reason: unknown) }
   actors { pay: Promise<number> }
-  ruleset decide -> Decision { _ => Decision.Approved(event.n) }
+  ruleset decide(event: GO | TICK) -> Decision { _ => Decision.Approved(event.n) }
   initial A(1)
   state A(start: number) {
     entry raise TICK(input.start), emit Seen(event.count)
     exit emit Paid(ctx.id, input.start)
     after 5s / raise TICK(0)
-    on GO -> match decide {
+    on GO -> match decide(event) {
       Decision.Approved(amount) => A / emit Paid(ctx.id, amount), raise TICK(event.n)
     }
     on TICK / emit Paid(ctx.id, event.count)

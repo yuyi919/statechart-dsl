@@ -14,8 +14,8 @@ function sample(body: string, events = "A(n:number) B(n:number)") {
   guards { positive(n:number) }
   actions { log(n:number) }
   context { last:number=0 }
-  facts { copied = event.n }
-  ruleset valid -> boolean { facts.copied > 0 => true | _ => false }
+  facts(event: A | B) { copied = event.n }
+  ruleset valid(event: A | B) -> boolean { facts.copied > 0 => true | _ => false }
   initial S
   state S { ${body} }
   state T(n:number) { on A -> End }
@@ -28,11 +28,10 @@ async function errors(source: string) {
 
 test("ordered IR expansion keeps each trigger, including a match and an internal command", async () => {
   const source = sample(`on B [guard positive(event.n)] / log(1)
- on A | B [ruleset valid and guard positive(event.n)] -> T(event.n) assign {last=event.n}
- on A | B | INTERNAL -> match valid { true => T(facts.copied) | false => End }`).replace(
-    "initial S",
-    "internalEvents { INTERNAL(n:number) } initial S",
-  )
+ on A | B [ruleset valid(event) and guard positive(event.n)] -> T(event.n) assign {last=event.n}
+ on A | B | INTERNAL -> match valid(event) { true => T(facts.copied) | false => End }`)
+    .replaceAll("(event: A | B)", "(event: A | B | INTERNAL)")
+    .replace("initial S", "internalEvents { INTERNAL(n:number) } initial S")
   const doc = await parseHelper<Model>(createStatechartServices(EmptyFileSystem).Statechart)(
     source,
     { validation: true },
@@ -48,7 +47,8 @@ test("ordered IR expansion keeps each trigger, including a match and an internal
     ["match", "INTERNAL"],
   ])
   const { mermaid } = await compileStatechartSourceToMermaid(source)
-  for (const name of ["A", "B", "internal INTERNAL"]) expect(mermaid).toContain(name + " [valid =>")
+  for (const name of ["A", "B", "internal INTERNAL"])
+    expect(mermaid).toContain(name + " [valid(event) =>")
 })
 test("structure exposes all simple events", async () => {
   const { machines } = await outlineStatechartSource(
@@ -66,7 +66,7 @@ test.each([
   "on A | B / log(event.n)",
   "on A | B -> T(event.n)",
   "on B | A assign { last=event.n }",
-  "on A | B -> match valid { _ => T(facts.copied) }",
+  "on A | B -> match valid(event) { _ => T(facts.copied) }",
 ])("checks every required slot for %s", async (body) => {
   expect(await errors(sample(body))).toEqual([])
   for (const events of ["A(n:number) B", "A(n:number) B(n:string)"]) {
@@ -79,7 +79,7 @@ test.each([
 })
 test("shared guards see per-event missing results, never another branch's proof", async () => {
   const source = sample(
-    "on A | B [guard positive(1) and !ruleset valid] -> End",
+    "on A | B [guard positive(1) and !ruleset valid(event)] -> End",
     "A(n:boolean) B",
   ).replace("facts.copied > 0 => true | _ => false", "_ => facts.copied")
   expect(await errors(source)).toMatchObject([{ code: "missing-guard-event-field" }])

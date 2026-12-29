@@ -150,39 +150,24 @@ function renderEdge(
 }
 
 function guardHelpers(machine: MachineIR) {
-  const { checked, lifecycle } = guardUsage(machine)
+  const { checked } = guardUsage(machine)
   if (!checked) return ""
   const check = `function $boolean(value: unknown, source: string): boolean {
   if (typeof value !== "boolean") throw new globalThis.TypeError("Expected boolean from " + source)
   return value
 }
 `
-  if (!lifecycle) return check
-  // Only validated lifecycle guards receive a type-only event. Keep that
-  // adaptation inside the boolean call so neither public nor match facts
-  // acquire optional payloads and no synthesized facts can escape.
-  const context = "$" + machine.name + "Context"
-  return (
-    check +
-    `function $lifecycleGuard<$E extends { type: string }>(
-  run: (input: { context: ${context}, event: $E }) => boolean,
-  context: ${context}, type: string
-): boolean {
-  return run({ context, event: { type } as $E })
-}
-`
-  )
+  return check
 }
 
 function guardExpression(
   machine: MachineIR,
   guard: GuardIR,
   bindings: Bindings,
-  lifecycle: boolean,
   composed = false,
 ): string {
   // Keep each call and its arguments inside the corresponding lazy operand.
-  const operand = (child: GuardIR) => guardExpression(machine, child, bindings, lifecycle, true)
+  const operand = (child: GuardIR) => guardExpression(machine, child, bindings, true)
   switch (guard.kind) {
     case "literalEq": {
       const field = value(guard.field, guard, machine, bindings, { operand: true })
@@ -191,10 +176,8 @@ function guardExpression(
     case "predicate":
       return value(guard, guard, machine, bindings)
     case "ruleset": {
-      const rule = `${machine.internalEvents ? "$" : ""}rules${machine.name}.evalRule_${guard.name}`
-      const result = lifecycle
-        ? `$lifecycleGuard(${rule}, context, event.type)`
-        : `${rule}({ context, event })`
+      const usesEvent = machine.rulesets.find((r) => r.name === guard.name)?.eventDomain
+      const result = `$rules${machine.name}.run_${guard.name}({context,event: ${usesEvent ? "event" : "undefined"}}).value`
       return `$boolean(${result}, "ruleset '${guard.name}'")`
     }
     case "group":
@@ -214,7 +197,7 @@ function guardExpression(
 function guarded(machine: MachineIR, edge: EdgeIR, bindings: Bindings, body: string) {
   const { guard } = edge
   if (!guard) return body
-  const condition = guardExpression(machine, guard, bindings, !("event" in edge))
+  const condition = guardExpression(machine, guard, bindings)
   return `if (${condition}) {\n${body}\n}`
 }
 

@@ -137,7 +137,7 @@ export class FactTypes {
     const names = domainNames(domain)
     const selected = this.events.filter((e) => names?.includes(e.name))
     const event: ValueType = selected.length ? selected.map(eventRecord) : this.event
-    const facts: ValueType = [{ fields: this.fields.filter((f) => covers(f.domain, names)) }]
+    const facts = this.project(event, names)
     this.ruleEvents.add(event)
     this.ruleFacts.add(facts)
     return { event, facts }
@@ -145,19 +145,24 @@ export class FactTypes {
 
   // Only copies and inferred generic payloads depend on the trigger. Named
   // constructors keep their declared types. Never recheck or reevaluate facts.
-  forTrigger(trigger: Trigger): ValueType {
+  forTrigger(trigger: Trigger, consumers?: string[]): ValueType {
+    // Validate each event with its own payload types, but the outer record
+    // must never expose fields that only exist on some incoming routes.
+    if (trigger !== "lifecycle" && consumers && consumers.length > 1)
+      return this.project([eventRecord(trigger)], consumers)
     const previous = this.projections.get(trigger)
     if (previous) return previous
+    const names = trigger === "lifecycle" ? undefined : [trigger.name]
+    const result = this.project(trigger === "lifecycle" ? [] : [eventRecord(trigger)], names)
+    this.projections.set(trigger, result)
+    return result
+  }
+
+  // A narrower consumer sees the same projection as a transition. Preserve
+  // the union of just those events, even through chains of copied fields.
+  private project(event: ValueType, names?: string[]): ValueType {
     const fields: Fact[] = []
     const result: ValueType = [{ fields }]
-    const event: ValueType = [
-      {
-        fields:
-          trigger === "lifecycle"
-            ? [{ name: "type", type: ["string"] }]
-            : [{ name: "type", type: [JSON.stringify(trigger.name)] }, ...trigger.params],
-      },
-    ]
     const project = (expr: ValueExpr, fallback: ValueType): ValueType => {
       if (!isCallOrPathValue(expr) || this.invalidReads.has(expr)) return fallback
       if (expr.isCall) {
@@ -171,10 +176,12 @@ export class FactTypes {
       return from ? (this.types.project(from, path, "match") ?? ["undefined"]) : fallback
     }
     for (const { name, type, value, domain } of this.fields) {
-      if (domain && (trigger === "lifecycle" || !domain.includes(trigger.name))) continue
-      fields.push({ name, type: value ? project(value, type) : type })
+      if (!covers(domain, names)) continue
+      fields.push({
+        name,
+        type: domain && event.length < domain.length && value ? project(value, type) : type,
+      })
     }
-    this.projections.set(trigger, result)
     return result
   }
 }

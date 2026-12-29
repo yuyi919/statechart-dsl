@@ -73,7 +73,7 @@ function signature(node: Node) {
     case "DelayDecl":
       return "delay " + name
     case "FactDecl":
-      return `facts.${name} = ${node.expr?.$cstNode?.text ?? "…"}`
+      return `facts${node.$container.domain?.$cstNode?.text ?? ""}.${name} = ${node.expr?.$cstNode?.text ?? "…"}`
     case "EventDecl": {
       const parent = node.$container.$type
       const kind =
@@ -99,7 +99,7 @@ function signature(node: Node) {
     case "GuardDecl":
       return "guard " + name + args(node.params)
     case "RulesetDecl":
-      return `ruleset ${name} strategy ${node.strategy ?? "first"} -> ${typeText(node.returnType)}${fails(node.failure)}`
+      return `ruleset ${name}${node.domain?.$cstNode?.text ?? ""} strategy ${node.strategy ?? "first"} -> ${typeText(node.returnType)}${fails(node.failure)}`
     case "FieldDecl":
     case "Param":
     case "RecordField": {

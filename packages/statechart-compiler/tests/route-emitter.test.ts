@@ -31,7 +31,7 @@ test("simple rule tests and empty declarations need no generated scaffolding", a
     machine Probe {
       events { GO ADD(n: number) }
       context { option: Option<string> = Option.None mark: Mark = Mark.Ready }
-      ruleset score strategy count -> number {
+      ruleset score(event: GO | ADD) strategy count -> number {
         | ctx.option is Option.None and ctx.mark is Mark.Ready
         | ctx.option is Option.Some(_) or event.n is number
       }

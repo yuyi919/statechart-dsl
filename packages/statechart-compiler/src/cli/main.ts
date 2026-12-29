@@ -220,9 +220,12 @@ program
   .argument("<file>", "Source .sc file to evaluate")
   .requiredOption(
     "-i, --input <json-or-@file>",
-    "JSON input { context, event } or @path/to/input.json",
+    "JSON input { context, event? } or @path/to/input.json",
   )
-  .option("-r, --ruleset <name>", "Evaluate only the specified ruleset (defaults to all)")
+  .option(
+    "-r, --ruleset <name>",
+    "Require a matching input for one rule (default: report all and skip unmatched domains)",
+  )
   .option("--json", "Emit machine-readable JSON evaluation trace", false)
   .description("Evaluate .sc ruleset(s) deterministically using the zero-eval runtime")
   .action(async (file: string, opts: { input: string; ruleset?: string; json: boolean }) => {
@@ -261,6 +264,9 @@ program
         console.log(
           `  ${name} (${ev.strategy}) => ${JSON.stringify(ev.value)} [${ev.matchedArms.length} hit(s)]`,
         )
+      }
+      for (const [name, skip] of Object.entries(report.skipped)) {
+        console.log(`  ${name} skipped (${skip.reason}, expected ${skip.expected.join(" | ")})`)
       }
     } else {
       console.error(chalk.red(`Eval failed: ${report.error ?? "unknown error"}`))

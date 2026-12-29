@@ -87,7 +87,15 @@ test("event payloads follow the trigger including internal and multiple events",
   ).toEqual(["type"])
   expect(await complete("state A { on GO | UNKNOWN / log(event.^) }")).toEqual(["type"])
   expect(await complete("state A { on GO | / log(event.^) }")).toEqual(["type"])
-  expect(await complete("facts { x = event.^ }")).toEqual(["id", "n", "ok", "type"])
+  expect(await complete("facts { x = event.^ }")).toEqual([])
+  expect(await complete("facts(event: GO) { x = event.^ }")).toEqual(["id", "n", "type"])
+  expect(
+    await complete("ruleset pick(event: GO | NEXT) -> boolean { event.^ => true _ => false }"),
+  ).toEqual(["id", "n", "ok", "type"])
+  expect(await complete("facts(event: GO | ^) { x = true }")).toEqual(["NEXT", "STOP"])
+  expect(
+    await complete("facts(event: GO) { x = true } ruleset pick -> boolean { _ => facts.^ }"),
+  ).toEqual(["high", "ready"])
   expect(await complete("state A { entry log(event.^) }")).toEqual(["type"])
   expect(await complete("state A { after 1s / log(event.^) }")).toEqual(["type"])
   expect(await complete("state A { onDone / log(event.^) }")).toEqual(["type"])

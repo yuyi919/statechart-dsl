@@ -1,1 +1,1 @@
-export { Result, Option, rulesCheckout, rulesLookup, PaymentDeclined, Timeout } from "./core.js"
+export { Result, Option, RuleInputError, rulesCheckout, rulesLookup, PaymentDeclined, Timeout } from "./core.js"

@@ -30,23 +30,23 @@ const VALID_SC = `
     actions {
       logMood(note: string)
     }
-    facts {
+    facts(event: STIMULUS) {
       isHostile = event.kind == "insult"
       isStrong  = event.intensity >= 70
       escalated = facts.isHostile and facts.isStrong
     }
-    ruleset delta strategy sum -> number {
+    ruleset delta(event: STIMULUS) strategy sum -> number {
       | facts.isHostile => 25
       | facts.isStrong  => 15
       | _ => 0
     }
-    ruleset pickMood -> Mood {
+    ruleset pickMood(event: STIMULUS) -> Mood {
       | facts.escalated => Mood.Upset("harsh_insult")
       | _ => Mood.Calm
     }
     initial idle
     state idle {
-      on STIMULUS -> match pickMood {
+      on STIMULUS -> match pickMood(event) {
         | Mood.Calm          => idle
         | Mood.Upset(reason) => tense / logMood(reason)
       }
@@ -72,8 +72,8 @@ describe("Agent deterministic tools (validate / outline / eval / mermaid / cover
     )
 
     const badSumSc = VALID_SC.replace(
-      "ruleset delta strategy sum -> number",
-      "ruleset delta strategy sum -> string",
+      "ruleset delta(event: STIMULUS) strategy sum -> number",
+      "ruleset delta(event: STIMULUS) strategy sum -> string",
     )
     const badSumRes = await validateStatechartSource(badSumSc)
     expect(badSumRes.ok).toBe(false)
@@ -157,8 +157,22 @@ describe("Agent deterministic tools (validate / outline / eval / mermaid / cover
     expect(m.types).toEqual([{ kind: "type", name: "LocalTag" }])
     expect(m.facts).toEqual(["isHostile", "isStrong", "escalated"])
     expect(m.rulesets).toEqual([
-      { name: "delta", strategy: "sum", returnType: "number", armCount: 3, hasWildcard: true },
-      { name: "pickMood", strategy: "first", returnType: "Mood", armCount: 2, hasWildcard: true },
+      {
+        name: "delta",
+        eventDomain: ["STIMULUS"],
+        strategy: "sum",
+        returnType: "number",
+        armCount: 3,
+        hasWildcard: true,
+      },
+      {
+        name: "pickMood",
+        eventDomain: ["STIMULUS"],
+        strategy: "first",
+        returnType: "Mood",
+        armCount: 2,
+        hasWildcard: true,
+      },
     ])
     expect(m.states).toEqual([
       { name: "idle", kind: "atomic" },

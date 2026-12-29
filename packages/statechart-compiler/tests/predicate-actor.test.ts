@@ -15,15 +15,15 @@ machine Gate {
   actions { record(ok: boolean) }
   predicate both(a: boolean, b: boolean) { a and b }
   predicate enabled(flag: boolean) { both(flag, true) }
-  facts { ready = event.type == "GO" and enabled(event.packet.enabled) }
-  ruleset permitted -> boolean {
+  facts(event: GO | DONE) { ready = event.type == "GO" and enabled(event.packet.enabled) }
+  ruleset permitted(event: GO | DONE) -> boolean {
     enabled(facts.ready) => both(facts.ready, true)
     _ => false
   }
   initial Start
   state Start {
     on GO [both(event.packet.a, event.packet.b) and guard guard(true)
-      and enabled(event.packet.c) and enabled(event.packet.c) and ruleset permitted]
+      and enabled(event.packet.c) and enabled(event.packet.c) and ruleset permitted(event)]
       -> Allowed(enabled(true)) assign { stored = enabled(true) } / record(enabled(true))
     on GO -> Refused
   }
@@ -37,7 +37,7 @@ const calc = `machine Calc {
   predicate positive(x: number | null) { x is number and x > 0 }
   predicate passes(n: number, d: number) { positive(n / d) }
   predicate check(o: Option<number>) { o is Option.Some(n) where positive(n) }
-  ruleset ok -> boolean {
+  ruleset ok(event: RUN) -> boolean {
     check(Option.Some(event.n)) => passes(event.n, event.divisor)
     _ => false
   }

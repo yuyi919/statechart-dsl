@@ -66,7 +66,7 @@ test("only diagnose proven conflicts, not literal ranges, aliases, open inputs o
   machine Compare {
     events { A(x: Amount, a: number | string, b: boolean | string, rec: Node, raw: unknown) B }
     context { stage: Stage = Stage.Empty opt: number | null = null }
-    facts {
+    facts(event: A | B) {
       boundary = event.x != 0 and 0.25 == 0.5
       shared = event.a == event.b
       optional = event.rec.name < "m"
@@ -89,7 +89,7 @@ test("rules and all where sites use the current scope after narrowing", async ()
     events { READ(row: Row) }
     actors { load: Row }
     context { current: Row | undefined }
-    ruleset check -> boolean {
+    ruleset check(event: READ) -> boolean {
       event.row is { id } where id is number and id == "1" => true
       | not (event.type == 1) => false
       | _ => false

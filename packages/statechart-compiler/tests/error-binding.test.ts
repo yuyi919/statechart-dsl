@@ -64,7 +64,7 @@ test("a bare nullary error matches any payload and offers two explicit quick fix
   const source =
     declarations +
     `
-    ruleset expired -> boolean {
+    ruleset expired(event: GO) -> boolean {
       event.reply is Result.Err(/* cause */ Timeout) => true
       _ => false
     }
@@ -96,10 +96,10 @@ test("a bare nullary error matches any payload and offers two explicit quick fix
 })
 
 test.each([
-  "error Timeout machine M { events { GO(x: Option<number>) } facts { f = event.x is Option.Some(Timeout) } }",
+  "error Timeout machine M { events { GO(x: Option<number>) } facts(event: GO) { f = event.x is Option.Some(Timeout) } }",
   declarations +
-    `ruleset pick -> Reply { _ => event.reply }
-    initial Idle state Idle { on GO -> match pick {
+    `ruleset pick(event: GO) -> Reply { _ => event.reply }
+    initial Idle state Idle { on GO -> match pick(event) {
       Result.Err(Timeout) => Done Result.Ok(_) => Done
     }} final Done }`,
   declarations +
@@ -117,7 +117,7 @@ test.each([
 })
 
 test("clients without versioned edits can apply a quick fix", async () => {
-  const source = declarations + "facts { a = event.reply is Result.Err(Timeout) } }"
+  const source = declarations + "facts(event: GO) { a = event.reply is Result.Err(Timeout) } }"
   const { doc, fixes } = await parse(source, false)
   const [action] = await fixes(issues(doc)[0]!)
   const edits = action!.edit!.changes![doc.textDocument.uri]!
@@ -130,7 +130,7 @@ test.each([true, false])(
   "quick fixes target the client's file URI (documentChanges = %s)",
   async (versioned) => {
     const uri = "file:///D:/work%20tree/order.sc"
-    const source = declarations + "facts { a = event.reply is Result.Err(Timeout) } }"
+    const source = declarations + "facts(event: GO) { a = event.reply is Result.Err(Timeout) } }"
     const { doc, fixes } = await parse(source, versioned, uri)
     // Langium normalizes the drive letter and encodes its colon on every platform.
     expect(doc.textDocument.uri).toBe("file:///d%3A/work%20tree/order.sc")
@@ -164,13 +164,13 @@ test("only reads of the visible binding count in conditions and results", async 
     declarations +
       `
     context { other: unknown = null }
-    facts {
+    facts(event: GO) {
       ignored = event.reply is Result.Err(error: Timeout)
       read = event.reply is Result.Err(Timeout) where Timeout is Timeout()
       hidden = event.reply is Result.Err(Timeout) where event.reply is Result.Err(Timeout) where Timeout is Denied(_)
       record = event.reply is Result.Err(Timeout) where ctx.other is { Timeout } where Timeout == true
     }
-    ruleset get -> Failure {
+    ruleset get(event: GO) -> Failure {
       event.reply is Result.Err(Timeout) => Timeout()
       | event.reply is Result.Err(Timeout) => Timeout
       | (event.reply is Result.Err(Timeout)) and true => Timeout
@@ -187,7 +187,7 @@ test("renaming preserves shadowed bindings, constructor calls, comments and fiel
     error boundTimeout
     machine M {
       events { GO(reply: Option<{reason:string}>, other: Option<number>) }
-      ruleset decide -> string {
+      ruleset decide(event: GO) -> string {
         event.reply is Option.Some(Timeout) where
           Timeout /* keep */ .reason != "" and
           (event.other is Option.Some(boundTimeout2) where boundTimeout2 > 0 and Timeout.reason != "no") and
@@ -230,9 +230,9 @@ test.each([
       `
     context { last: Failure = Timeout() }
     actions { log(value: Failure) }
-    ruleset pick -> Reply { _ => event.reply }
+    ruleset pick(event: GO) -> Reply { _ => event.reply }
     initial Idle
-    state Idle { on GO -> match pick {
+    state Idle { on GO -> match pick(event) {
       Result.Err(Timeout) => ${edge}
       Result.Ok(_) => Done
     }}
@@ -249,9 +249,9 @@ test("match fixes update nested arguments without touching action names, assignm
     `
     context { Timeout: Failure = Timeout() }
     actions { Timeout(value: Reply) }
-    ruleset pick -> Reply { _ => event.reply }
+    ruleset pick(event: GO) -> Reply { _ => event.reply }
     initial Idle
-    state Idle { on GO -> match pick {
+    state Idle { on GO -> match pick(event) {
       Result.Err(error: Timeout) => Idle assign { Timeout = Timeout } / Timeout(Result.Err(Timeout)), Timeout(Result.Err(Timeout()))
       Result.Ok(_) => Done
     }}
@@ -294,7 +294,7 @@ test("choice target and assignment reads are renamed together", async () => {
 test("visibility respects machine privacy, explicit patterns, arity and spelling", async () => {
   const body = `
     events { GO(x: Option<unknown>) }
-    facts {
+    facts(event: GO) {
       a = event.x is Option.Some(timeout)
       b = event.x is Option.Some(Timeout)
       c = event.x is Option.Some(Denied)
@@ -323,7 +323,7 @@ test("adding and removing a sibling export revalidates consumers even without a 
     main.fsPath,
     `machine M {
     events { GO(x: Option<unknown>) }
-    facts { seen = event.x is Option.Some(Timeout) }
+    facts(event: GO) { seen = event.x is Option.Some(Timeout) }
   }`,
   )
   await DocumentBuilder.update([main, nested], [])

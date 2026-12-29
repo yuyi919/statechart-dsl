@@ -3,6 +3,7 @@ import {
   CstUtils,
   GrammarAST,
   GrammarUtils,
+  type AstNodeDescription,
   type LangiumDocument,
   type LangiumDocuments,
   type ReferenceInfo,
@@ -18,6 +19,9 @@ import {
 import type { Position } from "vscode-languageserver"
 import {
   EventTransition,
+  EventDomain,
+  isEventDomain,
+  isMatchTransitionBody,
   Group,
   isMachine,
   isFieldDecl,
@@ -29,6 +33,7 @@ import {
   isRulesetGuard,
 } from "./generated/ast.js"
 import { canMatch, nameCompletions } from "./completion-names.js"
+import { covers, domainNames } from "./event-domains.js"
 import { eventReferences } from "./event-references.js"
 import { isEligibleRulesetGuard } from "./ruleset-guard.js"
 
@@ -108,18 +113,43 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
     return super.completionFor(context, next, accept)
   }
 
+  protected override createReferenceCompletionItem(
+    candidate: AstNodeDescription,
+    info: ReferenceInfo,
+    context: CompletionContext,
+  ) {
+    const item = super.createReferenceCompletionItem(candidate, info, context)
+    if (
+      (isRulesetGuard(info.container) || isMatchTransitionBody(info.container)) &&
+      isRulesetDecl(candidate.node) &&
+      candidate.node.domain &&
+      !info.container.args?.length &&
+      !context.textDocument.getText().slice(context.tokenEndOffset).trimStart().startsWith("(")
+    )
+      return { ...item, insertText: candidate.name + "(event)" }
+    return item
+  }
+
   protected override getReferenceCandidates(info: ReferenceInfo, context: CompletionContext) {
     const candidates = super.getReferenceCandidates(info, context)
-    if (isEventTransition(info.container)) {
+    if (isEventTransition(info.container) || isEventDomain(info.container)) {
       const used = new Set(
-        eventReferences(info.container)
+        (isEventDomain(info.container) ? info.container.events : eventReferences(info.container))
           .filter((ref) => ref.$refNode && ref.$refNode.end <= context.tokenOffset)
           .map((ref) => ref.$refText),
       )
       return candidates.filter(({ name }) => !used.has(name))
     }
-    if (!isRulesetGuard(info.container)) return candidates
-    return candidates.filter(({ node }) => isRulesetDecl(node) && isEligibleRulesetGuard(node))
+    const guard = isRulesetGuard(info.container)
+    if (!guard && !isMatchTransitionBody(info.container)) return candidates
+    const edge = AstUtils.getContainerOfType(info.container, isEventTransition)
+    const domain = edge && eventReferences(edge).map((r) => r.$refText)
+    return candidates.filter(
+      ({ node }) =>
+        isRulesetDecl(node) &&
+        (!guard || isEligibleRulesetGuard(node)) &&
+        covers(domainNames(node.domain), domain),
+    )
   }
 
   protected override filterKeyword(context: CompletionContext, keyword: GrammarAST.Keyword) {
@@ -129,7 +159,7 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
       return (
         context.tokenOffset === context.offset &&
         rule !== undefined &&
-        [RuleArm.$type, EventTransition.$type].some(
+        [RuleArm.$type, EventTransition.$type, EventDomain.$type].some(
           (type) => GrammarUtils.getTypeName(rule) === type,
         )
       )

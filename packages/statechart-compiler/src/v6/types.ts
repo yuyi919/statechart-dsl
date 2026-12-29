@@ -183,7 +183,7 @@ export function pathSegments(path: string, bindings?: Bindings) {
 function fieldAccess(
   path: string,
   bindings?: Bindings,
-  buildingFacts = false,
+  dependencies?: Set<string>,
   strictInput = false,
 ) {
   const [root, ...keys] = pathSegments(path, bindings)
@@ -193,14 +193,21 @@ function fieldAccess(
   if (!base && (root === "context" || root === "ctx")) base = "context"
   if (!base && root === "event") base = "event"
   if (!base && root === "facts") {
-    if (!buildingFacts && keys.length === 1) return "facts." + keys[0]
-    base = buildingFacts ? "$fact$" + keys.shift() : "facts"
+    if (dependencies) {
+      const key = keys.shift()!
+      dependencies.add(key)
+      base = "$ref$" + key
+    } else {
+      if (keys.length === 1) return "facts." + keys[0]
+      base = "facts"
+    }
   }
   if (base) return keys.reduce((ref, key) => `$field(${ref}, "${key}")`, base)
 }
 
-export type RuleScope = ScalarScope & { ruleId?: string } & (
-    | { kind: "fact" | "rule" | "output" }
+export type RuleScope = ScalarScope & { ruleId?: string; withIdentity?: boolean } & (
+    | { kind: "fact"; dependencies: Set<string> }
+    | { kind: "rule" | "output" }
     | { kind: "predicate"; helpers: { checkBoolean: boolean } }
   )
 
@@ -254,6 +261,10 @@ export function value(
       if (!machine) return unsupported(owner, "predicate without machine")
       if (options.scope?.kind === "predicate") args.push("$ruleSuffix")
       else if (options.scope?.ruleId) args.push(JSON.stringify(" (" + options.scope.ruleId + ")"))
+      if (options.scope?.withIdentity) {
+        if (options.scope.kind === "fact") args.push('""')
+        args.push("$original")
+      }
       return `${predicateName(machine, expr.path)}(${args.join(", ")})`
     }
     return `/*#__PURE__*/ ${constructorName(root, machine)}${suffix}(${args.join(", ")})`
@@ -298,7 +309,12 @@ export function typedValue(
       // An absent operand fails at its operation. Only a direct read has
       // the result's required type and uses the missing-field diagnostic.
       const required = expr.kind === "path" && expected
-      const access = fieldAccess(path, bindings, scope?.kind === "fact", !!required)
+      const access = fieldAccess(
+        path,
+        bindings,
+        scope?.kind === "fact" ? scope.dependencies : undefined,
+        !!required,
+      )
       return access && required && !allowsUndefined(required, expectedTypes)
         ? `$required(${access}, "${label} ${path}")`
         : access

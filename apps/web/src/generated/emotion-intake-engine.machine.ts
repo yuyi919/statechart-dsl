@@ -56,6 +56,159 @@ type $Arm<T> = {
   result: T
 }
 
+// Shared verbatim with standalone ./rules output. No imports or target-specific tags.
+type $SkippedRule = {
+  status: "skipped"
+  reason: "missing-event" | "domain-mismatch"
+  expected: readonly string[]
+  actual: string | null
+}
+
+class $RuleInputError extends globalThis.TypeError {
+  readonly code = "rule-input" as const
+  readonly rule: string | null
+  readonly expected: readonly string[]
+  readonly actual: string | null
+  readonly path: string
+  constructor(
+    rule: string | null,
+    expected: readonly string[],
+    actual: string | null,
+    path: string,
+    reason: string,
+  ) {
+    super((rule ? "Ruleset '" + rule + "': " : "") + reason + " at " + path)
+    this.name = "RuleInputError"
+    this.rule = rule
+    this.expected = [...expected]
+    this.actual = actual
+    this.path = path
+  }
+}
+
+function $failedReport(error: unknown) {
+  return {
+    ok: false as const,
+    results: {},
+    skipped: {},
+    facts: {},
+    error: error instanceof globalThis.Error ? error.message : globalThis.String(error),
+    ...(error instanceof $RuleInputError && { inputError: error }),
+  }
+}
+
+function $dispatch<I extends { context: object; event?: object }>(
+  input: I,
+  events: readonly string[],
+  domains: readonly (readonly [string, readonly string[] | null])[],
+  single?: string,
+) {
+  const selected = single === undefined ? domains : domains.filter(([name]) => name === single)
+  if (single !== undefined && !selected.length)
+    throw new $RuleInputError(single, [], null, "ruleset", "Unknown ruleset '" + single + "'")
+  const expected = single === undefined ? events : (selected[0]?.[1] ?? events)
+  const context = input?.context
+  if (!context || typeof context !== "object" || globalThis.Array.isArray(context))
+    throw new $RuleInputError(
+      single ?? null,
+      expected,
+      null,
+      "context",
+      "Expected a context record",
+    )
+  const provided = globalThis.Object.hasOwn(input, "event")
+  const event = provided ? input.event : undefined
+  const value: unknown =
+    event && !globalThis.Array.isArray(event) && globalThis.Object.hasOwn(event, "type")
+      ? globalThis.Reflect.get(event, "type")
+      : undefined
+  const tag = typeof value === "string" ? value : null
+  if (provided && (!tag || !events.includes(tag)))
+    throw new $RuleInputError(
+      single ?? null,
+      expected,
+      tag,
+      "event.type",
+      "Expected a public event, got " + (tag ?? "no valid tag"),
+    )
+  const skipped: globalThis.Record<string, $SkippedRule> = {}
+  const active: string[] = []
+  let consumer: string | undefined
+  for (const [name, domain] of selected) {
+    if (!domain || (tag && domain.includes(tag))) {
+      active.push(name)
+      if (domain) consumer ??= name
+    } else if (single !== undefined) {
+      throw new $RuleInputError(
+        name,
+        domain,
+        tag,
+        tag ? "event.type" : "event",
+        "Expected " + domain.join(" | ") + ", got " + (tag ?? "no event"),
+      )
+    } else {
+      globalThis.Object.defineProperty(skipped, name, {
+        enumerable: true,
+        value: {
+          status: "skipped",
+          reason: tag ? "domain-mismatch" : "missing-event",
+          expected: [...domain],
+          actual: tag,
+        },
+      })
+    }
+  }
+  return { context: context as I["context"], event, tag, active, skipped, consumer }
+}
+
+// A complete snapshot of a flat payload needs neither graph traversal nor
+// a field cache. Each declared parameter is unique and read exactly once.
+function $scalarEvent(
+  event: object,
+  tag: string,
+  shapes: globalThis.Record<string, readonly (readonly [string, string])[]>,
+  rule: string | null,
+  expected: readonly string[],
+) {
+  const entries: [string, unknown][] = [["type", tag]]
+  for (const [name, type] of shapes[tag]!) {
+    const present = globalThis.Object.hasOwn(event, name)
+    const value: unknown = present ? globalThis.Reflect.get(event, name) : undefined
+    if (
+      !present ||
+      (type !== "any" && type !== "unknown" && typeof value !== type) ||
+      (type === "number" && !globalThis.Number.isFinite(value))
+    )
+      throw new $RuleInputError(
+        rule,
+        expected,
+        tag,
+        "event." + name,
+        "Invalid or missing required value for " + tag,
+      )
+    entries.push([name, type === "number" && value === 0 ? 0 : value])
+  }
+  return globalThis.Object.fromEntries(entries)
+}
+
+export { $RuleInputError as RuleInputError }
+function $pick<T extends object, K extends keyof T>(
+  snapshot: T,
+  keys: readonly K[],
+): globalThis.Pick<T, K> {
+  return globalThis.Object.fromEntries(keys.map((k) => [k, snapshot[k]])) as globalThis.Pick<T, K>
+}
+function $once<A extends unknown[], T>(evaluate: (...args: A) => T) {
+  let ready = false
+  let value: T
+  return (...args: A) => {
+    if (!ready) {
+      value = evaluate(...args)
+      ready = true
+    }
+    return value
+  }
+}
 declare const $brand$SpeakerId: unique symbol
 export type SpeakerId = {
   readonly [$brand$SpeakerId]: true
@@ -215,61 +368,101 @@ type $EmotionIntakeEngineContext = {
   fatigue: number
   tone: StimulusTone
 }
-type $EmotionIntakeEngineRuleInput = {
-  context: $EmotionIntakeEngineContext
-  event: ({ type: "STIMULUS" } & { kind: string; intensity: number }) | { type: "COOL_DOWN" }
-}
 const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
-  function computeFacts<$E extends $EmotionIntakeEngineRuleInput["event"]>({
-    context,
-    event,
-  }: {
-    context: $EmotionIntakeEngineContext
-    event: $E
-  }) {
-    const $fact$isHostile =
-      ($field(event, "kind") as unknown) === "insult" ||
-      ($field(event, "kind") as unknown) === "threat"
-    const $fact$isIntense = ((a: unknown, b: unknown) =>
-      typeof a === "string" && typeof b === "string"
-        ? a >= b
-        : globalThis.Number(a) >= globalThis.Number(b))($field(event, "intensity"), 70)
-    const $fact$isLowTrust = ((a: unknown, b: unknown) =>
-      typeof a === "string" && typeof b === "string"
-        ? a < b
-        : globalThis.Number(a) < globalThis.Number(b))($field(context, "trust"), 30)
-    const $fact$isFatigued = ((a: unknown, b: unknown) =>
-      typeof a === "string" && typeof b === "string"
-        ? a >= b
-        : globalThis.Number(a) >= globalThis.Number(b))($field(context, "fatigue"), 65)
-    const $fact$isPositive =
-      ($field(event, "kind") as unknown) === "praise" ||
-      ($field(event, "kind") as unknown) === "apology"
-    const $fact$escalated =
-      globalThis.Boolean($fact$isHostile) && globalThis.Boolean($fact$isIntense)
+  type $PublicEvent =
+    | ({ type: "STIMULUS" } & { kind: string; intensity: number })
+    | { type: "COOL_DOWN" }
+  type $Event = $PublicEvent | undefined
+  type $Frame<E extends $Event> = { context: $EmotionIntakeEngineContext; event: E }
+  type $View<E extends $Event> = globalThis.ReturnType<typeof $snapshot<E>>
+  function $snapshot<$E extends $Event>({ context, event: $raw }: $Frame<$E>) {
+    const $fact$isLowTrust = $once(() => {
+      return ((a: unknown, b: unknown) =>
+        typeof a === "string" && typeof b === "string"
+          ? a < b
+          : globalThis.Number(a) < globalThis.Number(b))($field(context, "trust"), 30)
+    })
+    const $fact$isFatigued = $once(() => {
+      return ((a: unknown, b: unknown) =>
+        typeof a === "string" && typeof b === "string"
+          ? a >= b
+          : globalThis.Number(a) >= globalThis.Number(b))($field(context, "fatigue"), 65)
+    })
+    const $fact$isHostile = $once(
+      <$T extends globalThis.Extract<$Event, { type: "STIMULUS" }>>(event: $T) => {
+        return (
+          ($field(event, "kind") as unknown) === "insult" ||
+          ($field(event, "kind") as unknown) === "threat"
+        )
+      },
+    )
+    const $fact$isIntense = $once(
+      <$T extends globalThis.Extract<$Event, { type: "STIMULUS" }>>(event: $T) => {
+        return ((a: unknown, b: unknown) =>
+          typeof a === "string" && typeof b === "string"
+            ? a >= b
+            : globalThis.Number(a) >= globalThis.Number(b))($field(event, "intensity"), 70)
+      },
+    )
+    const $fact$isPositive = $once(
+      <$T extends globalThis.Extract<$Event, { type: "STIMULUS" }>>(event: $T) => {
+        return (
+          ($field(event, "kind") as unknown) === "praise" ||
+          ($field(event, "kind") as unknown) === "apology"
+        )
+      },
+    )
+    const $fact$escalated = $once(
+      <$T extends globalThis.Extract<$Event, { type: "STIMULUS" }>>(event: $T) => {
+        const $ref$isHostile = $fact$isHostile(event)
+        const $ref$isIntense = $fact$isIntense(event)
+        return globalThis.Boolean($ref$isHostile) && globalThis.Boolean($ref$isIntense)
+      },
+    )
     return {
-      isHostile: $fact$isHostile,
-      isIntense: $fact$isIntense,
-      isLowTrust: $fact$isLowTrust,
-      isFatigued: $fact$isFatigued,
-      isPositive: $fact$isPositive,
-      escalated: $fact$escalated,
+      get isLowTrust() {
+        return $fact$isLowTrust()
+      },
+      get isFatigued() {
+        return $fact$isFatigued()
+      },
+      get isHostile() {
+        return $fact$isHostile($raw as globalThis.Extract<$E, { type: "STIMULUS" }>)
+      },
+      get isIntense() {
+        return $fact$isIntense($raw as globalThis.Extract<$E, { type: "STIMULUS" }>)
+      },
+      get isPositive() {
+        return $fact$isPositive($raw as globalThis.Extract<$E, { type: "STIMULUS" }>)
+      },
+      get escalated() {
+        return $fact$escalated($raw as globalThis.Extract<$E, { type: "STIMULUS" }>)
+      },
     }
   }
-  function evalRule_arousalDeltaWithTrace<$E extends $EmotionIntakeEngineRuleInput["event"]>({
-    context,
-    event,
-  }: {
-    context: $EmotionIntakeEngineContext
-    event: $E
-  }): $Trace<number, number, globalThis.ReturnType<typeof computeFacts<$E>>> {
-    const facts = computeFacts({ context, event })
+  function run_arousalDelta(
+    input: $Frame<$Event>,
+    shared = $snapshot(input),
+  ): $Trace<
+    number,
+    number,
+    globalThis.Pick<
+      $View<globalThis.Extract<$Event, { type: "STIMULUS" }>>,
+      "isLowTrust" | "isFatigued" | "isHostile" | "isIntense" | "isPositive" | "escalated"
+    >
+  > {
+    const { context } = input
+    const event = input.event as globalThis.Extract<$Event, { type: "STIMULUS" }>
+    const facts = $pick(
+      shared as $View<globalThis.Extract<$Event, { type: "STIMULUS" }>>,
+      ["isLowTrust", "isFatigued", "isHostile", "isIntense", "isPositive", "escalated"] as const,
+    )
     const $base = { ruleset: "arousalDelta", strategy: "sum", facts } as const
     const $matched: $Arm<number>[] = []
     let $aggregate = 0
     if (globalThis.Boolean(facts.isHostile)) {
-      const $result: number = $finite(25, "line 48, offset 1064 (arousalDelta#0)")
-      $aggregate = $finite($aggregate + $result, "line 48, offset 1064 (arousalDelta#0)")
+      const $result: number = $finite(25, "line 50, offset 1112 (arousalDelta#0)")
+      $aggregate = $finite($aggregate + $result, "line 50, offset 1112 (arousalDelta#0)")
       $matched.push({
         armIndex: 0,
         ruleId: "arousalDelta#0",
@@ -279,8 +472,8 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (globalThis.Boolean(facts.isIntense)) {
-      const $result: number = $finite(15, "line 49, offset 1129 (arousalDelta#1)")
-      $aggregate = $finite($aggregate + $result, "line 49, offset 1129 (arousalDelta#1)")
+      const $result: number = $finite(15, "line 51, offset 1177 (arousalDelta#1)")
+      $aggregate = $finite($aggregate + $result, "line 51, offset 1177 (arousalDelta#1)")
       $matched.push({
         armIndex: 1,
         ruleId: "arousalDelta#1",
@@ -290,8 +483,8 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (globalThis.Boolean(facts.isLowTrust)) {
-      const $result: number = $finite(10, "line 50, offset 1194 (arousalDelta#2)")
-      $aggregate = $finite($aggregate + $result, "line 50, offset 1194 (arousalDelta#2)")
+      const $result: number = $finite(10, "line 52, offset 1242 (arousalDelta#2)")
+      $aggregate = $finite($aggregate + $result, "line 52, offset 1242 (arousalDelta#2)")
       $matched.push({
         armIndex: 2,
         ruleId: "arousalDelta#2",
@@ -301,8 +494,8 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (globalThis.Boolean(facts.isFatigued)) {
-      const $result: number = $finite(8, "line 51, offset 1259 (arousalDelta#3)")
-      $aggregate = $finite($aggregate + $result, "line 51, offset 1259 (arousalDelta#3)")
+      const $result: number = $finite(8, "line 53, offset 1307 (arousalDelta#3)")
+      $aggregate = $finite($aggregate + $result, "line 53, offset 1307 (arousalDelta#3)")
       $matched.push({
         armIndex: 3,
         ruleId: "arousalDelta#3",
@@ -321,14 +514,14 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
               ? a >= b
               : globalThis.Number(a) >= globalThis.Number(b))($binding$sev, 70)
         ) {
-          const $result: number = $finite(12, "line 52, offset 1323 (arousalDelta#4)")
-          $aggregate = $finite($aggregate + $result, "line 52, offset 1323 (arousalDelta#4)")
+          const $result: number = $finite(12, "line 54, offset 1371 (arousalDelta#4)")
+          $aggregate = $finite($aggregate + $result, "line 54, offset 1371 (arousalDelta#4)")
           $matched.push({
             armIndex: 4,
             ruleId: "arousalDelta#4",
             wildcard: false,
             bindings: {
-              sev: $numericResult($binding$sev, "line 52, offset 1323 (arousalDelta#4)"),
+              sev: $numericResult($binding$sev, "line 54, offset 1371 (arousalDelta#4)"),
             },
             result: $result,
           })
@@ -336,8 +529,8 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       }
     }
     if (globalThis.Boolean(facts.isPositive)) {
-      const $result: number = $finite(-18, "line 53, offset 1388 (arousalDelta#5)")
-      $aggregate = $finite($aggregate + $result, "line 53, offset 1388 (arousalDelta#5)")
+      const $result: number = $finite(-18, "line 55, offset 1436 (arousalDelta#5)")
+      $aggregate = $finite($aggregate + $result, "line 55, offset 1436 (arousalDelta#5)")
       $matched.push({
         armIndex: 5,
         ruleId: "arousalDelta#5",
@@ -347,8 +540,8 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (!$matched.length) {
-      const $result: number = $finite(0, "line 54, offset 1454 (arousalDelta#6)")
-      $aggregate = $finite($aggregate + $result, "line 54, offset 1454 (arousalDelta#6)")
+      const $result: number = $finite(0, "line 56, offset 1502 (arousalDelta#6)")
+      $aggregate = $finite($aggregate + $result, "line 56, offset 1502 (arousalDelta#6)")
       $matched.push({
         armIndex: 6,
         ruleId: "arousalDelta#6",
@@ -359,22 +552,28 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
     }
     return { ...$base, value: $aggregate, matchedArms: $matched }
   }
-  function evalRule_arousalDelta(input: $EmotionIntakeEngineRuleInput): number {
-    return evalRule_arousalDeltaWithTrace(input).value
-  }
-  function evalRule_peakIntensityWithTrace<$E extends $EmotionIntakeEngineRuleInput["event"]>({
-    context,
-    event,
-  }: {
-    context: $EmotionIntakeEngineContext
-    event: $E
-  }): $Trace<number, number, globalThis.ReturnType<typeof computeFacts<$E>>> {
-    const facts = computeFacts({ context, event })
+  function run_peakIntensity(
+    input: $Frame<$Event>,
+    shared = $snapshot(input),
+  ): $Trace<
+    number,
+    number,
+    globalThis.Pick<
+      $View<globalThis.Extract<$Event, { type: "STIMULUS" }>>,
+      "isLowTrust" | "isFatigued" | "isHostile" | "isIntense" | "isPositive" | "escalated"
+    >
+  > {
+    const { context } = input
+    const event = input.event as globalThis.Extract<$Event, { type: "STIMULUS" }>
+    const facts = $pick(
+      shared as $View<globalThis.Extract<$Event, { type: "STIMULUS" }>>,
+      ["isLowTrust", "isFatigued", "isHostile", "isIntense", "isPositive", "escalated"] as const,
+    )
     const $base = { ruleset: "peakIntensity", strategy: "max", facts } as const
     const $matched: $Arm<number>[] = []
     let $aggregate = 0
     if (globalThis.Boolean(facts.isHostile)) {
-      const $result: number = $finite(85, "line 58, offset 1519 (peakIntensity#0)")
+      const $result: number = $finite(85, "line 60, offset 1584 (peakIntensity#0)")
       if (!$matched.length || $result > $aggregate) $aggregate = $result
       $matched.push({
         armIndex: 0,
@@ -387,7 +586,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
     if (globalThis.Boolean(facts.isIntense)) {
       const $result: number = $finite(
         $required($field(event, "intensity"), "peakIntensity#1 event.intensity"),
-        "line 59, offset 1547 (peakIntensity#1)",
+        "line 61, offset 1612 (peakIntensity#1)",
       )
       if (!$matched.length || $result > $aggregate) $aggregate = $result
       $matched.push({
@@ -399,7 +598,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (globalThis.Boolean(facts.isPositive)) {
-      const $result: number = $finite(20, "line 60, offset 1588 (peakIntensity#2)")
+      const $result: number = $finite(20, "line 62, offset 1653 (peakIntensity#2)")
       if (!$matched.length || $result > $aggregate) $aggregate = $result
       $matched.push({
         armIndex: 2,
@@ -410,7 +609,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (!$matched.length) {
-      const $result: number = $finite(10, "line 61, offset 1617 (peakIntensity#3)")
+      const $result: number = $finite(10, "line 63, offset 1682 (peakIntensity#3)")
       if (!$matched.length || $result > $aggregate) $aggregate = $result
       $matched.push({
         armIndex: 3,
@@ -422,17 +621,23 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
     }
     return { ...$base, value: $aggregate, matchedArms: $matched }
   }
-  function evalRule_peakIntensity(input: $EmotionIntakeEngineRuleInput): number {
-    return evalRule_peakIntensityWithTrace(input).value
-  }
-  function evalRule_tagsWithTrace<$E extends $EmotionIntakeEngineRuleInput["event"]>({
-    context,
-    event,
-  }: {
-    context: $EmotionIntakeEngineContext
-    event: $E
-  }): $Trace<globalThis.Array<string>, string, globalThis.ReturnType<typeof computeFacts<$E>>> {
-    const facts = computeFacts({ context, event })
+  function run_tags(
+    input: $Frame<$Event>,
+    shared = $snapshot(input),
+  ): $Trace<
+    globalThis.Array<string>,
+    string,
+    globalThis.Pick<
+      $View<globalThis.Extract<$Event, { type: "STIMULUS" }>>,
+      "isLowTrust" | "isFatigued" | "isHostile" | "isIntense" | "isPositive" | "escalated"
+    >
+  > {
+    const { context } = input
+    const event = input.event as globalThis.Extract<$Event, { type: "STIMULUS" }>
+    const facts = $pick(
+      shared as $View<globalThis.Extract<$Event, { type: "STIMULUS" }>>,
+      ["isLowTrust", "isFatigued", "isHostile", "isIntense", "isPositive", "escalated"] as const,
+    )
     const $base = { ruleset: "tags", strategy: "collect", facts } as const
     const $matched: $Arm<string>[] = []
     if (globalThis.Boolean(facts.isHostile)) {
@@ -507,17 +712,23 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
     }
     return { ...$base, value: $matched.map((m) => m.result), matchedArms: $matched }
   }
-  function evalRule_tags(input: $EmotionIntakeEngineRuleInput): globalThis.Array<string> {
-    return evalRule_tagsWithTrace(input).value
-  }
-  function evalRule_evaluateTriggerWithTrace<$E extends $EmotionIntakeEngineRuleInput["event"]>({
-    context,
-    event,
-  }: {
-    context: $EmotionIntakeEngineContext
-    event: $E
-  }): $Trace<EmotionTrigger, EmotionTrigger, globalThis.ReturnType<typeof computeFacts<$E>>> {
-    const facts = computeFacts({ context, event })
+  function run_evaluateTrigger(
+    input: $Frame<$Event>,
+    shared = $snapshot(input),
+  ): $Trace<
+    EmotionTrigger,
+    EmotionTrigger,
+    globalThis.Pick<
+      $View<globalThis.Extract<$Event, { type: "STIMULUS" }>>,
+      "isLowTrust" | "isFatigued" | "isHostile" | "isIntense" | "isPositive" | "escalated"
+    >
+  > {
+    const { context } = input
+    const event = input.event as globalThis.Extract<$Event, { type: "STIMULUS" }>
+    const facts = $pick(
+      shared as $View<globalThis.Extract<$Event, { type: "STIMULUS" }>>,
+      ["isLowTrust", "isFatigued", "isHostile", "isIntense", "isPositive", "escalated"] as const,
+    )
     const $base = { ruleset: "evaluateTrigger", strategy: "first", facts } as const
 
     {
@@ -541,7 +752,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
                 ruleId: "evaluateTrigger#0",
                 wildcard: false,
                 bindings: {
-                  sev: $numericResult($binding$sev, "line 75, offset 1970 (evaluateTrigger#0)"),
+                  sev: $numericResult($binding$sev, "line 77, offset 2069 (evaluateTrigger#0)"),
                 },
                 result: $result,
               },
@@ -572,7 +783,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         "high_intensity",
         $numericResult(
           $required($field(event, "intensity"), "evaluateTrigger#2 event.intensity"),
-          "line 77, offset 2186 (evaluateTrigger#2)",
+          "line 79, offset 2285 (evaluateTrigger#2)",
         ),
       )
       return {
@@ -608,7 +819,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
     {
       const $result: EmotionTrigger = $numericResult(
         $new$EmotionTrigger.Calm,
-        "line 79, offset 2413 (evaluateTrigger#4)",
+        "line 81, offset 2512 (evaluateTrigger#4)",
       )
       return {
         ...$base,
@@ -625,26 +836,252 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       }
     }
   }
-  function evalRule_evaluateTrigger(input: $EmotionIntakeEngineRuleInput): EmotionTrigger {
+
+  type $Input = { context: $EmotionIntakeEngineContext; event?: $PublicEvent }
+  const $domains: readonly (readonly [string, readonly string[] | null])[] = [
+    ["arousalDelta", ["STIMULUS"]],
+    ["peakIntensity", ["STIMULUS"]],
+    ["tags", ["STIMULUS"]],
+    ["evaluateTrigger", ["STIMULUS"]],
+  ]
+  const $blocks: readonly (readonly [
+    "isLowTrust" | "isFatigued" | "isHostile" | "isIntense" | "isPositive" | "escalated",
+    readonly string[] | null,
+  ])[] = [
+    ["isLowTrust", null],
+    ["isFatigued", null],
+    ["isHostile", ["STIMULUS"]],
+    ["isIntense", ["STIMULUS"]],
+    ["isPositive", ["STIMULUS"]],
+    ["escalated", ["STIMULUS"]],
+  ]
+  const $views: globalThis.Record<string, readonly (keyof $View<$Event>)[]> = {
+    ["arousalDelta"]: [
+      "isLowTrust",
+      "isFatigued",
+      "isHostile",
+      "isIntense",
+      "isPositive",
+      "escalated",
+    ],
+    ["peakIntensity"]: [
+      "isLowTrust",
+      "isFatigued",
+      "isHostile",
+      "isIntense",
+      "isPositive",
+      "escalated",
+    ],
+    ["tags"]: ["isLowTrust", "isFatigued", "isHostile", "isIntense", "isPositive", "escalated"],
+    ["evaluateTrigger"]: [
+      "isLowTrust",
+      "isFatigued",
+      "isHostile",
+      "isIntense",
+      "isPositive",
+      "escalated",
+    ],
+  }
+  const $shapes: globalThis.Parameters<typeof $scalarEvent>[2] = {
+    STIMULUS: [
+      ["kind", "string"],
+      ["intensity", "number"],
+    ],
+  }
+  function $prepare(input: $Input, single?: string, onlyFacts = false) {
+    const { context, tag, event, consumer, active, skipped } = $dispatch(
+      input,
+      ["STIMULUS", "COOL_DOWN"],
+      onlyFacts ? [] : $domains,
+      single,
+    )
+    const snapshot =
+      event && tag && (consumer || (onlyFacts && (["STIMULUS"] as readonly string[]).includes(tag)))
+        ? $scalarEvent(
+            event,
+            tag,
+            $shapes,
+            consumer ?? null,
+            $domains.find(([n]) => n === consumer)?.[1] ?? ["STIMULUS", "COOL_DOWN"],
+          )
+        : undefined
+    const frame = { context, event: snapshot as $PublicEvent | undefined }
+    return { frame, tag, active, skipped }
+  }
+  type $Facts<E extends $Event> = E extends unknown
+    ? globalThis.Pick<
+        $View<E>,
+        | "isLowTrust"
+        | "isFatigued"
+        | (E extends { type: "STIMULUS" } ? "isHostile" : never)
+        | (E extends { type: "STIMULUS" } ? "isIntense" : never)
+        | (E extends { type: "STIMULUS" } ? "isPositive" : never)
+        | (E extends { type: "STIMULUS" } ? "escalated" : never)
+      >
+    : never
+  function computeFacts<I extends $Input>(input: I) {
+    type E = "event" extends keyof I ? I["event"] : undefined
+    const { frame, tag } = $prepare(input, undefined, true)
+    const keys = $blocks
+      .filter(([, domain]) => !domain || (tag && domain.includes(tag)))
+      .map(([key]) => key)
+    return $pick($snapshot(frame), keys) as $Facts<E>
+  }
+  function evalRule_arousalDeltaWithTrace(input: {
+    context: $EmotionIntakeEngineContext
+    event: globalThis.Extract<$PublicEvent, { type: "STIMULUS" }>
+  }) {
+    const { frame } = $prepare(input, "arousalDelta")
+    return run_arousalDelta(frame)
+  }
+  function evalRule_arousalDelta(input: {
+    context: $EmotionIntakeEngineContext
+    event: globalThis.Extract<$PublicEvent, { type: "STIMULUS" }>
+  }) {
+    return evalRule_arousalDeltaWithTrace(input).value
+  }
+  function reportRule_arousalDelta(input: $Input) {
+    try {
+      const { frame } = $prepare(input, "arousalDelta")
+      const trace = run_arousalDelta(frame)
+      return {
+        ok: true as const,
+        facts: trace.facts,
+        results: { ["arousalDelta"]: trace },
+        skipped: {},
+      }
+    } catch (error) {
+      return $failedReport(error)
+    }
+  }
+  function evalRule_peakIntensityWithTrace(input: {
+    context: $EmotionIntakeEngineContext
+    event: globalThis.Extract<$PublicEvent, { type: "STIMULUS" }>
+  }) {
+    const { frame } = $prepare(input, "peakIntensity")
+    return run_peakIntensity(frame)
+  }
+  function evalRule_peakIntensity(input: {
+    context: $EmotionIntakeEngineContext
+    event: globalThis.Extract<$PublicEvent, { type: "STIMULUS" }>
+  }) {
+    return evalRule_peakIntensityWithTrace(input).value
+  }
+  function reportRule_peakIntensity(input: $Input) {
+    try {
+      const { frame } = $prepare(input, "peakIntensity")
+      const trace = run_peakIntensity(frame)
+      return {
+        ok: true as const,
+        facts: trace.facts,
+        results: { ["peakIntensity"]: trace },
+        skipped: {},
+      }
+    } catch (error) {
+      return $failedReport(error)
+    }
+  }
+  function evalRule_tagsWithTrace(input: {
+    context: $EmotionIntakeEngineContext
+    event: globalThis.Extract<$PublicEvent, { type: "STIMULUS" }>
+  }) {
+    const { frame } = $prepare(input, "tags")
+    return run_tags(frame)
+  }
+  function evalRule_tags(input: {
+    context: $EmotionIntakeEngineContext
+    event: globalThis.Extract<$PublicEvent, { type: "STIMULUS" }>
+  }) {
+    return evalRule_tagsWithTrace(input).value
+  }
+  function reportRule_tags(input: $Input) {
+    try {
+      const { frame } = $prepare(input, "tags")
+      const trace = run_tags(frame)
+      return { ok: true as const, facts: trace.facts, results: { ["tags"]: trace }, skipped: {} }
+    } catch (error) {
+      return $failedReport(error)
+    }
+  }
+  function evalRule_evaluateTriggerWithTrace(input: {
+    context: $EmotionIntakeEngineContext
+    event: globalThis.Extract<$PublicEvent, { type: "STIMULUS" }>
+  }) {
+    const { frame } = $prepare(input, "evaluateTrigger")
+    return run_evaluateTrigger(frame)
+  }
+  function evalRule_evaluateTrigger(input: {
+    context: $EmotionIntakeEngineContext
+    event: globalThis.Extract<$PublicEvent, { type: "STIMULUS" }>
+  }) {
     return evalRule_evaluateTriggerWithTrace(input).value
   }
+  function reportRule_evaluateTrigger(input: $Input) {
+    try {
+      const { frame } = $prepare(input, "evaluateTrigger")
+      const trace = run_evaluateTrigger(frame)
+      return {
+        ok: true as const,
+        facts: trace.facts,
+        results: { ["evaluateTrigger"]: trace },
+        skipped: {},
+      }
+    } catch (error) {
+      return $failedReport(error)
+    }
+  }
+  function evaluateAll(input: $Input) {
+    try {
+      const { frame, active: $active, skipped } = $prepare(input)
+      const shared = $snapshot(frame)
+      const needed = new globalThis.Set($active.flatMap((name) => $views[name]!))
+      const facts: globalThis.Partial<globalThis.Pick<typeof shared, (typeof $blocks)[number][0]>> =
+        $pick(
+          shared,
+          $blocks.map(([key]) => key).filter((key) => needed.has(key)),
+        )
+      const results = {
+        ...($active.includes("arousalDelta")
+          ? { ["arousalDelta"]: run_arousalDelta(frame, shared) }
+          : {}),
+        ...($active.includes("peakIntensity")
+          ? { ["peakIntensity"]: run_peakIntensity(frame, shared) }
+          : {}),
+        ...($active.includes("tags") ? { ["tags"]: run_tags(frame, shared) } : {}),
+        ...($active.includes("evaluateTrigger")
+          ? { ["evaluateTrigger"]: run_evaluateTrigger(frame, shared) }
+          : {}),
+      }
+      return { ok: true as const, results, skipped, facts }
+    } catch (error) {
+      return $failedReport(error)
+    }
+  }
   return {
-    computeFacts,
-    evalRule_arousalDelta,
-    evalRule_arousalDeltaWithTrace,
-    evalRule_peakIntensity,
-    evalRule_peakIntensityWithTrace,
-    evalRule_tags,
-    evalRule_tagsWithTrace,
-    evalRule_evaluateTrigger,
-    evalRule_evaluateTriggerWithTrace,
+    run_arousalDelta,
+    run_peakIntensity,
+    run_tags,
+    run_evaluateTrigger,
+    public: {
+      RuleInputError: $RuleInputError,
+      computeFacts,
+      evaluateAll,
+      evalRule_arousalDelta,
+      evalRule_arousalDeltaWithTrace,
+      reportRule_arousalDelta,
+      evalRule_peakIntensity,
+      evalRule_peakIntensityWithTrace,
+      reportRule_peakIntensity,
+      evalRule_tags,
+      evalRule_tagsWithTrace,
+      reportRule_tags,
+      evalRule_evaluateTrigger,
+      evalRule_evaluateTriggerWithTrace,
+      reportRule_evaluateTrigger,
+    },
   }
 })()
-export const rulesEmotionIntakeEngine: {
-  [K in keyof typeof $rulesEmotionIntakeEngine]: (
-    input: $EmotionIntakeEngineRuleInput,
-  ) => globalThis.ReturnType<(typeof $rulesEmotionIntakeEngine)[K]>
-} = $rulesEmotionIntakeEngine
+export const rulesEmotionIntakeEngine = /*#__PURE__*/ (() => $rulesEmotionIntakeEngine.public)()
 
 type $EmotionIntakeEngineImplementations<$R0, $R1> = {
   actions: {
@@ -693,8 +1130,10 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
             enqueue: $Enqueue,
           ) => {
             {
-              const { value: $decision, facts } =
-                $rulesEmotionIntakeEngine.evalRule_evaluateTriggerWithTrace({ context, event })
+              const { value: $decision, facts } = $rulesEmotionIntakeEngine.run_evaluateTrigger({
+                context,
+                event: event,
+              })
               if ($new$EmotionTrigger.isCalm($decision)) {
                 return { target: "#EmotionIntakeEngine.calm" }
               }
@@ -740,8 +1179,10 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
             enqueue: $Enqueue,
           ) => {
             {
-              const { value: $decision, facts } =
-                $rulesEmotionIntakeEngine.evalRule_evaluateTriggerWithTrace({ context, event })
+              const { value: $decision, facts } = $rulesEmotionIntakeEngine.run_evaluateTrigger({
+                context,
+                event: event,
+              })
               if ($new$EmotionTrigger.isCalm($decision)) {
                 return { target: "#EmotionIntakeEngine.calm" }
               }
@@ -796,8 +1237,10 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
             enqueue: $Enqueue,
           ) => {
             {
-              const { value: $decision, facts } =
-                $rulesEmotionIntakeEngine.evalRule_evaluateTriggerWithTrace({ context, event })
+              const { value: $decision, facts } = $rulesEmotionIntakeEngine.run_evaluateTrigger({
+                context,
+                event: event,
+              })
               if ($new$EmotionTrigger.isCalm($decision)) {
                 return { target: "#EmotionIntakeEngine.calm" }
               }
@@ -861,8 +1304,10 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
             enqueue: $Enqueue,
           ) => {
             {
-              const { value: $decision, facts } =
-                $rulesEmotionIntakeEngine.evalRule_evaluateTriggerWithTrace({ context, event })
+              const { value: $decision, facts } = $rulesEmotionIntakeEngine.run_evaluateTrigger({
+                context,
+                event: event,
+              })
               if ($new$EmotionTrigger.isCalm($decision)) {
                 return { target: "#EmotionIntakeEngine.calm" }
               }
@@ -917,8 +1362,10 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
             enqueue: $Enqueue,
           ) => {
             {
-              const { value: $decision, facts } =
-                $rulesEmotionIntakeEngine.evalRule_evaluateTriggerWithTrace({ context, event })
+              const { value: $decision, facts } = $rulesEmotionIntakeEngine.run_evaluateTrigger({
+                context,
+                event: event,
+              })
               if ($new$EmotionTrigger.isCalm($decision)) {
                 return { target: "#EmotionIntakeEngine.calm" }
               }

@@ -28,7 +28,7 @@ function model(states: string, back = "BACK(n: number)") {
   return `machine Probe {
     context { n: number = 0 }
     events { GO(n: number) ${back} LEAVE }
-    facts { copied = event.n }
+    facts(event: GO | LEAVE) { copied = event.n }
     ruleset take -> boolean { _ => true }
     initial Away
     ${states}

@@ -162,7 +162,7 @@ test("ambiguous constructor values and patterns fail at their use, excluding bou
     context { input: unknown }
     events { Read(x: unknown) }
     actions { take(x: unknown) }
-    ruleset decide -> unknown {
+    ruleset decide(event: Read) -> unknown {
       | ctx.input is Answer.No => event.x
       | ctx.input is { Answer } where Answer == true => Answer
       _ => false

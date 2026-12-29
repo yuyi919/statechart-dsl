@@ -101,7 +101,7 @@ test("boolean facts and predicates have distinct data flow and no caller narrowi
   )
   expect(await issues(src.replace("number | null) }", "number) }"))).toEqual([])
   const multi = machine(
-    "predicate accept(b: boolean) { b } facts { yes = accept(event.ok) }",
+    "predicate accept(b: boolean) { b } facts(event: GO | NEXT) { yes = accept(event.ok) }",
   ).replace("GO(ok: boolean)", "GO(ok: boolean) NEXT")
   expect(await issues(multi)).toContainEqual(
     expect.objectContaining({ code: "missing-fact-event-field" }),

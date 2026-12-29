@@ -47,6 +47,7 @@ async function mount() {
   expect(trace.textContent).toContain("arousalDelta#")
   return {
     version,
+    status: controlsEl.querySelector('[role="status"]')!,
     editor,
     trust,
     trace,
@@ -134,4 +135,27 @@ test("an installed mock rewrite that fails evaluation is never retried as a vali
   expect(ui.logs.join("\n")).not.toContain("LLM 请求失败")
   ui.rollback.click()
   expect(ui.rollback.disabled).toBe(true)
+})
+
+test("an unrelated event table is visibly skipped before its failing fact can run", async ({
+  onTestFinished,
+}) => {
+  const ui = await mount()
+  onTestFinished(ui.dispose)
+  ui.trust.value = "0"
+  ui.apply(
+    source.replace(
+      "facts {",
+      `facts(event: COOL_DOWN) { chilled = 1 / ctx.trust }
+  ruleset cooling(event: COOL_DOWN) -> number { _ => facts.chilled }
+  facts {`,
+    ),
+  )
+  await vi.waitFor(() => expect(ui.version.textContent).toContain("v2"))
+  expect(ui.status.textContent).toContain("v2 求值成功 · 跳过 cooling（需要 COOL_DOWN）")
+  expect(ui.trace.textContent).toContain("arousalDelta#")
+  expect(ui.trace.textContent).not.toContain("cooling#")
+  expect(JSON.parse(ui.ctxEl.textContent!).facts).not.toHaveProperty("chilled")
+  ui.rollback.click()
+  expect(ui.status.textContent).toBe("v1 求值成功")
 })

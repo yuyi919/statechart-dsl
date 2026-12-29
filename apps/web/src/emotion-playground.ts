@@ -396,7 +396,7 @@ export function mountEmotionIntakePlayground(
   host.controlsEl.append(stimBox, editorBox, llmBox)
 
   // --- Helpers ---
-  const currentInput = (): LiveEvalInput => ({
+  const currentInput = (): Required<LiveEvalInput> => ({
     context: {
       speaker: { _tag: "SpeakerId", value: "user_01" },
       trust: Number(trustInput.value) || 0,
@@ -451,11 +451,9 @@ export function mountEmotionIntakePlayground(
     const input = currentInput()
     // Evaluation depends on the input. A failure leaves the installed bundle
     // and the editor's validation diagnostics intact.
-    let all: ReturnType<RuleBundle["evaluateAll"]>
-    try {
-      all = bundle.evaluateAll(input)
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error)
+    const report = bundle.evaluateAll(input)
+    if (!report.ok) {
+      const reason = report.error ?? "规则求值失败"
       const failure = `v${bundle.version} 求值失败`
       host.stateEl.textContent = failure
       host.ctxEl.textContent = ""
@@ -466,7 +464,12 @@ export function mountEmotionIntakePlayground(
       return
     }
     evaluationStatus.className = "diag-ok"
-    evaluationStatus.textContent = `v${bundle.version} 求值成功`
+    const all = report.results
+    const skipped = Object.entries(report.skipped).map(
+      ([name, reason]) => name + "（需要 " + reason.expected.join(" | ") + "）",
+    )
+    evaluationStatus.textContent =
+      `v${bundle.version} 求值成功` + (skipped.length ? " · 跳过 " + skipped.join("、") : "")
     const arousal = all.arousalDelta
     const peak = all.peakIntensity
     const tags = all.tags
@@ -492,7 +495,7 @@ export function mountEmotionIntakePlayground(
         peakIntensity: peak?.value,
         tags: tags?.value,
         emotionTrigger: trigger?.value,
-        facts: trigger?.facts ?? arousal?.facts,
+        facts: report.facts,
       },
       null,
       2,

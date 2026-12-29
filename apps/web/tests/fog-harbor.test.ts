@@ -134,7 +134,7 @@ test("live rules and the generated machine agree on every tuning outcome and pro
   function compare(frequency: string) {
     const event = { ...tune, frequency }
     const input = { context: actor.getSnapshot().context, event }
-    const live = bundle.evaluateAll(input)
+    const live = bundle.evaluateAll(input).results
     expect(live.decode).toMatchObject(rules.evalRule_decodeWithTrace(input))
     expect(live.progress).toMatchObject(rules.evalRule_progressWithTrace(input))
     expect(live.objective).toMatchObject(rules.evalRule_objectiveWithTrace(input))

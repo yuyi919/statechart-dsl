@@ -11,8 +11,8 @@ const forms = ["Expanded", "Mixed", "Shared", "Combined"]
 function model(name: string) {
   const guards =
     name === "Mixed" || name === "Combined"
-      ? ["ruleset stale or not guard alive(event.by)"]
-      : ["ruleset stale", "not guard alive(event.by)"]
+      ? ["ruleset stale(event) or not guard alive(event.by)"]
+      : ["ruleset stale(event)", "not guard alive(event.by)"]
   const triggers = name === "Shared" || name === "Combined" ? [events.join(" | ")] : events
   const reject = triggers.flatMap((event) =>
     guards.map((guard) => `on ${event} [${guard}] / emit Rejected`),
@@ -23,7 +23,7 @@ function model(name: string) {
     events { SPEAK(day: number, by: number, text: string) PASS(day: number, by: number) TIMEOUT(day: number, by: number) }
     emitted { Recorded(kind: string, by: number) Rejected }
     guards { alive(by: number) }
-    ruleset stale -> boolean { event.day != ctx.day => true | _ => false }
+    ruleset stale(event: SPEAK | PASS | TIMEOUT) -> boolean { event.day != ctx.day => true | _ => false }
     initial Talking
     state Talking {
       ${reject.join("\n")}
@@ -37,23 +37,23 @@ machine Routing {
   events { A(n:number) B(n:number) SEND(n:number) }
   internalEvents { C(n:number) }
   emitted { Chosen(kind:string,n:number) Arrived(n:number) Fallback(kind:string) Special }
-  facts { copy = event.n }
-  ruleset seven -> boolean { facts.copy == 7 => true | _ => false }
-  ruleset positive -> boolean { facts.copy > 0 => true | _ => false }
+  facts(event: A | B | C) { copy = event.n }
+  ruleset seven(event: A | B | C) -> boolean { facts.copy == 7 => true | _ => false }
+  ruleset positive(event: A | B | C) -> boolean { facts.copy > 0 => true | _ => false }
   initial Play
   state Play {
     initial Open
     on A | B | C / emit Fallback(event.type)
     state Open {
       on SEND / raise C(event.n)
-      on B [ruleset seven] / emit Special
-      on A | B | C -> match positive {
+      on B [ruleset seven(event)] / emit Special
+      on A | B | C -> match positive(event) {
         true => Check / emit Chosen(event.type, facts.copy)
         | false => Closed
       }
     }
     choice Check {
-      match positive { true => Arrive(facts.copy) | false => Closed }
+      match positive(event) { true => Arrive(facts.copy) | false => Closed }
     }
     state Arrive(n:number) { entry emit Arrived(input.n) on SEND -> Open }
     state Closed { on SEND -> Open }

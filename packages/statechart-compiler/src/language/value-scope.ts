@@ -1,3 +1,4 @@
+import { eventContract } from "./event-domains.js"
 import { AstUtils, type AstNode, type ValidationAcceptor } from "langium"
 import { isNumericExpression, NumericChecks } from "./numeric-validation.js"
 import { protectedRuleKeys } from "./rule-values.js"
@@ -161,7 +162,7 @@ export function createValueChecks(
   }
 
   function infer(node: CallOrPathValue, scope: Scope, operand = false): ValueType | undefined {
-    if (!node.path) return
+    if (!node.path || facts.invalidReads.has(node)) return
     if (node.isCall) {
       const result = checkCall(node, scope)
       if (result !== null) return result
@@ -210,7 +211,7 @@ export function createValueChecks(
         source,
         path,
         rulePath ? (match ? "match" : "rule") : projected ? "match" : "strict",
-        facts.isFacts(source) ? unknownField : undefined,
+        rulePath ? unknownField : undefined,
       )
       if (result && rulePath) {
         const checked = scope.get(node.path)
@@ -229,13 +230,14 @@ export function createValueChecks(
           const origin = facts.inferred(node)
           if (typeof origin === "string") {
             const declared = facts.declarations(origin)
-            const selected = scope.get("event.type")?.[0]
-            if (selected && facts.isEvent(scope.get("event"))) {
-              const event = facts.events.find((e) => JSON.stringify(e.name) === selected)
-              if (event && !declared.get(event)?.includes("undefined") && declared.has(event))
-                return [...declared.values()].flat().filter((t) => t !== "undefined")
-            }
-            if (declared.size) return [...declared.values()].flat()
+            const selected = facts.isEvent(scope.get("event")) && scope.get("event.type")?.[0]
+            const domain = eventContract(node)?.domain
+            const present = domain?.events.flatMap(({ ref }) =>
+              ref && (!selected || JSON.stringify(ref.name) === selected)
+                ? (declared.get(ref) ?? [])
+                : [],
+            )
+            if (present?.length) return present
           }
         }
         return result
@@ -252,10 +254,15 @@ export function createValueChecks(
         facts.invalidReads.add(node)
         const field = path.slice(0, missing + 1).join(".")
         const range = tokens(node, "path")[missing + 1]?.range
+        const event = facts.isEvent(source)
         accept(
           "error",
-          `Unknown field 'facts.${field}'. Check the field name against the declaration.`,
-          { node, code: "unknown-fact-field", ...(range && { range }) },
+          `Unknown field '${root}.${field}'. Check the field name against the declaration.`,
+          {
+            node,
+            code: event ? "event-domain-field" : "unknown-fact-field",
+            ...(range && { range }),
+          },
         )
         return
       }

@@ -1,27 +1,43 @@
 import { variants } from "../language/builtin-adt.js"
-import type { TypeDeclIR, TypeIR } from "./model.js"
+import type { SignatureIR, TypeDeclIR, TypeIR } from "./model.js"
 
 // A finite graph shared by live matching and generated .is predicates. References
 // are edges rather than inlined shapes, including for recursive records and ADTs.
-interface Field {
-  name: string
-  optional?: boolean
-  guard: Guard
+import type { $InputShape as Guard } from "../runtime/rule-payload.js"
+export type { Guard }
+type Field = Extract<Guard, { kind: "object" }>["fields"][number]
+
+// These scalar shapes require no structural or nominal checks. Keep the
+// selection shared with the emitter so both paths use the very same reader.
+export function scalarShapes(events: SignatureIR[]) {
+  const result: [string, [string, string][]][] = []
+  for (const e of events) {
+    const fields: [string, string][] = []
+    for (const { name, type } of e.params) {
+      if (
+        type.kind !== "named" ||
+        type.args.length ||
+        !["boolean", "string", "number", "any", "unknown"].includes(type.name)
+      )
+        return
+      fields.push([name, type.name])
+    }
+    result.push([e.name, fields])
+  }
+  return Object.fromEntries(result)
 }
-export type Guard =
-  | { kind: "ref"; name: string }
-  | { kind: "scalar"; name: string }
-  | { kind: "literal"; value: string | number | boolean | null }
-  | { kind: "union"; members: Guard[] }
-  | { kind: "object"; fields: Field[]; noAdt?: boolean }
-  | { kind: "array" | "set" | "dictionary"; element: Guard; readonly?: boolean }
-  | { kind: "map"; key: Guard; value: Guard; readonly?: boolean }
-  | { kind: "nonNullable"; inner: Guard }
-  | { kind: "promise"; name: string; inner: Guard }
+
+export function eventShapes(
+  shared: TypeDeclIR[],
+  machine: { name: string; types: TypeDeclIR[]; events: SignatureIR[] },
+) {
+  return Object.fromEntries(errorGuards(shared, [machine], machine.events))
+}
 
 export function errorGuards(
   shared: TypeDeclIR[],
   machines: { name: string; types: TypeDeclIR[] }[] = [],
+  events?: SignatureIR[],
 ) {
   const names = new Map<TypeDeclIR, string>()
   const byName = new Map<string, TypeDeclIR>()
@@ -32,7 +48,7 @@ export function errorGuards(
       names.set(decl, prefix + decl.name)
       scopes.set(decl, types)
       byName.set(prefix + decl.name, decl)
-      if (decl.kind === "error") pending.add(decl)
+      if (!events && decl.kind === "error") pending.add(decl)
     }
   }
   register(shared, "")
@@ -40,6 +56,11 @@ export function errorGuards(
   const guards = new Map<string, Guard>()
   const expanding = new Set<string>()
   let scope: TypeDeclIR[]
+  if (events) {
+    scope = machines[0]!.types
+    for (const e of events)
+      guards.set("event." + e.name, { kind: "object", fields: e.params.map(field) })
+  }
   for (const decl of pending) {
     scope = scopes.get(decl)!
     if (!guards.has(names.get(decl)!)) guards.set(names.get(decl)!, shape(decl))

@@ -9,6 +9,8 @@ import {
 import type { CompletionContext, NextFeature } from "langium/lsp"
 import { CompletionItemKind } from "vscode-languageserver"
 import { variants } from "./builtin-adt.js"
+import { covers, businessTags, domainNames, eventContract } from "./event-domains.js"
+import { choiceTriggers } from "./choice.js"
 import { eventReferences } from "./event-references.js"
 import { collectMachineFacts, sortFactsTopologically } from "./facts-utils.js"
 import {
@@ -23,13 +25,11 @@ import {
   isContextSection,
   isDataDecl,
   isDelaysSection,
-  isEventsSection,
   isEventTransition,
   isFactDecl,
   isFieldDecl,
   isFinalState,
   isInputSection,
-  isInternalEventsSection,
   isInvokeBranch,
   isMachine,
   isMatchTransitionBody,
@@ -91,7 +91,7 @@ export function canMatch(branch: InvokeBranch, documents: LangiumDocuments) {
   return isMachine(child) && child.sections.some(isOutputSection)
 }
 
-function eventFields(node: CallOrPathValue, machine: Machine, documents: LangiumDocuments) {
+function eventFields(node: CallOrPathValue, documents: LangiumDocuments) {
   if (AstUtils.hasContainerOfType(node, (n) => isChildInput(n) || isFinalState(n))) return []
   const edge = AstUtils.getContainerOfType(node, isEventTransition)
   if (edge) {
@@ -113,11 +113,9 @@ function eventFields(node: CallOrPathValue, machine: Machine, documents: Langium
       return ["type", "output"]
   }
   if (AstUtils.hasContainerOfType(node, (n) => isFactDecl(n) || isRuleArm(n))) {
-    // A rule can test fields specific to any application event.
-    const events = machine.sections.flatMap((s) =>
-      isEventsSection(s) || isInternalEventsSection(s) ? s.events : [],
-    )
-    return ["type", ...events.flatMap((event) => namesOf(event.params))]
+    const domain = eventContract(node)?.domain
+    if (!domain) return []
+    return ["type", ...domain.events.flatMap((r) => namesOf(r.ref?.params ?? []))]
   }
   return ["type"]
 }
@@ -133,13 +131,20 @@ function visibleFacts(node: CallOrPathValue, machine: Machine) {
   )
     return []
   const facts = collectMachineFacts(machine)
-  if (!current) return namesOf(facts)
+  const edge = AstUtils.getContainerOfType(node, isEventTransition)
+  const domain = choice
+    ? businessTags(choiceTriggers(machine).get(choice))
+    : edge
+      ? eventReferences(edge).map((r) => r.$refText)
+      : domainNames(eventContract(node)?.domain)
+  const visible = facts.filter((f) => covers(domainNames(f.$container.domain), domain))
+  if (!current) return namesOf(visible)
   // Referencing a later fact is valid unless it depends on the one being edited.
   const { ordered, dependencies } = sortFactsTopologically(facts)
   const blocked = new Set([current.name])
   for (const { name } of ordered)
     if ([...(dependencies.get(name) ?? [])].some((dep) => blocked.has(dep))) blocked.add(name)
-  return namesOf(ordered).filter((name) => !blocked.has(name))
+  return namesOf(visible).filter((name) => !blocked.has(name))
 }
 
 function members(
@@ -160,7 +165,7 @@ function members(
   if (AstUtils.hasContainerOfType(node, isPredicateDecl)) return []
   if (root === "ctx")
     return namesOf(machine.sections.flatMap((s) => (isContextSection(s) ? s.fields : [])))
-  if (root === "event") return eventFields(node, machine, documents)
+  if (root === "event") return eventFields(node, documents)
   if (root === "facts") return visibleFacts(node, machine)
   const state = AstUtils.getContainerOfType(node, isStateNode)
   return isCompoundState(state) ? namesOf(state.params) : []

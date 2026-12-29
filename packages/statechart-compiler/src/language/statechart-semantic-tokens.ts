@@ -96,6 +96,7 @@ export class StatechartSemanticTokenProvider extends AbstractSemanticTokenProvid
       else if (
         property === "event" ||
         property === "additionalEvents" ||
+        node.$type === "EventDomain" ||
         (node.$type === "ActionCall" && node.kind)
       )
         kind = T.event
@@ -146,6 +147,8 @@ export class StatechartSemanticTokenProvider extends AbstractSemanticTokenProvid
       }
       case "ServiceDecl":
         return name(T.interface)
+      case "EventDomain":
+        return mark(segments(GrammarUtils.findNodeForKeyword(node.$cstNode, "event"))[0], T.keyword)
       case "EventDecl":
         return name(T.event)
       case "ActionDecl":

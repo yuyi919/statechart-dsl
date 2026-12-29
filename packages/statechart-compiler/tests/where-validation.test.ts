@@ -18,10 +18,10 @@ function model(where: string, target = "memo", extra = "") {
 machine View {
   events { READ(row: Row) }
   actions { show(text: string) }
-  ruleset incoming -> Row { _ => event.row }
+  ruleset incoming(event: READ) -> Row { _ => event.row }
   initial Start
   state Start {
-    on READ -> match incoming {
+    on READ -> match incoming(event) {
       { memo, other } where ${where} => End / show(${target})
       ${extra}
       _ => End
@@ -86,7 +86,7 @@ test("a present optional key still needs a value proof on every route and in rul
     events { READ(row: Row) }
     actors { load: Row }
     context { current: Row | undefined }
-    ruleset text -> string { event.row is { memo } where memo is string => memo _ => "-" }
+    ruleset text(event: READ) -> string { event.row is { memo } where memo is string => memo _ => "-" }
     initial Start
     state Start {
       on READ -> Route
@@ -114,7 +114,7 @@ test("a record check narrows the captured record only, without proving optional 
   const source = `type Message = { detail?: { memo?: string } }
   machine M {
     events { GO(message: Message) }
-    ruleset selected -> string {
+    ruleset selected(event: GO) -> string {
       event.message is { detail } where detail is { memo } => detail.memo
       _ => ""
     }
@@ -134,7 +134,7 @@ type InputRow = {
 }
 machine Proof {
   events { READ(row: InputRow) }
-  ruleset selected -> string {
+  ruleset selected(event: READ) -> string {
     event.row is { chosen } where chosen is Decision.Accept(_) => chosen.title
     | event.row is { detail } where detail is { note } => detail.note
     | event.row is { failure } where failure is Refused(_) => failure.reason
@@ -143,17 +143,17 @@ machine Proof {
         (alt is Option.Some(memo) where memo is string) and memo is string => memo
     _ => "-"
   }
-  ruleset safe -> boolean {
+  ruleset safe(event: READ) -> boolean {
     event.row is { memo, alt } where
       (alt is Option.Some(other) where memo is string and Title(memo) is Title(_)) => true
     _ => false
   }
-  ruleset amount -> number {
+  ruleset amount(event: READ) -> number {
     event.row is { memo } where memo is number and memo + 1 > 0 => memo + 1
     _ => 0
   }
-  ruleset flag -> boolean { event.row is { active } where active is boolean => active _ => false }
-  ruleset keep -> Decision {
+  ruleset flag(event: READ) -> boolean { event.row is { active } where active is boolean => active _ => false }
+  ruleset keep(event: READ) -> Decision {
     event.row is { chosen } where chosen is Decision.Accept(_) => chosen
     _ => Decision.Skip
   }
@@ -210,10 +210,10 @@ test.each([
   machine M {
     events { GO(row: Wrapper) }
     actions { show(value: string) }
-    ruleset select -> Wrapper { _ => event.row }
+    ruleset select(event: GO) -> Wrapper { _ => event.row }
     initial Start
     state Start {
-      on GO -> match select {
+      on GO -> match select(event) {
         { item } where item is ${test} => End / show(${path})
         _ => Skip
       }

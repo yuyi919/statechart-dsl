@@ -82,7 +82,7 @@ export function stageCompiler(stage) {
 export const sample = `machine Sample {
   events { GO(amount: number) }
   predicate high(n: number) { n > 2 }
-  ruleset score -> number { | high(event.amount) => 7 | _ => 0 }
+  ruleset score(event: GO) -> number { | high(event.amount) => 7 | _ => 0 }
   initial idle
   state idle { on GO [toBe(event.amount, 3)] -> idle }
 }`
@@ -91,14 +91,14 @@ const input = { context: {}, event: { type: "GO", amount: 3 } }
 const order = `error PaymentDeclined(reason: string)
 machine Order {
   events { CHECK(amount: number) }
-  ruleset lookup -> Option<number> fails PaymentDeclined {
+  ruleset lookup(event: CHECK) -> Option<number> fails PaymentDeclined {
     | event.amount < 0 => Result.Err(PaymentDeclined("negative"))
     | event.amount > 0 => Result.Ok(Option.Some(event.amount))
     _ => Result.Ok(Option.None)
   }
   initial Idle
   state Idle {
-    on CHECK -> match lookup {
+    on CHECK -> match lookup(event) {
       | Result.Err(PaymentDeclined(reason)) => Denied
       | Result.Ok(Option.Some(rate)) => Applied
       | Result.Ok(Option.None) => FullPrice
@@ -129,7 +129,7 @@ function checkOrder(run, cli, stage) {
     ["Applied", "Result.Ok(Option.Some(rate))"],
     ["FullPrice", "Result.Ok(Option.None)"],
   ]) {
-    assert.ok(mermaid.includes(`Idle --> ${target} : CHECK [lookup => ${pattern}]`), mermaid)
+    assert.ok(mermaid.includes(`Idle --> ${target} : CHECK [lookup(event) => ${pattern}]`), mermaid)
   }
   const report = JSON.parse(
     run([cli, "eval", "order.sc", "-i", JSON.stringify(rejected), "--json"]),
@@ -195,7 +195,7 @@ export async function checkBrowser(stage) {
     export const migration = validateStatechartSource(${JSON.stringify(legacyOrder)})
     export const binding = validateStatechartSource(${JSON.stringify(ambiguous)})
     export const route = validateStatechartSource(${JSON.stringify(routing)})
-    export const resume = evalStatechartSource(${JSON.stringify(fulfillment)}, { event: { type: "RESUME", approved: true } })
+    export const resume = evalStatechartSource(${JSON.stringify(fulfillment)}, { context: {}, event: { type: "RESUME", approved: true } })
     export const triage = input => evalStatechartSource(${JSON.stringify(read(triageFile))}, input)
     export const result = evalStatechartSource(${JSON.stringify(sample)},${JSON.stringify(input)})
   `,
@@ -321,7 +321,7 @@ export async function checkCommands(stage, dest, runtime) {
   run([bin("cli"), "generate", fulfillment, "--mermaid", "-d", "guards"])
   const guards = read(join(stage, "guards/fulfillment.mmd"))
   assert.ok(guards.includes("PAUSE [guard canPause and !guard isLocked]"))
-  assert.ok(guards.includes("RESUME [ruleset canResume]"))
+  assert.ok(guards.includes("RESUME [ruleset canResume(event)]"))
   const route = join(examples, "route-result.sc")
   run([bin("cli"), "check", route])
   run([bin("cli"), "generate", route, "--mermaid", "-d", "routing"])
@@ -342,7 +342,7 @@ export async function checkCommands(stage, dest, runtime) {
   assert.match(read(join(stage, "delivery/src/effect.ts")), /implementDispatchEffect/)
   assert.match(read(join(stage, "delivery/src/index.ts")), /implementDispatch\(/)
 
-  const consumer = sample.replace("score -> number", "score -> Score")
+  const consumer = sample.replace("score(event: GO) -> number", "score(event: GO) -> Score")
   writeFileSync(join(stage, "types.sc"), "type Score = number")
   writeFileSync(join(stage, "sample.sc"), consumer)
   assert.equal(JSON.parse(run([bin("cli"), "validate", ".", "--json"])).ok, true)

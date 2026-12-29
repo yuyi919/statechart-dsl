@@ -56,6 +56,376 @@ type $Arm<T> = {
   result: T
 }
 
+// Shared verbatim with standalone ./rules output. No imports or target-specific tags.
+type $SkippedRule = {
+  status: "skipped"
+  reason: "missing-event" | "domain-mismatch"
+  expected: readonly string[]
+  actual: string | null
+}
+
+class $RuleInputError extends globalThis.TypeError {
+  readonly code = "rule-input" as const
+  readonly rule: string | null
+  readonly expected: readonly string[]
+  readonly actual: string | null
+  readonly path: string
+  constructor(
+    rule: string | null,
+    expected: readonly string[],
+    actual: string | null,
+    path: string,
+    reason: string,
+  ) {
+    super((rule ? "Ruleset '" + rule + "': " : "") + reason + " at " + path)
+    this.name = "RuleInputError"
+    this.rule = rule
+    this.expected = [...expected]
+    this.actual = actual
+    this.path = path
+  }
+}
+
+function $failedReport(error: unknown) {
+  return {
+    ok: false as const,
+    results: {},
+    skipped: {},
+    facts: {},
+    error: error instanceof globalThis.Error ? error.message : globalThis.String(error),
+    ...(error instanceof $RuleInputError && { inputError: error }),
+  }
+}
+
+function $dispatch<I extends { context: object; event?: object }>(
+  input: I,
+  events: readonly string[],
+  domains: readonly (readonly [string, readonly string[] | null])[],
+  single?: string,
+) {
+  const selected = single === undefined ? domains : domains.filter(([name]) => name === single)
+  if (single !== undefined && !selected.length)
+    throw new $RuleInputError(single, [], null, "ruleset", "Unknown ruleset '" + single + "'")
+  const expected = single === undefined ? events : (selected[0]?.[1] ?? events)
+  const context = input?.context
+  if (!context || typeof context !== "object" || globalThis.Array.isArray(context))
+    throw new $RuleInputError(
+      single ?? null,
+      expected,
+      null,
+      "context",
+      "Expected a context record",
+    )
+  const provided = globalThis.Object.hasOwn(input, "event")
+  const event = provided ? input.event : undefined
+  const value: unknown =
+    event && !globalThis.Array.isArray(event) && globalThis.Object.hasOwn(event, "type")
+      ? globalThis.Reflect.get(event, "type")
+      : undefined
+  const tag = typeof value === "string" ? value : null
+  if (provided && (!tag || !events.includes(tag)))
+    throw new $RuleInputError(
+      single ?? null,
+      expected,
+      tag,
+      "event.type",
+      "Expected a public event, got " + (tag ?? "no valid tag"),
+    )
+  const skipped: globalThis.Record<string, $SkippedRule> = {}
+  const active: string[] = []
+  let consumer: string | undefined
+  for (const [name, domain] of selected) {
+    if (!domain || (tag && domain.includes(tag))) {
+      active.push(name)
+      if (domain) consumer ??= name
+    } else if (single !== undefined) {
+      throw new $RuleInputError(
+        name,
+        domain,
+        tag,
+        tag ? "event.type" : "event",
+        "Expected " + domain.join(" | ") + ", got " + (tag ?? "no event"),
+      )
+    } else {
+      globalThis.Object.defineProperty(skipped, name, {
+        enumerable: true,
+        value: {
+          status: "skipped",
+          reason: tag ? "domain-mismatch" : "missing-event",
+          expected: [...domain],
+          actual: tag,
+        },
+      })
+    }
+  }
+  return { context: context as I["context"], event, tag, active, skipped, consumer }
+}
+
+interface $InputField {
+  name: string
+  optional?: boolean
+  guard: $InputShape
+}
+type $InputShape =
+  | { kind: "ref"; name: string }
+  | { kind: "scalar"; name: string }
+  | { kind: "literal"; value: string | number | boolean | null }
+  | { kind: "union"; members: $InputShape[] }
+  | { kind: "object"; fields: $InputField[]; noAdt?: boolean }
+  | { kind: "array" | "set" | "dictionary"; element: $InputShape; readonly?: boolean }
+  | { kind: "map"; key: $InputShape; value: $InputShape; readonly?: boolean }
+  | { kind: "nonNullable"; inner: $InputShape }
+  | { kind: "promise"; name: string; inner: $InputShape }
+
+function $unchanged(value: unknown) {
+  return value
+}
+
+// Only inspect declared keys. Union alternatives reuse the same reads, including
+// reads made by a rejected alternative. No traversal below unknown or any.
+function $readEvent(
+  event: object,
+  tag: string,
+  shapes: globalThis.Record<string, $InputShape>,
+  rule: string | null,
+  expected: readonly string[],
+) {
+  const cache = new globalThis.WeakMap<object, globalThis.Map<string, unknown>>()
+  const active = new globalThis.Map<string, globalThis.Map<object, object>>()
+  function read(obj: object, key: string): unknown {
+    let fields = cache.get(obj)
+    if (!fields) cache.set(obj, (fields = new globalThis.Map()))
+    if (!fields.has(key)) fields.set(key, globalThis.Reflect.get(obj, key))
+    return fields.get(key)
+  }
+  const invalid = globalThis.Symbol()
+  let failure = "event"
+  // A different variant's longer discriminator name must not obscure the
+  // payload field reached after the correct tag was matched.
+  let best = 0
+  function fail(path: string) {
+    const score =
+      2 * (path.split(".").length + path.split("[").length) - (path.endsWith("._tag") ? 1 : 0)
+    if (score > best) {
+      best = score
+      failure = path
+    }
+    return invalid
+  }
+  // Different declared views of the same object may expose different
+  // fields. Equality still compares the caller's identities, also across ctx.
+  const origins = new globalThis.WeakMap<object, object>()
+  function original(value: unknown) {
+    return typeof value === "object" && value !== null ? (origins.get(value) ?? value) : value
+  }
+  function copy(g: $InputShape, v: unknown, path: string): unknown {
+    const result = visit(g, v, path)
+    if (result !== v && result && typeof result === "object" && v && typeof v === "object")
+      origins.set(result, v)
+    return result
+  }
+  // A successful alternative validates an open record, it does not select a
+  // closed representation. A pattern can still query keys declared by another
+  // member. Follow the schema, never the input's enumerable keys. Extra getters
+  // stay lazy and share the validation cache, even for nested or aliased rows.
+  const exposed = new globalThis.WeakMap<object, globalThis.Set<$InputShape>>()
+  function expose(g: $InputShape, raw: unknown, view: unknown) {
+    if (!raw || !view || raw === view || typeof raw !== "object" || typeof view !== "object") return
+    const seen = exposed.get(view) ?? new globalThis.Set<$InputShape>()
+    if (seen.has(g)) return
+    seen.add(g)
+    exposed.set(view, seen)
+    if (g.kind === "ref") expose(shapes[g.name]!, raw, view)
+    else if (g.kind === "union") for (const member of g.members) expose(member, raw, view)
+    else if (g.kind === "nonNullable") expose(g.inner, raw, view)
+    else if (g.kind === "array" && globalThis.Array.isArray(view)) {
+      for (let i = 0; i < view.length; i++)
+        expose(g.element, read(raw, globalThis.String(i)), view[i])
+    } else if (g.kind === "object" && !globalThis.Array.isArray(view) && !("_tag" in view)) {
+      for (const { name, guard } of g.fields) {
+        const field = globalThis.Object.getOwnPropertyDescriptor(view, name)
+        if (field) {
+          if ("value" in field && field.value && typeof field.value === "object")
+            expose(guard, read(raw, name), field.value)
+        } else if (globalThis.Object.hasOwn(raw, name)) {
+          globalThis.Object.defineProperty(view, name, {
+            enumerable: true,
+            get: () => read(raw, name),
+          })
+        }
+      }
+    }
+  }
+  function visit(g: $InputShape, v: unknown, path: string): unknown {
+    const record = typeof v === "object" && v !== null
+    switch (g.kind) {
+      case "literal":
+        if (v === g.value) return v
+        break
+      case "ref": {
+        const shape = shapes[g.name]!
+        if (!record) return copy(shape, v, path)
+        const seen = active.get(g.name) ?? new globalThis.Map<object, object>()
+        if (seen.has(v)) return seen.get(v)
+        const slot: object = globalThis.Array.isArray(v) ? [] : {}
+        active.set(g.name, seen)
+        seen.set(v, slot)
+        const result = copy(shape, v, path)
+        seen.delete(v)
+        if (
+          result === invalid ||
+          result === v ||
+          !result ||
+          typeof result !== "object" ||
+          result instanceof globalThis.Set ||
+          result instanceof globalThis.Map
+        )
+          return result
+        globalThis.Object.defineProperties(
+          slot,
+          globalThis.Object.getOwnPropertyDescriptors(result),
+        )
+        return slot
+      }
+      case "union": {
+        const previous = failure
+        const score = best
+        for (const m of g.members) {
+          const candidate = copy(m, v, path)
+          if (candidate !== invalid) {
+            failure = previous
+            best = score
+            if (g.members.length > 1) expose(g, v, candidate)
+            return candidate
+          }
+        }
+        break
+      }
+      case "nonNullable":
+        if (v != null) return copy(g.inner, v, path)
+        break
+      case "object":
+      case "dictionary": {
+        if (
+          !record ||
+          globalThis.Array.isArray(v) ||
+          (g.kind === "object" && g.noAdt && "_adt" in v)
+        )
+          break
+        const entries: [string, unknown][] = []
+        const fields: $InputField[] =
+          g.kind === "object"
+            ? g.fields
+            : globalThis.Object.keys(v).map((name) => ({ name, guard: g.element }))
+        for (const { name, optional, guard } of fields) {
+          const next = path + "." + name
+          if (!globalThis.Object.hasOwn(v, name)) {
+            if (optional) continue
+            return fail(next)
+          }
+          const raw = read(v, name)
+          const field = optional && raw === undefined ? undefined : copy(guard, raw, next)
+          if (field === invalid) return invalid
+          entries.push([name, field])
+        }
+        // Preserve the reference identity of immutable nullary data values.
+        if (
+          fields.length === 2 &&
+          fields[0]?.name === "_tag" &&
+          fields[1]?.name === "_adt" &&
+          globalThis.Object.isFrozen(v)
+        )
+          return v
+        return globalThis.Object.fromEntries(entries)
+      }
+      case "array":
+        if (globalThis.Array.isArray(v)) {
+          const result: unknown[] = []
+          for (let i = 0; i < v.length; i++) {
+            const item = copy(g.element, read(v, globalThis.String(i)), path + "[" + i + "]")
+            if (item === invalid) return invalid
+            result.push(item)
+          }
+          return result
+        }
+        break
+      case "set":
+        if (v instanceof globalThis.Set) {
+          const result = new globalThis.Set<unknown>()
+          for (const item of v) {
+            const x = copy(g.element, item, path + "[]")
+            if (x === invalid) return invalid
+            result.add(x)
+          }
+          return result
+        }
+        break
+      case "map":
+        if (v instanceof globalThis.Map) {
+          const result = new globalThis.Map<unknown, unknown>()
+          for (const [key, item] of v) {
+            const k = copy(g.key, key, path + ".key")
+            if (k === invalid) return invalid
+            const x = copy(g.value, item, path + ".value")
+            if (x === invalid) return invalid
+            result.set(k, x)
+          }
+          return result
+        }
+        break
+      case "promise":
+      case "scalar":
+        switch (g.name) {
+          case "unknown":
+          case "any":
+            return v
+          case "object":
+            if (record) return v
+            break
+          case "number":
+            if (typeof v === "number" && globalThis.Number.isFinite(v)) return v === 0 ? 0 : v
+            break
+          case "void":
+          case "undefined":
+            if (v === undefined) return v
+            break
+          case "Date":
+            if (v instanceof globalThis.Date) return v
+            break
+          case "RegExp":
+            if (v instanceof globalThis.RegExp) return v
+            break
+          case "Error":
+            if (v instanceof globalThis.Error) return v
+            break
+          case "Promise":
+            if (v instanceof globalThis.Promise) return v
+            break
+          case "PromiseLike":
+            if (record && typeof read(v, "then") === "function") return v
+            break
+          default:
+            if (typeof v === g.name) return v
+        }
+    }
+    return fail(path)
+  }
+  const payload = copy(shapes["event." + tag]!, event, "event")
+  if (payload === invalid)
+    throw new $RuleInputError(
+      rule,
+      expected,
+      tag,
+      failure,
+      "Invalid or missing required value for " + tag,
+    )
+  const value = { type: tag, ...(payload as object) }
+  origins.set(value, event)
+  return { event: value, original }
+}
+
+export { $RuleInputError as RuleInputError }
+
 declare const $brand$OrderId: unique symbol
 export type OrderId = {
   readonly [$brand$OrderId]: true
@@ -185,27 +555,25 @@ type $RiskOrderFlowContext = {
   isVip: boolean
   risk: RiskInput
 }
-type $RiskOrderFlowRuleInput = {
-  context: $RiskOrderFlowContext
-  event:
+const $rulesRiskOrderFlow = /*#__PURE__*/ (() => {
+  type $PublicEvent =
     | ({ type: "SUBMIT" } & { money: Money })
     | { type: "APPROVE" }
     | { type: "PAID" }
     | { type: "CANCEL" }
-}
-export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
-  function computeFacts({ context, event }: $RiskOrderFlowRuleInput) {
-    return {}
+  type $Event = $PublicEvent | undefined
+  type $Frame<E extends $Event> = {
+    context: $RiskOrderFlowContext
+    event: E
+    original?: typeof $unchanged
   }
-  function evalRule_evaluateOrderWithTrace({
-    context,
-    event,
-  }: $RiskOrderFlowRuleInput): $Trace<
-    Decision,
-    Decision,
-    globalThis.ReturnType<typeof computeFacts>
-  > {
-    const facts = computeFacts({ context, event })
+
+  function run_evaluateOrder(
+    input: $Frame<$Event>,
+  ): $Trace<Decision, Decision, globalThis.Record<never, never>> {
+    const { context, original: $original = $unchanged } = input
+    const event = input.event as globalThis.Extract<$Event, { type: "SUBMIT" }>
+    const facts = {}
     const $base = { ruleset: "evaluateOrder", strategy: "first", facts } as const
 
     if (globalThis.Boolean($field(context, "blacklisted"))) {
@@ -227,7 +595,7 @@ export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
     if (($field(context, "risk") as unknown) === "bypass") {
       const $result: Decision = $numericResult(
         $new$Decision.Approve,
-        "line 44, offset 933 (evaluateOrder#1)",
+        "line 44, offset 948 (evaluateOrder#1)",
       )
       return {
         ...$base,
@@ -289,7 +657,7 @@ export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
                 ruleId: "evaluateOrder#3",
                 wildcard: false,
                 bindings: {
-                  score: $numericResult($binding$score, "line 46, offset 1101 (evaluateOrder#3)"),
+                  score: $numericResult($binding$score, "line 46, offset 1116 (evaluateOrder#3)"),
                 },
                 result: $result,
               },
@@ -305,7 +673,7 @@ export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
         const $result: Decision = /*#__PURE__*/ $new$Decision.Review(
           $numericResult(
             $required($binding$reason, "evaluateOrder#4 reason"),
-            "line 47, offset 1190 (evaluateOrder#4)",
+            "line 47, offset 1205 (evaluateOrder#4)",
           ),
         )
         return {
@@ -317,7 +685,7 @@ export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
               ruleId: "evaluateOrder#4",
               wildcard: false,
               bindings: {
-                reason: $numericResult($binding$reason, "line 47, offset 1190 (evaluateOrder#4)"),
+                reason: $numericResult($binding$reason, "line 47, offset 1205 (evaluateOrder#4)"),
               },
               result: $result,
             },
@@ -353,7 +721,7 @@ export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
     {
       const $result: Decision = $numericResult(
         $new$Decision.Approve,
-        "line 49, offset 1365 (evaluateOrder#6)",
+        "line 49, offset 1380 (evaluateOrder#6)",
       )
       return {
         ...$base,
@@ -364,11 +732,114 @@ export const rulesRiskOrderFlow = /*#__PURE__*/ (() => {
       }
     }
   }
-  function evalRule_evaluateOrder(input: $RiskOrderFlowRuleInput): Decision {
+
+  type $Input = { context: $RiskOrderFlowContext; event?: $PublicEvent }
+  const $domains: readonly (readonly [string, readonly string[] | null])[] = [
+    ["evaluateOrder", ["SUBMIT"]],
+  ]
+
+  const $shapes: globalThis.Parameters<typeof $readEvent>[2] = {
+    "event.SUBMIT": {
+      kind: "object",
+      fields: [{ name: "money", optional: false, guard: { kind: "ref", name: "Money" } }],
+    },
+    Money: {
+      kind: "object",
+      fields: [
+        { name: "amount", optional: false, guard: { kind: "scalar", name: "number" } },
+        { name: "currency", optional: false, guard: { kind: "ref", name: "Currency" } },
+      ],
+    },
+    Currency: {
+      kind: "union",
+      members: [
+        { kind: "literal", value: "CNY" },
+        { kind: "literal", value: "USD" },
+        { kind: "literal", value: "JPY" },
+      ],
+    },
+  }
+  function $prepare(input: $Input, single?: string, onlyFacts = false) {
+    const { context, tag, event, consumer, active, skipped } = $dispatch(
+      input,
+      ["SUBMIT", "APPROVE", "PAID", "CANCEL"],
+      onlyFacts ? [] : $domains,
+      single,
+    )
+    const snapshot =
+      event && tag && (consumer || (onlyFacts && ([] as readonly string[]).includes(tag)))
+        ? $readEvent(
+            event,
+            tag,
+            $shapes,
+            consumer ?? null,
+            $domains.find(([n]) => n === consumer)?.[1] ?? ["SUBMIT", "APPROVE", "PAID", "CANCEL"],
+          )
+        : undefined
+    const frame = {
+      context,
+      event: snapshot?.event as $PublicEvent | undefined,
+      original: snapshot?.original ?? $unchanged,
+    }
+    return { frame, tag, active, skipped }
+  }
+  function computeFacts(input: $Input) {
+    $prepare(input, undefined, true)
+    return {}
+  }
+  function evalRule_evaluateOrderWithTrace(input: {
+    context: $RiskOrderFlowContext
+    event: globalThis.Extract<$PublicEvent, { type: "SUBMIT" }>
+  }) {
+    const { frame } = $prepare(input, "evaluateOrder")
+    return run_evaluateOrder(frame)
+  }
+  function evalRule_evaluateOrder(input: {
+    context: $RiskOrderFlowContext
+    event: globalThis.Extract<$PublicEvent, { type: "SUBMIT" }>
+  }) {
     return evalRule_evaluateOrderWithTrace(input).value
   }
-  return { computeFacts, evalRule_evaluateOrder, evalRule_evaluateOrderWithTrace }
+  function reportRule_evaluateOrder(input: $Input) {
+    try {
+      const { frame } = $prepare(input, "evaluateOrder")
+      const trace = run_evaluateOrder(frame)
+      return {
+        ok: true as const,
+        facts: trace.facts,
+        results: { ["evaluateOrder"]: trace },
+        skipped: {},
+      }
+    } catch (error) {
+      return $failedReport(error)
+    }
+  }
+  function evaluateAll(input: $Input) {
+    try {
+      const { frame, active: $active, skipped } = $prepare(input)
+
+      const facts = {}
+      const results = $active.includes("evaluateOrder")
+        ? { ["evaluateOrder"]: run_evaluateOrder(frame) }
+        : {}
+      return { ok: true as const, results, skipped, facts }
+    } catch (error) {
+      return $failedReport(error)
+    }
+  }
+  return {
+    run_evaluateOrder,
+    public: {
+      RuleInputError: $RuleInputError,
+      computeFacts,
+      evaluateAll,
+      evalRule_evaluateOrder,
+      evalRule_evaluateOrderWithTrace,
+      reportRule_evaluateOrder,
+    },
+  }
 })()
+export const rulesRiskOrderFlow = /*#__PURE__*/ (() => $rulesRiskOrderFlow.public)()
 
 type $RiskOrderFlowImplementations<$R0, $R1> = {
   actions: {
@@ -410,8 +881,10 @@ function $configRiskOrderFlow<$R0, $R1>(impl: $RiskOrderFlowImplementations<$R0,
             enqueue: $Enqueue,
           ) => {
             {
-              const { value: $decision, facts } =
-                rulesRiskOrderFlow.evalRule_evaluateOrderWithTrace({ context, event })
+              const { value: $decision, facts } = $rulesRiskOrderFlow.run_evaluateOrder({
+                context,
+                event: event,
+              })
               if ($new$Decision.isApprove($decision)) {
                 return { target: "#RiskOrderFlow.charging" }
               }

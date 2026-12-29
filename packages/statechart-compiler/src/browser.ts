@@ -1,4 +1,9 @@
 export {
+  $RuleInputError as RuleInputError,
+  type $SkippedRule as SkippedRule,
+} from "./runtime/rule-dispatch.js"
+export type { RuleReport } from "./runtime/live-types.js"
+export {
   RuleStepLimitError,
   createLiveRuleStore,
   loadLiveRules,

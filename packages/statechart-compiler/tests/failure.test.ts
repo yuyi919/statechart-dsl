@@ -22,7 +22,7 @@ test.each(["", "strategy first"])("fails %s lowers to the explicit Result", asyn
   async function lower(type: string) {
     const source = `${errors} machine M {
       events { GO(reply: ${result}) }
-      ruleset pay ${strategy} -> ${type} {
+      ruleset pay(event: GO) ${strategy} -> ${type} {
         | event.reply is Result.Err(PaymentDeclined(reason)) => Result.Ok(reason)
         | event.reply is Result.Err(Timeout()) => Result.Err(Timeout())
         _ => event.reply
@@ -89,7 +89,7 @@ test.each(["type Result = string machine M {", "machine M { type Result = string
 
 test("implicit Result alone is recorded and exported as a builtin", async () => {
   const doc = await parse(
-    "machine M { events { GO(reply: any) } ruleset pay -> string fails string { _ => event.reply } }",
+    "machine M { events { GO(reply: any) } ruleset pay(event: GO) -> string fails string { _ => event.reply } }",
   )
   expect(doc.diagnostics).toEqual([])
   const model = doc.parseResult.value

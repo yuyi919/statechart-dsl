@@ -1,3 +1,14 @@
+import {
+  ruleFrame,
+  complexEvents,
+  ruleHelpers,
+  publicRuleAPI,
+  selectRule,
+  traceFacts,
+  eventView,
+  factKeys,
+  exposesInputError,
+} from "./rule-api.js"
 import { checkedScalar, machineNumeric, numericHelpers, type NumericHelper } from "./numeric.js"
 import { numericLocation } from "../language/numeric.js"
 import { emitErrorGuards } from "./error-guards.js"
@@ -206,19 +217,17 @@ function alwaysMatches(expr: RuleExprIR | undefined) {
   return !expr || (expr.kind === "is" && isCatchAll(expr.pattern) && !expr.where)
 }
 
-// Keep the private event adapter and the generated comparisons in sync.
+// Only the host-facing entries need these guard helpers.
 export function guardUsage(machine: MachineIR) {
   let checked = false
-  let lifecycle = false
   let readsField = false
-  function use(guard: GuardIR, systemEvent: boolean, composed = false) {
-    if ("operand" in guard) use(guard.operand, systemEvent, true)
+  function use(guard: GuardIR, composed = false) {
+    if ("operand" in guard) use(guard.operand, true)
     else if ("left" in guard) {
-      use(guard.left, systemEvent, true)
-      use(guard.right, systemEvent, true)
+      use(guard.left, true)
+      use(guard.right, true)
     } else if (guard.kind === "ruleset") {
       checked = true
-      lifecycle ||= systemEvent
     } else if (guard.kind === "literalEq") readsField = true
     else if (!guard.kind && composed) checked = true
   }
@@ -229,12 +238,12 @@ export function guardUsage(machine: MachineIR) {
       ...state.invokes.flatMap((i) => i.branches),
     ]
     for (const edge of edges) {
-      if (edge.guard) use(edge.guard, !("event" in edge))
+      if (edge.guard) use(edge.guard)
     }
     state.children.forEach(visit)
   }
   machine.states.forEach(visit)
-  return { checked, lifecycle, readsField }
+  return { checked, readsField }
 }
 
 // Strict equality is defined even for disjoint literal types (e.g. a
@@ -378,7 +387,15 @@ ${check}
         const left = read(expr.subject, b),
           right = read(expr.right, b),
           op = expr.op
-        if (op === "==" || op === "!=") return `(${comparisonOperand(left)} ${op}= ${right})`
+        if (op === "==" || op === "!=") {
+          if (
+            scope?.withIdentity &&
+            expr.subject.kind !== "literal" &&
+            expr.right.kind !== "literal"
+          )
+            return `($original(${left}) ${op}= $original(${right}))`
+          return `(${comparisonOperand(left)} ${op}= ${right})`
+        }
         return `((a: unknown, b: unknown) => typeof a === "string" && typeof b === "string" ? a ${op} b : globalThis.Number(a) ${op} globalThis.Number(b))(${left}, ${right})`
       }
     }
@@ -417,8 +434,7 @@ export function emitMatch(
     select = `const $selected = ${edge.selector}\nconst $decision = $selected`
     bindings.set(edge.selector, "$selected")
   } else {
-    const privateRules = machine.internalEvents || projectMatchFacts(machine)
-    select = `const { value: $decision, facts } = ${privateRules ? "$" : ""}rules${machine.name}.evalRule_${edge.ruleset}WithTrace({ context, event })`
+    select = selectRule(machine, edge.ruleset, edge.factDomain)
   }
   const arms = routeArms(machine, types, edge.arms, bindings, renderEdge)
   return `{
@@ -453,23 +469,7 @@ export function emitChoice(
     const declared = [...machine.events, ...(machine.internalEvents ?? [])]
     const incoming = triggers ? declared.filter((e) => triggers.events.includes(e.name)) : declared
     const business = incoming.map((e) => `$type === "${e.name}"`).join(" || ")
-    let generic = ""
-    if (!triggers || triggers.lifecycle) {
-      // A completion's output/error belongs to its immediate handler, even
-      // if a declared event uses the same key. Only its normalized tag can
-      // reach a choice rule. Preserve declared payloads without copying them.
-      const lifecycle = "{ type: $event($raw).type }"
-      event = business
-        ? `const $type = $raw.type\nconst event = ${business} ? $raw : ${lifecycle}`
-        : `const event = ${lifecycle}`
-      if (triggers) {
-        const union = eventUnion(incoming, machine)
-        generic = `<${union ? union + " | " : ""}{ type: string }>`
-      }
-    } else {
-      // A business-only choice cannot see a timer. Read the discriminant
-      // once in place of normalization, leaving payload getters to the rule.
-      if (!incoming.length) unsupported(state, "missing choice trigger")
+    if (triggers && !triggers.lifecycle && incoming.length) {
       event = `function $trigger(e: { type: string }): e is ${eventUnion(incoming, machine)} {
   const $type = e.type
   return ${business}
@@ -477,36 +477,17 @@ export function emitChoice(
 if (!$trigger($raw)) throw new globalThis.TypeError("Unexpected event for choice: ${state.name}")
 const event = $raw`
     }
-    select = `const { value: $decision, facts } = $rules${machine.name}.evalRule_${selector}WithTrace${generic}({ context, event })`
+    select = selectRule(
+      machine,
+      selector,
+      state.choice.readsFacts && triggers && !triggers.lifecycle ? triggers.events : undefined,
+    )
   }
   const branches = routeArms(machine, types, arms, scope, renderEdge)
   const last = arms.at(-1)
   if (last?.where || !isCatchAll(last?.pattern))
     branches.push(`throw new globalThis.Error("Non-exhaustive choice: ${state.name}")`)
   return [event, select, ...branches].join("\n")
-}
-
-function routesByRule(state: StateIR): boolean {
-  return state.choice
-    ? !state.choice.selector.startsWith("ctx.")
-    : state.children.some(routesByRule)
-}
-
-// Only the generated router can specialize a trace to a known trigger.
-// Public rule calls keep their existing event and fact unions.
-function projectMatchFacts(machine: MachineIR): boolean {
-  function hasMatch(state: StateIR): boolean {
-    return (
-      !!state.choice?.triggers ||
-      state.transitions.some((t) => t.kind === "match") ||
-      state.children.some(hasMatch)
-    )
-  }
-  return (
-    machine.facts.length > 0 &&
-    (machine.events.length > 1 || !!machine.internalEvents || machine.states.some(routesByRule)) &&
-    machine.states.some(hasMatch)
-  )
 }
 
 function collectItemType(type: TypeIR, types: TypeDeclIR[]): TypeIR {
@@ -534,19 +515,14 @@ function emitMachineRules(
   helpers: { checkBoolean: boolean },
 ) {
   const { name } = machine
+  const withIdentity = complexEvents(machine)
   const context = `$${name}Context`
-  const publicInput = `$${name}RuleInput`
-  // Keep raised events and choice lifecycle events private to the generated rules.
-  const choice = machine.states.some(routesByRule)
-  const routed = choice || !!machine.internalEvents
-  const project = projectMatchFacts(machine)
-  const privateRules = routed || project
-  const input = routed ? `$${name}RouterInput` : publicInput
   const declarations = machine.types.map((t) => declaration(t, machine))
   declarations.push(`type ${context} = ${fields(machine.context, machine)}`)
   for (const predicate of machine.predicates) {
     const scope: RuleScope = {
       kind: "predicate",
+      withIdentity,
       helpers,
       at: numericLocation(predicate.source),
       numeric,
@@ -557,29 +533,24 @@ function emitMachineRules(
     )
     const { condition } = ruleExpressions(machine, types, scope)
     const body = condition(predicate.body, names)
-    declarations.push(`function ${predicateName(machine, predicate.name)}(${params.join(", ")}, $ruleSuffix = ""): boolean {
+    declarations.push(`function ${predicateName(machine, predicate.name)}(${params.join(", ")}, $ruleSuffix = ""${withIdentity ? ", $original=$unchanged" : ""}): boolean {
   return ${body}
 }`)
   }
   if (!machine.rulesets.length && !machine.facts.length) return declarations.join("\n")
-  const events = eventUnion(machine.events, machine)
-  declarations.push(
-    `type ${publicInput} = { context: ${context}, event: ${events || (machine.internalEvents ? "never" : "{ type: string }")} }`,
-  )
-
-  if (routed) {
-    const internal = eventUnion(machine.internalEvents ?? [], machine)
-    const extra = [internal, choice && "{ type: string }"].filter(Boolean).join(" | ")
-    declarations.push(
-      `type ${input} = { context: ${context}, event: ${publicInput}["event"] | ${extra || "never"} }`,
-    )
-  }
-
   const visibleTypes = [...machine.types, ...types]
   const empty = new Map<string, string>()
   const checkedFacts = new Set<string>()
   const facts = machine.facts.map((f) => {
-    const scope: RuleScope = { kind: "fact", at: numericLocation(f.source), numeric, checkedFacts }
+    const dependencies = new Set<string>()
+    const scope: RuleScope = {
+      kind: "fact",
+      withIdentity,
+      dependencies,
+      at: numericLocation(f.source),
+      numeric,
+      checkedFacts,
+    }
     const fact = ruleExpressions(machine, types, scope)
     const rhs =
       f.expr.kind === "value" ? fact.read(f.expr.subject, empty) : fact.condition(f.expr, empty)
@@ -596,12 +567,33 @@ function emitMachineRules(
     // Preserve constant types through aliases and the returned facts object.
     const literal =
       f.expr.kind === "value" && f.expr.subject.kind === "literal" && f.expr.subject.value !== null
-    return `const $fact$${f.name} = ${result}${literal ? " as const" : ""}`
+    const domain = f.eventDomain?.map((tag) => JSON.stringify(tag)).join(" | ")
+    const params = domain
+      ? `<$T extends globalThis.Extract<$Event,{type:${domain}}>>(event:$T)`
+      : "()"
+    // All thunks in a snapshot share the same input. Propagating its type
+    // preserves the narrower consumer domain through generic fact aliases.
+    const refs = [...dependencies]
+      .map((name) => {
+        const scoped = machine.facts.find((fact) => fact.name === name)?.eventDomain
+        return `const $ref$${name} = $fact$${name}(${scoped ? "event" : ""})`
+      })
+      .join("\n")
+    return `const $fact$${f.name} = $once(${params} => {
+${refs}
+return ${result}${literal ? " as const" : ""}
+})`
   })
-  const factObject = machine.facts.map((f) => `${f.name}: $fact$${f.name}`).join(", ")
-  const generic = project ? `<$E extends ${input}["event"]>` : ""
-  const parameter = project ? `{ context: ${context}, event: $E }` : input
-  const compute = `function computeFacts${generic}({context,event}: ${parameter}) {
+  const factObject = machine.facts
+    .map((f) => {
+      const tags = f.eventDomain?.map((tag) => JSON.stringify(tag)).join(" | ")
+      const arg = tags ? `$raw as globalThis.Extract<$E,{type:${tags}}>` : ""
+      return `get ${f.name}(){return $fact$${f.name}(${arg})}`
+    })
+    .join(", ")
+  const compute = !facts.length
+    ? ""
+    : `function $snapshot<$E extends $Event>({context,event:$raw${withIdentity ? ",original:$original=$unchanged" : ""}}: $Frame<$E>) {
 ${facts.join("\n")}
 return { ${factObject} }
 }`
@@ -614,12 +606,12 @@ return { ${factObject} }
     const itemType = strategy === "collect" ? collectItemType(raw, visibleTypes) : raw
     const item = emitType(itemType, rule, machine)
     const resultType = strategy === "collect" ? `globalThis.Array<${item}>` : item
-    const fn = "evalRule_" + rule.name
     function arm(i: number) {
       const { condition: when, result, source } = arms[i]!
       const ruleId = rule.name + "#" + i
       const scope: RuleScope = {
         kind: "rule",
+        withIdentity,
         ruleId,
         at: numericLocation(source, ruleId),
         numeric,
@@ -667,37 +659,40 @@ return { ${factObject} }
     if (first && stop < 0)
       checks.push(`throw new globalThis.Error("Non-exhaustive ruleset: ${rule.name}")`)
     // A new count rule must not widen the strategy union on other public rules.
-    const factType = `globalThis.ReturnType<typeof computeFacts${project ? "<$E>" : ""}>`
-    const traceType = `$Trace<${resultType}, ${item}, ${factType}${strategy === "count" ? ', "count"' : ""}>`
-    return `function ${fn}WithTrace${generic}({context,event}: ${parameter}): ${traceType} {
-const facts = computeFacts({context,event})
+    const keys = JSON.stringify(factKeys(machine, rule.eventDomain))
+    const trace = (payload = rule.eventDomain) =>
+      `$Trace<${resultType}, ${item}, ${traceFacts(machine, rule.eventDomain, payload)}${strategy === "count" ? ', "count"' : ""}>`
+    const domain = rule.eventDomain?.map((n) => JSON.stringify(n)).join(" | ")
+    // Keep the full table's visible keys, but a public frame can never produce
+    // an internal event's payload type. Overloads add no runtime projection.
+    const outer = rule.eventDomain?.filter((tag) => machine.events.some((e) => e.name === tag))
+    const signatures =
+      outer?.length && outer.length !== rule.eventDomain?.length && keys !== "[]"
+        ? `function run_${rule.name}(input:$Frame<$PublicEvent | undefined>, shared?:$View<$Event>): ${trace(outer)}
+function run_${rule.name}(input:$Frame<$Event>, shared?:$View<$Event>): ${trace()}
+`
+        : ""
+    return `${signatures}function run_${rule.name}(input:$Frame<$Event>${facts.length ? ", shared=$snapshot(input)" : ""}): ${trace()} {
+const {context${withIdentity ? ",original:$original=$unchanged" : ""}} = input
+${domain ? `const event = input.event as globalThis.Extract<$Event,{type:${domain}}>` : ""}
+const facts = ${keys === "[]" ? "{}" : `$pick(shared${domain ? ` as ${eventView(rule.eventDomain)}` : ""},${keys} as const)`}
 const $base = { ruleset: "${rule.name}", strategy: "${strategy}", facts } as const
 ${first ? "" : `const $matched: $Arm<${item}>[] = []`}${aggregate ? "\nlet $aggregate = 0" : ""}
 ${checks.join("\n")}${first ? "" : `\nreturn { ...$base, value: ${aggregateValue[strategy]}, matchedArms: $matched }`}
-}
-function ${fn}(input: ${input}): ${resultType} { return ${fn}WithTrace(input).value }`
+}`
   }
   for (const rule of machine.rulesets) {
     if (machine.rulesets.some((r) => r.name + "WithTrace" === rule.name))
       unsupported(rule, "conflicting rule export evalRule_" + rule.name)
   }
-  const members = machine.rulesets.flatMap((r) => [
-    "evalRule_" + r.name,
-    "evalRule_" + r.name + "WithTrace",
-  ])
   return `${declarations.join("\n")}
-${privateRules ? "const $rules" : "export const rules"}${name} = /*#__PURE__*/ (() => {
+const $rules${name} = /*#__PURE__*/ (() => {
+${ruleFrame(machine)}
 ${compute}
 ${machine.rulesets.map(ruleset).join("\n")}
-return { computeFacts, ${members.join(", ")} }
-})()${
-    privateRules
-      ? `
-export const rules${name}: {
-  [K in keyof typeof $rules${name}]: (input: ${publicInput}) => globalThis.ReturnType<typeof $rules${name}[K]>
-} = $rules${name}`
-      : ""
-  }`
+${publicRuleAPI(machine, types)}
+})()
+export const rules${name} = /*#__PURE__*/ (() => $rules${name}.public)()`
 }
 
 export function emitRules(
@@ -755,6 +750,7 @@ type $Arm<T> = { armIndex: number, ruleId: string, wildcard: boolean, bindings: 
         ]
       : []),
     helpers,
+    ruleHelpers(ir),
     ...(ir.builtins ?? []).map(builtinDeclaration),
     ...emitErrorGuards(ir, sharedReads),
     ...ir.types.map((t) => declaration(t)),
@@ -807,7 +803,12 @@ function invokesChild(state: StateIR): boolean {
 // field helpers and the wider routing signatures stay in a private chunk.
 export function emitPackageRules(ir: ModuleIR) {
   const visible: string[] = [...(ir.builtins ?? [])]
-  const internal = ["$field", "$required", ...visible.map((name) => constructorName(name))]
+  if (exposesInputError(ir)) visible.push("RuleInputError")
+  const internal = [
+    "$field",
+    "$required",
+    ...(ir.builtins ?? []).map((name) => constructorName(name)),
+  ]
   const hasChildren = ir.machines.some((machine) => machine.states.some(invokesChild))
   internal.push("$eventNormalizer", "type $Enqueue")
   if (hasChildren) internal.push("$childCheck")
@@ -830,8 +831,7 @@ export function emitPackageRules(ir: ModuleIR) {
     for (const type of machine.types) add(type, machine)
     if (machine.rulesets.length || machine.facts.length) {
       visible.push("rules" + machine.name)
-      if (machine.internalEvents || machine.states.some(routesByRule) || projectMatchFacts(machine))
-        internal.push("$rules" + machine.name)
+      internal.push("$rules" + machine.name)
     }
   }
   // A rule value re-exports its merged type. A local factory, however,

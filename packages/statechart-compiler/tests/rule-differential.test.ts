@@ -13,12 +13,12 @@ test("distinguishes strategy keywords from names and field paths", async () => {
     events { GO(max: number) }
     facts { sum = ctx.first }
     ruleset strategy strategy first -> number { _ => facts.sum }
-    ruleset collect strategy collect -> number[] {
+    ruleset collect(event: GO) strategy collect -> number[] {
       | event.type == "GO" => ctx.first
       | event.max > 0 => event.max
     }
-    ruleset sum strategy sum -> number { | facts.sum > 0 => facts.sum | event.max > 0 => event.max }
-    ruleset max strategy max -> number { | facts.sum > 0 => facts.sum | event.max > 0 => event.max }
+    ruleset sum(event: GO) strategy sum -> number { | facts.sum > 0 => facts.sum | event.max > 0 => event.max }
+    ruleset max(event: GO) strategy max -> number { | facts.sum > 0 => facts.sum | event.max > 0 => event.max }
   }`
   const live = await loadLiveRules(src)
   assert(live.ok, JSON.stringify(live.diagnostics))
@@ -37,7 +37,7 @@ test.each(["browser", "v6"] as const)(
     const src = `machine Lengths {
       context { prefix: string = "" }
       events { GO(q: string) EMPTY }
-      ruleset measure -> number {
+      ruleset measure(event: GO | EMPTY) -> number {
         | event.q.slice => -2
         | ctx.prefix.length > 0 => event.q.length
         | event.q.length == 0 => ctx.prefix.length
@@ -66,27 +66,27 @@ test.each(["browser", "v6"] as const)(
 const source = `machine Probe {
   context { threshold: number = 70 }
   events { CHECK(score: number) }
-  facts { active = event.score >= ctx.threshold }
-  ruleset partial strategy first -> string { | facts.active => "yes" }
-  ruleset choice strategy first -> string {
+  facts(event: CHECK) { active = event.score >= ctx.threshold }
+  ruleset partial(event: CHECK) strategy first -> string { | facts.active => "yes" }
+  ruleset choice(event: CHECK) strategy first -> string {
     | facts.active => "first"
     | event.score >= 70 => "second"
     _ => "none"
   }
-  ruleset tags strategy collect -> string[] {
+  ruleset tags(event: CHECK) strategy collect -> string[] {
     | facts.active => "a"
     | event.score >= 70 => "b"
     | facts.active => "a"
   }
-  ruleset total strategy sum -> number {
+  ruleset total(event: CHECK) strategy sum -> number {
     | facts.active => 25
     | event.score >= 70 => 15
   }
-  ruleset explicitZero strategy sum -> number {
+  ruleset explicitZero(event: CHECK) strategy sum -> number {
     | facts.active => 25
     _ => 0
   }
-  ruleset peak strategy max -> number {
+  ruleset peak(event: CHECK) strategy max -> number {
     | facts.active => -8
     | event.score >= 70 => -3
   }
@@ -334,9 +334,9 @@ test("risk-order.sc ADT, strict score threshold and fallback", async () => {
 test("event fields shared across different payloads", async () => {
   const src = `machine Payload {
     events { A(n: number) B }
-    facts { large = event.n >= 10 }
-    ruleset guarded -> number { | event.type == "A" => event.n _ => 0 }
-    ruleset conditional -> number { | facts.large => event.n _ => 0 }
+    facts(event: A | B) { large = event.n >= 10 }
+    ruleset guarded(event: A | B) -> number { | event.type == "A" => event.n _ => 0 }
+    ruleset conditional(event: A | B) -> number { | facts.large => event.n _ => 0 }
     initial idle
     state idle { on A -> idle on B -> idle }
   }`
@@ -361,26 +361,26 @@ newtype MaybeCount = OptionalCount
 data Report { Full(n: number) Empty(n: OptionalCount) Wrapped(n: Count) }
 machine PayloadRules {
   events { A(n: number, counts: CountList, info: { inner?: { size: number } }) B }
-  facts { copied = event.n large = event.info.inner.size >= 10 }
-  ruleset wholeEvent -> unknown { _ => event }
+  facts(event: A | B) { copied = event.n large = event.info.inner.size >= 10 }
+  ruleset wholeEvent(event: A | B) -> unknown { _ => event }
   ruleset wholeContext -> unknown { _ => ctx }
-  ruleset raw -> number { _ => event.n }
-  ruleset indirect -> number { _ => facts.copied }
-  ruleset nested -> number { _ => event.info.inner.size }
-  ruleset optional -> number | undefined { _ => event.n }
-  ruleset alias -> OptionalCount { _ => facts.copied }
-  ruleset full -> Report { _ => Report.Full(event.n) }
-  ruleset empty -> Report { _ => Report.Empty(event.n) }
-  ruleset wrapped -> Report { _ => Report.Wrapped(Count(event.n)) }
-  ruleset maybeWrapped -> MaybeCount { _ => MaybeCount(event.n) }
-  ruleset total strategy sum -> number { | event.type == "B" => event.n }
-  ruleset peak strategy max -> number { | facts.large => 1 _ => event.n }
-  ruleset list strategy collect -> number[] { _ => event.n }
-  ruleset optionalList strategy collect -> OptionalCount[] { _ => event.n }
-  ruleset grouped strategy collect -> (OptionalCount[]) { _ => event.n }
-  ruleset aliased strategy collect -> CountList { _ => event.n }
-  ruleset matrix strategy collect -> CountList[] { _ => event.counts }
-  ruleset safe -> number { | facts.large => event.info.inner.size _ => 0 }
+  ruleset raw(event: A | B) -> number { _ => event.n }
+  ruleset indirect(event: A | B) -> number { _ => facts.copied }
+  ruleset nested(event: A | B) -> number { _ => event.info.inner.size }
+  ruleset optional(event: A | B) -> number | undefined { _ => event.n }
+  ruleset alias(event: A | B) -> OptionalCount { _ => facts.copied }
+  ruleset full(event: A | B) -> Report { _ => Report.Full(event.n) }
+  ruleset empty(event: A | B) -> Report { _ => Report.Empty(event.n) }
+  ruleset wrapped(event: A | B) -> Report { _ => Report.Wrapped(Count(event.n)) }
+  ruleset maybeWrapped(event: A | B) -> MaybeCount { _ => MaybeCount(event.n) }
+  ruleset total(event: A | B) strategy sum -> number { | event.type == "B" => event.n }
+  ruleset peak(event: A | B) strategy max -> number { | facts.large => 1 _ => event.n }
+  ruleset list(event: A | B) strategy collect -> number[] { _ => event.n }
+  ruleset optionalList(event: A | B) strategy collect -> OptionalCount[] { _ => event.n }
+  ruleset grouped(event: A | B) strategy collect -> (OptionalCount[]) { _ => event.n }
+  ruleset aliased(event: A | B) strategy collect -> CountList { _ => event.n }
+  ruleset matrix(event: A | B) strategy collect -> CountList[] { _ => event.counts }
+  ruleset safe(event: A | B) -> number { | facts.large => event.info.inner.size _ => 0 }
   initial idle
   state idle { on A -> idle on B -> idle }
 }`
@@ -399,16 +399,15 @@ test.each(["browser", "v6"] as const)(
         ? aot[`evalRule_${name}WithTrace`]!(input)
         : comparable(bundle.evaluateRuleset(name, input))
     }
-    for (const event of [{ type: "B" }, { type: "A" }, { type: "A", n: undefined, info: {} }]) {
-      for (const rule of [
-        "raw",
-        "indirect",
-        "full",
-        "wrapped",
-        "peak",
-        "list",
-        ...(event.type === "B" ? ["total"] : []),
-      ]) {
+    for (const invalid of [{ type: "A" }, { type: "A", n: undefined, info: {} }]) {
+      for (const name of ["raw", "optional", "safe", "total"])
+        expect(() => run(name, invalid)).toThrow(
+          expect.objectContaining({ name: "RuleInputError", rule: name, path: "event.n" }),
+        )
+    }
+    {
+      const event = { type: "B" }
+      for (const rule of ["raw", "indirect", "full", "wrapped", "peak", "list", "total"]) {
         const id = rule === "peak" ? 1 : 0
         const path = rule === "indirect" ? "facts.copied" : "event.n"
         expect(() => run(rule, event)).toThrow(
@@ -464,7 +463,7 @@ test.each(["browser", "v6"] as const)(
       data Envelope { Wrap(x: Ticket | Status) Raw(prototype: string | number, constructor: string) }
       machine Receive {
         events { GO(packet: Envelope) }
-        ruleset classify -> string {
+        ruleset classify(event: GO) -> string {
           event.packet is Envelope.Wrap(Ticket(_)) => "newtype"
           | event.packet is Envelope.Wrap(Status.Ticket()) => "data"
           | event.packet is Envelope.Raw(prototype: string) => "text"
@@ -486,7 +485,7 @@ test.each(["browser", "v6"] as const)(
     expect.soft(classify({ _tag: "Wrap", x: { _tag: "Ticket", value: "a" } })).toBe("newtype")
     expect.soft(classify({ _tag: "Raw", prototype: "a", constructor: "b" })).toBe("text")
     expect.soft(classify({ _tag: "Raw", prototype: 123, constructor: "b" })).toBe("number")
-    expect(classify({ _tag: "Raw", prototype: 123 })).toBe("none")
+    expect(() => classify({ _tag: "Raw", prototype: 123 })).toThrow(/event.packet.constructor/)
   },
 )
 
@@ -497,7 +496,7 @@ test.each(["browser", "v6"] as const)(
       data Packet { Wrap(row: { prototype: string, note?: string }) Key(id: Id) Raw(row: { __proto__: string }) }
       machine M {
         events { GO(packet: Packet) }
-        ruleset read -> string {
+        ruleset read(event: GO) -> string {
           event.packet is Packet.Wrap({prototype: "a", note: _}) => "note"
           | event.packet is Packet.Wrap({prototype: "a"}) => "yes"
           | event.packet is Packet.Key(id: Id(_)) => "key"
@@ -520,15 +519,15 @@ test.each(["browser", "v6"] as const)(
     }
     expect.soft(wrap({ prototype: "a" })).toMatchObject({ value: "yes" })
     expect.soft(wrap({ prototype: "a", note: "" })).toMatchObject({ value: "note" })
-    expect.soft(wrap(Object.create({ prototype: "a" }))).toMatchObject({ value: "no" })
+    expect(() => wrap(Object.create({ prototype: "a" }))).toThrow(/event.packet.row.prototype/)
     expect.soft(wrap({ __proto__: { note: "x" }, prototype: "a" })).toMatchObject({ value: "yes" })
     const key = { _adt: "Packet", _tag: "Key" }
     const id = { _tag: "Id", value: "x" }
     expect.soft(read({ ...key, id })).toMatchObject({ value: "key" })
-    expect.soft(read({ ...key, __proto__: { id } })).toMatchObject({ value: "no" })
-    expect
-      .soft(read({ ...key, id: { _tag: "Id", __proto__: { value: "x" } } }))
-      .toMatchObject({ value: "no" })
+    expect(() => read({ ...key, __proto__: { id } })).toThrow(/event.packet.id/)
+    expect(() => read({ ...key, id: { _tag: "Id", __proto__: { value: "x" } } })).toThrow(
+      /event.packet.id.value/,
+    )
     const row = { ["__proto__"]: "safe" }
     expect(read({ _adt: "Packet", _tag: "Raw", row })).toMatchObject({
       value: "safe",
@@ -547,10 +546,10 @@ test.each([`-> ${quote}`, `-> ${discount} fails PaymentDeclined`])(
       error PaymentDeclined(reason: string)
       machine Order {
         context { quote: ${quote} = Result.Ok(Option.None) selected: string = "" }
-        events { SET(quote: ${quote}) CHECK BLOCK(reason: string) }
+        events { SET(quote: ${quote}) CHECK(sample:boolean) BLOCK(reason: string) }
         actions { record(text: string) }
-        facts { blocked = event.type == "BLOCK" }
-        ruleset lookup ${signature} {
+        facts(event: CHECK | BLOCK) { blocked = event.type == "BLOCK" sampled = event.type == "CHECK" and event.sample }
+        ruleset lookup(event: CHECK | BLOCK) ${signature} {
           | facts.blocked => Result.Err(PaymentDeclined(event.reason))
           | ctx.quote is Result.Err(PaymentDeclined(reason)) => Result.Err(PaymentDeclined(reason))
           | ctx.quote is Result.Ok(Option.Some(rate)) => Result.Ok(Option.Some(rate))
@@ -559,7 +558,7 @@ test.each([`-> ${quote}`, `-> ${discount} fails PaymentDeclined`])(
         initial Idle
         state Idle {
           on SET -> Idle assign { quote = event.quote }
-          on CHECK -> match lookup {
+          on CHECK -> match lookup(event) {
             | Result.Err(PaymentDeclined(reason)) => Denied assign { selected = reason } / record(reason)
             | Result.Ok(Option.Some(rate)) => Applied assign { selected = "some" } / record("some")
             | Result.Ok(Option.None) => FullPrice assign { selected = "none" } / record("none")
@@ -605,7 +604,7 @@ test.each([`-> ${quote}`, `-> ${discount} fails PaymentDeclined`])(
         selected: "limit",
       },
     ]
-    const calls = vi.spyOn(rulesOrder, "evalRule_lookupWithTrace")
+    const calls = vi.fn(() => true)
     for (const { value, target, selected } of cases) {
       calls.mockClear()
       const record = vi.fn()
@@ -613,10 +612,18 @@ test.each([`-> ${quote}`, `-> ${discount} fails PaymentDeclined`])(
       try {
         actor.send({ type: "SET", quote: value })
         expect(calls).not.toHaveBeenCalled()
-        actor.send({ type: "CHECK" })
+        actor.send({
+          type: "CHECK",
+          get sample() {
+            return calls()
+          },
+        })
         expect(calls).toHaveBeenCalledTimes(1)
         expect(record.mock.calls).toStrictEqual([
-          [selected, { context: { quote: value, selected: "" }, event: { type: "CHECK" } }],
+          [
+            selected,
+            { context: { quote: value, selected: "" }, event: { type: "CHECK", sample: true } },
+          ],
         ])
         expect(actor.getSnapshot()).toMatchObject({ value: target, context: { selected } })
       } finally {
@@ -631,13 +638,13 @@ test.each([`-> ${quote}`, `-> ${discount} fails PaymentDeclined`])(
       const { value, index, bindings } = cases[i] ?? pick(...cases)
       const blocked = i >= cases.length && pick(true, false)
       const reason = pick("", "invalid", "expired")
-      const event = blocked ? { type: "BLOCK", reason } : { type: "CHECK" }
+      const event = blocked ? { type: "BLOCK", reason } : { type: "CHECK", sample: true }
       const input = { context: { quote: value, selected: "" }, event }
       const result = blocked ? denied(reason) : value
       const expected = {
         ruleset: "lookup",
         strategy: "first",
-        facts: { blocked },
+        facts: { blocked, sampled: !blocked },
         value: result,
         matchedArms: [
           arm(
@@ -655,6 +662,8 @@ test.each([`-> ${quote}`, `-> ${discount} fails PaymentDeclined`])(
     for (const run of runs)
       expect(() =>
         run({ context: { quote: none, selected: "" }, event: { type: "BLOCK" } }),
-      ).toThrow(new TypeError("Missing required value: lookup#0 event.reason"))
+      ).toThrow(
+        expect.objectContaining({ name: "RuleInputError", rule: "lookup", path: "event.reason" }),
+      )
   },
 )

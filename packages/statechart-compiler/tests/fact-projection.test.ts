@@ -6,7 +6,7 @@ function forward(event: string, arg: string, target = "string") {
   machine Forward {
     events { A(row: { memo: string }) B C(row: Row) }
     actions { show(memo: ${target}) }
-    facts { label = facts.copy.memo copy = event.row wrapped = Option.Some(facts.label) }
+    facts(event: A | B | C) { label = facts.copy.memo copy = event.row wrapped = Option.Some(facts.label) }
     ruleset take -> boolean { _ => true }
     initial Start
     state Start { on ${event} -> match take { _ => Done / show(${arg}) } }
@@ -47,8 +47,8 @@ test("only a positive check before the constructor protects the captured value",
   const machine = (expr: string) => `newtype Label = string
     machine Forward {
       events { GO(row: { memo?: string }) }
-      facts { label = event.row.memo valid = ${expr} }
-      ruleset take -> boolean { _ => facts.valid }
+      facts(event: GO) { label = event.row.memo valid = ${expr} }
+      ruleset take(event: GO) -> boolean { _ => facts.valid }
     }`
   const make = "Label(facts.label) is Label(_)"
   const proof = "facts.label is string"

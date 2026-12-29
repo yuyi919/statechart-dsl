@@ -19,11 +19,11 @@ machine Pay {
     | ctx.reply is Result.Err(Timeout()) => Result.Err(Timeout())
     _ => ctx.reply
   }
-  ruleset partial ${signature} {
+  ruleset partial(event: CHECK | SEND) ${signature} {
     | event.type == "SEND" => Result.Err(PaymentDeclined(event.reason))
   }
-  ruleset required ${signature} { _ => Result.Ok(event.reason) }
-  ruleset history strategy collect -> ${reply} {
+  ruleset required(event: CHECK | SEND) ${signature} { _ => Result.Ok(event.reason) }
+  ruleset history(event: CHECK) strategy collect -> ${reply} {
     | event.type == "CHECK" => Result.Err(Timeout())
     | event.type == "CHECK" => Result.Ok("paid")
     | event.type == "CHECK" => Result.Err(Timeout())
@@ -108,7 +108,7 @@ test.each([`-> ${reply}`, sugar, `strategy first ${sugar}`])(
         new TypeError("Missing required value: required#0 event.reason"),
       )
       expect(() => run("partial", { ...input, event: { type: "SEND" } })).toThrow(
-        new TypeError("Missing required value: partial#0 event.reason"),
+        expect.objectContaining({ name: "RuleInputError", path: "event.reason" }),
       )
       const value = [expired, paid, expired]
       expect(run("history", input)).toMatchObject({

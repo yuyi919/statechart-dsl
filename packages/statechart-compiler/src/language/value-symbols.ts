@@ -1,3 +1,4 @@
+import { eventContract } from "./event-domains.js"
 import { eventReferences } from "./event-references.js"
 import { AstUtils, type AstNode, type LeafCstNode, type NamedAstNode } from "langium"
 import { builtinVariant } from "./builtin-adt.js"
@@ -236,6 +237,10 @@ export class ValueSymbols {
       }
       const branch = AstUtils.getContainerOfType(node, isInvokeBranch)
       if (branch) return [{ fields: [{ name: "output", type: this.output(branch) }] }]
+      const owner = eventContract(node)
+      const events = owner
+        ? this.events.filter((e) => owner.domain?.events.some((r) => r.ref === e.event))
+        : this.events
       const arm = AstUtils.getContainerOfType(node, isRuleArm)
       for (const { subject, compOp, right } of precedingChecks(arm?.condition, node)) {
         if (compOp !== "==") continue
@@ -249,10 +254,10 @@ export class ValueSymbols {
           isStringLiteral(literal.value)
         ) {
           const tag = literal.value.value
-          return this.events.filter((entry) => entry.event.name === tag)
+          return events.filter((entry) => entry.event.name === tag)
         }
       }
-      return this.events
+      return events
     }
     const state = AstUtils.getContainerOfType(node, isStateNode)
     if (name === "ctx" || name === "context")

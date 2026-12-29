@@ -162,6 +162,8 @@ export type TransitionIR =
       kind: "match"
       event: string
       ruleset: string
+      // Preserve the source consumer domain on each expanded event edge.
+      factDomain?: string[]
       arms: MatchArmIR[]
     })
 
@@ -185,7 +187,8 @@ export interface StateIR extends Named {
   choice?: {
     selector: string
     arms: MatchArmIR[]
-    // Only needed when a rule-selected arm consumes the computed facts.
+    readsFacts?: boolean
+    // Business triggers are needed for both selectors and outer fact views.
     triggers?: { events: string[]; lifecycle: boolean }
   }
   onDone?: EdgeIR[]

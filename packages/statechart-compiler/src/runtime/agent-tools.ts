@@ -1,3 +1,5 @@
+import { domainNames } from "../language/event-domains.js"
+import { $failedReport } from "./rule-dispatch.js"
 import { EmptyFileSystem, URI } from "langium"
 import { rulesetReturnType } from "../language/ruleset-result.js"
 import { renderTypeExpr } from "../language/render-type.js"
@@ -40,7 +42,7 @@ import {
   type LoadLiveRulesResult,
   type LiveDiagnostic,
   type LiveEvalInput,
-  type LiveRuleEvaluation,
+  type RuleReport,
   type RuleStrategyKind,
 } from "./live-rules.js"
 
@@ -59,6 +61,7 @@ export interface TypeDeclOutline {
 }
 
 export interface RulesetOutline {
+  readonly eventDomain?: readonly string[]
   readonly name: string
   readonly strategy: RuleStrategyKind
   readonly returnType: string
@@ -87,6 +90,7 @@ export interface MachineOutline {
   readonly predicates: readonly SignatureOutline[]
   readonly delays?: readonly string[]
   readonly actors: readonly string[]
+  readonly factDomains?: Readonly<Record<string, readonly string[]>>
   readonly facts: readonly string[]
   readonly rulesets: readonly RulesetOutline[]
   readonly states: readonly StateOutline[]
@@ -104,13 +108,9 @@ export interface OutlineSourceReport {
   readonly diagnostics: readonly LiveDiagnostic[]
 }
 
-export interface EvalSourceReport {
-  readonly ok: boolean
+export interface EvalSourceReport extends RuleReport {
   readonly machineName: string | null
-  readonly facts: Readonly<Record<string, unknown>>
-  readonly results: Readonly<Record<string, LiveRuleEvaluation>>
   readonly diagnostics: readonly LiveDiagnostic[]
-  readonly error?: string
 }
 
 export interface MermaidMachineDiagram {
@@ -232,6 +232,7 @@ function summarizeMachine(machine: Machine, error?: LiveDiagnostic): MachineOutl
   const rulesets: RulesetOutline[] = machine.rulesets.map((rs) =>
     Object.freeze({
       name: rs.name ?? "",
+      ...(rs.domain && { eventDomain: Object.freeze(domainNames(rs.domain)!) }),
       strategy: rs.strategy ?? "first",
       returnType: renderTypeExpr(rulesetReturnType(rs)),
       armCount: rs.arms.length,
@@ -255,6 +256,15 @@ function summarizeMachine(machine: Machine, error?: LiveDiagnostic): MachineOutl
     actors: Object.freeze(actors),
     ...(delays.length ? { delays: Object.freeze(delays) } : {}),
     facts: Object.freeze(factNames),
+    ...(rawFacts.some((f) => f.$container.domain) && {
+      factDomains: Object.freeze(
+        Object.fromEntries(
+          rawFacts.flatMap((f) =>
+            f.$container.domain ? [[f.name, Object.freeze(domainNames(f.$container.domain)!)]] : [],
+          ),
+        ),
+      ),
+    }),
     rulesets: Object.freeze(rulesets),
     states: Object.freeze(machine.states.map(summarizeState)),
     ...(history.length ? { history: Object.freeze(history) } : {}),
@@ -368,43 +378,32 @@ export function evaluateLoadedRules(
       machineName: res.machineName,
       facts: Object.freeze({}),
       results: Object.freeze({}),
+      skipped: Object.freeze({}),
       diagnostics: res.diagnostics,
       error: `Validation failed with ${res.errors.length} error(s).`,
     })
   }
 
+  const { bundle } = res
+  const { ruleset, maxSteps } = options ?? {}
+  const base = { machineName: bundle.machineName, diagnostics: res.diagnostics }
   try {
-    const { bundle } = res
-    const { ruleset, maxSteps } = options ?? {}
-    if (ruleset) {
-      // Reports surface fact errors before unknown-rule errors.
-      if (!bundle.rulesetNames.includes(ruleset)) bundle.evaluateFacts(input, maxSteps)
-      const single = bundle.evaluateRuleset(ruleset, input, maxSteps)
+    // A model containing only facts still has a useful CLI/report entry.
+    if (!ruleset && !bundle.rulesetNames.length && bundle.factNames.length)
       return Object.freeze({
+        ...base,
         ok: true,
-        machineName: bundle.machineName,
-        facts: single.facts,
-        results: Object.freeze({ [ruleset]: single }),
-        diagnostics: res.diagnostics,
+        results: {},
+        skipped: {},
+        facts: bundle.evaluateFacts(input, maxSteps),
       })
-    }
-    const results = bundle.evaluateAll(input, maxSteps)
-    const [first] = bundle.rulesetNames
     return Object.freeze({
-      ok: true,
-      machineName: bundle.machineName,
-      facts: first === undefined ? bundle.evaluateFacts(input, maxSteps) : results[first]!.facts,
-      results,
-      diagnostics: res.diagnostics,
+      ...base,
+      ...(ruleset
+        ? bundle.reportRuleset(ruleset, input, maxSteps)
+        : bundle.evaluateAll(input, maxSteps)),
     })
-  } catch (err) {
-    return Object.freeze({
-      ok: false,
-      machineName: res.bundle.machineName,
-      facts: Object.freeze({}),
-      results: Object.freeze({}),
-      diagnostics: res.diagnostics,
-      error: err instanceof Error ? err.message : String(err),
-    })
+  } catch (error) {
+    return Object.freeze({ ...base, ...$failedReport(error) })
   }
 }

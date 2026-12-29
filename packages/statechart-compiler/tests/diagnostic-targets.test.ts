@@ -9,15 +9,15 @@ error Denied(reason: string)
 type Failure = Denied | Timeout
 machine Probe {
   events { TEST(reply: Result<string, Failure>, score: number) EMPTY }
-  facts { sample = event.score }
-  ruleset peak strategy max -> number { facts.sample > 0 => -2 | facts.sample > 1 => -5 }
-  ruleset reason -> string {
+  facts(event: TEST | EMPTY) { sample = event.score }
+  ruleset peak(event: TEST | EMPTY) strategy max -> number { facts.sample > 0 => -2 | facts.sample > 1 => -5 }
+  ruleset reason(event: TEST | EMPTY) -> string {
     event.reply is Result.Err(Timeout()) => "expired"
     | event.reply is Result.Err(Denied(msg)) where msg != "" => msg
     _ => "other"
   }
-  ruleset original -> Failure { event.reply is Result.Err(Timeout) => Timeout _ => Timeout() }
-  ruleset required -> Option<number> { _ => Option.Some(facts.sample) }
+  ruleset original(event: TEST | EMPTY) -> Failure { event.reply is Result.Err(Timeout) => Timeout _ => Timeout() }
+  ruleset required(event: TEST | EMPTY) -> Option<number> { _ => Option.Some(facts.sample) }
   initial Ready
   state Ready { on TEST -> Ready on EMPTY -> Ready }
 }`

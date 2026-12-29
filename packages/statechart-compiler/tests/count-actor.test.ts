@@ -12,13 +12,13 @@ const conditions = ["facts.repeat", "facts.repeat", "event is { value } where va
 function machine(name: string, strategy: "count" | "sum") {
   return `machine ${name} {
     events { CHECK(value: number, repeat: boolean) }
-    facts { repeat = event.repeat }
-    ruleset count strategy ${strategy} -> number {
+    facts(event: CHECK) { repeat = event.repeat }
+    ruleset count(event: CHECK) strategy ${strategy} -> number {
       ${conditions.map((condition) => "| " + condition + (strategy === "sum" ? " => 1" : "")).join("\n")}
     }
     initial Waiting
     state Waiting {
-      on CHECK -> match count { 0 => Empty 1 => One 2 => Two _ => All }
+      on CHECK -> match count(event) { 0 => Empty 1 => One 2 => Two _ => All }
     }
     final Empty final One final Two final All
   }`

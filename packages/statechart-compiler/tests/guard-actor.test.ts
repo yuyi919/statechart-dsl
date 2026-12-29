@@ -10,26 +10,15 @@ const source = `
 newtype Flag = boolean
 machine Stable {
   events { GO(ok: boolean) }
-  facts {
-    raw = event.type == "GO" and event.ok
-    boxed = Flag(facts.raw)
-    kind = event.type
-    someKind = Option.Some(event.type)
-    atExpiry = event.type == "xstate.after.50.Stable.Waiting"
-  }
+  facts(event: GO) { raw = event.ok boxed = Flag(facts.raw) }
   actions { log(flag: boolean) }
-  ruleset ready -> boolean { _ => facts.boxed.value }
-  ruleset later -> boolean {
-    facts.atExpiry and event.type is "xstate.after.50.Stable.Waiting"
-      and facts is { kind: "xstate.after.50.Stable.Waiting" }
-      and facts.someKind is Option.Some("xstate.after.50.Stable.Waiting")
-      and facts.kind == "xstate.after.50.Stable.Waiting" => true
-    _ => false
-  }
+  ruleset ready(event: GO) -> boolean { _ => facts.boxed.value }
+  // Scheduling belongs to the transition. No rule inspects private timer tags.
+  ruleset later -> boolean { _ => true }
   initial Waiting
   state Waiting {
-    on GO [ruleset ready] -> Ready
-    on GO -> match ready { _ => Report / log(facts.raw) }
+    on GO [ruleset ready(event)] -> Ready
+    on GO -> match ready(event) { _ => Report / log(facts.raw) }
     after 50ms [ruleset later] -> Elapsed
     after 50ms -> Ready
   }
@@ -42,8 +31,8 @@ machine Gate {
   internalEvents { CHECK(n: number) }
   guards { deny admit accepts(n: number, minimum: number) crash(n: number) }
   actions { record(label: string, n: number) }
-  facts { enabled = event.packet.flag equal = event.n == ctx.count }
-  ruleset admit strategy first -> boolean {
+  facts(event: GO | CHECK) { enabled = event.packet.flag equal = event.n == ctx.count }
+  ruleset admit(event: GO | CHECK) strategy first -> boolean {
     event.type == "CHECK" => facts.equal
     | facts.enabled => true
     _ => false
@@ -51,15 +40,15 @@ machine Gate {
   initial Waiting(3)
   state Waiting(minimum: number) {
     on GO [guard deny and guard crash(event.packet.blocked) or not (guard accepts(event.packet.n, input.minimum) or guard crash(0))] -> Wrong
-    on GO [ruleset admit and (ruleset admit or guard crash(event.packet.blocked))] -> Checking assign { count = event.packet.n }
+    on GO [ruleset admit(event) and (ruleset admit(event) or guard crash(event.packet.blocked))] -> Checking assign { count = event.packet.n }
       / record("fast", ctx.count), raise CHECK(event.packet.n)
-    on GO [ruleset admit] -> Wrong
+    on GO [ruleset admit(event)] -> Wrong
     on GO [!guard deny and (guard deny or guard admit) and guard admit] -> Slow / record("slow", ctx.count)
     on GO [guard deny] -> Wrong
     on GO -> Default / record("default", ctx.count)
   }
   state Checking {
-    on CHECK [not !ruleset admit or guard crash(1)] -> Fast / record("checked", ctx.count)
+    on CHECK [not !ruleset admit(event) or guard crash(1)] -> Fast / record("checked", ctx.count)
     on CHECK -> Wrong
   }
   final Fast final Slow final Default final Wrong
@@ -70,14 +59,15 @@ machine Timed {
   context { total: number = 0 }
   guards { user(n: number) deny }
   delays { START }
-  facts { sent = event.amount > 0 or event.stateId }
-  ruleset user -> boolean { facts.sent => true _ => false }
-  ruleset system -> boolean { facts.sent => false | event.type and ctx.total == 4 => true _ => false }
+  facts(event: START) { sent = event.amount > 0 or event.stateId }
+  ruleset user(event: START) -> boolean { facts.sent => true _ => false }
+  ruleset expired -> boolean { ctx.total <= 0 => true _ => false }
+  ruleset system -> boolean { ctx.total == 4 => true _ => false }
   initial Idle
-  state Idle { on START [ruleset user] -> Waiting assign { total = event.amount } }
+  state Idle { on START [ruleset user(event)] -> Waiting assign { total = event.amount } }
   state Waiting {
     on START [guard user(event.amount)] -> Wrong
-    after START [ruleset user and guard deny] -> Wrong
+    after START [ruleset expired and guard deny] -> Wrong
     after START [guard user(ctx.total) and !guard deny] -> Expiring
   }
   state Expiring { timeout 1ms [ruleset system or guard deny] -> Group }
@@ -119,27 +109,27 @@ machine Parent {
   guards { matches(n: number) failed(reason: unknown) crash }
   actors { load: Promise<{ n: number }> fails unknown }
   output: string
-  ruleset user -> boolean {
+  ruleset user(event: RETRY) -> boolean {
     event.amount > 0 or event.output or event.error or event.actorId => true
     _ => false
   }
-  ruleset system -> boolean { event.amount > 0 => false _ => true }
+  ruleset system -> boolean { _ => true }
   initial Begin
   state Begin {
     invoke start: Child {
-      onDone [ruleset user and guard crash] -> Wrong
+      onDone [not ruleset system and guard crash] -> Wrong
       onDone [guard matches(event.output) or guard crash] -> match event.output { 7 => Loading _ => Wrong }
       onDone -> Wrong
     }
   }
   state Loading {
     invoke load {
-      onDone [ruleset user and guard crash] -> match event.output { { n } => Wrong }
+      onDone [not ruleset system and guard crash] -> match event.output { { n } => Wrong }
       onDone [ruleset system or guard crash] -> match event.output {
         { n } where n == 9 => Good
         _ => Wrong
       }
-      onError [ruleset user and guard crash] -> Wrong
+      onError [not ruleset system and guard crash] -> Wrong
       onError [guard failed(event.error) or guard crash] -> Offline
       onError -> Wrong
     }
@@ -163,10 +153,10 @@ test("a standalone rule guard commits a targetless edge and recomputes on the ne
   }>(`machine Latch {
     events { TRY(allowed: boolean) }
     actions { record }
-    ruleset allowed -> boolean { _ => event.allowed }
+    ruleset allowed(event: TRY) -> boolean { _ => event.allowed }
     initial Open
     state Open {
-      on TRY [ruleset allowed] / record
+      on TRY [ruleset allowed(event)] / record
       on TRY -> Closed
     }
     final Closed

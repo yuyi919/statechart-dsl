@@ -43,7 +43,7 @@ describe("@stateclause/compiler", () => {
         actions {
           notify(reason: string)
         }
-        ruleset evaluate -> Decision {
+        ruleset evaluate(event: SUBMIT) -> Decision {
           | ctx.risk is "bypass"                               => Decision.Approve
           | ctx.risk is { manualFlag: true }                   => Decision.Review("manual")
           | ctx.risk is RiskLevel.High(score) where score > 80 => Decision.Reject("high")
@@ -52,7 +52,7 @@ describe("@stateclause/compiler", () => {
         }
         initial idle
         state idle {
-          on SUBMIT -> match evaluate {
+          on SUBMIT -> match evaluate(event) {
             | Decision.Approve        => approved
             | Decision.Review(reason) => review / notify(reason)
             | Decision.Reject(reason) => rejected / notify(reason)
@@ -167,13 +167,13 @@ describe("@stateclause/compiler", () => {
           context { id: Id${i} = Id${i}("x${i}") }
           events { TICK(v: number) }
           actions { log(msg: string) }
-          ruleset decide -> Step {
+          ruleset decide(event: TICK) -> Step {
             | event.v > ${threshold} => Step.Stop("limit")
             _ => Step.Go
           }
           initial s0
           state s0 {
-            on TICK -> match decide {
+            on TICK -> match decide(event) {
               | Step.Go => s1
               | Step.Stop(m) => done / log(m)
             }
@@ -213,39 +213,39 @@ describe("@stateclause/compiler", () => {
         actions {
           emitTrigger(reason: string)
         }
-        facts {
+        facts(event: STIMULUS) {
           // Declared out of order to verify topological sort
           escalated = facts.isHostile and facts.isIntense
           isHostile = event.kind == "insult"
           isIntense = event.intensity >= 70
           isLowTrust = ctx.trust < 30
         }
-        ruleset arousalDelta strategy sum -> number {
+        ruleset arousalDelta(event: STIMULUS) strategy sum -> number {
           | facts.isHostile       => 25
           | facts.isIntense       => 15
           | facts.isLowTrust      => 10
           | event.kind == "praise" => -15
           _ => 0
         }
-        ruleset peakIntensity strategy max -> number {
+        ruleset peakIntensity(event: STIMULUS) strategy max -> number {
           | facts.isHostile => 80
           | facts.isIntense => event.intensity
           _ => 10
         }
-        ruleset tags strategy collect -> string {
+        ruleset tags(event: STIMULUS) strategy collect -> string {
           | facts.isHostile  => "hostile"
           | facts.isIntense  => "intense"
           | facts.escalated  => "escalated"
           _ => "neutral"
         }
-        ruleset route -> Trigger {
+        ruleset route(event: STIMULUS) -> Trigger {
           | facts.escalated => Trigger.Hostile("intense_insult")
           | facts.isIntense => Trigger.Alert(event.intensity)
           _ => Trigger.Calm
         }
         initial ready
         state ready {
-          on STIMULUS -> match route {
+          on STIMULUS -> match route(event) {
             | Trigger.Calm            => calm
             | Trigger.Hostile(reason) => escalated / emitTrigger(reason)
             | Trigger.Alert(_)        => alert

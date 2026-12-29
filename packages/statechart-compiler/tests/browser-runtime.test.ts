@@ -26,26 +26,26 @@ const SAMPLE_EMOTION_SC = `
     events {
       STIMULUS(kind: string, intensity: number)
     }
-    facts {
+    facts(event: STIMULUS) {
       escalated = facts.isHostile and facts.isIntense
       isHostile = event.kind == "insult"
       isIntense = event.intensity >= 70
       isLowTrust = ctx.trust < 30
     }
-    ruleset arousalDelta strategy sum -> number {
+    ruleset arousalDelta(event: STIMULUS) strategy sum -> number {
       | facts.isHostile        => 25
       | facts.isIntense        => 15
       | facts.isLowTrust       => 10
       | event.kind == "praise" => -15
       _ => 0
     }
-    ruleset tags strategy collect -> string {
+    ruleset tags(event: STIMULUS) strategy collect -> string {
       | facts.isHostile => "hostile"
       | facts.isIntense => "intense"
       | facts.escalated => "escalated"
       _ => "neutral"
     }
-    ruleset trigger -> EmotionTrigger {
+    ruleset trigger(event: STIMULUS) -> EmotionTrigger {
       | facts.escalated        => EmotionTrigger.Hostility("intense_insult")
       | facts.isIntense        => EmotionTrigger.Frustration("high_intensity", event.intensity)
       | event.kind == "praise" => EmotionTrigger.Warmth("positive_feedback")
@@ -53,7 +53,7 @@ const SAMPLE_EMOTION_SC = `
     }
     initial ready
     state ready {
-      on STIMULUS -> match trigger {
+      on STIMULUS -> match trigger(event) {
         | EmotionTrigger.Calm              => calm
         | EmotionTrigger.Warmth(_)         => warm
         | EmotionTrigger.Frustration(_, _) => tense
@@ -81,7 +81,7 @@ describe("@stateclause/compiler/browser", () => {
       context: { trust: 25, fatigue: 60 },
       event: { type: "STIMULUS", kind: "insult", intensity: 85 },
     }
-    const all = res.bundle.evaluateAll(input)
+    const all = res.bundle.evaluateAll(input).results
     expect(all.arousalDelta?.value).toBe(50)
     expect(all.arousalDelta?.matchedArms.map((a) => a.ruleId)).toEqual([
       "arousalDelta#0",
@@ -166,7 +166,7 @@ describe("@stateclause/compiler/browser", () => {
     expect(() =>
       res.bundle.evaluateRuleset("arousalDelta", {
         context: { trust: 25 },
-        event: { kind: "insult", intensity: 85 },
+        event: { type: "STIMULUS", kind: "insult", intensity: 85 },
       }),
     ).toThrow(RuleStepLimitError)
   })

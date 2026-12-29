@@ -94,7 +94,7 @@ test("CLI models lower to one serializable module with traceable declarations an
 
   expect(risk!.input).toMatchObject([{ name: "risk", type: { name: "RiskInput" } }])
   const rule = risk!.rulesets[0]!
-  expect(excerpt(rule)).toContain("ruleset evaluateOrder -> Decision")
+  expect(excerpt(rule)).toContain("ruleset evaluateOrder(event: SUBMIT) -> Decision")
   expect(excerpt(rule.arms[3]!)).toContain("where score > 80")
   expect(rule.arms[3]!.condition).toMatchObject({
     kind: "is",

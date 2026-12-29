@@ -149,7 +149,7 @@ test("browser tools keep host and rule guards distinct without executing the mac
   expect(mermaid).toContain(
     "SUBMIT [guard isLocked or not (guard hasReceipt or guard exempt(event.amount))]",
   )
-  expect(mermaid).toContain("SUBMIT [ruleset needsReview]")
+  expect(mermaid).toContain("SUBMIT [ruleset needsReview(event)]")
   expect(mermaid).toContain("RETRY [guard canRetry and !guard isLocked]")
   for (const amount of [499, 500, 501]) {
     const report = await evalStatechartSource(expense, {
@@ -182,11 +182,12 @@ test("Mermaid preserves the pre-match condition without copying raw source", asy
 })
 
 test("a skipped rule cannot read facts, and Mermaid preserves mixed precedence", async () => {
-  const model = gate("guard permit or ruleset first and !guard blocked")
-    .replace("events { GO }", "events { GO(ok:boolean) } facts { copied = event.ok }")
+  const model = gate("guard permit or ruleset first(event) and !guard blocked")
+    .replace("ruleset first ->", "ruleset first(event: GO) ->")
+    .replace("events { GO }", "events { GO(ok:boolean) } facts(event: GO) { copied = event.ok }")
     .replace("_ => true", "_ => facts.copied")
   expect((await compileStatechartSourceToMermaid(model)).mermaid).toContain(
-    "GO [guard permit or ruleset first and !guard blocked]",
+    "GO [guard permit or ruleset first(event) and !guard blocked]",
   )
   const { implementGate } = await compileFixture<{
     implementGate(this: void, impl: { guards: Record<string, () => boolean> }): AnyStateMachine

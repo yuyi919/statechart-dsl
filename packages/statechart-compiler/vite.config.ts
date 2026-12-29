@@ -3,6 +3,8 @@ import { resolve } from "node:path"
 import { parse, stringify } from "yaml"
 import { defineConfig } from "vite-plus"
 
+const templates = "\0statechart-templates/"
+
 export default defineConfig({
   run: {
     tasks: {
@@ -39,6 +41,20 @@ export default defineConfig({
     plugins: [
       {
         name: "statechart-resources",
+        // Vitest resolves ?raw natively. Preserve the exact same TypeScript
+        // helpers in the installed, dependency-free emitter templates.
+        resolveId(source) {
+          const template = /^\.\.\/runtime\/(rule-(?:dispatch|payload|scalar)\.ts)\?raw$/.exec(
+            source,
+          )
+          if (template) return templates + template[1]
+        },
+        load(id) {
+          if (!id.startsWith(templates)) return
+          const path = resolve(import.meta.dirname, "src/runtime", id.slice(templates.length))
+          this.addWatchFile(path)
+          return "export default " + JSON.stringify(readFileSync(path, "utf8"))
+        },
         buildStart() {
           const read = (path: string) => {
             const file = resolve(import.meta.dirname, path)

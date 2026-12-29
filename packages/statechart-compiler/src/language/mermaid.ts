@@ -89,7 +89,7 @@ export function compileMachineToMermaid(machine: Machine): string {
     if (isChoiceState(state)) {
       lines.push(`${indent}state ${from} <<choice>>`)
       for (const arm of state.arms) {
-        const label = `choice ${from} [${state.selector} => ${armLabel(arm)}]`
+        const label = `choice ${from} [${state.selector}${state.args.length ? "(event)" : ""} => ${armLabel(arm)}]`
         emitEdge(arm, label)
       }
       return
@@ -126,7 +126,10 @@ export function compileMachineToMermaid(machine: Machine): string {
             } else if (isMatchTransitionBody(tr.body)) {
               const rsName = tr.body.ruleset.ref?.name ?? "?"
               for (const arm of tr.body.arms) {
-                emitEdge(arm, `${evName} [${rsName} => ${armLabel(arm)}]`)
+                emitEdge(
+                  arm,
+                  `${evName} [${rsName}${tr.body.args.length ? "(event)" : ""} => ${armLabel(arm)}]`,
+                )
               }
             }
           }
@@ -197,7 +200,7 @@ function guardLabel(guard: Guard, nested = false): string {
         (nested && guard.args.length ? `(${guard.args.map(valueLabel).join(", ")})` : "")
       )
     case "RulesetGuard":
-      return `ruleset ${guard.ruleset.$refText}`
+      return `ruleset ${guard.ruleset.$refText}${guard.args.length ? "(event)" : ""}`
     case "GuardUnaryNot":
       return (guard.op === "!" ? "!" : "not ") + guardLabel(guard.operand, true)
     case "GuardGroup":

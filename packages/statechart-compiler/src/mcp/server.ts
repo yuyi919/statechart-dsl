@@ -75,7 +75,7 @@ export const STATECHART_MCP_TOOLS: readonly McpToolDefinition[] = Object.freeze(
   {
     name: "eval_sc_ruleset",
     description:
-      "Deterministically evaluate derived facts and one or all rulesets of a StateClause (.sc) document using the zero-eval runtime, returning values and matched arm traces.",
+      "Deterministically evaluate derived facts and one or all rulesets of a StateClause (.sc) document using the zero-eval runtime, returning values, matched arm traces and skipped domains. A single rule requires its declared public event.",
     inputSchema: {
       type: "object",
       properties: {
@@ -165,7 +165,7 @@ function parseEvalInput(
   raw: unknown,
 ): { ok: true; input: LiveEvalInput } | { ok: false; error: string } {
   if (raw === undefined) {
-    return { ok: true, input: { context: {}, event: {} } }
+    return { ok: true, input: { context: {} } }
   }
   if (!isPlainObject(raw)) {
     return {
@@ -178,7 +178,7 @@ function parseEvalInput(
   if (!context || !event) {
     return { ok: false, error: "'input.context' and 'input.event' must be plain objects." }
   }
-  return { ok: true, input: { context, event } }
+  return { ok: true, input: { context, ...(raw.event !== undefined && { event }) } }
 }
 
 function textResult(text: string, isError = false): McpToolCallResult {

@@ -25,10 +25,10 @@ stateDiagram-v2
     Radio --> Boathouse : BOATHOUSE / assign feedback
     Radio --> Tower : TOWER [towerOpen => true] / assign feedback
     Radio --> Radio : TOWER [towerOpen => false] / assign feedback
-    Radio --> Radio : TUNE [decode => Result.Err(MissingClue(text))] / assign feedback
-    Radio --> Radio : TUNE [decode => Result.Err(StaticNoise())] / assign feedback
-    Radio --> Radio : TUNE [decode => Result.Ok(Option.Some(text))] / assign message, feedback
-    Radio --> Radio : TUNE [decode => Result.Ok(Option.None)] / assign feedback
+    Radio --> Radio : TUNE [decode(event) => Result.Err(MissingClue(text))] / assign feedback
+    Radio --> Radio : TUNE [decode(event) => Result.Err(StaticNoise())] / assign feedback
+    Radio --> Radio : TUNE [decode(event) => Result.Ok(Option.Some(text))] / assign message, feedback
+    Radio --> Radio : TUNE [decode(event) => Result.Ok(Option.None)] / assign feedback
     Tower --> Dock : DOCK / assign feedback
     Tower --> Radio : RADIO / assign feedback
     Tower --> Boathouse : BOATHOUSE / assign feedback

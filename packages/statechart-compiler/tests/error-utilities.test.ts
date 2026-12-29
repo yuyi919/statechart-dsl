@@ -25,7 +25,7 @@ test.each([
     error Bad(x: ${type})
     machine M {
       events { GO(error: unknown) }
-      ruleset ok -> boolean { event.error is Bad(_) => true _ => false }
+      ruleset ok(event: GO) -> boolean { event.error is Bad(_) => true _ => false }
     }`
     const live = await loadLiveRules(source)
     assert(live.ok, JSON.stringify(live.diagnostics))

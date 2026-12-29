@@ -32,7 +32,6 @@ export function judgeAuditView(entries: readonly Entry[]): JudgeAuditView {
   let stage: NightStage = "pack"
   let victim: MaybeSeat = null
   let current: MaybeSeat = null
-  const init = { type: "xstate.init" }
   return structuredClone(
     entries.map(({ seq, event }) => {
       let evidence: Evidence | null = null
@@ -52,7 +51,6 @@ export function judgeAuditView(entries: readonly Entry[]): JudgeAuditView {
                 : event.move
           evidence = rulesNightPhase.evalRule_legalMoveWithTrace({
             context: { life, stage, victim, stock, by: event.by, move, reply: NightReply.Rejected },
-            event: init,
           })
           if (event.type === "NightActionRecorded") victim = event.victim
           if (event.type === "WitchActed") stock = event.stock
@@ -71,7 +69,6 @@ export function judgeAuditView(entries: readonly Entry[]): JudgeAuditView {
               size: open ? 0 : event.text.length,
               reply: SpeechReply.Completed,
             },
-            event: init,
           })
           current = open ? event.seat : event.next
           break
@@ -85,7 +82,6 @@ export function judgeAuditView(entries: readonly Entry[]): JudgeAuditView {
               box: event.box,
               reply: DayReply.Rejected,
             },
-            event: init,
           })
           break
         case "DawnSettled":
@@ -109,7 +105,6 @@ export function judgeAuditView(entries: readonly Entry[]): JudgeAuditView {
                 primary: event.type === "DawnSettled" ? event.victim : event.target,
                 poison: event.type === "DawnSettled" ? event.poison : null,
               },
-              event: init,
             })
           }
           life = event.survivors

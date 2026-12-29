@@ -22,7 +22,10 @@ function guarded(declaration: string, transition = "on GO [ruleset ready] -> B")
 test.each(["-> boolean", "strategy first -> Active", "-> true | false"])(
   "a guard selects a local ruleset %s even with a homonymous host guard",
   async (signature) => {
-    const source = guarded(`ruleset ready ${signature} { _ => event.ok }`)
+    const source = guarded(
+      `ruleset ready(event: GO) ${signature} { _ => event.ok }`,
+      "on GO [ruleset ready(event)] -> B",
+    )
     expect((await validateStatechartSource(source)).diagnostics).toEqual([])
   },
 )
@@ -146,9 +149,9 @@ test("a child success guard reads only the declared output before match binds na
 test("rule bindings and facts stay inside the guard, even for ordinary action calls", async () => {
   const source = guarded(
     `actions { log(x: boolean) }
-    facts { active = event.ok }
-    ruleset ready -> boolean { event is { ok } where ok => true _ => false }`,
-    "on GO [ruleset ready] -> B / log(ok), log(facts.active)",
+    facts(event: GO) { active = event.ok }
+    ruleset ready(event: GO) -> boolean { event is { ok } where ok => true _ => false }`,
+    "on GO [ruleset ready(event)] -> B / log(ok), log(facts.active)",
   )
   expect(await errors(source)).toEqual([
     "Unknown or unavailable value 'ok'.",
@@ -168,7 +171,7 @@ test("grouping one host call still checks its argument against the exact event",
 
 test("composing a guard does not make rule facts available in the same or next handler", async () => {
   const source = guarded(
-    "actions { log(ok: boolean) } facts { available = event.ok }",
+    "actions { log(ok: boolean) } facts(event: GO) { available = event.ok }",
     "on GO [guard ready and guard ready] -> B / log(facts.available) on GO / log(facts.available)",
   )
   expect(await errors(source)).toEqual(
@@ -193,11 +196,12 @@ test.each([
   "invoke load { onDone",
   "invoke load { onError",
 ])("rejects a guaranteed missing required result on %s at the guard reference", async (kind) => {
-  const transition = `${kind} [ruleset ready] -> B`
+  const transition = `${kind} [ruleset ready(event)] -> B`
+  const domain = kind === "on OTHER" ? "GO | OTHER" : "GO"
   const source = guarded(
     `actors { load: boolean }
-    facts { copied = event.ok }
-    ruleset ready -> boolean { _ => facts.copied }`,
+    facts(event: ${domain}) { copied = event.ok }
+    ruleset ready(event: ${domain}) -> boolean { _ => facts.copied }`,
     kind.startsWith("invoke")
       ? transition + " }"
       : kind === "onDone"
@@ -212,23 +216,29 @@ test.each([
     ])
   } else expect(warnings).toEqual([])
   const issues = diagnostics.filter((d) => d.severity === "error")
+  const business = kind === "on OTHER"
+  const reason = business ? /ready.*event.ok/ : /lifecycle or initial/
   expect(issues).toEqual([
     expect.objectContaining({
-      code: "missing-guard-event-field",
-      message: expect.stringMatching(/ready.*event.ok/),
+      code: business ? "missing-guard-event-field" : "rule-event-domain",
+      message: expect.stringMatching(reason),
     }),
   ])
   const issue = issues[0]!
   expect(source.split("\n")[issue.line - 1]!.slice(issue.column - 1, issue.endColumn - 1)).toBe(
     "ready",
   )
-  const nested = source.replace("[ruleset ready]", "[guard ready or !(not ruleset ready)]")
-  expect(await errors(nested)).toEqual([expect.stringMatching(/ready.*event.ok/)])
-  const gated = source.replace("_ => facts.copied", 'event.type == "GO" => facts.copied _ => false')
-  expect(await errors(gated)).toEqual([])
-  expect(await errors(gated.replace("[ruleset ready]", "[guard ready and ruleset ready]"))).toEqual(
-    [],
+  const nested = source.replace(
+    "[ruleset ready(event)]",
+    "[guard ready or !(not ruleset ready(event))]",
   )
+  expect(await errors(nested)).toEqual([expect.stringMatching(reason)])
+  const gated = source.replace("_ => facts.copied", 'event.type == "GO" => facts.copied _ => false')
+  const expected = business ? [] : [expect.stringMatching(reason)]
+  expect(await errors(gated)).toEqual(expected)
+  expect(
+    await errors(gated.replace("[ruleset ready(event)]", "[guard ready and ruleset ready(event)]")),
+  ).toEqual(expected)
 })
 
 test.each([
@@ -238,16 +248,16 @@ test.each([
 ])("a lifecycle %s cannot supply the application field event.%s", async (kind, field) => {
   const source = guarded(
     `actors { load: string fails unknown }
-     ruleset ready -> boolean { _ => event.${field} }`,
-    `invoke load { ${kind} [ruleset ready] -> B }`,
+     ruleset ready(event: GO) -> boolean { _ => event.${field} }`,
+    `invoke load { ${kind} [ruleset ready(event)] -> B }`,
   ).replace("ok: boolean", `${field}: boolean`)
-  expect(await errors(source)).toEqual([expect.stringContaining(`requires 'event.${field}'`)])
+  expect(await errors(source)).toEqual([expect.stringMatching(/lifecycle or initial/)])
 })
 
-test("a missing field in a condition is allowed and other rules cannot poison this guard", async () => {
+test("an eventless timer can share a machine with event-only rules", async () => {
   const source = guarded(
-    `ruleset ready -> boolean { event.ok => true _ => false }
-     ruleset other -> boolean { _ => event.ok }`,
+    `ruleset ready -> boolean { _ => false }
+     ruleset other(event: GO) -> boolean { _ => event.ok }`,
     "after 1s [ruleset ready] -> B",
   )
   expect((await validateStatechartSource(source)).diagnostics).toEqual([])
@@ -264,24 +274,25 @@ test.each([
   "event.type.length > 0",
   "0 < facts.kind.length",
   'not (event.type is "GO")',
-])(
-  "a lifecycle predicate known to hold cannot hide a missing required field behind %s",
-  async (predicate) => {
-    const source = guarded(
-      `facts { kind = event.type }
-       ruleset ready -> boolean { ${predicate} => event.ok _ => false }`,
-      "after 1s [ruleset ready] -> B",
-    )
-    expect(await errors(source)).toEqual([expect.stringContaining("requires 'event.ok'")])
-    expect(await errors(source.replace(`${predicate} =>`, 'event.type == "GO" =>'))).toEqual([])
-  },
-)
-
-test("an impossible application type admits the lifecycle fallback, a platform string may match", async () => {
+])("no condition makes a business domain available to a timer: %s", async (predicate) => {
   const source = guarded(
-    'ruleset ready -> boolean { event.type == "GO" => false _ => event.ok }',
-    "after 1s [ruleset ready] -> B",
+    `facts(event: GO) { kind = event.type }
+       ruleset ready(event: GO) -> boolean { ${predicate} => event.ok _ => false }`,
+    "after 1s [ruleset ready(event)] -> B",
   )
-  expect(await errors(source)).toEqual([expect.stringContaining("requires 'event.ok'")])
-  expect(await errors(source.replace('"GO"', '"xstate.after.1000.M.A"'))).toEqual([])
+  expect(await errors(source)).toEqual([expect.stringMatching(/lifecycle or initial/)])
+  expect(await errors(source.replace(`${predicate} =>`, 'event.type == "GO" =>'))).toEqual([
+    expect.stringMatching(/lifecycle or initial/),
+  ])
+})
+
+test("matching a platform-specific timer label cannot forge a business domain", async () => {
+  const source = guarded(
+    'ruleset ready(event: GO) -> boolean { event.type == "GO" => false _ => event.ok }',
+    "after 1s [ruleset ready(event)] -> B",
+  )
+  expect(await errors(source)).toEqual([expect.stringMatching(/lifecycle or initial/)])
+  expect(await errors(source.replace('"GO"', '"xstate.after.1000.M.A"'))).toEqual([
+    expect.stringMatching(/lifecycle or initial/),
+  ])
 })

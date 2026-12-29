@@ -90,8 +90,50 @@ test("outer arms use their actual triggers independently of the selector", async
 })
 
 test("the slot cannot bind emitted or foreign names and is not a TypeExpr", async () => {
-  for (const tag of ["OUT", "string", "Option<A>", "A | null", "event.A", "Unknown"])
+  for (const tag of ["OUT", "string", "Option<A>", "A?", "A | null", "event.A", "Unknown"])
     expect((await errors(`ruleset r(event: ${tag}) -> number { _ => 1 }`)).length).toBeGreaterThan(
       0,
     )
+})
+
+test("fact aliases project to the consumer's declared subset, including inferred payloads", async () => {
+  const shared = `facts(event: A | B | OTHER) { raw = event.x copy = facts.raw boxed = Option.Some(facts.copy) }`
+  expect(
+    await errors(`${shared}
+    facts(event: A | B) { plus = facts.copy + 1 }
+    ruleset numberOnly(event: A) -> number { _ => facts.plus }
+    ruleset textOnly(event: OTHER) -> string { _ => facts.copy }
+    ruleset wrapped(event: B) -> Option<number> { _ => facts.boxed }`),
+  ).toEqual([])
+  expect(
+    await errors(`${shared} ruleset wrong(event: OTHER) -> number { _ => facts.copy }`),
+  ).toMatchObject([{ message: expect.stringContaining("not assignable") }])
+  expect(await errors("ruleset wrong(event: A) -> number { _ => event.absent }")).toMatchObject([
+    { code: "event-domain-field" },
+  ])
+})
+
+test("closed event records diagnose unknown nested keys once in facts, conditions and results", async () => {
+  const base =
+    "type Row = { price: number } machine Lines { events { ORD(line:Row) OPEN(line:unknown) } "
+  for (const expression of [
+    "facts(event: ORD) { n = event.line.prcie }",
+    "ruleset r(event: ORD) -> boolean { event.line.prcie > 0 => true _ => false }",
+    "ruleset r(event: ORD) -> number { _ => event.line.prcie }",
+    "ruleset r(event: ORD) -> boolean { event.bad.zz is string => true _ => false }",
+  ]) {
+    const src = base + expression + " }"
+    const { diagnostics } = await validateStatechartSource(src)
+    expect(diagnostics, expression).toMatchObject([
+      { code: "event-domain-field", severity: "error" },
+    ])
+    const d = diagnostics[0]!
+    expect(src.slice(d.column - 1, d.endColumn - 1)).toBe(
+      expression.includes("prcie") ? "prcie" : "bad",
+    )
+  }
+  const open = await validateStatechartSource(
+    base + "facts(event: ORD | OPEN) { key = event.line.dynamic } }",
+  )
+  expect(open.diagnostics).toEqual([])
 })

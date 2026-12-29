@@ -20,10 +20,10 @@ machine Delay {
  events { GO(q: string, info: Info) }
  actions { show(q: string | undefined) record(n: number | undefined) }
  guards { missing(q: string | undefined) }
- ruleset pick -> Decision { _ => Decision.Wait(event.info) }
+ ruleset pick(event: GO) -> Decision { _ => Decision.Wait(event.info) }
  initial idle
  state idle {
-   on GO -> match pick {
+   on GO -> match pick(event) {
      Decision.Wait(info) => waiting / show(event.q), record(info.nested.n), record(event.info.nested.n)
    }
  }

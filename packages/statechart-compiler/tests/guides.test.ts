@@ -16,7 +16,7 @@ async function guide(format: "system-prompt" | "full-manual", file: string) {
   expect(text).toContain("`actions { log } actions { fails } actions { Declined }`")
   expect(text).toContain("`Array<string>`")
   expect(text).toContain("`onDone -> match event.output`")
-  expect(text).toContain("[ruleset needsReview]")
+  expect(text).toContain("[ruleset needsReview(event)]")
   expect(text).toContain("[guard canRetry and !guard isLocked]")
   expect(text).toContain("predicate strong(n: number)")
   expect(text).toContain("[toBe(event.ready, true)]")
@@ -151,7 +151,7 @@ test("MCP manual complete program and contextual fragments validate", async () =
   }
   await valid(`data Tone { Harsh(level:number) }
  machine Check { events { MSG(kind:string,intensity:number) } context { tone:Tone trust:number }
- ${facts} ruleset severity strategy max -> number { ${arm} } }`)
+ ${facts} ruleset severity(event: MSG) strategy max -> number { ${arm} } }`)
   await valid(
     `${full!.split("initial idle")[0]} initial idle state idle { ${match} } final warm final defensive }`,
   )

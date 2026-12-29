@@ -33,17 +33,17 @@ error Report(error: PaymentError, details: Option<Details>, hint: string | undef
 machine Pay {
   context { error: PaymentError = Timeout() }
   events { CHECK(error: Reply) SEND(reason: string) EXPIRE }
-  ruleset decide -> Reply {
+  ruleset decide(event: CHECK | SEND | EXPIRE) -> Reply {
     | event.type == "EXPIRE" => Result.Err(Timeout())
     _ => Result.Err(PaymentDeclined(event.reason, 403))
   }
-  ruleset inspect -> string {
+  ruleset inspect(event: CHECK | SEND | EXPIRE) -> string {
     | event.error is Result.Err(Timeout()) => "expired"
     | event.error is Result.Err(PaymentDeclined(msg, 403)) => msg
     | event.error is Result.Err(error: PaymentDeclined(code: n, reason: text)) => text
     _ => "paid"
   }
-  ruleset unwrap -> PaymentError {
+  ruleset unwrap(event: CHECK | SEND | EXPIRE) -> PaymentError {
     | event.error is Result.Err(Timeout) => Timeout
     _ => ctx.error
   }
@@ -51,7 +51,7 @@ machine Pay {
   state Idle {
     on CHECK -> Idle
     on EXPIRE -> Idle
-    on SEND -> match decide {
+    on SEND -> match decide(event) {
       | Result.Err(PaymentDeclined(reason, code)) => Idle assign { error = PaymentDeclined(reason, code) }
       | Result.Err(Timeout()) => Idle assign { error = Timeout() }
       | Result.Ok(_) => Idle
@@ -195,7 +195,7 @@ error Maybe(value: Option<number>)
 error Many(xs: number[])
 machine M {
   events { GO(error: unknown) }
-  ruleset ok -> number {
+  ruleset ok(event: GO) -> number {
     | event.error is Bad(n) => n
     | event.error is Wrapped(cause: Bad(x: n)) => n
     | event.error is Maybe(Option.Some(n)) => n
@@ -255,7 +255,7 @@ test("live, Pure and Effect share leaf reads and check fields after a mutual cyc
     error Tail(back: Head | null, details: Leaf[])
     machine Probe {
       events { GO(error: unknown) }
-      ruleset inspect -> number { event.error is Head(leaf: Leaf(n)) => n _ => -1 }
+      ruleset inspect(event: GO) -> number { event.error is Head(leaf: Leaf(n)) => n _ => -1 }
     }`
   const live = await loadLiveRules(model)
   assert(live.ok, JSON.stringify(live.diagnostics))

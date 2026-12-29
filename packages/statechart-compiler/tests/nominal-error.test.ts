@@ -35,7 +35,7 @@ test("flat nominal guards validate own fields in order without a cycle or read c
     error Declined(reason: Reason, code: number)
     machine Gate {
       events { CHECK(err: unknown) }
-      ruleset late -> boolean { event.err is Timeout() => true _ => false }
+      ruleset late(event: CHECK) -> boolean { event.err is Timeout() => true _ => false }
     }`
   const { model, errors } = await parse(source)
   expect(errors).toEqual([])
@@ -67,7 +67,10 @@ test("flat nominal guards validate own fields in order without a cycle or read c
   Object.defineProperty(error, "reason", { value: 42 })
   expect(Declined.is(error)).toBe(false)
   expect(reads).toEqual(["tag"])
-  expect(core + imports).not.toMatch(
+  // Public event validation has its own graph checks, separate from the nominal guards.
+  const guards = core.slice(core.indexOf("function $is$"), core.indexOf("const $rulesGate"))
+  expect(guards).toContain("function $is$Declined")
+  expect(guards + imports).not.toMatch(
     /new globalThis\.(?:Map|WeakMap|Set)\b|\$patternReads|\$field: unknown/,
   )
 })
@@ -80,7 +83,7 @@ test("errors have their own module and machine IR and keep contextual identifier
     context { error: Local = Local("bad") }
     events { GO(error: Failure) }
     actors { lookup: Promise<string> fails Failure }
-    ruleset read -> string { event.error is Declined(reason: r) => r _ => ctx.error.error }
+    ruleset read(event: GO) -> string { event.error is Declined(reason: r) => r _ => ctx.error.error }
     ruleset detail -> Local { _ => Local("missing") }
   }`,
   )
@@ -175,7 +178,7 @@ test("live and generated matching reject malformed recursive and mapped error pa
     error Failed(detail: Detail, counts: Record<Keys,number>, reason: Exclude<Reason,"unknown">)
     machine M {
       events { GO(error: unknown) }
-      ruleset ok -> boolean {
+      ruleset ok(event: GO) -> boolean {
         event.error is Failed(reason: _) => true
         _ => false
       }
@@ -218,8 +221,8 @@ test.each(["message", "name"])("a custom error can declare a numeric %s field", 
 test("built-in Error still exposes string fields", async () => {
   const source = `machine M {
     events { FAIL(e: Error) }
-    ruleset msg -> string { _ => event.e.message }
-    ruleset kind -> string { _ => event.e.name }
+    ruleset msg(event: FAIL) -> string { _ => event.e.message }
+    ruleset kind(event: FAIL) -> string { _ => event.e.name }
   }`
   expect((await parse(source)).errors).toEqual([])
   expect((await parse(source.replace("-> string", "-> number"))).errors).toContainEqual(
@@ -234,7 +237,7 @@ async function payloadGuards(type: string) {
     error Bad(x: ${type})
     machine M {
       events { GO(error: unknown) }
-      ruleset ok -> boolean {
+      ruleset ok(event: GO) -> boolean {
         event.error is Bad(_) => true
         _ => false
       }

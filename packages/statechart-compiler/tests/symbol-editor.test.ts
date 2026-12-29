@@ -338,7 +338,7 @@ test("field resolution crosses aliases, nested records, facts, choice, shorthand
       input { sale: Sale }
       context { sale: Sale = input.sale price: number = 0 }
       events { ADD(sale: Sale, price: number) CANCEL(line: Other) }
-      facts { item = event.sale.line cost = facts.item.«price» }
+      facts(event: ADD) { item = event.sale.line cost = facts.item.«price» }
       ruleset total -> number {
         ctx.sale is { line: { «price» } } where «price» > 0 => «price»
         | _ => ctx.sale.line.«price»
@@ -374,7 +374,7 @@ test("binding projections retain the selected payload including child output and
     }`,
     more: `machine Proof {
       events { GO(reply: Option<Reply>) }
-      ruleset price -> number {
+      ruleset price(event: GO) -> number {
         event.reply is Option.Some(r) where r is Reply.Paid(_) and r.item.«price» > 0 => r.item.«price»
         | _ => 0
       }
@@ -461,21 +461,21 @@ test("unsafe edits fail closed even when the renamed source would still parse", 
     `machine M {
     context { n: number = 1 }
     events { GO(v: Option<number>) }
-    ruleset r -> number { event.v is Option.Some(^v) where ctx.n > 0 => v | _ => 0 }
+    ruleset r(event: GO) -> number { event.v is Option.Some(^v) where ctx.n > 0 => v | _ => 0 }
   }`,
     "ctx",
   )
   await rejected(
     `machine M {
     events { A(^value: number) B(value: number) }
-    ruleset r -> number { _ => event.value }
+    ruleset r(event: A | B) -> number { _ => event.value }
   }`,
     "x",
   )
   await rejected(
     `machine M {
     events { A(value: number) B(value: number) }
-    ruleset r -> number { _ => event.^value }
+    ruleset r(event: A | B) -> number { _ => event.^value }
   }`,
     "x",
   )
@@ -521,12 +521,12 @@ test("fixed keys and discriminants cannot be rewritten as ordinary identifiers",
   await rejected('type R = { ^id: number } type S = Omit<R, "code">', "code")
   await rejected(
     `type R = { ^id: string } type S = Record<"id", string>
-    machine M { events { A(s: S) B(s: R) } ruleset x -> string { _ => event.s.id } }`,
+    machine M { events { A(s: S) B(s: R) } ruleset x(event: A | B) -> string { _ => event.s.id } }`,
     "code",
   )
   await rejected(
     `machine M { events { ^SUBMIT(id: number) ABORT }
-    ruleset r -> number { event.type == "SUBMIT" => event.id | _ => 0 } }`,
+    ruleset r(event: SUBMIT | ABORT) -> number { event.type == "SUBMIT" => event.id | _ => 0 } }`,
     "DONE",
   )
   await check({
@@ -558,7 +558,7 @@ test("field origins survive utility aliases, recursive records and built-in payl
       input { row: Row a: Exclude<Item, null> b: Extract<Item, Entry> }
       context { x: number = input.row.«price» y: number = input.a.«price» z: number = input.b.«price» }
       events { GO(result: Answer) }
-      ruleset cost -> number {
+      ruleset cost(event: GO) -> number {
         event.result is Result.Ok(r) => r.«price»
         | _ => 0
       }
@@ -654,7 +654,7 @@ test("read-only captures on unknown shapes have local navigation without inventi
   const { docs, lsp } = await open({
     m: `machine M {
     events { GO(dataIn: unknown) }
-    ruleset r -> string { event.dataIn is { memo } where memo is string => memo | _ => "" }
+    ruleset r(event: GO) -> string { event.dataIn is { memo } where memo is string => memo | _ => "" }
   }`,
   })
   const doc = docs[0]!
@@ -679,17 +679,17 @@ test("read-only captures on unknown shapes have local navigation without inventi
 test("rejects edits with one fixed receiver or a spelling-dependent discriminant", async () => {
   await rejected(
     `type R = { ^length: number }
-    machine M { events { GO(v: R | string) } ruleset r -> number { _ => event.v.length } }`,
+    machine M { events { GO(v: R | string) } ruleset r(event: GO) -> number { _ => event.v.length } }`,
     "x",
   )
   await rejected(
     `type R = { ^x: number }
-    machine M { events { GO(v: R | string) } ruleset r -> number { _ => event.v.x } }`,
+    machine M { events { GO(v: R | string) } ruleset r(event: GO) -> number { _ => event.v.x } }`,
     "length",
   )
   await rejected(
     `data D { ^A B } machine M { events { GO(n: D) }
-    ruleset r -> boolean { event.n._tag == "A" => true | _ => false } }`,
+    ruleset r(event: GO) -> boolean { event.n._tag == "A" => true | _ => false } }`,
     "C",
   )
   await rejected(
@@ -748,21 +748,21 @@ test("a duplicate owner cannot claim a member in an ambiguous module", async () 
 test("discriminator aliases and nominal payloads selected by string keys block partial edits", async () => {
   await rejected(
     `machine M { events { ^SUBMIT ABORT }
-    facts { kind = event.type label = facts.kind }
-    ruleset accepted -> boolean { facts.label == "SUBMIT" => true | _ => false } }`,
+    facts(event: SUBMIT | ABORT) { kind = event.type label = facts.kind }
+    ruleset accepted(event: SUBMIT | ABORT) -> boolean { facts.label == "SUBMIT" => true | _ => false } }`,
     "GO",
   )
   await rejected(
     `machine M { events { ^SUBMIT ABORT }
-    facts { original = event }
-    ruleset accepted -> boolean { facts.original.type == "SUBMIT" => true | _ => false } }`,
+    facts(event: SUBMIT | ABORT) { original = event }
+    ruleset accepted(event: SUBMIT | ABORT) -> boolean { facts.original.type == "SUBMIT" => true | _ => false } }`,
     "GO",
   )
   await rejected(
     `data Rating { ^Open Closed }
     machine M { events { SUBMIT(rating: Rating) }
-    facts { tag = event.rating._tag }
-    ruleset accepted -> boolean { "Open" == facts.tag => true | _ => false } }`,
+    facts(event: SUBMIT) { tag = event.rating._tag }
+    ruleset accepted(event: SUBMIT) -> boolean { "Open" == facts.tag => true | _ => false } }`,
     "Active",
   )
   await rejected(
@@ -777,13 +777,13 @@ test("record patterns exclude nominal and primitive alternatives with the same k
     m: `type Row = { «id»: string }
     data T { Rec(id: string) }
     machine M { events { GO(v: Row | T) }
-      ruleset r -> string { event.v is { «id» } => «id» | _ => "" }
+      ruleset r(event: GO) -> string { event.v is { «id» } => «id» | _ => "" }
     }`,
   })
   await check({
     m: `type Row = { «length»: number }
     machine M { events { GO(v: Row | string) }
-      ruleset r -> number { event.v is { «length» } => «length» | _ => 0 }
+      ruleset r(event: GO) -> number { event.v is { «length» } => «length» | _ => 0 }
     }`,
   })
 })
@@ -791,7 +791,7 @@ test("record patterns exclude nominal and primitive alternatives with the same k
 test("a prior event tag equality distinguishes otherwise ambiguous fields only in that arm", async () => {
   await check({
     m: `machine M { events { A(«id»: number) B(id: number) }
-      ruleset r -> number {
+      ruleset r(event: A | B) -> number {
         ("A" == event.type) and event.«id» > 0 => event.«id»
         | event.type == "B" => event.id
         | _ => 0
@@ -800,12 +800,12 @@ test("a prior event tag equality distinguishes otherwise ambiguous fields only i
   })
   await rejected(
     `machine M { events { A(^id: number) B(id: number) }
-    ruleset r -> number { event.type == "A" or event.id > 0 => event.id | _ => 0 } }`,
+    ruleset r(event: A | B) -> number { event.type == "A" or event.id > 0 => event.id | _ => 0 } }`,
     "key",
   )
   await rejected(
     `machine M { events { A(^id: number) B(id: number) }
-    ruleset r -> number { event.id > 0 and event.type == "A" => event.id | _ => 0 } }`,
+    ruleset r(event: A | B) -> number { event.id > 0 and event.type == "A" => event.id | _ => 0 } }`,
     "key",
   )
 })
@@ -818,7 +818,7 @@ test("a fact built from one variant retains its payload declaration", async () =
   await rejected(
     `data D { A(^id: number) B(id: number) }
     machine M { events { GO(item: D) }
-    ruleset r -> number { _ => event.item.id } }`,
+    ruleset r(event: GO) -> number { _ => event.item.id } }`,
     "code",
   )
   await rejected(
@@ -847,4 +847,25 @@ test("shared handlers keep every event reference and never rename just one share
   const model =
     "machine M { events { A(n:number) B(n:number) } actions { log(n:number) } initial S state S {on A | B / log(event.n)} }"
   for (const name of ["A", "B"]) await rejected(model.replace(name + "(n", name + "(^n"), "amount")
+})
+
+test("domain links, typed field uses and event renames respect the local event namespace", async () => {
+  await check(
+    {
+      source: `type GO = string machine M {
+    events { «GO»(value: GO) NEXT(value: GO) }
+    facts(event: «GO» | NEXT) { id = event.value }
+    ruleset echo(event: «GO») -> GO { _ => facts.id }
+    initial A state A { on «GO» -> match echo(event) { _ => B } } final B
+  }`,
+    },
+    "READ",
+    "NEXT",
+  )
+  await check({
+    source: `machine M { events { GO(«value»: number) NEXT(value: string) }
+    ruleset read(event: GO) -> number { _ => event.«value» }
+    ruleset label(event: NEXT) -> string { _ => event.value }
+ }`,
+  })
 })

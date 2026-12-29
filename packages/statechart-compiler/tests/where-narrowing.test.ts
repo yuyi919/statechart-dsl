@@ -19,12 +19,12 @@ machine Narrow {
   actors { load: Promise<Row> }
   actions { show(text: string) }
   output: string
-  facts { kind = event.type }
-  ruleset label -> string {
+  facts(event: VIEW | FETCH) { kind = event.type }
+  ruleset label(event: VIEW | FETCH) -> string {
     ctx.row is ${pattern} => memo
     _ => "-"
   }
-  ruleset unbox -> number {
+  ruleset unbox(event: VIEW | FETCH) -> number {
     ctx.row is { code } where code is Option.Some(_) and
       (code is Option.Some(code) where code >= 0) => code.value
     _ => -1

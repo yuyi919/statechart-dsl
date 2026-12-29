@@ -60,27 +60,127 @@ type $Arm<T> = {
   result: T
 }
 
+// Shared verbatim with standalone ./rules output. No imports or target-specific tags.
+type $SkippedRule = {
+  status: "skipped"
+  reason: "missing-event" | "domain-mismatch"
+  expected: readonly string[]
+  actual: string | null
+}
+
+class $RuleInputError extends globalThis.TypeError {
+  readonly code = "rule-input" as const
+  readonly rule: string | null
+  readonly expected: readonly string[]
+  readonly actual: string | null
+  readonly path: string
+  constructor(
+    rule: string | null,
+    expected: readonly string[],
+    actual: string | null,
+    path: string,
+    reason: string,
+  ) {
+    super((rule ? "Ruleset '" + rule + "': " : "") + reason + " at " + path)
+    this.name = "RuleInputError"
+    this.rule = rule
+    this.expected = [...expected]
+    this.actual = actual
+    this.path = path
+  }
+}
+
+function $failedReport(error: unknown) {
+  return {
+    ok: false as const,
+    results: {},
+    skipped: {},
+    facts: {},
+    error: error instanceof globalThis.Error ? error.message : globalThis.String(error),
+    ...(error instanceof $RuleInputError && { inputError: error }),
+  }
+}
+
+function $dispatch<I extends { context: object; event?: object }>(
+  input: I,
+  events: readonly string[],
+  domains: readonly (readonly [string, readonly string[] | null])[],
+  single?: string,
+) {
+  const selected = single === undefined ? domains : domains.filter(([name]) => name === single)
+  if (single !== undefined && !selected.length)
+  throw new $RuleInputError(single, [], null, "ruleset", "Unknown ruleset '" + single + "'")
+  const expected = single === undefined ? events : (selected[0]?.[1] ?? events)
+  const context = input?.context
+  if (!context || typeof context !== "object" || globalThis.Array.isArray(context))
+  throw new $RuleInputError(
+    single ?? null,
+    expected,
+    null,
+    "context",
+    "Expected a context record",
+  )
+  const provided = globalThis.Object.hasOwn(input, "event")
+  const event = provided ? input.event : undefined
+  const value: unknown =
+  event && !globalThis.Array.isArray(event) && globalThis.Object.hasOwn(event, "type")
+    ? globalThis.Reflect.get(event, "type")
+  : undefined
+  const tag = typeof value === "string" ? value : null
+  if (provided && (!tag || !events.includes(tag)))
+  throw new $RuleInputError(
+    single ?? null,
+    expected,
+    tag,
+    "event.type",
+    "Expected a public event, got " + (tag ?? "no valid tag"),
+  )
+  const skipped: globalThis.Record<string, $SkippedRule> = {}
+  const active: string[] = []
+  let consumer: string | undefined
+  for (const [name, domain] of selected) {
+    if (!domain || (tag && domain.includes(tag))) {
+      active.push(name)
+      if (domain) consumer ??= name
+    } else if (single !== undefined) {
+      throw new $RuleInputError(
+        name,
+        domain,
+        tag,
+        tag ? "event.type" : "event",
+        "Expected " + domain.join(" | ") + ", got " + (tag ?? "no event"),
+      )
+    } else {
+      globalThis.Object.defineProperty(
+        skipped,
+        name,
+        {
+          enumerable: true,
+          value: {
+            status: "skipped",
+            reason: tag ? "domain-mismatch" : "missing-event",
+            expected: [...domain],
+            actual: tag,
+          },
+        }
+      )
+    }
+  }
+  return { context: context as I["context"], event, tag, active, skipped, consumer }
+}
+
+export { $RuleInputError as RuleInputError }
+
 type $CheckoutContext = { orderId: string, amount: number, receipt: string | null, channel: string }
-type $CheckoutRuleInput = {
-  context: $CheckoutContext,
-  event: { type: "APPROVE" } | { type: "DECLINE" } | { type: "SWITCH" } |
-    { type: "CLOSE" }
-}
-type $CheckoutRouterInput = {
-  context: $CheckoutContext,
-  event: $CheckoutRuleInput["event"] | { type: string }
-}
 const $rulesCheckout = /*#__PURE__*/ (
   () => {
-    function computeFacts({context,event}: $CheckoutRouterInput) {
-      return {}
-    }
-    function evalRule_needsReviewWithTrace({context,event}: $CheckoutRouterInput): $Trace<
-      boolean,
-      boolean,
-      globalThis.ReturnType<typeof computeFacts>
-    > {
-      const facts = computeFacts({context,event})
+    type $PublicEvent = { type: "APPROVE" } | { type: "DECLINE" } |
+      { type: "SWITCH" } | { type: "CLOSE" }
+    type $Event = $PublicEvent | undefined
+    type $Frame<E extends $Event> = {context: $CheckoutContext, event:E}
+    function run_needsReview(input:$Frame<$Event>): $Trace<boolean, boolean, globalThis.Record<never,never>> {
+      const {context} = input
+      const facts = {}
       const $base = { ruleset: "needsReview", strategy: "first", facts } as const
       if (
         (
@@ -116,17 +216,58 @@ const $rulesCheckout = /*#__PURE__*/ (
         }
       }
     }
-    function evalRule_needsReview(input: $CheckoutRouterInput): boolean {
+    type $Input = { context: $CheckoutContext, event?: $PublicEvent }
+    const $domains: readonly (readonly [string, readonly string[] | null])[] = [["needsReview",null]]
+    function $prepare(input:$Input, single?:string, onlyFacts=false) {
+      const {context,tag,event,consumer,active,skipped} = $dispatch(
+        input,
+        ["APPROVE","DECLINE","SWITCH","CLOSE"],
+        onlyFacts ? [] : $domains,
+        single
+      )
+      const frame = {context,event:undefined}
+      return {frame, tag, active, skipped}
+    }
+    function computeFacts(input:$Input) {
+      $prepare(input,undefined,true)
+      return {}
+    }
+    function evalRule_needsReviewWithTrace(input:$Input) {
+      const {frame} = $prepare(input,"needsReview")
+      return run_needsReview(frame)
+    }
+    function evalRule_needsReview(input:$Input) {
       return evalRule_needsReviewWithTrace(input).value
     }
-    return { computeFacts, evalRule_needsReview, evalRule_needsReviewWithTrace }
+    function reportRule_needsReview(input:$Input) {
+      try {
+        const {frame} = $prepare(input,"needsReview")
+        const trace = run_needsReview(frame)
+        return {ok:true as const, facts:trace.facts, results:{["needsReview"]:trace}, skipped:{}}
+      } catch(error) { return $failedReport(error) }
+    }
+    function evaluateAll(input:$Input) {
+      try {
+        const {frame, active:$active, skipped} = $prepare(input)
+        const facts = {}
+        const results = {["needsReview"]:run_needsReview(frame)}
+        return { ok:true as const, results, skipped, facts }
+      } catch(error) { return $failedReport(error) }
+    }
+    return {
+      run_needsReview,
+      public:{
+        RuleInputError:$RuleInputError,
+        computeFacts,
+        evaluateAll,
+        evalRule_needsReview,
+        evalRule_needsReviewWithTrace,
+        reportRule_needsReview
+      }
+    }
   }
 )()
-export const rulesCheckout: {
-  [K in keyof typeof $rulesCheckout]: (input: $CheckoutRuleInput) => globalThis.ReturnType<
-    typeof $rulesCheckout[K]
-  >
-} = $rulesCheckout
+export const rulesCheckout = /*#__PURE__*/ (() => $rulesCheckout.public)()
 type $PaymentFlowContext = { orderId: string, receipt: string }
 // Keep the nominal type nameable in consumer declarations without exporting its key.
 declare const $module: unique symbol
@@ -163,13 +304,8 @@ function $configCheckout(impl: $CheckoutImplementations) {
         type: "choice",
         choice: ({ context, event: $raw }: { context: $CheckoutContext, event: { type: string } }) =>
           {
-            const $type = $raw.type
-            const event = $type === "APPROVE" || $type === "DECLINE" ||
-              $type === "SWITCH" || $type === "CLOSE" ? $raw : { type: $event($raw).type }
-            const { value: $decision, facts } = $rulesCheckout.evalRule_needsReviewWithTrace({
-              context,
-              event
-            })
+            const event: { type: string } = $event($raw)
+            const { value: $decision, facts } = $rulesCheckout.public.evalRule_needsReviewWithTrace({context})
             if ($decision === true) {
               return {
                 target: "#Checkout.Review" as const,

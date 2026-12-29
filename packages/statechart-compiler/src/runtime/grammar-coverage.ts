@@ -35,6 +35,7 @@ import {
   isGuardUnaryNot,
   isPredicateDecl,
   isPureGuardCall,
+  isEventDomain,
   isRulesetGuard,
   isHistoryState,
   isInputSection,
@@ -100,6 +101,7 @@ export const TRACKED_GRAMMAR_CONSTRUCTS = [
   "RulesetGuard",
   "PredicateDecl",
   "PureGuardCall",
+  "EventDomain",
   "ComposedRulesetGuard",
   "ActorsSection",
   "ServiceDecl",
@@ -254,6 +256,7 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
     if (isGuardBinaryExpr(node)) hits.add("GuardBinaryAndOr")
     if (isGuardUnaryNot(node)) hits.add(node.op === "!" ? "GuardUnaryBang" : "GuardUnaryNot")
     if (isPredicateDecl(node)) hits.add("PredicateDecl")
+    if (isEventDomain(node)) hits.add("EventDomain")
     if (isPureGuardCall(node)) hits.add("PureGuardCall")
     if (isRulesetGuard(node)) {
       hits.add("RulesetGuard")

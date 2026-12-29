@@ -204,10 +204,10 @@ test("payload parameters become readonly fields when read or destructured", asyn
       context { stage: Stage = Stage.empty }
       events { SHOW(pick: Stage) }
       actions { display(text: string) }
-      ruleset selected -> Stage { _ => event.pick }
+      ruleset selected(event: SHOW) -> Stage { _ => event.pick }
       initial Open
       state Open {
-        on SHOW -> match selected {
+        on SHOW -> match selected(event) {
           Stage.Ready(item: row) where row.price > 0 => Done assign { stage = Stage.count }
           _ => Open
         }
@@ -451,7 +451,7 @@ test("pure guard and value calls share hover and link parameter reads", async ()
     `machine G {
     events { GO(req: Req) }
     predicate accepts(row: Req) { row.count > 0 }
-    facts { yes = accepts(event.req) }
+    facts(event: GO) { yes = accepts(event.req) }
     initial A state A { on GO [accepts(event.req)] -> B } final B
   }`,
     "type Req = { count: number }",
@@ -491,4 +491,20 @@ test("a built-in leaf uses the registry signature, distinct from user symbols an
   await hover("[^toBe", "toBe", "toBe(fieldPath, literal)")
   await hover("[^toBe", "toBe", "Guard leaf only")
   await hover("ctx.^toBe", "toBe", "toBe: boolean")
+})
+
+test("domain events and rule signatures stay distinct from type names", async () => {
+  const { highlight, hover } = await open(`type GO = string
+machine M {
+  events { GO(value: GO) AGAIN(value: GO) }
+  facts(event: GO | AGAIN) { label = event.value }
+  ruleset title(event: GO) -> string { _ => facts.label }
+  initial Start state Start { on GO -> match title(event) { _ => End } } final End
+}`)
+  const { has } = await highlight()
+  has("facts(^event:", "event", "keyword")
+  has("event: GO | ^AGAIN", "AGAIN", "event")
+  has("title(event: ^GO)", "GO", "event")
+  await hover("event: GO | ^AGAIN", "AGAIN", "event AGAIN(value: GO)")
+  await hover("match ^title(event)", "title", "ruleset title(event: GO) strategy first -> string")
 })

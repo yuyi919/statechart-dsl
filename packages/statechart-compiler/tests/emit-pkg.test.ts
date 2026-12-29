@@ -254,7 +254,7 @@ test("rule-only machines expose a factory without synthetic states", async ({ on
 import { createActor } from "xstate"
 const actor = createActor(implementPolicy({})).start()
 const { context } = actor.getSnapshot()
-console.log(rulesPolicy.evalRule_accept({ context, event: { type: "CHECK" } }))
+console.log(rulesPolicy.evalRule_accept({ context }))
 actor.stop()
 `,
     ),

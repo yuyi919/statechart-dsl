@@ -49,9 +49,9 @@ type Maybe = number | undefined
 type Loose = Option<Maybe>
 machine Probe {
   events { A(n: number, count: Count) B }
-  ruleset wrap -> Count { _ => Option.Some(event.n) }
-  ruleset loose -> Loose { _ => Option.Some(event.n) }
-  ruleset inspect -> Option<Count> {
+  ruleset wrap(event: A | B) -> Count { _ => Option.Some(event.n) }
+  ruleset loose(event: A | B) -> Loose { _ => Option.Some(event.n) }
+  ruleset inspect(event: A | B) -> Option<Count> {
     | event.count is Option.Some(n) where n >= 0 => Option.Some(Option.Some(n))
     | event.count is Option.None => Option.Some(Option.None)
     _ => Option.None
@@ -65,7 +65,7 @@ machine Probe {
     check(inspect(some(0)), "inspect", 0, some(some(0)), { n: 0 })
     check(inspect(none), "inspect", 1, some(none), {})
     check(inspect(some(-1)), "inspect", 2, none)
-    check(inspect({ ...some(1), _adt: "Other" }), "inspect", 2, none)
+    expect(() => inspect({ ...some(1), _adt: "Other" })).toThrow(/event.count/)
     const missing = { context: {}, event: { type: "B" } }
     expect(() => run("wrap", missing)).toThrow(
       new TypeError("Missing required value: wrap#0 event.n"),
@@ -82,11 +82,11 @@ type Failure = Result<number, Maybe>
 type Nested = Option<number> | undefined
 machine Probe {
   events { A(n: number) B }
-  ruleset requiredOk -> Failure { _ => Result.Ok(event.n) }
-  ruleset requiredErr -> Success { _ => Result.Err(event.n) }
-  ruleset nested -> Result<Nested, string> { _ => Result.Ok(Option.Some(event.n)) }
-  ruleset looseOk -> Success { _ => Result.Ok(event.n) }
-  ruleset looseErr -> Failure { _ => Result.Err(event.n) }
+  ruleset requiredOk(event: A | B) -> Failure { _ => Result.Ok(event.n) }
+  ruleset requiredErr(event: A | B) -> Success { _ => Result.Err(event.n) }
+  ruleset nested(event: A | B) -> Result<Nested, string> { _ => Result.Ok(Option.Some(event.n)) }
+  ruleset looseOk(event: A | B) -> Success { _ => Result.Ok(event.n) }
+  ruleset looseErr(event: A | B) -> Failure { _ => Result.Err(event.n) }
   initial Idle
   state Idle { on A -> Idle on B -> Idle }
 }`
@@ -116,7 +116,7 @@ machine Route {
     | ctx.selected == "missing" => Result.Ok(Option.None)
     _ => Result.Ok(Option.Some(Ticket(ctx.selected)))
   }
-  ruleset inspect -> string {
+  ruleset inspect(event: CHECK) -> string {
     | event.reply is Result.Ok(Option.Some(Ticket(id))) => id
     | event.reply is Result.Err(error: reason) => reason
     _ => "miss"
@@ -155,7 +155,7 @@ test("live and v6 agree on match and choice selector traces and nested Result bi
     check(inspect(found), "inspect", 0, "T", { id: "T" })
     check(inspect(err("declined")), "inspect", 1, "declined", { reason: "declined" })
     check(inspect(ok(none)), "inspect", 2, "miss")
-    check(inspect({ ...err("other"), _adt: "Other" }), "inspect", 2, "miss")
+    expect(() => inspect({ ...err("other"), _adt: "Other" })).toThrow(/event.reply/)
   }
 })
 
@@ -243,7 +243,7 @@ test("nullary variants are frozen constants, while serialized values match by ta
   const dest = await compileDualFixture(source, onTestFinished)
   const load = (entry: string) => createRequire(import.meta.url)(join(dest, "src", entry + ".js"))
   const shared = load("rules")
-  const input = { context: {}, event: {} }
+  const input = { context: {} }
   for (const entry of ["index", "effect"]) {
     const target = load(entry)
     expect(target.Mood.Calm).toBe(shared.Mood.Calm)
@@ -258,7 +258,7 @@ test("nullary variants are frozen constants, while serialized values match by ta
     expect(Object.isFrozen(calm)).toBe(true)
     expect(run("byRef", input).value).toBe(true)
     for (const mood of [calm, JSON.parse(JSON.stringify(calm))]) {
-      const testInput = { context: { mood }, event: {} }
+      const testInput = { context: { mood } }
       expect(run("pinned", testInput).value).toBe(mood === calm)
       expect(run("tagged", testInput).value).toBe(true)
     }
@@ -273,7 +273,7 @@ test("None is a frozen singleton in comparisons and rule results", async () => {
     ruleset empty -> Option<number> { _ => Option.None }
   }`
   for (const run of await evaluators(source)) {
-    const input = { context: {}, event: {} }
+    const input = { context: {} }
     expect.soft(run("pick", input).value).toBe(true)
     const first = run("empty", input).value
     expect.soft(first).toBe(run("empty", input).value)
@@ -292,7 +292,7 @@ test.each([
   type Batch = Readonly<Option<number | undefined>[]>
   machine M {
     events { A(n:number) B }
-    ruleset pick ${type === "Batch" ? "strategy collect" : ""} -> ${type} { _ => ${expression} }
+    ruleset pick(event: A | B) ${type === "Batch" ? "strategy collect" : ""} -> ${type} { _ => ${expression} }
     initial Idle
     state Idle { on A -> Idle on B -> Idle }
   }`
@@ -309,7 +309,7 @@ test("constructor calls keep their dependencies when a pattern binds the same na
   const source = `data D { X(n: number) }
   machine M {
     events { GO(v: D) }
-    ruleset read -> unknown { event.v is D.X(Option) => Option.Some(Option) _ => 0 }
+    ruleset read(event: GO) -> unknown { event.v is D.X(Option) => Option.Some(Option) _ => 0 }
     initial A
     state A { on GO -> A }
   }`

@@ -1,3 +1,4 @@
+import { eventContract } from "./event-domains.js"
 import { eventReferences } from "./event-references.js"
 import { checkDuration, checkNumberLiteral } from "./numeric-validation.js"
 import { checkBuiltinPredicateName } from "./builtin-predicates.js"
@@ -324,7 +325,8 @@ export class StatechartValidator {
       }
     }
     for (const node of eventPaths) {
-      if (AstUtils.hasContainerOfType(node, isPredicateDecl)) continue
+      if (AstUtils.hasContainerOfType(node, isPredicateDecl) || eventContract(node)?.domain)
+        continue
       if (!node.isCall && resolvePatternBinding(node, "event")) continue
       if (
         AstUtils.getContainerOfType(node, isActionCall)?.kind ||

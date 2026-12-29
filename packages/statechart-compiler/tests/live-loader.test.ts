@@ -22,7 +22,11 @@ test("live loads share services, isolate documents and release even rejected bui
   ])
   assert(good.ok && !bad.ok)
   expect(live.RuleStepLimitError).toBe(browser.RuleStepLimitError)
-  expect(() => good.bundle.evaluateAll({ context: {}, event: {} }, 0)).toThrow(
+  expect(good.bundle.evaluateAll({ context: {} }, 0)).toMatchObject({
+    ok: false,
+    error: expect.stringContaining("maximum step budget"),
+  })
+  expect(() => good.bundle.evaluateRuleset("read", { context: {} }, 0)).toThrow(
     browser.RuleStepLimitError,
   )
   expect(documents.all.toArray()).toEqual([])

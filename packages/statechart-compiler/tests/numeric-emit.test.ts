@@ -30,15 +30,14 @@ test("v6 stops a sum on the overflowing contribution before reading another resu
     },
   }
   for (const key of ["evalRule_total", "evalRule_totalWithTrace"]) {
-    expect(() => rules[key]!({ context, event: {} })).toThrow(new RangeError(overflowError))
+    expect(() => rules[key]!({ context })).toThrow(new RangeError(overflowError))
   }
 })
 
 test("v6 checks numeric results and normalizes signed zero in traces", async () => {
   const rules = await compileFixture<Rules>(outputs, "rules")
   for (const name of ["total", "peak", "direct", "list"]) {
-    const run = (n: unknown) =>
-      rules["evalRule_" + name + "WithTrace"]!({ context: { n }, event: {} })
+    const run = (n: unknown) => rules["evalRule_" + name + "WithTrace"]!({ context: { n } })
     for (const n of [NaN, -Infinity, Infinity]) {
       expect(() => run(n)).toThrow(`(${name}#${name === "peak" ? 1 : 0})`)
     }
@@ -75,7 +74,6 @@ test("facts keep declaration locations and grouped matches can shadow ctx", asyn
   const run = (n: number) =>
     rules.evalRule_chooseWithTrace!({
       context: { n, rate: { _adt: "Option", _tag: "Some", value: 7 } },
-      event: {},
     })
   expect(run(-0)).toMatchObject({
     facts: { copied: 0 },
@@ -89,16 +87,16 @@ test("facts keep declaration locations and grouped matches can shadow ctx", asyn
 
 test("a local shadow of facts or Option never inherits a snapshot's scalar proof", async () => {
   const source = `machine Shadow {
-    events { GO(item: Option<{ n: number, None: number }>) }
+    context { item: Option<{ n: number, None: number }> = Option.None }
     facts { n = 1 }
-    ruleset local -> number { event.item is Option.Some(facts) => facts.n _ => 0 }
-    ruleset other -> number { event.item is Option.Some(Option) => Option.None _ => 0 }
+    ruleset local -> number { ctx.item is Option.Some(facts) => facts.n _ => 0 }
+    ruleset other -> number { ctx.item is Option.Some(Option) => Option.None _ => 0 }
   }`
   const rules = await compileFixture<Rules>(source, "rules")
   for (const name of ["local", "other"]) {
     const value = { n: Infinity, None: Infinity }
-    const event = { type: "GO", item: { _adt: "Option", _tag: "Some", value } }
-    expect(() => rules["evalRule_" + name]!({ context: {}, event })).toThrow(`(${name}#0)`)
+    const context = { item: { _adt: "Option", _tag: "Some", value } }
+    expect(() => rules["evalRule_" + name]!({ context })).toThrow(`(${name}#0)`)
   }
 })
 
@@ -147,7 +145,6 @@ test("v6 checks operands in order and catches intermediate overflow", async () =
           return 2
         },
       },
-      event: {},
     })
   expect(read(2)).toBe(2.5)
   expect(order).toEqual(["a", "b"])
@@ -160,7 +157,7 @@ test("v6 checks operands in order and catches intermediate overflow", async () =
     )
     expect(order).toEqual(["a"])
   }
-  expect(() => rules.evalRule_huge!({ context: { a: 1e308 }, event: {} })).toThrow(RangeError)
+  expect(() => rules.evalRule_huge!({ context: { a: 1e308 } })).toThrow(RangeError)
 })
 
 test("compiled Pure and Effect rules share live traces and located arithmetic failures", async ({
@@ -171,7 +168,7 @@ test("compiled Pure and Effect rules share live traces and located arithmetic fa
     facts { half = 0.5 other = -0.5 copy = facts.half }
     ruleset amount -> 0.5 { _ => (facts.half) }
     ruleset nested -> Option<0.5> { _ => Option.Some((facts.copy)) }
-    ruleset cost -> number {
+    ruleset cost(event: GO) -> number {
       facts.half == facts.other => 0
       | event.d != 0 and facts.half != 0 => 1 / event.d
       _ => 0
@@ -184,7 +181,7 @@ test("compiled Pure and Effect rules share live traces and located arithmetic fa
   const shared = load("rules")
   const live = await loadLiveRules(quote)
   assert(live.ok, JSON.stringify(live.diagnostics))
-  const expected = live.bundle.evaluateAll(quoteInput)
+  const expected = live.bundle.evaluateAll(quoteInput).results
   for (const entry of ["index", "effect"]) {
     const compiled = load(entry)
     for (const name of ["rulesLedger", "rulesQuote", "rulesDivide", "rulesDecimals"]) {
@@ -236,12 +233,13 @@ test("live, Pure and Effect check dynamic scalars even on paths declared nonnume
   )
   const dynamic = `type Amount = number | string
     machine Dynamic {
-      events { GO(raw: unknown, amount: Amount, loose: any, note: string) }
-      facts { copied = event.raw }
+      input { raw: unknown amount: Amount loose: any note: string }
+      context { raw: unknown = input.raw amount: Amount = input.amount loose: any = input.loose note: string = input.note }
+      facts { copied = ctx.raw }
       ruleset copy -> unknown { _ => facts.copied }
-      ruleset alias -> Amount { _ => event.amount }
-      ruleset packed -> Option<any> { _ => Option.Some(event.loose) }
-      ruleset capture -> boolean { event is { note } => true _ => false }
+      ruleset alias -> Amount { _ => ctx.amount }
+      ruleset packed -> Option<any> { _ => Option.Some(ctx.loose) }
+      ruleset capture -> boolean { ctx is { note } => true _ => false }
     }`
   async function check(source: string, cases: Record<string, [field: string, marker: string]>) {
     const live = await loadLiveRules(source)
@@ -270,8 +268,7 @@ test("live, Pure and Effect check dynamic scalars even on paths declared nonnume
               return n
             },
           }
-          const input =
-            name === "lookup" ? { context: host, event: {} } : { context: {}, event: host }
+          const input = { context: host }
           if (!Number.isFinite(n)) {
             expect(() => run(input)).toThrow(new RangeError("Expected a finite number at " + where))
           } else {
@@ -293,9 +290,9 @@ test("live, Pure and Effect check dynamic scalars even on paths declared nonnume
   await check(lookup, { lookup: ["result", "| _ => ctx.result"] })
   await check(dynamic, {
     copy: ["raw", "copied ="],
-    alias: ["amount", "_ => event.amount"],
+    alias: ["amount", "_ => ctx.amount"],
     packed: ["loose", "_ => Option.Some"],
-    capture: ["note", "event is { note }"],
+    capture: ["note", "ctx is { note }"],
   })
 }, 40000)
 
@@ -313,7 +310,6 @@ test("constructed values and recorded scalar bindings cannot publish invalid num
     for (const n of [Infinity, NaN, -0]) {
       const params = {
         context: { n, packet: { _adt: "Option", _tag: "Some", value: n } },
-        event: {},
       }
       for (const run of [
         () => live.bundle.evaluateRuleset(name, params),
@@ -331,7 +327,7 @@ test("constructed values and recorded scalar bindings cannot publish invalid num
 test("a grouped event binding shadows the outer trigger in its where and result", async () => {
   const source = `machine M {
     events { GO(t: Option<{n: number}>) }
-    ruleset r -> number { ((event.t is Option.Some(event) where event.n / 2 > 0)) => event.n + 1 _ => 0 }
+    ruleset r(event: GO) -> number { ((event.t is Option.Some(event) where event.n / 2 > 0)) => event.n + 1 _ => 0 }
   }`
   const live = await loadLiveRules(source)
   assert(live.ok, JSON.stringify(live.diagnostics))
