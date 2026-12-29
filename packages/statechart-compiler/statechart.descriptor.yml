@@ -13,7 +13,7 @@ languages:
       explicit event domains on facts and rulesets, acyclic derived facts with checked record fields and preserved optionality, checked comparison operands, rulesets (first / collect / sum / max / count), pattern matching with where guards,
       hierarchical/parallel states, fixed and named timers (after and timeout), logical service requirements, optional `fails` types for Effect actors (default `never`), state tags, shallow and deep history,
       shared event bodies (`on A | B`), targetless transitions, explicit reentry, internal events (raise), typed notifications (emit), async actor invocations, child machines with named inputs, typed machine input and output,
-      machine-local typed pure predicates without captures, short-circuit guards mixing predicate calls, built-in `toBe(fieldPath, literal)` leaves, explicit `guard` host calls and `ruleset` first boolean references (not or !, and, or), required wildcard on guard rules,
+      machine-local typed pure predicates without captures, optional host guard bindings with replaceable boolean defaults over parameters and ctx, short-circuit guards mixing predicate calls, built-in `toBe(fieldPath, literal)` leaves, explicit `guard` host calls and `ruleset` first boolean references (not or !, and, or), required wildcard on guard rules,
       direct onDone matching of event.output, local narrowing of captured values along positive where conjunctions in rules, match and choice,
       transient choices, container completion, state inputs, context refinements and explicit context assignments. It compiles to XState v6 TypeScript.
     caseInsensitive: false
@@ -70,6 +70,10 @@ examples:
     description: Dispatch SUBMIT and RETRY to a shared guard. Project common and event-specific facts per rule, skipping unrelated tables on CANCEL.
     file: ../../examples/models/features/rule-event-domains.sc
     tags: [intermediate, facts, ruleset, events, guards]
+  - name: Refund Desk
+    description: Use a pure predicate for a hard refund limit. Override a defaulted host guard to change the review policy without bypassing the limit.
+    file: ../../examples/models/features/guard-defaults.sc
+    tags: [intermediate, guards, predicate, assign]
   - name: Expense Review
     description: Check receipt requirements with grouped host guards, then route large submissions using a standalone boolean ruleset guard.
     file: ../../examples/models/features/expense-review.sc

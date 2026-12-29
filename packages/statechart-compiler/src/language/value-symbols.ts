@@ -17,6 +17,7 @@ import {
   isEventTransition,
   isFactDecl,
   isFieldDecl,
+  isGuardDecl,
   isInputSection,
   isInternalEventsSection,
   isInvokeBranch,
@@ -53,7 +54,7 @@ import {
   getModuleSymbols,
   machineTypes,
   resolvePatternBinding,
-  predicateParameter,
+  conditionParameter,
   resolveCall,
 } from "./module-symbols.js"
 import { unwrapRule } from "./numeric.js"
@@ -227,6 +228,7 @@ export class ValueSymbols {
   }
 
   private root(node: AstNode, name: string): ValueType | undefined {
+    if (name !== "ctx" && AstUtils.hasContainerOfType(node, isGuardDecl)) return
     if (name !== "input" && AstUtils.hasContainerOfType(node, isFieldDecl)) return
     if (name === "facts") return this.facts
     if (name === "event") {
@@ -286,7 +288,7 @@ export class ValueSymbols {
         this.links.add(head, target)
         return this.project(source, tail)
       }
-      const param = predicateParameter(node, head.text)
+      const param = conditionParameter(node, head.text)
       if (param) {
         this.links.add(head, param)
         return this.project(this.types.resolve(param.type), tail)

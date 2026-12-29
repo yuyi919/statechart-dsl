@@ -1,5 +1,5 @@
 import { AstUtils } from "langium"
-import { checkPredicates } from "./predicates.js"
+import { checkConditionDeclarations } from "./predicates.js"
 import { unwrapRule } from "./numeric.js"
 import { rulesetReturnType } from "./ruleset-result.js"
 import { renderTypeExpr } from "./render-type.js"
@@ -7,7 +7,7 @@ import {
   isCallOrPathValue,
   isConstructorPattern,
   isLiteralValue,
-  isPredicateDecl,
+  isGuardDecl,
   isRuleBinaryExpr,
   isRuleCompareOrMatch,
   isRuleUnaryNot,
@@ -15,7 +15,7 @@ import {
   type RuleExpr,
 } from "./generated/ast.js"
 import { checkMissingEventFields } from "./missing-event-field.js"
-import { resolvePatternBinding } from "./module-symbols.js"
+import { isConditionDeclaration, resolvePatternBinding } from "./module-symbols.js"
 import { comparisonIssue, literalType } from "./value-types.js"
 import type { MachineAnalysis } from "./machine-analysis.js"
 import { bind, matchingType } from "./value-patterns.js"
@@ -101,14 +101,18 @@ export function createRuleChecks(values: ValueChecks) {
         !expr.pattern &&
         !expr.compOp &&
         subject &&
-        AstUtils.hasContainerOfType(expr, isPredicateDecl) &&
         (!subject.length || subject.some((t) => t !== "true" && t !== "false" && t !== "boolean"))
       ) {
-        accept(
-          "error",
-          "A predicate condition must be boolean. Compare explicitly or use a type test.",
-          { node: expr.subject, code: "predicate-boolean" },
-        )
+        const owner = AstUtils.getContainerOfType(expr, isConditionDeclaration)
+        if (owner)
+          accept(
+            "error",
+            `A ${isGuardDecl(owner) ? "guard default" : "predicate"} condition must be boolean. Compare explicitly or use a type test.`,
+            {
+              node: expr.subject,
+              code: isGuardDecl(owner) ? "guard-default-boolean" : "predicate-boolean",
+            },
+          )
       }
       if (expr.right) {
         const right = check(expr.right, undefined, scope)
@@ -129,7 +133,7 @@ export function createRuleChecks(values: ValueChecks) {
   }
 
   function checkRules(analysis: MachineAnalysis) {
-    checkPredicates(values, condition)
+    checkConditionDeclarations(values, condition)
     const rules: Scope = new Map(runtime)
     function selectDomain(domain?: EventDomain) {
       const visible = facts.scope(domain)

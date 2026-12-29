@@ -10,7 +10,6 @@ import {
   isGuardCall,
   isInvoke,
   isOutputSection,
-  isPredicateDecl,
   isRegion,
   isRuleArm,
   type CallOrPathValue,
@@ -19,7 +18,7 @@ import {
 } from "./generated/ast.js"
 import { childInvoke } from "./child-invokes.js"
 import type { StateEntry } from "./state-entry.js"
-import { referencedTypeName } from "./module-symbols.js"
+import { isConditionDeclaration, referencedTypeName } from "./module-symbols.js"
 import type { ValueType } from "./value-types.js"
 import type { ValidationPolicy } from "./machine-analysis.js"
 import { isRoutingValue, isStateArgument, outerValue, type ValueChecks } from "./value-scope.js"
@@ -96,7 +95,7 @@ export function checkInputRead(
       node,
       (owner) =>
         isRuleArm(owner) ||
-        isPredicateDecl(owner) ||
+        isConditionDeclaration(owner) ||
         isFactDecl(owner) ||
         isCompletionTransition(owner),
     ) ||
@@ -114,7 +113,13 @@ export function checkInputRead(
   const arg = outerValue(node)
   const call = arg.$container
   if (isActionCall(call) || isGuardCall(call) || isInvoke(call)) {
-    if ((isActionCall(call) && call.kind) || checkOperations || usesCheckedValues(call)) return
+    if (
+      (isActionCall(call) && call.kind) ||
+      (isGuardCall(call) && call.guard.ref?.body) ||
+      checkOperations ||
+      usesCheckedValues(call)
+    )
+      return
     const owner = AstUtils.getContainerOfType(call, isCompoundState)
     const scope = new Map(runtime)
     if (owner?.params.length) scope.set("input", [{ fields: owner.params }])

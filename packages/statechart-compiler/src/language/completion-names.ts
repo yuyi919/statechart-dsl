@@ -36,6 +36,7 @@ import {
   isModel,
   isOutputSection,
   isPredicateDecl,
+  isGuardDecl,
   GuardCall,
   isRuleArm,
   isServiceDecl,
@@ -47,7 +48,7 @@ import {
   type ServiceDecl,
   type TopLevelDecl,
 } from "./generated/ast.js"
-import { getModuleSymbols, resolvePatternBinding, predicateParameter } from "./module-symbols.js"
+import { getModuleSymbols, resolvePatternBinding, conditionParameter } from "./module-symbols.js"
 import { builtinPredicates } from "./builtin-predicates.js"
 import { hostGuard } from "./predicates.js"
 import { ValueTypes } from "./value-types.js"
@@ -165,6 +166,7 @@ function members(
   if (AstUtils.hasContainerOfType(node, isPredicateDecl)) return []
   if (root === "ctx")
     return namesOf(machine.sections.flatMap((s) => (isContextSection(s) ? s.fields : [])))
+  if (AstUtils.hasContainerOfType(node, isGuardDecl)) return []
   if (root === "event") return eventFields(node, documents)
   if (root === "facts") return visibleFacts(node, machine)
   const state = AstUtils.getContainerOfType(node, isStateNode)
@@ -196,7 +198,7 @@ function dotted(ctx: CompletionContext, machine: Machine, documents: LangiumDocu
       ? { tokenOffset: tail.offset, tokenEndOffset: tail.end }
       : { tokenOffset: offset, tokenEndOffset: offset }
   const root = head.text
-  const param = predicateParameter(node, root)
+  const param = conditionParameter(node, root)
   if (param && isCallOrPathValue(node) && !node.isCall && !resolvePatternBinding(node, root)) {
     const types = new ValueTypes(new Map()).resolve(param.type)
     const records = types.flatMap((t) =>
@@ -220,7 +222,10 @@ function dotted(ctx: CompletionContext, machine: Machine, documents: LangiumDocu
     !node.isCall &&
     ["ctx", "input", "event", "facts"].includes(root)
   ) {
-    const rule = AstUtils.hasContainerOfType(node, (n) => isRuleArm(n) || isFactDecl(n))
+    const rule = AstUtils.hasContainerOfType(
+      node,
+      (n) => isRuleArm(n) || isFactDecl(n) || isGuardDecl(n),
+    )
     const fields = members(node, root, machine, documents).filter(
       (name) => !rule || !protectedRuleKeys.has(name),
     )

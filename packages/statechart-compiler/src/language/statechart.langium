@@ -142,7 +142,7 @@ PredicateDecl:
     'predicate' name=Identifier '(' params+=Param (',' params+=Param)* ')' '{' body=RuleExpr '}';
 
 GuardDecl:
-    name=Identifier ('(' params+=Param (',' params+=Param)* ')')?;
+    name=Identifier ('(' params+=Param (',' params+=Param)* ')')? ('{' body=RuleExpr '}')?;
 
 ActorDecl:
     name=Identifier ('(' params+=Param (',' params+=Param)* ')')? ':' returnType=TypeExpr

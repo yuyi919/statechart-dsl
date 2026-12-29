@@ -446,6 +446,31 @@ test("hover fences quoted type literals, including long sequences of backticks",
   await hover("type ^Label", "Label", '`````statechart\ntype Label = "````')
 })
 
+test("hover and semantic tokens distinguish an optional guard, its parameter and context fields", async () => {
+  const { hover, highlight } = await open(
+    `machine Desk {
+    context { limit: number = 4 }
+    events { GO(n: number) }
+    guards { available accept(row: Request) { row.n <= ctx.limit } }
+    initial Idle state Idle { on GO [guard available and guard accept(event)] -> Yes } final Yes
+  }`,
+    "type Request = { n: number }",
+  )
+  const { has } = await highlight()
+  has("available ^accept(", "accept", "function", "declaration")
+  has("and guard ^accept(", "accept", "function")
+  has("{ ^row.n", "row", "parameter")
+  has("row.^n", "n", "property", "readonly")
+  has("^ctx.limit", "ctx", "keyword")
+  await hover(
+    "and guard ^accept(",
+    "accept",
+    "guard accept(row: Request) { row.n <= ctx.limit } // optional host override",
+  )
+  await hover("{ ^row.n", "row", "row: Request")
+  await hover("ctx.^limit", "limit", "limit: number")
+})
+
 test("pure guard and value calls share hover and link parameter reads", async () => {
   const { hover, highlight } = await open(
     `machine G {

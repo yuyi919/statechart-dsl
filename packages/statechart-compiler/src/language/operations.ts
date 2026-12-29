@@ -4,6 +4,7 @@ import {
   isActionDecl,
   isActorDecl,
   isDelayDecl,
+  isGuardDecl,
   isServiceDecl,
   type ActionDecl,
   type ActorDecl,
@@ -22,6 +23,7 @@ function isBareSlot(slot: Slot) {
     isDelayDecl(slot) ||
     (!isActorDecl(slot) &&
       !slot.params.length &&
+      !(isGuardDecl(slot) && slot.body) &&
       (!isActionDecl(slot) || !slot.requirements.length))
   )
 }

@@ -6,7 +6,7 @@ export type NumericHelper = "$finite" | "$numericResult" | "$divisor"
 
 export interface ScalarScope {
   at: string
-  kind: "fact" | "rule" | "output" | "predicate"
+  kind: "fact" | "rule" | "output" | "predicate" | "guard"
   numeric?: Set<NumericHelper>
   checkedFacts?: ReadonlySet<string>
 }

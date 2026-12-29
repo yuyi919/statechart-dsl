@@ -962,12 +962,14 @@ export function isGuardCall(item: unknown): item is GuardCall {
 export interface GuardDecl extends langium.AstNode {
   readonly $container: GuardsSection
   readonly $type: "GuardDecl"
+  body?: RuleExpr
   name: Identifier
   params: Array<Param>
 }
 
 export const GuardDecl = {
   $type: "GuardDecl",
+  body: "body",
   name: "name",
   params: "params",
 } as const
@@ -1834,6 +1836,7 @@ export interface RuleBinaryExpr extends langium.AstNode {
     | ChoiceArm
     | FactDecl
     | Group
+    | GuardDecl
     | MatchArm
     | PredicateDecl
     | RuleArm
@@ -1862,6 +1865,7 @@ export interface RuleCompareOrMatch extends langium.AstNode {
     | ChoiceArm
     | FactDecl
     | Group
+    | GuardDecl
     | MatchArm
     | PredicateDecl
     | RuleArm
@@ -1963,6 +1967,7 @@ export interface RuleUnaryNot extends langium.AstNode {
     | ChoiceArm
     | FactDecl
     | Group
+    | GuardDecl
     | MatchArm
     | PredicateDecl
     | RuleArm
@@ -2905,6 +2910,10 @@ export class StatechartAstReflection extends langium.AbstractAstReflection {
     GuardDecl: {
       name: GuardDecl.$type,
       properties: {
+        body: {
+          name: GuardDecl.body,
+          optional: true,
+        },
         name: {
           name: GuardDecl.name,
         },

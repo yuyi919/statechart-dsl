@@ -40,7 +40,7 @@ export type SlotOutline = SignatureOutline &
         readonly success: "void"
         readonly requirements: readonly string[]
       }
-    | { readonly kind: "guard"; readonly success: "boolean" }
+    | { readonly kind: "guard"; readonly success: "boolean"; readonly optional?: true }
     | { readonly kind: "delay"; readonly success: "number" }
     | { readonly kind: "child"; readonly machine: string; readonly success: string | null }
   )
@@ -131,7 +131,12 @@ export function outlineContracts(
         break
       case "GuardsSection":
         for (const guard of section.guards)
-          slots.push({ ...signature(guard), kind: "guard", success: "boolean" })
+          slots.push({
+            ...signature(guard),
+            kind: "guard",
+            success: "boolean",
+            ...(guard.body && { optional: true as const }),
+          })
         break
       case "DelaysSection":
         for (const delay of section.delays)

@@ -49,6 +49,23 @@ async function complete(fragment: string, siblings: Record<string, string> = {})
     .sort()
 }
 
+test("guard defaults complete parameters, ctx and predicates without ambient events or facts", async () => {
+  const body = (text: string) => `predicate enough(n: number) { n > 0 }
+    guards { accept(packet: { size: number }) { ${text} } }`
+  expect(await complete(body("ctx.^"))).toEqual(["input", "level"])
+  expect(await complete(body("packet.^"))).toEqual(["size"])
+  expect(await complete(body("event.^"))).toEqual([])
+  expect(await complete(body("facts.^"))).toEqual([])
+  expect(await complete(body("input.^"))).toEqual([])
+  const names = await complete(body("^"))
+  expect(names).toEqual(expect.arrayContaining(["ctx", "enough", "packet"]))
+  for (const invalid of ["check", "route", "toBe", "event", "input", "facts"])
+    expect(names).not.toContain(invalid)
+  expect(await complete("guards { local(event: { localFlag: boolean }) { event.^ } }")).toEqual([
+    "localFlag",
+  ])
+})
+
 test("member edits replace only the segment and keep contextual names", async () => {
   expect(await complete("facts { x = ctx. /* note */ ^ }")).toEqual(["input", "level"])
   expect(await complete("facts { x = ctx.^ }")).toEqual(["input", "level"])

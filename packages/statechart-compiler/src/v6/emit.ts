@@ -24,6 +24,7 @@ import {
 } from "./rules.js"
 import { checkedScalar } from "./numeric.js"
 import { numericLocation } from "../language/numeric.js"
+import { hasGuardDefault } from "../ir/model.js"
 import type {
   CallIR,
   EdgeIR,
@@ -41,6 +42,8 @@ import {
   eventType,
   eventUnion,
   fields,
+  defaultGuardName,
+  hostScope,
   schema,
   pathSegments,
   typedValue,
@@ -160,6 +163,25 @@ function guardHelpers(machine: MachineIR) {
   return check
 }
 
+// Resolve each optional slot once. A callback that returns false or throws
+// has already won the choice of implementation. Never run both bodies.
+function bindGuardDefaults(machine: MachineIR) {
+  const defaults = machine.slots.filter(hasGuardDefault)
+  if (!defaults.length) return ""
+  const bindings = defaults.map(
+    (s) => `${s.name}: $guard$${s.name} = ${defaultGuardName(machine, s.name)}`,
+  )
+  const checks = defaults.map(
+    (s) =>
+      `if (typeof $guard$${s.name} !== "function") throw new globalThis.TypeError("${machine.name} expects guards.${s.name} to be a function")`,
+  )
+  return `  const $guards = impl.guards
+  if ($guards !== undefined && ($guards === null || typeof $guards !== "object")) throw new globalThis.TypeError("${machine.name} expects a guards object")
+  const { ${bindings.join(", ")} } = $guards ?? {}
+  ${checks.join("\n  ")}
+`
+}
+
 function guardExpression(
   machine: MachineIR,
   guard: GuardIR,
@@ -188,8 +210,12 @@ function guardExpression(
     case "or":
       return `(${operand(guard.left)} ${guard.kind === "and" ? "&&" : "||"} ${operand(guard.right)})`
     default: {
-      const call = `impl.guards.${guard.name}(${args(machine, guard, bindings).join(", ")})`
-      return composed ? `$boolean(${call}, "guard '${guard.name}'")` : call
+      const params = args(machine, guard, bindings)
+      const optional = machine.slots.some((s) => s.name === guard.name && hasGuardDefault(s))
+      const call = optional
+        ? `$guard$${guard.name}.call(${["$guards", ...params].join(", ")})`
+        : `impl.guards.${guard.name}(${params.join(", ")})`
+      return composed || optional ? `$boolean(${call}, "guard '${guard.name}'")` : call
     }
   }
 }
@@ -420,19 +446,16 @@ function emitMachine(
     if (!slots.length) continue
     const callbacks = slots.map((slot, i) => {
       const params = slot.params.map((p, index) => `arg${index}: ${emitType(p.type, p, machine)}`)
-      if (machine.context.length)
-        params.push(
-          `scope: { context: { readonly [K in keyof $${name}Context]: $${name}Context[K] }, event: { type: string } }`,
-        )
+      if (machine.context.length) params.push(`scope: ${hostScope(machine)}`)
       const result =
         slot.kind === "guard"
           ? "boolean"
           : effect
             ? `void | $Effect.Effect<void, never, $action$${slot.name}>`
             : `$R${i} & ([$R${i}] extends [void] ? void : never)`
-      return `${slot.name}: (${params.join(", ")}) => ${result}`
+      return `${slot.name}${hasGuardDefault(slot) ? "?" : ""}: (${params.join(", ")}) => ${result}`
     })
-    groups.push(`${kind}: { ${callbacks.join("; ")} }`)
+    groups.push(`${kind}${slots.every(hasGuardDefault) ? "?" : ""}: { ${callbacks.join("; ")} }`)
   }
   if (delays.length) {
     const scope = `{ context: globalThis.Readonly<$${name}Context>, event: { type: string } }`
@@ -442,10 +465,12 @@ function emitMachine(
   }
   if (actors.length) groups.push(`actors: { ${actors.join("; ")} }`)
   if (children.callbacks.length) groups.push(`children: { ${children.callbacks.join("; ")} }`)
-  const checks = machine.slots.map((slot) => {
-    const group = slot.kind + "s"
-    return `if (typeof impl?.${group}?.${slot.name} !== "function") throw new globalThis.TypeError("${name} requires ${group}.${slot.name}")`
-  })
+  const checks = machine.slots
+    .filter((s) => !hasGuardDefault(s))
+    .map((slot) => {
+      const group = slot.kind + "s"
+      return `if (typeof impl?.${group}?.${slot.name} !== "function") throw new globalThis.TypeError("${name} requires ${group}.${slot.name}")`
+    })
   const schemas = [`context: ${schema("$" + name + "Context")}`]
   const methods = []
   for (const key of ["events", "internalEvents", "emitted"] as const) {
@@ -471,7 +496,9 @@ function emitMachine(
     ${delays.length ? "delays: impl.delays,\n    " : ""}${sources.length ? `actors: { ${sources.join(", ")} },` : ""}
     ${contracts.setup ? contracts.setup + "\n    " : ""}schemas: { ${schemas.join(", ")} },
   })`
-  const raw = `/*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $config${name}(impl))`
+  // A configuration with defaults also validates the supplied overrides.
+  const defaults = bindGuardDefaults(machine)
+  const raw = `/*#__PURE__*/ $builder.createMachine(${defaults ? "" : "/*#__PURE__*/ "}$config${name}(impl))`
   const logic = effect ? `/*#__PURE__*/ $withEffectHost(${raw})` : raw
   const result =
     isChild && effect
@@ -484,7 +511,7 @@ ${queue}${named?.type ?? ""}type $${name}Implementations${declaration} = {
 }
 
 function $config${name}${declaration}(impl: $${name}Implementations${generic}) {
-${guardHelpers(machine)}  return {
+${defaults}${guardHelpers(machine)}  return {
     id: "${name}",
     ${contextConfig(machine, types)}
     ${machine.initial ? contracts.initial(machine) + "," : ""}

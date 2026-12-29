@@ -25,7 +25,8 @@ import {
   Group,
   isMachine,
   isFieldDecl,
-  isPredicateDecl,
+  isGuardDecl,
+  isContextSection,
   RuleArm,
   isEventTransition,
   isInvokeBranch,
@@ -33,6 +34,7 @@ import {
   isRulesetGuard,
 } from "./generated/ast.js"
 import { canMatch, nameCompletions } from "./completion-names.js"
+import { isConditionDeclaration } from "./module-symbols.js"
 import { covers, domainNames } from "./event-domains.js"
 import { eventReferences } from "./event-references.js"
 import { isEligibleRulesetGuard } from "./ruleset-guard.js"
@@ -103,12 +105,23 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
       )
     ) {
       const machine = AstUtils.getContainerOfType(context.node, isMachine)
-      const current = AstUtils.getContainerOfType(context.node, isPredicateDecl)
+      const current = AstUtils.getContainerOfType(context.node, isConditionDeclaration)
       for (const pred of machine?.predicates ?? [])
         if (pred !== current && pred.name)
           accept(context, { label: pred.name, detail: "Predicate" })
+      const guard = isGuardDecl(current)
       for (const param of current?.params ?? [])
-        if (param.name) accept(context, { label: param.name, detail: "Predicate parameter" })
+        if (param.name)
+          accept(context, {
+            label: param.name,
+            detail: guard ? "Guard parameter" : "Predicate parameter",
+          })
+      if (
+        guard &&
+        machine?.sections.some((s) => isContextSection(s) && s.fields.length) &&
+        !current.params.some((p) => p.name === "ctx")
+      )
+        accept(context, { label: "ctx", detail: "Machine context" })
     }
     return super.completionFor(context, next, accept)
   }
@@ -153,6 +166,14 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
   }
 
   protected override filterKeyword(context: CompletionContext, keyword: GrammarAST.Keyword) {
+    // Identifier includes contextual keywords. In a default expression a name
+    // such as "event" is only available through a lexical declaration.
+    if (
+      ["event", "input", "facts", "guard", "ruleset", "predicate"].includes(keyword.value) &&
+      context.features.some((f) => f.type === Group.$type) &&
+      AstUtils.hasContainerOfType(context.node, isGuardDecl)
+    )
+      return false
     if (keyword.value === "|") {
       // Only offer separators in event lists and rule arms.
       const rule = AstUtils.getContainerOfType(keyword, GrammarAST.isParserRule)

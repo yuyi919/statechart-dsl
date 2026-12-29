@@ -16,7 +16,10 @@ import {
 } from "langium"
 import {
   isCallOrPathValue,
+  isGuardDecl,
   isPredicateDecl,
+  type GuardDecl,
+  type PredicateDecl,
   type CallOrPathValue,
   type PureGuardCall,
   isMatchArm,
@@ -153,8 +156,16 @@ export function resolvePatternBinding(node: AstNode, name: string) {
   }
 }
 
-export function predicateParameter(node: AstNode, name: string) {
-  return AstUtils.getContainerOfType(node, isPredicateDecl)?.params.find((p) => p.name === name)
+// Both declarations have lexical parameters. Only a guard default can also
+// read the machine context. Neither inherits the triggering transition.
+export function isConditionDeclaration(node: AstNode): node is GuardDecl | PredicateDecl {
+  return isPredicateDecl(node) || isGuardDecl(node)
+}
+
+export function conditionParameter(node: AstNode, name: string) {
+  return AstUtils.getContainerOfType(node, isConditionDeclaration)?.params.find(
+    (p) => p.name === name,
+  )
 }
 
 export function visibleConstructor(machine: Machine, path: string) {
@@ -195,7 +206,7 @@ export function referencedTypeName(node: AstNode): string | undefined {
     const target = resolveCall(node)
     return target && target.kind !== "constructor" ? undefined : name
   }
-  if (name && predicateParameter(node, name)) return undefined
+  if (name && conditionParameter(node, name)) return undefined
   if (!name || valueRoots.has(name) || resolvePatternBinding(node, name)) return undefined
   return name
 }

@@ -12,6 +12,7 @@ import {
 import { checkedScalar, machineNumeric, numericHelpers, type NumericHelper } from "./numeric.js"
 import { numericLocation } from "../language/numeric.js"
 import { emitErrorGuards } from "./error-guards.js"
+import { hasGuardDefault } from "../ir/model.js"
 import { builtinVariant } from "../language/builtin-adt.js"
 import type {
   EdgeIR,
@@ -23,6 +24,7 @@ import type {
   PatternIR,
   RuleExprIR,
   RulesetIR,
+  SignatureIR,
   StateIR,
   TransitionIR,
   TypeDeclIR,
@@ -34,6 +36,8 @@ import {
   type RuleScope,
   constructorName,
   predicateName,
+  defaultGuardName,
+  hostScope,
   builtinDeclaration,
   typeName,
   declaration,
@@ -91,6 +95,7 @@ function hasPatternReads(ir: ModuleIR): boolean {
     }
     return (
       m.predicates.some((p) => condition(p.body)) ||
+      m.slots.some((s) => hasGuardDefault(s) && condition(s.defaultBody)) ||
       m.facts.some((f) => condition(f.expr)) ||
       m.rulesets.some((r) => r.arms.some((a) => a.condition && condition(a.condition))) ||
       m.states.some((state) => someRouteArm(state, arm))
@@ -229,7 +234,11 @@ export function guardUsage(machine: MachineIR) {
     } else if (guard.kind === "ruleset") {
       checked = true
     } else if (guard.kind === "literalEq") readsField = true
-    else if (!guard.kind && composed) checked = true
+    else if (
+      !guard.kind &&
+      (composed || machine.slots.some((s) => s.name === guard.name && hasGuardDefault(s)))
+    )
+      checked = true
   }
   function visit(state: StateIR) {
     const edges = [
@@ -371,11 +380,11 @@ ${check}
       case "not":
         return `!(${condition(expr.operand, b)})`
       case "value":
-        if (scope?.kind === "predicate") {
+        if (scope?.kind === "predicate" || scope?.kind === "guard") {
           const result = read(expr.subject, b)
           if (expr.subject.kind === "predicate" || expr.subject.kind === "literal") return result
           scope.helpers.checkBoolean = true
-          return `$predicateBoolean(${result})`
+          return `$conditionBoolean(${result}, "${scope.kind === "predicate" ? "predicate" : "guard default"}")`
         }
         return `globalThis.Boolean(${read(expr.subject, b)})`
       case "is":
@@ -519,24 +528,29 @@ function emitMachineRules(
   const context = `$${name}Context`
   const declarations = machine.types.map((t) => declaration(t, machine))
   declarations.push(`type ${context} = ${fields(machine.context, machine)}`)
-  for (const predicate of machine.predicates) {
+  function emitCondition(decl: SignatureIR, expr: RuleExprIR, kind: "predicate" | "guard") {
+    const predicate = kind === "predicate"
     const scope: RuleScope = {
-      kind: "predicate",
-      withIdentity,
+      kind,
+      withIdentity: predicate && withIdentity,
       helpers,
-      at: numericLocation(predicate.source),
+      at: numericLocation(decl.source),
       numeric,
     }
-    const names = new Map(predicate.params.map((p) => [p.name, "$arg$" + p.name]))
-    const params = predicate.params.map(
-      (p) => `${names.get(p.name)}: ${emitType(p.type, p, machine)}`,
-    )
+    const names = new Map(decl.params.map((p) => [p.name, "$arg$" + p.name]))
+    const params = decl.params.map((p) => `${names.get(p.name)}: ${emitType(p.type, p, machine)}`)
+    if (predicate) {
+      params.push('$ruleSuffix = ""')
+      if (withIdentity) params.push("$original=$unchanged")
+    } else if (machine.context.length) params.push(`{ context }: ${hostScope(machine)}`)
     const { condition } = ruleExpressions(machine, types, scope)
-    const body = condition(predicate.body, names)
-    declarations.push(`function ${predicateName(machine, predicate.name)}(${params.join(", ")}, $ruleSuffix = ""${withIdentity ? ", $original=$unchanged" : ""}): boolean {
-  return ${body}
+    const fn = predicate ? predicateName(machine, decl.name) : defaultGuardName(machine, decl.name)
+    declarations.push(`function ${fn}(${params.join(", ")}): boolean {
+  return ${condition(expr, names)}
 }`)
   }
+  for (const p of machine.predicates) emitCondition(p, p.body, "predicate")
+  for (const s of machine.slots) if (hasGuardDefault(s)) emitCondition(s, s.defaultBody, "guard")
   if (!machine.rulesets.length && !machine.facts.length) return declarations.join("\n")
   const visibleTypes = [...machine.types, ...types]
   const empty = new Map<string, string>()
@@ -743,8 +757,8 @@ type $Arm<T> = { armIndex: number, ruleId: string, wildcard: boolean, bindings: 
     required + numericHelpers(numeric),
     ...(predicates.checkBoolean
       ? [
-          `function $predicateBoolean(value: unknown): boolean {
-  if (typeof value !== "boolean") throw new globalThis.TypeError("Expected a boolean in predicate.")
+          `function $conditionBoolean(value: unknown, source: string): boolean {
+  if (typeof value !== "boolean") throw new globalThis.TypeError("Expected a boolean in " + source + ".")
   return value
 }`,
         ]
@@ -829,6 +843,8 @@ export function emitPackageRules(ir: ModuleIR) {
     factories.add("implement" + machine.name + "Effect")
     internal.push("type $" + machine.name + "Context")
     for (const p of machine.predicates) internal.push(predicateName(machine, p.name))
+    for (const s of machine.slots)
+      if (hasGuardDefault(s)) internal.push(defaultGuardName(machine, s.name))
     for (const type of machine.types) add(type, machine)
     if (machine.rulesets.length || machine.facts.length) {
       visible.push("rules" + machine.name)

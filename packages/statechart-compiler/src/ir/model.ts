@@ -65,10 +65,16 @@ export interface SignatureIR extends Named {
 export type SlotIR = SignatureIR &
   (
     | { kind: "action"; requirements?: string[] }
-    | { kind: "guard" }
+    | { kind: "guard"; defaultBody?: RuleExprIR }
     | { kind: "delay" }
     | { kind: "actor"; returnType: TypeIR; failure?: TypeIR; requirements?: string[] }
   )
+
+export function hasGuardDefault(
+  slot: SlotIR,
+): slot is Extract<SlotIR, { kind: "guard" }> & { defaultBody: RuleExprIR } {
+  return slot.kind === "guard" && !!slot.defaultBody
+}
 
 export interface OperationContract {
   input: ParamIR[]

@@ -12,6 +12,7 @@ import { machineAnalysis, registerMachineAnalysis } from "./machine-analysis.js"
 import { isStateArgument, isRoutingValue } from "./value-scope.js"
 import {
   collectPatternBindings,
+  isConditionDeclaration,
   resolvePatternBinding,
   referencedTypeName,
   resolveCall,
@@ -30,7 +31,6 @@ import {
 import {
   isAssignment,
   isFieldDecl,
-  isPredicateDecl,
   isCallOrPathValue,
   isNumberLiteral,
   isCompoundState,
@@ -325,7 +325,7 @@ export class StatechartValidator {
       }
     }
     for (const node of eventPaths) {
-      if (AstUtils.hasContainerOfType(node, isPredicateDecl) || eventContract(node)?.domain)
+      if (AstUtils.hasContainerOfType(node, isConditionDeclaration) || eventContract(node)?.domain)
         continue
       if (!node.isCall && resolvePatternBinding(node, "event")) continue
       if (

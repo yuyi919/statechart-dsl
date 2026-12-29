@@ -101,8 +101,13 @@ export function createCallChecks(
       if (isPureGuardCall(call) && !requireExplicitHost(machine, call, values.accept))
         values.checkCall(call, scope)
       if (!isGuardCall(call)) continue
-      const params = call.guard.ref?.params
-      call.args.forEach((arg, i) => checkSlot(arg, params?.[i]?.type, scope, full))
+      const decl = call.guard.ref
+      call.args.forEach((arg, i) => {
+        const expected = decl?.params[i]?.type
+        if (!decl?.body) return checkSlot(arg, expected, scope, full)
+        const actual = check(arg, undefined, scope)
+        if (actual && expected) checkAssignment(arg, actual, expected, "guard-argument-type")
+      })
     }
   }
 

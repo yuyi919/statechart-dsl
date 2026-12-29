@@ -1,0 +1,197 @@
+import assert from "node:assert/strict"
+import { createActor, toPromise } from "xstate"
+import { Effect } from "effect"
+import { createEffectActor, join, send } from "@xstate/effect"
+import { implementRefundDesk, implementQuota, implementNested } from "./src/index.js"
+import {
+  implementRefundDeskEffect,
+  implementQuotaEffect,
+  implementNestedEffect,
+} from "./src/effect.js"
+import * as rules from "./src/rules.js"
+
+assert.deepEqual(Object.keys(rules).sort(), ["Option", "RuleInputError", "rulesQuota"])
+assert.equal(rules.rulesQuota.evalRule_ready({ context: {} }), true)
+assert.equal("accepts" in rules.rulesQuota, false)
+
+for (const make of [implementQuota, implementQuotaEffect]) {
+  // @ts-expect-error mixed groups cannot be omitted
+  assert.throws(() => make({}), /requires guards.online/)
+  // @ts-expect-error overriding accepts never satisfies online
+  assert.throws(() => make({ guards: { accepts: () => false } }), /requires guards.online/)
+  // @ts-expect-error null is not an omitted function
+  assert.throws(() => make({ guards: { online: () => true, accepts: null } }), /guards.accepts/)
+  if (false) {
+    // @ts-expect-error host parameters retain their declared types
+    make({ guards: { online: () => true, accepts: (n: string) => n === "1" } })
+    // @ts-expect-error guards are synchronous even for Effect
+    make({ guards: { online: () => true, accepts: async () => true } })
+  }
+}
+for (const make of [implementRefundDesk, implementRefundDeskEffect]) {
+  make({})
+  make({ guards: {} })
+  make({
+    guards: {
+      fast(n, { context, event }) {
+        const amount: number = n,
+          cap: number = context.limit,
+          tag: string = event.type
+        // @ts-expect-error context is still read-only
+        if (false) context.limit = 1
+        return tag === "REQUEST" && amount <= cap
+      },
+    },
+  })
+  // @ts-expect-error untyped JS cannot pass a boolean in place of a callback
+  assert.throws(() => make({ guards: { accepting: false } }), /guards.accepting/)
+  // @ts-expect-error an invalid group is not an omitted one
+  assert.throws(() => make({ guards: null }), /guards object/)
+}
+
+for (const target of ["pure", "effect"]) {
+  type Impl = Parameters<typeof implementRefundDesk>[0]
+  async function refund(
+    impl: Impl,
+    amount: number,
+    before?: { type: "PAUSE" } | { type: "SET_LIMIT"; amount: number },
+  ) {
+    const request = { type: "REQUEST", amount } as const
+    if (target === "pure") {
+      const actor = createActor(implementRefundDesk(impl)).start()
+      const done = toPromise(actor)
+      if (before) actor.send(before)
+      actor.send(request)
+      await done
+      return actor.getSnapshot().value
+    }
+    return Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const actor = yield* createEffectActor(implementRefundDeskEffect(impl))
+          if (before) yield* send(actor, before)
+          yield* send(actor, request)
+          yield* join(actor)
+          return actor.getSnapshot().value
+        }),
+      ),
+    )
+  }
+  assert.equal(await refund({}, 50), "Approved")
+  assert.equal(await refund({ guards: {} }, 51), "Review")
+  assert.equal(await refund({}, 51, { type: "SET_LIMIT", amount: 51 }), "Approved")
+  assert.equal(await refund({}, 1, { type: "PAUSE" }), "Review")
+  assert.equal(await refund({ guards: { fast: () => false } }, 1), "Review")
+  assert.equal(await refund({ guards: { fast: () => true } }, 999), "Approved")
+  assert.equal(
+    await refund({ guards: { accepting: () => true } }, 1, { type: "PAUSE" }),
+    "Approved",
+  )
+  const never = () => {
+    throw new Error("must not reach this guard")
+  }
+  for (const amount of [0, -1, 1001])
+    assert.equal(await refund({ guards: { accepting: never, fast: never } }, amount), "Invalid")
+  assert.equal(await refund({ guards: { fast: never } }, 1, { type: "PAUSE" }), "Review")
+  await assert.rejects(refund({ guards: { fast: never } }, 1), /must not reach this guard/)
+  const log: string[] = []
+  const host = {
+    get fast() {
+      log.push("bind")
+      return function (
+        this: unknown,
+        n: number,
+        { context, event }: { context: { limit: number }; event: { type: string } },
+      ) {
+        assert.equal(this, host)
+        log.push([event.type, n, context.limit].join(":"))
+        return false
+      }
+    },
+  }
+  assert.equal(await refund({ guards: host }, 5, { type: "SET_LIMIT", amount: 20 }), "Review")
+  assert.deepEqual(log, ["bind", "REQUEST:5:20"])
+
+  const order: string[] = []
+  async function check(
+    online: boolean,
+    divisor: number,
+    accepts?: (a: number, b: number) => boolean,
+  ) {
+    order.length = 0
+    const impl = {
+      guards: {
+        online() {
+          order.push("online")
+          return online
+        },
+        ...(accepts && { accepts }),
+      },
+    }
+    const go = {
+      type: "GO" as const,
+      packet: {
+        get n() {
+          order.push("n")
+          return 6
+        },
+        get divisor() {
+          order.push("divisor")
+          return divisor
+        },
+      },
+    }
+    if (target === "pure") {
+      const actor = createActor(implementQuota(impl)).start()
+      const done = toPromise(actor)
+      actor.send(go)
+      await done
+      return actor.getSnapshot().value
+    }
+    return Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const actor = yield* createEffectActor(implementQuotaEffect(impl))
+          yield* send(actor, go)
+          yield* join(actor)
+          return actor.getSnapshot().value
+        }),
+      ),
+    )
+  }
+  assert.equal(await check(false, 0), "Rejected")
+  assert.deepEqual(order, ["online"])
+  assert.equal(await check(true, 1), "Accepted")
+  assert.deepEqual(order, ["online", "n", "divisor"])
+  await assert.rejects(check(true, 0), /Division by zero at line/)
+  assert.equal(
+    await check(true, 0, (a, b) => {
+      order.push("override:" + a + ":" + b)
+      return false
+    }),
+    "Rejected",
+  )
+  assert.deepEqual(order, ["online", "n", "divisor", "override:6:0"])
+  assert.equal(await check(true, 0, () => true), "Accepted")
+
+  for (const n of [0, 1]) {
+    const event = { type: "TEST", n } as const
+    const expected = n ? "Accepted" : "Rejected"
+    if (target === "pure") {
+      const actor = createActor(implementNested({})).start()
+      actor.send(event)
+      assert.equal(actor.getSnapshot().value, expected)
+    } else {
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.gen(function* () {
+            const actor = yield* createEffectActor(implementNestedEffect({}))
+            yield* send(actor, event)
+            yield* join(actor)
+            assert.equal(actor.getSnapshot().value, expected)
+          }),
+        ),
+      )
+    }
+  }
+}

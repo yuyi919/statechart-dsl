@@ -97,6 +97,40 @@ test("v6 keeps only the requested export across standalone and shared entry poin
   }
 })
 
+test("guard defaults are private to their machine and do not pull in unused rules", async ({
+  onTestFinished,
+}) => {
+  const { root, model } = await fixture(
+    onTestFinished,
+    `
+    newtype Keep = string
+    machine Desk {
+      events { GO(n: number) }
+      guards { check(n: number) { positive(1 / n) } }
+      predicate positive(n: number) { n > 0 }
+      ruleset unrelated -> string { _ => "unused-rule-result" }
+      initial Idle state Idle { on GO [guard check(event.n)] -> Done } final Done
+    }`,
+  )
+  const ir = compileModuleIR(model)
+  writePackage(ir, join(root, "pure"), "pure")
+  writePackage(ir, join(root, "dual"), "dual", root)
+  for (const entry of ["pure/src/index", "dual/src/index", "dual/src/effect", "dual/src/rules"]) {
+    const keep = await bundle(root, `export { Keep } from "./${entry}.ts"`)
+    expect(keep, entry).not.toMatch(
+      /Division by zero|guards\.check|unused-rule-result|implementDesk|RuleInputError/,
+    )
+    const rules = await bundle(root, `export { rulesDesk } from "./${entry}.ts"`)
+    expect(rules, entry).toContain("unused-rule-result")
+    expect(rules, entry).not.toMatch(/Division by zero|guards\.check|implementDesk/)
+    if (entry.endsWith("/rules")) continue
+    const factory = entry.endsWith("/effect") ? "implementDeskEffect" : "implementDesk"
+    const machine = await bundle(root, `export { ${factory} } from "./${entry}.ts"`)
+    expect(machine, entry).toContain("Division by zero")
+    expect(machine, entry).not.toMatch(/unused-rule-result|RuleInputError|evalRule_unrelated/)
+  }
+})
+
 test("bundled machines still validate bindings, register children and enqueue actions", async ({
   onTestFinished,
 }) => {

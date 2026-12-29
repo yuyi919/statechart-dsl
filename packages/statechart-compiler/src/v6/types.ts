@@ -8,6 +8,14 @@ export function predicateName(machine: MachineIR, name: string) {
   return `$predicate$${machine.name}$${name}`
 }
 
+export function defaultGuardName(machine: MachineIR, name: string) {
+  return `$default$${machine.name}$${name}`
+}
+
+export function hostScope(machine: MachineIR) {
+  return `{ context: { readonly [K in keyof $${machine.name}Context]: $${machine.name}Context[K] }, event: { type: string } }`
+}
+
 export function unsupported(node: { source: SourceSpan }, feature: string): never {
   throw new Error(
     `${node.source.uri}:${node.source.line}: XState v6 generation does not support ${feature}`,
@@ -208,7 +216,7 @@ function fieldAccess(
 export type RuleScope = ScalarScope & { ruleId?: string; withIdentity?: boolean } & (
     | { kind: "fact"; dependencies: Set<string> }
     | { kind: "rule" | "output" }
-    | { kind: "predicate"; helpers: { checkBoolean: boolean } }
+    | { kind: "predicate" | "guard"; helpers: { checkBoolean: boolean } }
   )
 
 interface ValueOptions {

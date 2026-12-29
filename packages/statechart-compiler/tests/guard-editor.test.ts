@@ -124,6 +124,50 @@ test("predicate completions follow the local machine and host namespace", async 
   expect(await complete("on GO [accepts(ac^)] -> B", extra)).toEqual(["accepts"])
 })
 
+test("default guard links preserve context, parameters and shadowing when renamed", async () => {
+  const source = `machine Gate {
+    events { GO(n: number) }
+    context { cap: number = 2 }
+    predicate positive(n: number) { n > 0 }
+    guards { allow(amount: number) { positive(amount) and amount <= ctx.cap } }
+    initial Idle state Idle { on GO [guard allow(event.n)] -> Done } final Done
+  }`
+  const doc = await parse(source, {
+    validation: true,
+    documentUri: "file:///guard-defaults/main.sc",
+  })
+  expect(doc.diagnostics).toEqual([])
+  const uri = doc.uri.toString()
+  const at = (marker: string) => ({
+    textDocument: { uri },
+    position: doc.textDocument.positionAt(source.indexOf(marker) + marker.length - 1),
+  })
+  for (const [use, decl, name] of [
+    ["guard allow", "guards { allow", "allow"],
+    ["positive(amount", "allow(amount", "amount"],
+    ["ctx.cap", "{ cap", "cap"],
+    ["{ positive", "predicate positive", "positive"],
+  ] as const) {
+    const params = at(use)
+    const definitions = await Statechart.lsp.DefinitionProvider!.getDefinition(doc, params)
+    expect(definitions?.map((d) => d.targetSelectionRange.end)).toEqual([
+      doc.textDocument.positionAt(source.indexOf(decl) + decl.length),
+    ])
+    const refs = await Statechart.lsp.ReferencesProvider!.findReferences(doc, {
+      ...params,
+      context: { includeDeclaration: true },
+    })
+    expect(refs.length).toBe(source.split(name).length - 1)
+    const edit = await Statechart.lsp.RenameProvider!.rename(doc, { ...params, newName: "updated" })
+    expect(TextDocument.applyEdits(doc.textDocument, edit!.changes![uri]!)).toBe(
+      source.replaceAll(name, "updated"),
+    )
+  }
+  expect(
+    await Statechart.lsp.RenameProvider!.rename(doc, { ...at("allow(amount"), newName: "ctx" }),
+  ).toBeUndefined()
+})
+
 test("predicate, parameter and field links rename only the selected declaration", async () => {
   const model = (name: string, x: string, field: string) => `type Request = { ${field}: number }
     machine M {

@@ -2,7 +2,7 @@ import * as fs from "node:fs"
 import * as path from "node:path"
 import { AstUtils } from "langium"
 import { compileMachineIR } from "../ir/lower.js"
-import type { MachineIR, ModuleIR } from "../ir/model.js"
+import { hasGuardDefault, type MachineIR, type ModuleIR } from "../ir/model.js"
 import { isInvoke, type Machine, type Model } from "../language/generated/ast.js"
 import { compileMachineToMermaid } from "../language/mermaid.js"
 import { emitSource } from "../v6/emit.js"
@@ -91,7 +91,8 @@ function renderImplStub(machine: MachineIR): string {
   const results = actions.length ? "<" + actions.map(() => "void").join(", ") + ">" : ""
   const groups: string[] = []
   for (const kind of ["action", "guard", "actor", "delay"] as const) {
-    const slots = machine.slots.filter((s) => s.kind === kind)
+    // A throwing placeholder would mask the model's default at first use.
+    const slots = machine.slots.filter((s) => s.kind === kind && !hasGuardDefault(s))
     const key = kind + "s"
     if (!slots.length) continue
     const callbacks = slots.map((slot) => {
@@ -103,11 +104,10 @@ function renderImplStub(machine: MachineIR): string {
     })
     groups.push(`  ${key}: {\n${callbacks.join("\n")}\n  },`)
   }
+  const body = groups.length ? `{\n${groups.join("\n")}\n}` : "{}"
   return `import type { ${factory} } from "./${kebab}.machine.js"
 
-export const ${toCamelCase(machine.name)}Implementations = {
-${groups.join("\n")}
-} satisfies Parameters<typeof ${factory}${results}>[0]
+export const ${toCamelCase(machine.name)}Implementations = ${body} satisfies Parameters<typeof ${factory}${results}>[0]
 `
 }
 

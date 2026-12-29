@@ -97,7 +97,12 @@ function signature(node: Node) {
     case "PredicateDecl":
       return "predicate " + name + args(node.params)
     case "GuardDecl":
-      return "guard " + name + args(node.params)
+      return (
+        "guard " +
+        name +
+        args(node.params) +
+        (node.body ? ` { ${node.body.$cstNode?.text ?? "…"} } // optional host override` : "")
+      )
     case "RulesetDecl":
       return `ruleset ${name}${node.domain?.$cstNode?.text ?? ""} strategy ${node.strategy ?? "first"} -> ${typeText(node.returnType)}${fails(node.failure)}`
     case "FieldDecl":

@@ -139,6 +139,16 @@ test("contracts preserve declaration order, nested types, default failure and se
   expect(m.delays).toEqual(["wait"])
 })
 
+test("CLI and browser both mark the defaulted guard slots as optional", async () => {
+  const path = "examples/models/features/guard-defaults.sc"
+  const report = await outlineStatechartSource(readFileSync(resolve(root, path), "utf8"))
+  expect(outline(path)).toEqual(report.machines)
+  expect(report.machines[0]?.contracts?.slots).toMatchObject([
+    { kind: "guard", name: "accepting", optional: true },
+    { kind: "guard", name: "fast", optional: true },
+  ])
+}, 15_000)
+
 test("the browser and the CLI agree with the installed host's awaited success type", async () => {
   const path = "scripts/effect-pkg/awaited.sc"
   const source = readFileSync(resolve(root, path), "utf8")

@@ -338,7 +338,12 @@ function machineIR(node: AST.Machine, types = node.typeDecls.map(declaration)): 
           machine.slots.push({ ...signature(a), kind: "action", ...requirements(a) })
         break
       case "GuardsSection":
-        for (const g of section.guards) machine.slots.push({ ...signature(g), kind: "guard" })
+        for (const g of section.guards)
+          machine.slots.push({
+            ...signature(g),
+            kind: "guard",
+            ...(g.body && { defaultBody: rule(g.body) }),
+          })
         break
       case "DelaysSection":
         for (const delay of section.delays)

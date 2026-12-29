@@ -18,7 +18,7 @@ import {
   isLiteralValue,
   isMatchArm,
   isNullValue,
-  isPredicateDecl,
+  isGuardDecl,
   isPureGuardCall,
   type PureGuardCall,
   isRuleArm,
@@ -35,7 +35,8 @@ import {
 import type { FactTypes } from "./fact-types.js"
 import {
   collectPatternBindings,
-  predicateParameter,
+  conditionParameter,
+  isConditionDeclaration,
   resolvePatternBinding,
   resolveCall,
 } from "./module-symbols.js"
@@ -150,7 +151,16 @@ export function createValueChecks(
       })
       return ["boolean"]
     }
-    if (isPureGuardCall(node) || (!target && AstUtils.hasContainerOfType(node, isPredicateDecl))) {
+    const owner = !target && AstUtils.getContainerOfType(node, isConditionDeclaration)
+    if (owner && isGuardDecl(owner)) {
+      accept(
+        "error",
+        `Unknown or unavailable call '${node.path}'. A guard default may call pure predicates and constructors only.`,
+        { ...at, code: "guard-default-call" },
+      )
+      return
+    }
+    if (isPureGuardCall(node) || owner) {
       const message = target
         ? `Constructor '${node.path}' cannot be a guard leaf.`
         : `Unknown or unavailable predicate '${node.path}'. Host guards require 'guard' in a transition. Rulesets cannot be called as predicates.`
@@ -182,7 +192,7 @@ export function createValueChecks(
         path.some((key) => protectedRuleKeys.has(key)) &&
         AstUtils.hasContainerOfType(
           node,
-          (n) => isRuleArm(n) || isFactDecl(n) || isPredicateDecl(n),
+          (n) => isRuleArm(n) || isFactDecl(n) || isConditionDeclaration(n),
         )
       ) {
         accept(
@@ -199,7 +209,7 @@ export function createValueChecks(
         path.length > 1 && (required || (isRuleCompareOrMatch(parent) && parent.isMatch))
       const projected =
         (root === "facts" || root === "event") &&
-        !predicateParameter(node, root) &&
+        !conditionParameter(node, root) &&
         !rulePath &&
         path.length &&
         !resolvePatternBinding(node, root)
@@ -266,20 +276,29 @@ export function createValueChecks(
         )
         return
       }
-      if (!result) accept("error", `Unknown field '${node.path}'.`, { node, property: "path" })
+      if (!result)
+        accept("error", `Unknown field '${node.path}'.`, {
+          node,
+          property: "path",
+          ...(AstUtils.hasContainerOfType(node, isGuardDecl) && { code: "unknown-guard-field" }),
+        })
       return result
     }
-    if (
-      !node.isCall &&
-      ["ctx", "context", "event", "input", "facts"].includes(root!) &&
-      AstUtils.hasContainerOfType(node, isPredicateDecl)
-    ) {
-      accept("error", `Predicates cannot capture '${root}'. Pass the value as a typed parameter.`, {
-        node,
-        property: "path",
-        code: "predicate-capture",
-      })
-      return
+    if (!node.isCall && ["ctx", "context", "event", "input", "facts"].includes(root!)) {
+      const owner = AstUtils.getContainerOfType(node, isConditionDeclaration)
+      if (owner) {
+        const guard = isGuardDecl(owner)
+        accept(
+          "error",
+          `${guard ? "Guard defaults" : "Predicates"} cannot capture '${root}'. Pass the value as a typed parameter.`,
+          {
+            node,
+            property: "path",
+            code: guard ? "guard-default-capture" : "predicate-capture",
+          },
+        )
+        return
+      }
     }
     const variant = !types.declarations.has(root!) && builtinVariant(node.path)
     if (variant) {

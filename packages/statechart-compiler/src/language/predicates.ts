@@ -2,6 +2,8 @@ import { AstUtils, type ValidationAcceptor } from "langium"
 import {
   isCallOrPathValue,
   isGuardsSection,
+  isGuardDecl,
+  type GuardDecl,
   type Machine,
   type PredicateDecl,
   type PureGuardCall,
@@ -13,7 +15,7 @@ import type { Scope, ValueChecks } from "./value-scope.js"
 
 // Check the graph independently of type inference. A cycle behind a
 // short-circuited operand is still a cycle in the declaration graph.
-export function checkPredicates(
+export function checkConditionDeclarations(
   values: ValueChecks,
   condition: (body: RuleExpr, scope: Scope) => void,
 ) {
@@ -21,6 +23,23 @@ export function checkPredicates(
   const names = new Set<string>()
   const visiting = new Set<PredicateDecl>()
   const done = new Set<PredicateDecl>()
+  function checkBody(node: GuardDecl | PredicateDecl) {
+    if (!node.body) return
+    const guard = isGuardDecl(node)
+    const local: Scope = new Map()
+    for (const param of node.params) {
+      if (local.has(param.name))
+        accept("error", `Duplicate ${guard ? "guard" : "predicate"} parameter '${param.name}'.`, {
+          node: param,
+          property: "name",
+          code: guard ? "duplicate-guard-parameter" : "duplicate-predicate-parameter",
+        })
+      local.set(param.name, types.resolve(param.type))
+    }
+    if (guard && values.context.length && !local.has("ctx"))
+      local.set("ctx", values.runtime.get("ctx")!)
+    condition(node.body, local)
+  }
   function visit(decl: PredicateDecl) {
     if (done.has(decl)) return
     if (!decl.body) return
@@ -57,19 +76,12 @@ export function checkPredicates(
         property: "name",
         code: "predicate-constructor-conflict",
       })
-    const local: Scope = new Map()
-    for (const param of node.params) {
-      if (local.has(param.name))
-        accept("error", `Duplicate predicate parameter '${param.name}'.`, {
-          node: param,
-          property: "name",
-          code: "duplicate-predicate-parameter",
-        })
-      local.set(param.name, types.resolve(param.type))
-    }
-    if (node.body) condition(node.body, local)
+    checkBody(node)
     visit(node)
   }
+  // Defaults can only call predicates. They cannot add back edges to the DAG.
+  for (const section of machine.sections)
+    if (isGuardsSection(section)) section.guards.forEach(checkBody)
 }
 
 export function hostGuard(machine: Machine, name: string) {
