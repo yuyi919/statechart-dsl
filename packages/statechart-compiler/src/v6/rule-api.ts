@@ -237,7 +237,7 @@ export function publicRuleAPI(machine: MachineIR, shared: TypeDeclIR[]) {
   const domainKey = optional ? "key" : "tag"
   const expected = `consumer??null,$domains.find(([n])=>n===consumer)?.[1]??${JSON.stringify(tags)}`
   const capture = flat
-    ? `$scalarEvent(event,tag,$shapes,${expected}${optional ? ",option" : ""})`
+    ? `$scalarEvent(event,tag,$shapes,${expected}${optional ? ",key" : ""})`
     : `reader.readEvent(${expected})`
   const needsPayload = `onlyFacts && ${optional ? "key && " : ""}(${JSON.stringify(factTags)} as readonly string[]).includes(${domainKey})`
   const read = typed
@@ -255,7 +255,7 @@ export function publicRuleAPI(machine: MachineIR, shared: TypeDeclIR[]) {
     ? "$shapes,reader"
     : "$argShapes," + (typed ? `{event,snapshot${optional ? ",option" : ""}}` : "{}")
   const prepare = [
-    !flat && `const reader = $payloadReader($shapes,event,tag${optional ? ",option" : ""})`,
+    !flat && `const reader = $payloadReader($shapes,event,tag${optional ? ",option,key" : ""})`,
     read,
     hasArgs &&
       `const args = $readArguments(input,single,active,$domains,${domainKey},${argReader})`,

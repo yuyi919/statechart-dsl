@@ -94,8 +94,23 @@ function $failedReport(error: unknown) {
   }
 }
 
-function $eventKey(tag: string | null, optional: boolean) {
-  return optional ? (tag ? "Option.Some(" + tag + ")" : "Option.None") : tag
+// Dispatch uses the full public key. Payload validation uses the raw
+// business tag. Ordinary inputs have the same key and tag.
+interface $RuleEvent {
+  event: object | undefined
+  option?: object | undefined
+  tag: string | null
+  key: string | null
+  path: string
+}
+
+function $readEvent(event: object | undefined): $RuleEvent {
+  const value: unknown =
+    event && !globalThis.Array.isArray(event) && globalThis.Object.hasOwn(event, "type")
+      ? globalThis.Reflect.get(event, "type")
+      : undefined
+  const tag = typeof value === "string" ? value : null
+  return { event, tag, key: tag, path: "event.type" }
 }
 
 function $dispatch<I extends { context: object; event?: object }>(
@@ -103,11 +118,11 @@ function $dispatch<I extends { context: object; event?: object }>(
   events: readonly string[],
   domains: readonly (readonly [string, readonly string[] | null])[],
   single?: string,
-  readOption?: (
-    event: object,
+  readEvent: (
+    input: object | undefined,
     rule: string | null,
     expected: readonly string[],
-  ) => { value: object | undefined } | undefined,
+  ) => $RuleEvent = $readEvent,
 ) {
   const selected = single === undefined ? domains : domains.filter(([name]) => name === single)
   if (single !== undefined && !selected.length)
@@ -123,25 +138,16 @@ function $dispatch<I extends { context: object; event?: object }>(
       "Expected a context record",
     )
   const provided = globalThis.Object.hasOwn(input, "event")
-  const supplied = provided ? input.event : undefined
-  const decoded = supplied && readOption?.(supplied, single ?? null, expected)
-  const option = decoded ? supplied : undefined
-  const event = decoded ? decoded.value : supplied
-  const path = option ? "event.value.type" : "event.type"
-  const value: unknown =
-    event && !globalThis.Array.isArray(event) && globalThis.Object.hasOwn(event, "type")
-      ? globalThis.Reflect.get(event, "type")
-      : undefined
-  const tag = typeof value === "string" ? value : null
-  if (provided && !(option && !event) && (!tag || !events.includes(tag)))
+  const source = readEvent(provided ? input.event : undefined, single ?? null, expected)
+  const { key, tag, path } = source
+  if (provided && (!key || (tag && !events.includes(tag))))
     throw new $RuleInputError(
       single ?? null,
       expected,
-      tag && $eventKey(tag, !!option),
+      key,
       path,
       "Expected a public event, got " + (tag ?? "no valid tag"),
     )
-  const key = $eventKey(tag, !!option)
   const skipped: globalThis.Record<string, $SkippedRule> = {}
   const active: string[] = []
   let consumer: string | undefined
@@ -169,7 +175,7 @@ function $dispatch<I extends { context: object; event?: object }>(
       })
     }
   }
-  return { context: context as I["context"], event, tag, option, key, active, skipped, consumer }
+  return { context: context as I["context"], ...source, active, skipped, consumer }
 }
 
 type $OrderFlowContext = { orderId: string; retryCount: number }

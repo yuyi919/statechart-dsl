@@ -1,4 +1,4 @@
-import { $eventKey, $RuleInputError } from "./rule-dispatch.js"
+import { $RuleInputError } from "./rule-dispatch.js"
 
 interface $InputField {
   name: string
@@ -23,6 +23,7 @@ export function $payloadReader(
   event: object | undefined,
   tag: string | null,
   option?: object,
+  actual = tag,
 ) {
   const cache = new globalThis.WeakMap<object, globalThis.Map<string, unknown>>()
   // The discriminator was already read by $dispatch. An argument might alias this event.
@@ -269,7 +270,7 @@ export function $payloadReader(
       throw new $RuleInputError(
         rule,
         expected,
-        $eventKey(tag, !!option),
+        actual,
         failure,
         "Invalid or missing required value for " + (path === "event" ? tag : path),
       )

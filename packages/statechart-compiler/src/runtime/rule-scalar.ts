@@ -1,4 +1,4 @@
-import { $eventKey, $RuleInputError } from "./rule-dispatch.js"
+import { $RuleInputError } from "./rule-dispatch.js"
 
 // A complete snapshot of a flat payload needs neither graph traversal nor
 // a field cache. Each declared parameter is unique and read exactly once.
@@ -8,7 +8,7 @@ export function $scalarEvent(
   shapes: globalThis.Record<string, readonly (readonly [string, string])[]>,
   rule: string | null,
   expected: readonly string[],
-  option?: object,
+  actual: string | null = tag,
 ) {
   const entries: [string, unknown][] = [["type", tag]]
   for (const [name, type] of shapes[tag]!) {
@@ -22,8 +22,8 @@ export function $scalarEvent(
       throw new $RuleInputError(
         rule,
         expected,
-        $eventKey(tag, !!option),
-        (option ? "event.value." : "event.") + name,
+        actual,
+        (actual === tag ? "event." : "event.value.") + name,
         "Invalid or missing required value for " + tag,
       )
     entries.push([name, type === "number" && value === 0 ? 0 : value])

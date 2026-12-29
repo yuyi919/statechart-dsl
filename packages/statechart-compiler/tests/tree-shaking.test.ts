@@ -97,6 +97,30 @@ test("v6 keeps only the requested export across standalone and shared entry poin
   }
 })
 
+test("only public optional domains pull the Option decoder into standalone rules", async ({
+  onTestFinished,
+}) => {
+  for (const domain of ["GO", "Option<GO>", "Option<INTERNAL>"]) {
+    const { root, model } = await fixture(
+      onTestFinished,
+      `machine Desk {
+        events { GO(n: number) }
+        internalEvents { INTERNAL(n: number) }
+        ruleset plain(event: GO) { _ => event.n }
+        ruleset read(event: ${domain}) {
+          ${domain === "GO" ? "_ => event.n" : "Some({ n }) => n | Some(_) => 0 | None => 1"}
+        }
+      }`,
+    )
+    const source = compileMachineToXState(model.machines[0]!, model)
+    writeFileSync(join(root, "desk.ts"), source)
+    const rules = await bundle(root, 'export { rulesDesk } from "./desk.ts"')
+    expect(rules, domain).toContain("evalRule_plain")
+    expect(rules.includes("Expected an explicit Option"), domain).toBe(domain === "Option<GO>")
+    if (domain === "GO") expect(rules).not.toMatch(/Option\.Some|Option\.None|\$optionFrame/)
+  }
+})
+
 test("guard defaults are private to their machine and do not pull in unused rules", async ({
   onTestFinished,
 }) => {

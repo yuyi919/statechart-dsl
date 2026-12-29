@@ -186,11 +186,11 @@ export function createImmutableRuleBundle(
       optional ? $readOption : undefined,
     )
     const expected = domains.find(([name]) => name === consumer)?.[1] ?? tags
-    const reader = shapes && $payloadReader(shapes, event, tag, option)
+    const reader = shapes && $payloadReader(shapes, event, tag, option, key)
     const snapshot =
       tag && event && (consumer || (onlyFacts && key && onDemand.has(key)))
         ? flat
-          ? $scalarEvent(event, tag, flat.events, consumer ?? null, expected, option)
+          ? $scalarEvent(event, tag, flat.events, consumer ?? null, expected, key)
           : reader!.readEvent(consumer ?? null, expected)
         : undefined
     const wrapped =
