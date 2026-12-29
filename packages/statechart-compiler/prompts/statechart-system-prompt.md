@@ -62,7 +62,7 @@ actions {
 }
 guards {
   accepts(kind: string)
-  canRetry
+  canRetry { ctx.trust > 0 }
   isLocked
 }
 actors {
@@ -158,6 +158,7 @@ state idle {
 - Brackets allow named leaves only. Use `[strong(event.intensity) and guard canRetry]`. Never inline a comparison, path or literal. A reached call evaluates every argument once from left to right before entering its body. Skipping the leaf skips its arguments.
 - Only as a direct guard leaf, use `[toBe(event.ready, true)]` for strict field equality. Pass a visible field path and an assignable string, finite number (including negative), Boolean or null literal. No computed or grouped arguments, nested use, `undefined`, `any`, `unknown` or out-of-domain literals. Missing and undefined never match null. No narrowing. Reserve `toBe` for built-in calls. A same-named host hides this built-in. Write `[guard toBe(...)]` or `[guard toBe]` for zero arguments.
 - Compose synchronous Boolean host calls with parentheses and `not` or `!`, then `and`, then `or` in decreasing precedence. `[guard canRetry and !guard isLocked]` short-circuits left to right. Each reached occurrence runs once. Pass arguments in declared order, as in `guard accepts(event.kind)`. Always prefix host calls, including `guard online` without parentheses. A host named `guard` takes the form `[guard guard(true)]`. A bare call sharing a host name is an error.
+- A guard body such as `guards { online fast(n: number) { n <= ctx.limit } }` makes only `fast` optional to bind. Use `[guard fast(event.amount)]`. A supplied host function replaces the default completely, even on `false` or throw. Keep invariants in pure predicates. Defaults are strict Boolean expressions over parameters, local patterns, machine `ctx`, constructors and pure predicates. Pass event or state input fields explicitly. No ambient `event`, `input`, `facts`, host calls, rulesets or `toBe` in the body.
 - Use `[ruleset needsReview(event) and (guard senior or guard override)]` for a rule with an event slot. Pass only the current `event`, also in `on A -> match r(event)` or `choice C { match r(event) { ... } }`. Omit parentheses on an eventless rule, e.g. `[!ruleset stale]` or `match pickDecision`. Guard rules require local `first -> boolean`, a final `_` and no `fails`. Each reached occurrence evaluates once. A skipped leaf computes no facts. Guard bindings and facts stay private. Inspect invocation results with a predicate, host guard or `onDone -> match event.output`.
 - Every ADT variant returned by a `ruleset` MUST be covered in `on EVENT -> match <ruleset>` (unless a wildcard `| _ => ...` arm is present).
 - Event `match`, invocation success `match` and `choice` accept `Pattern where condition => Target`. Read the selector once. Check the pattern first, then the condition. On false, try the next arm. The pattern binds only inside that arm's condition and right side. Bindings from a nested `is` stay inside its own `where`.

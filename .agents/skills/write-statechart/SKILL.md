@@ -24,6 +24,8 @@ Start with the [portable StateClause skill](../../../skills/stateclause/SKILL.md
 
    For a predicate change, compare guard argument reads in both targets. Keep a traced rule if consumers need individual arm IDs. Check `outline --json` for predicate signatures outside host slots. For `toBe`, verify guard-only placement, an assignable literal, and no new predicate or host slot.
 
+   For guard defaults run `pnpm exec vp test run packages/statechart-compiler/tests/default-guard-actor.test.ts`. In [RefundDesk](../../../examples/models/features/guard-defaults.sc), check that 50 is approved and 51 goes to review with no overrides. Even an always-true host must not approve 1001. Verify `generate --impl` leaves defaulted slots unbound.
+
 3. Update the [descriptor](../../../packages/statechart-compiler/statechart.descriptor.yml) if the model belongs in the evaluation corpus. Refresh tracked outputs via the [asset commands](../../../CONTRIBUTING.md#生成物与手工资产) and run `pnpm run verify`.
 
 For changes to the language itself, start with [dsl-syntax-evolution](../dsl-syntax-evolution/SKILL.md).

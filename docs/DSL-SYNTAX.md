@@ -158,7 +158,7 @@ machine Stats {
 - `internalEvents { EVENT_NAME(param: type) }`：由本机 `raise` 触发、用 `on` 处理的内部事件。
 - `emitted { EventName(param: type) }`：由 `emit` 发给宿主订阅者的通知。
 - `actions { actionName(param: type, ...) }`：转移或进入/退出时触发的动作（只能传声明过的参数个数）。
-- `guards { guardName(param: type, ...) }`：用于直连转移 `[guard guardName(arg)]` 的守卫函数（真实实现在宿主 TypeScript 中提供）。
+- `guards { guardName(param: type, ...) }` 声明同步宿主守卫，在转移上写 `[guard guardName(arg)]`。有[默认体](#宿主守卫的默认体)的守卫允许省略宿主实现。
 - `actors { actorName(param: type): returnType }`：用于 `invoke` 异步调用的声明。
 - `delays { retry deadline }`：为本机的 `after` 或 `timeout` 声明[命名延迟](#操作契约与命名延迟)。
 
@@ -484,6 +484,44 @@ machine ExpenseReview {
 - **输入边界**。规则读取转移前的上下文。业务事件表必须显式接收当前事件。定时器、容器完成和调用分支只可使用无事件表，或将可用值传给纯谓词。规则中的 `missing-event-field` 是警告。若本次触发必然读到缺失的必填值，守卫引用处会报错 `missing-guard-event-field`。要检查调用结果，可写 `onDone [toBe(event.output.ready, true)]`、宿主守卫 `onDone [guard valid(event.output)]` 或下节的直接匹配。
 
 使用组合或规则守卫时，各条转移的实参按实际触发器校验，相邻分支也不能借用其他事件的字段。若动态输入让组合中的某个调用或规则守卫实际返回字符串 `"false"` 等非布尔值，生成代码会抛出 `TypeError`。单个 `[guard ready]` 保持宿主布尔签名。详见 [ADR 0021](adr/0021-pure-predicates.md)。
+
+### 宿主守卫的默认体
+
+把**可被宿主替换的策略**写在守卫签名后的花括号里。`guards { online fast(amount: number) { amount <= ctx.limit } }` 中，宿主必须提供 `online`，可选择是否覆盖 `fast`。零参写 `accepting { not ctx.paused }`，调用仍写 `[guard accepting]`。
+
+[退款审核](../examples/models/features/guard-defaults.sc)先用纯谓词检查不可绕过的金额范围，再由两个可替换的守卫决定是否免审。
+
+```sc
+// The model rejects invalid amounts even when the host approves every refund.
+machine RefundDesk {
+  context { limit: number = 50 paused: boolean = false }
+  events { SET_LIMIT(amount: number) PAUSE REQUEST(amount: number) }
+
+  predicate valid(amount: number) { amount > 0 and amount <= 1000 }
+  guards {
+    accepting { not ctx.paused }
+    fast(amount: number) { amount <= ctx.limit }
+  }
+
+  initial Ready
+  state Ready {
+    on SET_LIMIT [valid(event.amount)] assign { limit = event.amount }
+    on PAUSE assign { paused = true }
+    on REQUEST [not valid(event.amount)] -> Invalid
+    on REQUEST [guard accepting and guard fast(event.amount)] -> Approved
+    on REQUEST -> Review
+  }
+  final Invalid
+  final Approved
+  final Review
+}
+```
+
+默认情况下，金额 50 直接批准，51 转人工。发送 `SET_LIMIT(60)` 后再请求 51，改为直接批准。宿主可提供 `fast: () => false` 强制转人工。即使两个守卫都返回真，金额 0 或 1001 仍进入 `Invalid`。
+
+- 默认体是严格布尔条件。可用带类型的形参、局部模式绑定、转移前的机级 `ctx`、构造器和纯谓词，支持 `is … where …`。状态的 `where { … }` 收窄不会传进默认体。
+- 在调用点显式传入事件字段或状态参数。默认体不捕获 `event`、`input` 或 `facts`，不能调用宿主、其他守卫或规则集。内建 `toBe` 只作直接守卫叶子，默认体内用 `==`。
+- 绑定时选定一个实现。到达调用时才从左到右各求值一次实参。显式覆盖返回 `false` 或抛错都不会再执行默认体。见[双入口接线](EMIT-PKG.md#宿主守卫的默认绑定)和 [ADR 0023](adr/0023-default-guards.md)。
 
 ### 调用结果与分支条件
 

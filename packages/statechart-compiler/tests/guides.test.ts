@@ -93,7 +93,7 @@ test("MCP system prompt sections compose into a working machine", async () => {
 
 test("MCP manual complete program and contextual fragments validate", async () => {
   const parts = await guide("full-manual", "../../docs/DSL-SYNTAX.md")
-  expect(parts).toHaveLength(18)
+  expect(parts).toHaveLength(19)
   const [
     full,
     strategyNames,
@@ -106,6 +106,7 @@ test("MCP manual complete program and contextual fragments validate", async () =
     match,
     parallel,
     expense,
+    refund,
     stock,
     routing,
     child,
@@ -115,6 +116,7 @@ test("MCP manual complete program and contextual fragments validate", async () =
     order,
   ] = parts
   await checkExample(expense!, "expense-review.sc", "implementExpenseReview")
+  await checkExample(refund!, "guard-defaults.sc", "implementRefundDesk")
   await checkExample(stock!, "stock-reservation.sc", "implementStockReservation")
   await checkExample(order!, "order-check.sc", "implementOrderCheck")
   await checkExample(check!, "payment-check.sc", "implementPaymentCheck")

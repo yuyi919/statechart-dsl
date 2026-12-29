@@ -49,11 +49,17 @@ light.stop()
 
 公开入口导出每台机器的 `implement<Name>` 工厂、共享类型与构造器，以及有事实或规则的机器对应的 `rules<Name>`。按声明顺序传递动作与守卫的位置参数。机器声明上下文字段时，最后追加一个包含只读 `context` 和 `event` 的对象，便于无参守卫读取上下文。动作返回 void，守卫同步返回 boolean。没有槽位时传入空对象。
 
-[组合守卫](DSL-SYNTAX.md#转移守卫)只需绑定表达式中声明的各个宿主函数，Pure 与 Effect 都按从左到右的顺序短路。`[ruleset needsReview(event) and !guard locked]` 中只给 `locked` 提供宿主绑定。`ruleset needsReview(event)` 直接运行编译后的规则。机内 `predicate` 编译为内部布尔函数，调用前依次求值实参。`outline --json` 在 `predicates` 列出签名，不增加 `contracts.slots` 或独立规则入口。内建 `toBe` 在守卫内直接生成 `===`，无需绑定，也不列入 `predicates`。内部事件与生命周期触发不会扩展公开规则入口的事件类型。
+[组合守卫](DSL-SYNTAX.md#转移守卫)在 Pure 与 Effect 中都从左到右短路。`[ruleset needsReview(event) and !guard locked]` 中只给 `locked` 提供宿主绑定。`ruleset needsReview(event)` 直接运行编译后的规则。机内 `predicate` 编译为内部布尔函数，调用前依次求值实参。`outline --json` 在 `predicates` 列出签名，不增加 `contracts.slots` 或独立规则入口。内建 `toBe` 在守卫内直接生成 `===`，无需绑定，也不列入 `predicates`。内部事件与生命周期触发不会扩展公开规则入口的事件类型。
 
 按需打包时，建议用 ESM 具名导入。生成器在可安全丢弃结果的调用前写入 `/*#__PURE__*/`，包括构造器、规则对象、类型描述和机器的初始化。打包器可以移除未使用的调用，仍会保留参数中的副作用。动作入队、子机登记、运行时校验和宿主回调保持原有行为。运行 `node scripts/smoke-effect-pkg.mjs` 可验证安装后的示例包只导入 `./rules` 的 `Option` 时，产物中不含 `Result`、错误构造器或其他规则。
 
 宿主实现应保存在生成目录以外。重复生成会检查 `.stateclause.json` 中记录的文件摘要，保留 pack 管理的 exports。输出路径包含符号链接、同名文件不归生成器所有或生成内容被修改时，命令会报错。首次生成请使用空的构建目录。默认包的构建只保留两个专用输出路径 `dist/index.mjs` 和 `dist/index.d.mts`，请勿将宿主代码放在这两个位置。构建不清空整个 dist。更新后重新构建再消费。
+
+### 宿主守卫的默认绑定
+
+[退款审核](../examples/models/features/guard-defaults.sc)的 `accepting` 和 `fast` 都有默认体。用 `implementRefundDesk({})` 启用两者，或传 `implementRefundDesk({ guards: { fast: () => false } })` 让合法请求都转人工。Effect 入口 `implementRefundDeskEffect` 的守卫签名和选择顺序相同，返回同步 `boolean`。
+
+每个有体守卫都是可选成员。仅当所有守卫都有默认体时，才可省略整组 `guards`。混合声明 `guards { online accepting { not ctx.paused } }` 必须接线 `guards.online`。`generate --impl` 只为必填成员生成占位函数。已有实现文件会保留，旧占位函数也会覆盖新默认体，想使用默认行为时请删除该项。
 
 ## 默认排版与旧目录升级
 
@@ -95,6 +101,7 @@ pnpm exec vp test packages/statechart-compiler/tests/emit-pkg.test.ts -t 'layout
 
 - `input` 列出机器输入字段，`output` 是输出类型，未声明时为 JSON `null`。`events`、`internalEvents` 和 `emitted` 分别列出外部可发送事件、内部事件和对外通知，各项的 `input` 按声明顺序保留字段名和类型。
 - `slots` 按 `kind` 和 `name` 区分操作。只列出模型形参，宿主按目标补充作用域或取消信号。`actor` 保留 `returnType` 和等待后的 `success`，可能隐藏 Promise 的别名、联合和工具类型用 `Awaited<…>` 表示。`failure` 是声明的业务失败类型，默认 `never`。`requirements` 是 Actor 或 Action 的逻辑服务上限。Guard 返回布尔值，Delay 返回毫秒数。
+- `kind: "guard"` 且 `optional: true` 表示宿主可以省略此函数。无默认体的守卫不带 `optional`，仍然必填。
 - `child` 每个调用别名一项。`name` 是 `children` 下的绑定键，`machine` 是目标，`input` 和 `success` 取自子机声明。通过目标机器自己的 `contracts` 查它的槽位。同一机器的 `primary` 和 `backup` 可以分别绑定，重复使用同一个别名只绑定一次。
 - 规则继续查看 `rulesets[].returnType`。例如 `-> Option<string> fails Timeout` 在两个入口都返回 `Result<Option<string>, Timeout>`。成功交付的 `Result.Err` 走 `onDone`。
 

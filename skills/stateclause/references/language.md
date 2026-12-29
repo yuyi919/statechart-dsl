@@ -23,7 +23,7 @@ Keep generated TypeScript bindings clear of JS and TS reserved names. Avoid Obje
 
 The contextual words `guard` and `predicate` remain usable as names. See [transition guards](execution.md#transition-guards).
 
-In `actions`, `guards` and `delays`, a bare `fails` after a declaration followed by a bare visible type name looks like an illegal clause. Visibility includes built-ins, shared types and private machine types. Given `error Declined`, writing `actions { log fails Declined }` fails even across lines or comments. To declare three names write `actions { log } actions { fails } actions { Declined }`. Split guards and delays the same way. A following declaration with parameters or a service requirement does not trigger this ambiguity.
+In `actions`, `guards` and `delays`, a bare `fails` after a declaration followed by a bare visible type name looks like an illegal clause. Visibility includes built-ins, shared types and private machine types. Given `error Declined`, writing `actions { log fails Declined }` fails even across lines or comments. To declare three names write `actions { log } actions { fails } actions { Declined }`. Split guards and delays the same way. A following declaration with parameters, a guard body or a service requirement does not trigger this ambiguity.
 
 `actions { log requires Audit }` declares one action using a service. Put a bare name `requires` first or last in an action, guard or delay block. Only Actors and actions can request services. Only Actors and first rules can declare `fails`.
 

@@ -62,6 +62,8 @@ F2 会先在内存中重新校验模块并核对引用目标。若字段可能�
 
 输入 `on RETRY [` 后可补全本机纯谓词、`guard`、`!`、`not`、左括号和 `ruleset`。内建 `toBe` 仅在守卫叶子提供补全，使用 `function.defaultLibrary` 高亮，悬停可查签名和限制，无定义或重命名目标。本机存在同名宿主时，输入 `guard ` 后再选宿主名称。纯谓词和形参支持高亮、悬停、定义、引用和安全重命名。输入 `and`、`or` 或 `not` 后同样可以补全 `ruleset`。任意深度的 `ruleset ` 之后仅建议带 `_` 兜底、无 `fails` 且返回布尔值的 `first` 规则。即使宿主守卫与规则集同名，[跳转、查引用和重命名](../packages/statechart-compiler/tests/guard-editor.test.ts)也分别指向各自声明。
 
+悬停在[退款审核](../examples/models/features/guard-defaults.sc)的 `guard fast` 上可看到参数、默认体和 `optional host override`。默认体中可补全形参、机级 `ctx.` 字段和纯谓词。重命名形参时会复查引用绑定，避免遮蔽原有的 `ctx` 读取。
+
 ## 调用结果分流
 
 在 `invoke` 内输入 `onDone ->` 可补全 `match`，随后补全 `event.output`。`onError` 和未声明输出的子机不会推荐这种匹配。模式之后可补全 `where`，目标状态支持跳转与查找引用。编辑未保存的分支时，只有带条件的模式仍会触发覆盖错误。补全用例见[路由校验测试](../packages/statechart-compiler/tests/routing-validation.test.ts)。
