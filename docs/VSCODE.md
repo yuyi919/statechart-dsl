@@ -32,7 +32,40 @@
 
 - 悬停可查看声明签名和已有文档注释。`Flow.Pending`、`ctx.order.amount`、`Payment.Paid` 按光标所在段解析。同目录子机可直接查看输入和输出。未解析或有歧义的引用可能没有提示。
 - 输入 `ctx.`、`event.`、`facts.` 或 `input.` 获取当前槽位可用的首层成员。多事件转移只建议共同字段和 `type`。规则中则列出可能的事件字段，仍需按触发事件检查可用性。`context` 是声明关键字，读上下文字段用 `ctx.`。
-- 在类型、子机、`requires` 或命名延迟位置按 Ctrl+Space 获取可见名称。写模式时先输入类型前缀，例如 `Option.` 可选 `Some` 或 `None`。[可选事件表](DSL-SYNTAX.md#显式可选事件域)的臂首可直接补全 `Some` 和 `None`。其他模式仍需前缀。暂未提供任意深度的路径补全或文档格式化。
+- 在类型、子机、`requires` 或命名延迟位置按 Ctrl+Space 获取可见名称。写模式时先输入类型前缀，例如 `Option.` 可选 `Some` 或 `None`。[可选事件表](DSL-SYNTAX.md#显式可选事件域)的臂首可直接补全 `Some` 和 `None`。其他模式仍需前缀。暂未提供任意深度的路径补全。
+
+## 格式化
+
+在命令面板运行 **格式化文档** 或 **格式化选定内容**。格式化使用当前缓冲区和编辑器的缩进设置，只调整词元之间的空白。选区格式化沿用外层缩进，只修改完整落在选区内的空白。文档中有词法或语法错误时，两种命令都不返回编辑。缺少 `|` 等问题请先用[快速修复](#快速修复)处理。
+
+例如，把两个事件写在一起，给第二个事件加行尾注释，再给缺席分支加独立注释。
+
+```sc
+machine Inbox{events{SEND RETRY // 再试
+}ruleset received(event:Option<SEND|RETRY>){Some(_)=>true
+/* 尚未收到 */
+|None=>false}}
+```
+
+选用两个空格缩进后，结果如下。
+
+```sc
+machine Inbox {
+  events {
+    SEND
+    RETRY // 再试
+  }
+  ruleset received(event: Option<SEND | RETRY>) {
+    Some(_) => true
+    /* 尚未收到 */
+    | None => false
+  }
+}
+```
+
+- 声明、转移和规则臂各占一行。臂首按块缩进对齐，保留已有的 `|`，不填充空格来对齐 `=>`。记录、赋值、谓词和守卫默认体可保持紧凑。
+- 每层缩进一级。保留表达式的手动续行和组间至多一行空行，沿用文档的 LF 或 CRLF。末尾已有换行时保留一个，也可由客户端请求插入末尾换行。
+- 行尾注释跟随原来的词元，独立注释仍独占一行。注释两侧的同行关系优先于拆行，多行注释内部的空白和字符串内容原样保留。
 
 ## 定义、引用与安全重命名
 
@@ -100,7 +133,7 @@ ls "$tmp/package/templates/packages/extension"
 | 宿主 | VS Code ^1.123.0，vscode-languageclient ~12.0.0 | 清单声明 ^1.150.0，类型使用 1.150.0，vscode-languageclient 12.0.0，vscode-languageserver 11.0.2。实测 Linux x64 VS Code 1.150.0 和 1.151.1，宿主 Node 24.22.3，满足 Langium 4.5.0 的 ^22.22.2、^24.15.0 或 >=26。仓库开发使用 Node 26.15.0。 |
 | 启动 | run/debug 均用 IPC，等待 start，停用时 stop     | 用扩展绝对路径定位服务，单客户端启动和释放。保留 CLI 的 stdio 隔离验证。服务端沿用编译器公开 ./lsp 入口，不另建语言实现。                                                                                                                    |
 | 打包 | esbuild 双 CJS 入口，外置 vscode                | Vite+ 与 Rolldown 将客户端打为 CJS，服务为 ESM。沿用 esbuild 安装脚本禁用策略。仅客户端可外置 vscode，另允许 Node 内建模块。直接复制未合并的编译器入口会遗漏相对模块。                                                                       |
-| 资源 | 复制 TextMate，提供括号与注释                   | 使用编译器清单定位同次生成的 TextMate。VSIX 八项含两个入口、语法、语言配置、清单、说明和两项 VSIX 元数据，无 node_modules、源码映射或工作区链接。                                                                                            |
+| 资源 | 复制 TextMate，提供括号与注释                   | 使用编译器清单定位同次生成的 TextMate。VSIX 包含两个入口、语法、语言配置、清单、说明、许可和两项 VSIX 元数据，无 node_modules、源码映射或工作区链接。                                                                                        |
 | 关联 | 按语言 ID 和任意 scheme 匹配                    | 只匹配 statechart 和 file。用户指定 foreign.sc 为 plaintext 时不显示 StateClause 诊断。同目录索引仍按扩展名读取，混用语言请分目录。                                                                                                          |
 
 配置文件最初使用 .ts，按 CJS 加载后无法使用 import.meta.resolve，改用 .mts。只指定客户端包名曾使 vscode-languageclient/node 留在产物中，改为明确打包子路径并在构建时检查外部导入和额外分块。
@@ -109,5 +142,6 @@ ls "$tmp/package/templates/packages/extension"
 
 - [分词回归](../packages/statechart-compiler/tests/textmate.test.ts)通过 `vscode-textmate/wasm` 对照示例语法树检查名称范围。桌面探针对照 2026 深浅主题和 Dark+、Light+，检查类型、变体、机器和字段的词法作用域与实际主题样式，再验证各段语义标记。
 - 在包含旧子句的文件中，TextMate 将 `fails` 标为关键字。语义高亮将同名 Actor 标为函数声明，将旧子句 `failure` 标为弃用关键字。实测在未保存文本中分别应用旧子句、模式守卫和规则臂分隔符三种修复，确认诊断消失、磁盘文件不变。测试调用 VS Code 内部的 `_workbench.captureSyntaxTokens`，升级宿主时应核对该命令。
-- 对探针中的 `on GO`，跳转返回事件声明，引用两处、重命名两处、文档符号两项、补全一项。悬停显示 `event GO`，范围只覆盖 `GO`。另核对子机和上下文字段的补全，以及 `PaymentFlow` 的两处调用、子机输入、跨文件类型、同名变体与字段。在未保存的缓冲区中应用重命名后，分别核对 `Flow.Accepted` 和根状态 `Accepted` 的定义。
+- 对探针中的 `on GO`，跳转返回事件声明，查找引用和重命名覆盖声明、转移、必选与可选事件域。悬停显示 `event GO`，范围只覆盖 `GO`。另核对子机和上下文字段的补全，以及 `PaymentFlow` 的两处调用、子机输入、跨文件类型、同名变体与字段。在未保存的缓冲区中应用重命名后，分别核对 `Flow.Accepted` 和根状态 `Accepted` 的定义。
+- 格式化探针在未保存的文本中检查行尾注释、多行注释和模式绑定，第二次请求应无编辑。开发宿主还会打开全部模型、打包夹具与独立 Skill 示例的临时副本，立即格式化后再次请求。[模块回归](../packages/statechart-compiler/tests/formatter-models.test.ts)重解析前后文本，对照语法树、每个词元的符号目标和诊断。
 - 同时打开 checkout.sc 和 payment.sc，等待符号返回，再在未保存的 payment.sc 中改名 PaymentFlow，验证 checkout.sc 报错并在撤销后清除。第二个根目录包含空格和中文，测试新增类型、未保存改名、撤销并关闭、移至其他根、移回和删除。切换为纯文本会触发文档关闭并清理诊断。关闭标签页时编辑器可能暂时保留缓冲区。

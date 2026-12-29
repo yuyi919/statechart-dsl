@@ -1,5 +1,6 @@
 import { StatechartDocumentValidator } from "./statechart-document-validator.js"
 import { StatechartCodeActions } from "./statechart-code-actions.js"
+import { StatechartFormatter } from "./statechart-formatter.js"
 import { StatechartHoverProvider } from "./statechart-hover.js"
 import { StatechartSemanticTokenProvider } from "./statechart-semantic-tokens.js"
 import { StatechartCompletionProvider } from "./statechart-completion.js"
@@ -39,6 +40,7 @@ export const StatechartModule: Module<
   PartialLangiumServices & StatechartAddedServices
 > = {
   lsp: {
+    Formatter: () => new StatechartFormatter(),
     HoverProvider: (services) => new StatechartHoverProvider(services),
     SemanticTokenProvider: (services) => new StatechartSemanticTokenProvider(services),
     DefinitionProvider: (services) => new StatechartDefinitionProvider(services),

@@ -75,8 +75,9 @@ description: 开发或审查 StateClause 的 Langium 文法、链接与作用域
 - `CompletionProvider` 的名称候选见 `completion-names.ts`。覆盖路径首层、显式类型的变体、
   子机、类型、服务和延迟。继续扩展深层字段及根据选择值推断的 `match` 候选时，先测歧义和遮蔽。
 - `CodeActionProvider` 随稳定诊断码增量扩展。对会改变模型含义的修复只给可选、可验证的建议。
-- 暂无 `lsp.Formatter`。引入 `AbstractFormatter` 前先约定注释、无分隔符块与规则臂的排版，
-  再验证重复格式化幂等、重解析结构等价和恢复态不误改。
+- `lsp.Formatter` 使用 `StatechartFormatter`（`AbstractFormatter`）。依[排版约定](../../../docs/VSCODE.md#格式化)
+  用 AST 判断声明和规则臂边界，只编辑 CST 叶节点间空白。保留注释正文、同行关系和现有 `|`。
+  词法或解析恢复态不编辑。整篇或选区复验幂等，重解析核对 AST、引用目标与诊断。
 
 ## 验收
 
@@ -85,7 +86,7 @@ description: 开发或审查 StateClause 的 Langium 文法、链接与作用域
 
 ```sh
 pnpm run build:packages
-pnpm exec vp test run packages/statechart-compiler/tests/{editor-feedback,symbol-editor,completion,code-actions,skill}.test.ts tests/docs-drift.test.ts
+pnpm exec vp test run packages/statechart-compiler/tests/{editor-feedback,symbol-editor,completion,code-actions,formatter,formatter-models,skill}.test.ts tests/docs-drift.test.ts
 pnpm run verify
 node scripts/check-generated.mjs
 ```
