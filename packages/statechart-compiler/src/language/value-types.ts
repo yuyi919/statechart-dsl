@@ -11,6 +11,7 @@ import {
   isNumberLiteral,
   isStringLiteral,
   type Literal,
+  type NamedTypeRef,
   type TopLevelDecl,
   type TypeExpr,
 } from "./generated/ast.js"
@@ -144,7 +145,10 @@ export class ValueTypes {
     return key
   }
 
-  constructor(readonly declarations: Map<string, TopLevelDecl>) {}
+  constructor(
+    readonly declarations: Map<string, TopLevelDecl>,
+    private readonly recoverType?: (ref: NamedTypeRef) => TopLevelDecl | undefined,
+  ) {}
 
   private readonly mappedRecords = new Map<TypeExpr, ValueType>()
   private readonly instances = new Map<TypeExpr, Instance[]>()
@@ -173,7 +177,7 @@ export class ValueTypes {
       else if (isParenType(base)) result = visit(base.inner)
       else {
         const { name, typeArgs } = base
-        const decl = typeDeclaration(base)
+        const decl = typeDeclaration(base) ?? this.recoverType?.(base)
         // The type validator reports unresolved names and arity errors at their declarations.
         if (typeArgs.length !== (decl ? 0 : builtinTypeArity.get(name))) result = ["any"]
         else if (isTypeAliasDecl(decl)) result = visit(decl.typeExpr)

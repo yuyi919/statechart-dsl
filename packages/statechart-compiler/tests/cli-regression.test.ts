@@ -25,6 +25,11 @@ test("eval accepts optional context and event with arbitrary nested fields", () 
   expect(readJsonInput("{}")).toEqual({ ok: true, input: { context: {} } })
 })
 
+test.each([false, 0, null])("eval accepts a single falsy argument %j", (arg) => {
+  const input = { context: {}, arg }
+  expect(readJsonInput(JSON.stringify(input), "r")).toEqual({ ok: true, input })
+})
+
 test("outline distinguishes leaf, nested, parallel and final states", async () => {
   const result = await outlineStatechartSource(`machine Flow {
  events { NEXT }
@@ -86,6 +91,30 @@ function run(model: string, input: unknown, status: number, ...flags: string[]) 
   expect(result.status, result.stderr || result.stdout).toBe(status)
   return JSON.parse(result.stdout)
 }
+
+test("CLI rejects mixed or misplaced business arguments before evaluation", () => {
+  const model = "features/rule-inputs.sc"
+  const arg = { enabled: true, limit: 10 }
+  const args = { open: arg }
+  for (const flags of [[], ["-r", "open"]]) {
+    expect(run(model, { arg, args }, 1, ...flags)).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/both 'arg' and 'args'/),
+    })
+  }
+  expect(run(model, { arg: null }, 1)).toMatchObject({
+    ok: false,
+    error: expect.stringMatching(/batch.*'args'/i),
+  })
+  expect(run(model, { args }, 1, "-r", "open")).toMatchObject({
+    ok: false,
+    error: expect.stringMatching(/single.*'arg'/i),
+  })
+  expect(run(model, { arg: 0 }, 1, "-r", "")).toMatchObject({
+    ok: false,
+    error: expect.stringMatching(/ruleset.*non-empty/),
+  })
+}, 30000)
 
 test("CLI accepts a single business value or a batch keyed by table", () => {
   const desk = "features/rule-inputs.sc"

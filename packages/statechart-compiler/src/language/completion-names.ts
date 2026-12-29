@@ -51,12 +51,16 @@ import {
   type ServiceDecl,
   type TopLevelDecl,
 } from "./generated/ast.js"
-import { getModuleSymbols, resolvePatternBinding, lexicalParameter } from "./module-symbols.js"
+import {
+  getModuleSymbols,
+  machineTypes,
+  resolvePatternBinding,
+  lexicalParameter,
+} from "./module-symbols.js"
 import { builtinPredicates } from "./builtin-predicates.js"
 import { hostGuard } from "./predicates.js"
-import { ValueTypes } from "./value-types.js"
+import { builtinTypeArity, ValueTypes } from "./value-types.js"
 import { protectedRuleKeys } from "./rule-values.js"
-import { builtinTypeArity } from "./value-types.js"
 
 type Declaration = Machine | TopLevelDecl | ServiceDecl
 
@@ -83,6 +87,25 @@ function moduleNames(document: LangiumDocument, documents: LangiumDocuments) {
       names.set(name, entries.length === 1 && !names.has(name) ? entries[0] : undefined)
   }
   return names
+}
+
+export function completionTypes(machine: Machine, documents: LangiumDocuments) {
+  const declarations = new Map(machineTypes(machine).map((d) => [d.name, d]))
+  const document = AstUtils.getDocument(machine)
+  const { parserErrors, lexerErrors } = document.parseResult
+  if (!parserErrors.length && !lexerErrors.length) return new ValueTypes(declarations)
+
+  // A trailing dot or an empty guard reference isolates the buffer. Resolve
+  // its missing names against healthy exports, never in the reverse direction.
+  const names = moduleNames(document, documents)
+  return new ValueTypes(declarations, (ref) => {
+    if (AstUtils.getContainerOfType(ref, isModel) !== machine.$container) return
+    const decl = names.get(ref.name)
+    if (isTopLevelDecl(decl)) {
+      declarations.set(decl.name, decl)
+      return decl
+    }
+  })
 }
 
 const namesOf = (nodes: readonly { name: string }[]) => nodes.map((node) => node.name)
@@ -224,7 +247,7 @@ function dotted(ctx: CompletionContext, machine: Machine, documents: LangiumDocu
   const root = head.text
   const param = lexicalParameter(node, root)
   if (param && isCallOrPathValue(node) && !node.isCall && !resolvePatternBinding(node, root)) {
-    const types = new ValueTypes(new Map()).resolve(param.type)
+    const types = completionTypes(machine, documents).resolve(param.type)
     const records = types.flatMap((t) =>
       typeof t !== "string" && "fields" in t ? [namesOf(t.fields)] : [],
     )

@@ -99,7 +99,7 @@ function sharedDiagnostics(accept: ValidationAcceptor): ValidationAcceptor {
 
 // A completion can arrive before full validation, with a partial transition
 // after a complete table. Reuse the actual rule checker on the intact prefix.
-export function ensureRuleResults(machine: Machine) {
+export function ensureRuleResults(machine: Machine, types?: ValueTypes) {
   if (!machine.rulesets.some(needsRuleInference)) return
   const { parserErrors, lexerErrors } = AstUtils.getDocument(machine).parseResult
   if (lexerErrors.length) return
@@ -114,26 +114,28 @@ export function ensureRuleResults(machine: Machine) {
     const end = Math.max(...declarations.map((d) => d.$cstNode?.end ?? Infinity))
     if (parserErrors.some((e) => !(e.token.startOffset >= end))) return
   }
-  const decls = machineTypes(machine)
-  const types = new ValueTypes(new Map(decls.map((d) => [d.name, d])))
+  const decls = types ? [...types.declarations.values()] : machineTypes(machine)
+  types ??= new ValueTypes(new Map(decls.map((d) => [d.name, d])))
   const facts = new FactTypes(machine, types, buildTypeRegistry(machine, decls), new Map())
   createRuleChecks(createValueChecks(machine, types, facts, () => {})).checkRules()
 }
 
 export function checkMachineValues(machine: Machine, accept: ValidationAcceptor) {
   clearRuleResults(machine.rulesets)
+  const declarations = machineTypes(machine)
+  const types = new ValueTypes(new Map(declarations.map((d) => [d.name, d])))
   // Incomplete editor buffers may contain recovery nodes without their value or pattern.
-  if (AstUtils.getDocument(machine).parseResult.parserErrors.length)
-    return ensureRuleResults(machine)
+  if (AstUtils.getDocument(machine).parseResult.parserErrors.length) {
+    ensureRuleResults(machine, types)
+    return types
+  }
   const analysis = machineAnalysis(machine, accept)
   accept = sharedDiagnostics(accept)
   const children = resolveChildren(machine, accept, analysis.children)
   if (children.size) accept = childDiagnostics(children, accept)
-  const declarations = machineTypes(machine)
   const policy = validationPolicy(analysis, declarations)
   for (const section of machine.sections) checkSignatureSection(section, accept)
 
-  const types = new ValueTypes(new Map(declarations.map((d) => [d.name, d])))
   // A missing event parameter is checked against each trigger separately.
   // Keep any undefined from the declaration itself, including nested fields.
   const facts = new FactTypes(
@@ -166,4 +168,5 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
   }
   transitions.checkCycles()
   initial.checkStartup()
+  return types
 }

@@ -8,6 +8,7 @@ import * as fs from "node:fs"
 import { URI } from "langium"
 import { Diagnostic } from "vscode-languageserver"
 import type { LiveEvalInput } from "../runtime/live-rules.js"
+import { ruleArgumentError } from "../runtime/eval-input.js"
 
 // Build complete directories once, retaining the caller's file selection and order.
 export async function loadDocuments(files: readonly string[]): Promise<LangiumDocument<Model>[]> {
@@ -73,6 +74,7 @@ export async function checkedDocuments(
 
 export function readJsonInput(
   raw: string,
+  ruleset?: string,
 ): { ok: true; input: LiveEvalInput } | { ok: false; error: string } {
   try {
     const text = raw.startsWith("@") ? fs.readFileSync(path.resolve(raw.slice(1)), "utf-8") : raw
@@ -94,6 +96,8 @@ export function readJsonInput(
         error: `Unknown top-level input keys: ${unknownKeys.map((key) => JSON.stringify(key)).join(", ")}. Use "context", "event", "arg" or "args".${unknownKeys.includes("ctx") ? ' Use "context" instead of "ctx".' : ""}`,
       }
     }
+    const error = ruleArgumentError(rec, ruleset)
+    if (error) return { ok: false, error }
     const context =
       rec.context === undefined
         ? {}

@@ -6,6 +6,46 @@ import { createStatechartServices, type Model } from "../src/index.js"
 const { Statechart } = createStatechartServices(EmptyFileSystem)
 const parse = parseHelper<Model>(Statechart)
 
+test("business parameter completion follows named record aliases during a dot edit", async () => {
+  const rule = "ruleset r(policy: Policy) { _ => policy.^ }"
+  expect(await complete(`type Policy = { limit: number } ${rule}`)).toEqual(["limit"])
+  expect(
+    await complete(rule, {
+      "types.sc": "type Policy = Settings type Settings = { limit: number }",
+    }),
+  ).toEqual(["limit"])
+})
+
+test("a dot edit does not resolve ambiguous, broken or out-of-scope aliases", async () => {
+  const rule = "ruleset r(policy: Policy) { _ => policy.^ }"
+  const alias = "type Policy = { hidden: number }"
+  expect(await complete(rule, { "a.sc": alias, "b.sc": alias })).toEqual([])
+  expect(
+    await complete(rule, {
+      "broken.sc": alias + " machine Broken {",
+      "elsewhere/types.sc": alias,
+      "other.sc": `machine OtherOwner { ${alias} }`,
+    }),
+  ).toEqual([])
+  // The sibling's unresolved reference must not bind back into this buffer.
+  expect(
+    await complete(`type Local = { hidden: number } ${rule}`, {
+      "types.sc": "type Policy = Local",
+    }),
+  ).toEqual([])
+})
+
+test("guard completion resolves named boolean results in sibling declarations", async () => {
+  const fragment = `ruleset allow -> Flag { _ => true }
+    ruleset ready(flag: Flag) { _ => flag }
+    state S { on GO [ruleset ^] -> S }`
+  expect(await complete(fragment, { "flags.sc": "type Flag = boolean" })).toEqual([
+    "allow",
+    "ready",
+  ])
+  expect(await complete(fragment, { "flags.sc": "type Flag = string" })).toEqual([])
+})
+
 test("business parameters complete in rules but uncomputed facts are not arguments", async () => {
   expect(
     await complete("ruleset r(opts: { limit: number, name: string }) { _ => opts.^ }"),

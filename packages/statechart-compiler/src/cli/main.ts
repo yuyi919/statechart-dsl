@@ -241,7 +241,7 @@ program
       }
       process.exit(1)
     }
-    const parsedInput = readJsonInput(opts.input)
+    const parsedInput = readJsonInput(opts.input, opts.ruleset)
     if (!parsedInput.ok) {
       if (opts.json) {
         console.log(JSON.stringify({ file: abs, ok: false, error: parsedInput.error }, null, 2))

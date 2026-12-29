@@ -14,6 +14,7 @@ import {
 } from "./generated/ast.js"
 
 import { renderTypeExpr } from "./render-type.js"
+import { ensureRuleResults } from "./machine-values.js"
 import { rulesetReturnType } from "./ruleset-result.js"
 
 // Keep DSL spelling (including record commas, aliases and literal types).
@@ -113,6 +114,7 @@ function signature(node: Node) {
         (node.body ? ` { ${node.body.$cstNode?.text ?? "…"} } // optional host override` : "")
       )
     case "RulesetDecl":
+      if (!node.returnType) ensureRuleResults(node.$container)
       return `ruleset ${name}${ruleInputs(node.domain, node.parameter)} strategy ${node.strategy ?? "first"} -> ${node.returnType ? typeText(node.returnType) : renderTypeExpr(rulesetReturnType(node))}${fails(node.failure)}`
     case "FieldDecl":
     case "Param":

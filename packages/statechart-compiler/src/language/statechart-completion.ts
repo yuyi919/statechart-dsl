@@ -34,7 +34,7 @@ import {
   isRulesetDecl,
   isRulesetGuard,
 } from "./generated/ast.js"
-import { canMatch, nameCompletions } from "./completion-names.js"
+import { canMatch, completionTypes, nameCompletions } from "./completion-names.js"
 import { collectPatternBindings, isConditionDeclaration } from "./module-symbols.js"
 import { covers, domainNames } from "./event-domains.js"
 import { eventReferences } from "./event-references.js"
@@ -192,13 +192,14 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
     const guard = isRulesetGuard(info.container)
     if (!guard && !isMatchTransitionBody(info.container)) return candidates
     const machine = AstUtils.getContainerOfType(info.container, isMachine)
-    if (guard && machine) ensureRuleResults(machine)
+    const types = guard && machine ? completionTypes(machine, this.documents) : undefined
+    if (guard && machine) ensureRuleResults(machine, types)
     const edge = AstUtils.getContainerOfType(info.container, isEventTransition)
     const domain = edge && eventReferences(edge).map((r) => r.$refText)
     return candidates.filter(
       ({ node }) =>
         isRulesetDecl(node) &&
-        (!guard || isEligibleRulesetGuard(node)) &&
+        (!guard || (!!types && isEligibleRulesetGuard(node, types))) &&
         covers(domainNames(node.domain), domain),
     )
   }

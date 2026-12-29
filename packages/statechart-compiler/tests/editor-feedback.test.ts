@@ -535,6 +535,20 @@ machine M {
   await hover("match ^title(event)", "title", "ruleset title(event: GO) strategy first -> string")
 })
 
+test("hover infers a rule result before validation has run", async () => {
+  const { Statechart } = createStatechartServices(EmptyFileSystem)
+  const source = `type Policy = { limit: number }
+    machine M { ruleset cap(policy: Policy) { _ => policy.limit } }`
+  const doc = await parseHelper(Statechart)(source, { validation: false })
+  const hover = await Statechart.lsp.HoverProvider!.getHoverContent(doc, {
+    textDocument: { uri: doc.uri.toString() },
+    position: doc.textDocument.positionAt(source.indexOf("cap")),
+  })
+  expect(hover?.contents).toMatchObject({
+    value: expect.stringContaining("ruleset cap(policy: Policy) strategy first -> number"),
+  })
+})
+
 test("rule hover and tokens show a typed local parameter and the inferred whole result", async () => {
   const { highlight, hover } = await open(`type Policy = { min: number }
 machine M {

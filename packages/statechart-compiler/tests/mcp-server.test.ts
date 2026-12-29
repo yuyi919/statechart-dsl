@@ -39,6 +39,19 @@ machine Gate {
 describe("StatechartMcpServer (JSON-RPC 2.0 MCP protocol)", () => {
   const server = new StatechartMcpServer()
 
+  test.each([
+    [{ input: { arg: false, args: {} } }, /both 'arg' and 'args'/],
+    [{ ruleset: "decide", input: { arg: null, args: {} } }, /both 'arg' and 'args'/],
+    [{ input: { arg: 0 } }, /batch.*'args'/i],
+    [{ ruleset: "decide", input: { args: {} } }, /single.*'arg'/i],
+    [{ ruleset: "", input: { arg: 0 } }, /ruleset.*non-empty/],
+    [{ ruleset: "  " }, /ruleset.*non-empty/],
+  ] as const)("rejects mixed or misplaced business arguments %j", async (request, message) => {
+    const reply = await server.callTool("eval_sc_ruleset", { source: SAMPLE_SC, ...request })
+    expect(reply.isError).toBe(true)
+    expect(reply.content[0]!.text).toMatch(message)
+  })
+
   test("forwards single and keyed batch arguments, including a falsy value", async () => {
     const source = "machine M { ruleset yes(value:boolean) { _ => value } }"
     for (const request of [

@@ -382,7 +382,9 @@ ruleset maybeCount(event: A | B) -> number | undefined { _ => event.n }
 
 业务实参在到达调用时按值求一次，先于本次事实计算。可用当前作用域的 `ctx`、事件字段、状态输入和纯值表达式。不能传整条事件充当业务参数，也不能读 `facts`。例如 `onDone [ruleset eligible(event.output + input.n)]` 可向无事件域的表传数值，不能用 `event.type` 读取生命周期标签。缺参先查 `rule-argument-count`，类型不符查 `rule-argument-type`，作用域不符查 `rule-argument-scope`。
 
-CLI 单表用 `arg`。下例金额 6 超过限额 5，命中 `route#1`，得到 `Lane.Manual`。批量用 `args` 按**表名**传值。第二条省略事件，只有 `open` 运行，`route` 与 `reasons` 都跳过。
+CLI 用 `-r`、MCP 用 `ruleset` 指定单表，业务值放在 `arg`。批量求值时省略表名，改用 `args` 按**表名**传值。空白表名、混用两键或用错模式都会在求值前报错。
+
+下例金额 6 超过限额 5，命中 `route#1`，得到 `Lane.Manual`。第二条省略事件，只有 `open` 运行，`route` 与 `reasons` 都跳过。
 
 ```sh
 statechart-cli eval examples/models/features/rule-inputs.sc -r route -i '{"context":{"policy":{"enabled":true,"limit":5}},"event":{"type":"APPLY","total":6},"arg":{"enabled":true,"limit":5}}' --json

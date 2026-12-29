@@ -107,11 +107,11 @@ export function registerValidationChecks(services: StatechartServices): void {
     MatchArm: [checkPatternGuard, validator.checkMatchArmActionBindings],
     Machine: [
       validator.checkPrivateTypes,
-      checkMachineValues,
       (machine, accept) => {
+        const types = checkMachineValues(machine, accept)
         // Run after local result inference, even for recoverable editor buffers.
         for (const guard of machineAnalysis(machine, accept).guards)
-          checkRulesetGuard(guard, accept)
+          checkRulesetGuard(guard, types, accept)
       },
       checkOperations,
       validator.checkMachineHasInitial,

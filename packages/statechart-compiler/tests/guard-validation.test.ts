@@ -19,6 +19,17 @@ function guarded(declaration: string, transition = "on GO [ruleset ready] -> B")
   }`
 }
 
+test.each(["-> Flag", ""])(
+  "a guard accepts a boolean alias as a declared or inferred result (%s)",
+  async (signature) => {
+    const source = guarded(
+      `ruleset ready(flag: Flag) ${signature} { _ => flag }`,
+      "on GO [ruleset ready(event.ok)] -> B",
+    )
+    expect(await errors(source)).toEqual([])
+  },
+)
+
 test.each(["-> boolean", "strategy first -> Active", "-> true | false"])(
   "a guard selects a local ruleset %s even with a homonymous host guard",
   async (signature) => {

@@ -130,6 +130,8 @@ machine Desk {
   events { SHOW(item: Item) }
   delays { pause }
   facts { flag = ctx.row.price > 0 blank = ctx.row.memo is null reset = Option.None }
+  ruleset open(policy: Item) { _ => policy.price > 0 }
+  ruleset priced(event: SHOW, policy: Item) { _ => policy.price > 0 }
   ruleset next -> Stage {
     ctx.status is Stage.Ready(x) if facts.flag => Stage.Ready(x)
     | _ => Stage.Empty
@@ -157,6 +159,12 @@ machine Desk {
   has("input { ^seed", "variable.parameter")
   has("Ready(^item: Item)", "variable.parameter")
   has("SHOW(^item", "variable.parameter")
+  has("ruleset ^open(", "entity.name.function")
+  has("open(^policy:", "variable.parameter")
+  has("open(policy: ^Item)", "entity.name.type")
+  has("event: ^SHOW,", "variable.other.event")
+  has("SHOW, ^policy:", "variable.parameter")
+  has("SHOW, policy: ^Item)", "entity.name.type")
   has("= ^input.seed", "keyword.control")
   has("= input.^seed", "variable.parameter")
   has("= ^ctx.row.price", "keyword.control")

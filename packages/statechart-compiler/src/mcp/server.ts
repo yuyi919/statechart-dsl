@@ -7,6 +7,7 @@ import {
   validateStatechartSource,
 } from "../runtime/agent-tools.js"
 import type { LiveEvalInput } from "../runtime/live-rules.js"
+import { ruleArgumentError } from "../runtime/eval-input.js"
 import { version } from "../version.js"
 
 export interface JsonRpcRequest {
@@ -96,6 +97,7 @@ export const STATECHART_MCP_TOOLS: readonly McpToolDefinition[] = Object.freeze(
         },
         ruleset: {
           type: "string",
+          minLength: 1,
           description: "Optional name of a single ruleset to evaluate (defaults to all rulesets).",
         },
         maxSteps: {
@@ -165,17 +167,17 @@ function isPlainObject(value: unknown): value is Record<string, unknown> {
 }
 
 function parseEvalInput(
-  raw: unknown,
+  raw: unknown = {},
+  ruleset?: string,
 ): { ok: true; input: LiveEvalInput } | { ok: false; error: string } {
-  if (raw === undefined) {
-    return { ok: true, input: { context: {} } }
-  }
   if (!isPlainObject(raw)) {
     return {
       ok: false,
       error: "'input' must be an object with optional 'context' and 'event' objects.",
     }
   }
+  const error = ruleArgumentError(raw, ruleset)
+  if (error) return { ok: false, error }
   const context = raw.context === undefined ? {} : isPlainObject(raw.context) ? raw.context : null
   const event = raw.event === undefined ? {} : isPlainObject(raw.event) ? raw.event : null
   if (!context || !event) {
@@ -293,12 +295,12 @@ export class StatechartMcpServer {
         if (typeof args.source !== "string") {
           return textResult("Invalid arguments: 'source' (string) is required.", true)
         }
-        const parsedInput = parseEvalInput(args.input)
-        if (!parsedInput.ok) {
-          return textResult(`Invalid arguments: ${parsedInput.error}`, true)
-        }
         if (args.ruleset !== undefined && typeof args.ruleset !== "string") {
           return textResult("Invalid arguments: 'ruleset' must be a string when provided.", true)
+        }
+        const parsedInput = parseEvalInput(args.input, args.ruleset)
+        if (!parsedInput.ok) {
+          return textResult(`Invalid arguments: ${parsedInput.error}`, true)
         }
         if (
           args.maxSteps !== undefined &&
