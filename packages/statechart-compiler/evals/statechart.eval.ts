@@ -57,7 +57,7 @@ machine AccessGate {
     logDeny(reason: string)
   }
 
-  ruleset decide -> Verdict {
+  ruleset decide(event: CHECK) -> Verdict {
     | ctx.blocked == true => Verdict.Deny("account_blocked")
     | event.role != "admin" => Verdict.Deny("insufficient_role")
     _ => Verdict.Allow
@@ -66,7 +66,7 @@ machine AccessGate {
   initial idle
 
   state idle {
-    on CHECK -> match decide {
+    on CHECK -> match decide(event) {
       | Verdict.Allow => granted
       | Verdict.Deny(reason) => denied / logDeny(reason)
     }
@@ -111,26 +111,26 @@ machine SignalRouter {
     PING(intensity: number, kind: string)
   }
 
-  facts {
+  facts(event: PING) {
     highLoad = facts.isIntense and facts.isTired
     isIntense = event.intensity >= 70
     isTired = ctx.fatigue >= 60
   }
 
-  ruleset scoreDelta strategy sum -> number {
+  ruleset scoreDelta(event: PING) strategy sum -> number {
     | facts.isIntense => 20
     | facts.isTired => 15
     | event.kind == "calm" => -10
     _ => 0
   }
 
-  ruleset peak strategy max -> number {
+  ruleset peak(event: PING) strategy max -> number {
     | facts.isIntense => event.intensity
     | facts.isTired => ctx.fatigue
     _ => 10
   }
 
-  ruleset tags strategy collect -> string {
+  ruleset tags(event: PING) strategy collect -> string {
     | facts.isIntense => "intense"
     | facts.isTired => "tired"
     | facts.highLoad => "high_load"
@@ -267,21 +267,21 @@ machine FridayMoviePlan {
     sendReply(text: string)
   }
 
-  facts {
+  facts(event: CHECK_IN) {
     isLate = event.lateMinutes >= 20
     isSilentLate = facts.isLate and not event.notified
     isTired = ctx.fatigue >= 70
     warmRepair = event.notified and event.apologized
   }
 
-  ruleset moodDelta strategy sum -> number {
+  ruleset moodDelta(event: CHECK_IN) strategy sum -> number {
     | facts.isSilentLate => -30
     | facts.isTired => -15
     | facts.warmRepair => 20
     _ => 0
   }
 
-  ruleset decidePlan -> PlanOutcome {
+  ruleset decidePlan(event: CHECK_IN) -> PlanOutcome {
     | facts.isSilentLate and facts.isTired => PlanOutcome.Cancel("late_without_notice_while_tired")
     | facts.isSilentLate => PlanOutcome.Reschedule("late_without_notice")
     | facts.warmRepair => PlanOutcome.GoTogether("appreciated_heads_up")
@@ -291,7 +291,7 @@ machine FridayMoviePlan {
   initial waiting
 
   state waiting {
-    on CHECK_IN -> match decidePlan {
+    on CHECK_IN -> match decidePlan(event) {
       | PlanOutcome.GoTogether(note) => headingOut / sendReply(note)
       | PlanOutcome.Reschedule(reason) => rescheduled / sendReply(reason)
       | PlanOutcome.Cancel(reason) => cancelled / sendReply(reason)

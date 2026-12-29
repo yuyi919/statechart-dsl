@@ -28,24 +28,24 @@ machine Greeting {
 
   predicate strong(n: number) { n >= 70 }
 
-  facts {
+  facts(event: MSG | RESET) {
     isStrong = event.type == "MSG" and strong(event.intensity)
     isNice   = event.kind == "praise"
     isHurt   = event.kind == "insult" and facts.isStrong
   }
 
-  ruleset scoreDelta strategy sum -> number {
+  ruleset scoreDelta(event: MSG | RESET) strategy sum -> number {
     | facts.isHurt => (event.intensity - 70) * 0.5
     | facts.isNice => -10
   }
 
-  ruleset moodTags strategy collect -> string[] {
+  ruleset moodTags(event: MSG | RESET) strategy collect -> string[] {
     | facts.isHurt => "hurt"
     | facts.isNice => "nice"
     | _ => "neutral"
   }
 
-  ruleset pickMood -> Mood {
+  ruleset pickMood(event: MSG) -> Mood {
     | facts.isHurt => Mood.Upset("harsh_words", event.intensity)
     | facts.isNice => Mood.Happy("kind_words")
     | _ => Mood.Calm
@@ -54,7 +54,7 @@ machine Greeting {
   initial idle
 
   state idle {
-    on MSG -> match pickMood {
+    on MSG -> match pickMood(event) {
       | Mood.Calm             => idle
       | Mood.Happy(reason)    => warm / logMood(reason)
       | Mood.Upset(reason, _) => defensive / logMood(reason)
@@ -250,7 +250,7 @@ machine PaymentStatus {
 `facts` 提炼本轮可复用的值，如分差和布尔条件。规则内通过 `facts.<name>` 引用。
 
 ```sc
-facts {
+facts(event: MSG) {
   isStrong   = event.intensity >= 70
   gap        = 30 - ctx.trust
   isLowTrust = facts.gap > 0
@@ -264,13 +264,36 @@ facts {
 - **同机器内名称唯一**：重复声明同名 `fact` 会报错。
 - **只能引用已声明的 `facts.<name>`**：拼错名字会报错。
 - **转取后仍检查字段名**。若 `Row` 只声明了 `price`，写 `copy = ctx.row` 后应读 `facts.copy.price`。写成 `facts.copy.prcie` 会在 `prcie` 上报错（`unknown-fact-field`）。嵌套记录和单变体 `data` 同样检查，详见 [ADR 0020](adr/0020-fact-field-diagnostics.md)。
-- **多事件共享**。所有事实都在分臂前计算。缺失字段直接读取为 `undefined`，参与算术会报错。例如 `event.type == "MSG" and event.intensity / 100 >= 0.7` 在 `RESET` 上会短路。不要把只对 `MSG` 有效的除法单独提成无条件计算的事实。
+- **分派后预计算**。只计算本次参与的事实块，块内即使未被规则臂读取的项也会求值。`facts(event: MSG)` 中可直接计算 `event.intensity / 100`。若同时允许 `RESET`，应先用 `event.type == "MSG" and …` 保护这次除法。
 - **单轮计算**。跨轮保留的值写入 `context`。
+
+### 事件输入域
+
+凡直接读取 `event` 或经 `facts` 间接使用事件的声明，都要写 `(event: A | B)`。固定写 `event:`，不写 `e:` 或 `event.A`。冒号后只解析本机 `events` 与 `internalEvents` 中互不重复的名字，同名类型不干扰解析。`emitted` 只供输出。无槽位的规则与事实可读上下文和公共事实，不可捕获事件。事件槽只接受事件名或其联合，不写 `A | null`、`A?` 或 `Option<A>`。需要同时处理业务事件和生命周期触发时，拆出无事件表或用纯谓词复用判断。
+
+[审核队列](../examples/models/features/rule-event-domains.sc)有三张表。`available` 只读公共事实。`manual(event: SUBMIT | RETRY)` 还可读同域的 `over`。`original(event: SUBMIT)` 也能看到 `over`，反过来，双事件规则不能读只对 `SUBMIT` 声明的事实。短路条件不能放宽声明域。
+
+| 调用位置 | 写法与约束                                                                                                                                                        |
+| -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 转移守卫 | `on SUBMIT \| RETRY [ruleset manual(event)] -> Review` 要求表接收这两个事件。                                                                                     |
+| 事件分流 | `on SUBMIT -> match original(event) { _ => Review }` 传当前事件，无事件表写 `match available`。                                                                   |
+| 进入分流 | `choice Route { match manual(event) { true => Review \| false => Approved } }` 的所有入口都须携带域内事件。初态、超时、完成或失败能进入时改用无事件表或 `ctx.*`。 |
+
+检查顺序为 **可达触发 ⊆ 表域 ⊆ 事实域**。`on A | B` 的共享分支只能看到同时覆盖 A 和 B 的事实，传整个 `facts` 也遵守此限制。选择器以外的分支（`where`、目标实参、赋值和动作）按该位置实际可达的触发集合检查。可通过连续 `choice`、历史恢复或并行进入的路径也计入。漏写槽位报 `missing-event-domain`，引用不兼容的事实报 `fact-event-domain`，漏传或传错实参报 `rule-event-argument`，触发不匹配报 `rule-event-domain`。
+
+用同一份输入对比批量分派与单表校验。下面第一条执行 `available` 和 `manual`，`skipped.original.reason` 为 `domain-mismatch`。第二条指定了不接收 `RETRY` 的表，返回 `ok: false` 并以非零状态退出。
+
+```sh
+statechart-cli eval examples/models/features/rule-event-domains.sc -i '{"context":{"limit":500},"event":{"type":"RETRY","amount":600}}' --json
+statechart-cli eval examples/models/features/rule-event-domains.sc -r original -i '{"context":{"limit":500},"event":{"type":"RETRY","amount":600}}' --json
+```
+
+省略 `event` 时只运行无事件表，其他表标记 `missing-event`。传空对象、未知标签或内部事件会报错。命中事件表时先检查必填自有字段和载荷类型，再计算可见事实。共享事实只算一次，`results` 中各表的 `facts`、命中臂与独立调用一致。全跳过时不会求值。详见[机外求值接口](EMIT-PKG.md#机外规则求值)与 [ADR 0022](adr/0022-rule-event-domains.md)。
 
 ## 6. `ruleset` 规则表与五种命中策略
 
 ```text
-ruleset <规则名> [strategy first | collect | sum | max] -> <返回类型> [fails <错误类型>] {
+ruleset <规则名> [(event: A | B)] [strategy first | collect | sum | max | count] -> <返回类型> [fails <错误类型>] {
   | <条件表达式> => <返回值>
   ...
   | _ => <兜底返回值>
@@ -295,25 +318,25 @@ ruleset <规则名> [strategy first | collect | sum | max] -> <返回类型> [fa
 
 规则集名称不能重复或占用 `rule_contribution`、`fact_` 前缀。
 
-可引用整个 `event`、`event.type` 或本机任一事件声明的参数。`invoke` 的 `onDone` 额外允许 `event.output`，`onError` 额外允许 `event.error`。
+在规则声明的事件域内可引用 `event`、`event.type` 与载荷字段。`invoke` 的 `onDone` 可直接读 `event.output`，`onError` 可读 `event.error`。这两种触发都没有可传入规则的业务事件。
 
-**转取不会补值。** 若 `GO(row: Row)` 的 `Row` 声明了 `memo?: string`，`facts { label = event.row.memo }` 的 `facts.label` 仍可能是 `undefined`。别名、可选的中间对象和多次转取都保留这一点。把它传给必填的 `show(text: string)`、状态参数、守卫或构造器会报 Error。可以让接收方显式处理 `string | undefined`。若接口必须接收字符串，用 `facts.label is string => Option.Some(facts.label)`、`_ => Option.None` 分流，只在 `Option.Some(text)` 臂调用 `show(text)`。空字符串也会通过类型检查。
+**转取不会补值。** 若 `GO(row: Row)` 的 `Row` 声明了 `memo?: string`，`facts(event: GO) { label = event.row.memo }` 的 `facts.label` 仍可能是 `undefined`。别名、可选的中间对象和多次转取都保留这一点。把它传给必填的 `show(text: string)`、状态参数、守卫或构造器会报 Error。可以让接收方显式处理 `string | undefined`。若接口必须接收字符串，用 `facts.label is string => Option.Some(facts.label)`、`_ => Option.None` 分流，只在 `Option.Some(text)` 臂调用 `show(text)`。空字符串也会通过类型检查。
 
 **不同事件携带不同字段时**，可以先判断事件类型，或显式声明结果允许 `undefined`。例如，事件声明为 `A(n: number)`、`B` 时，以下两种写法分别为 B 返回 0 和 `undefined`。
 
 ```sc
-ruleset count -> number {
+ruleset count(event: A | B) -> number {
   | event.type == "A" => event.n
   _ => 0
 }
-ruleset maybeCount -> number | undefined { _ => event.n }
+ruleset maybeCount(event: A | B) -> number | undefined { _ => event.n }
 ```
 
-`facts { raw = event.n }` 可供两种事件共用。`on A -> match …` 确定有 `n`，可以给必填参数传 `facts.raw`。`on B` 则只能交给允许缺值的槽位。如果 `A` 自己声明的是 `n: number | undefined`，单凭事件名也不能证明有值。
+`facts(event: A | B) { raw = event.n }` 可供两种事件共用。`on A -> match …` 确定有 `n`，可以给必填参数传 `facts.raw`。`on B` 则只能交给允许缺值的槽位。如果 `A` 自己声明的是 `n: number | undefined`，单凭事件名也不能证明有值。
 
-**注意构造时机。** 设 `newtype Count = number`。写 `facts { boxed = Count(event.n) }` 会在 **每次** 规则求值时构造，即使规则臂已经检查 `event.type`，遇到 B 仍会报静态错误。把构造放到有保护的命中臂，例如 `event.type == "A" => Count(event.n)`。条件内也要先检查再调用。计时、完成和调用分支的规则守卫只得到 `event.type`。它们同样先计算全部事实，未使用的事实也可能导致规则引用处报错。迁移示例见 [ADR 0016](adr/0016-optional-value-narrowing.md)。
+**注意构造时机。** 设 `newtype Count = number`。`facts(event: A | B) { boxed = Count(event.n) }` 对 B 不安全，即使结果臂先检查 `event.type` 也会报错。若只需给 A 使用，将事实块限定为 `(event: A)`。若同一张表必须接收两种事件，把构造放进受保护的臂，如 `event.type == "A" => Count(event.n)`。
 
-若改写成 `ruleset count -> number { _ => event.n }`，校验器会在必填读取处警告 `missing-event-field`。当某个已声明事件一定会命中该分支、又缺少对应的首层字段时，诊断会列出一个这样的事件。无法确定分支是否可达或只涉及更深层结构差异时仍需运行时检查。收到 B 时会抛出 `TypeError: Missing required value: count#0 event.n`。`#0` 指第一条分支。直接读取、经 facts 转取和嵌套路径都适用。条件中直接读取缺失字段仍得到 `undefined`。
+若改写成 `ruleset count(event: A | B) -> number { _ => event.n }`，校验器会在必填读取处警告 `missing-event-field`。当某个已声明事件一定会命中该分支、又缺少对应的首层字段时，诊断会列出一个这样的事件。无法确定分支是否可达或只涉及更深层结构差异时仍需运行时检查。收到 B 时会抛出 `TypeError: Missing required value: count#0 event.n`。`#0` 指第一条分支。直接读取、经 facts 转取和嵌套路径都适用。条件中直接读取缺失字段仍得到 `undefined`。
 
 检查依据是命中分支的结果类型、`collect` 的元素类型，或 ADT、Newtype、名义错误、`Option`、`Result` 构造参数各自的类型。类型别名会展开。含 `undefined` 的 Union、`unknown`、`any` 和 `void` 都允许缺值。外层结果可选不会放宽构造参数的要求。升级现有脚本时，请检查直接返回某个事件特有字段的分支。
 
@@ -354,12 +377,12 @@ ruleset maybeCount -> number | undefined { _ => event.n }
 ```sc
 machine Signals {
   events { REPORT(score: number, repeat: boolean) }
-  facts { high = event.score >= 70 }
-  ruleset count strategy count -> number {
+  facts(event: REPORT) { high = event.score >= 70 }
+  ruleset count(event: REPORT) strategy count -> number {
     | facts.high
     | event.repeat
   }
-  ruleset equivalent strategy sum -> number {
+  ruleset equivalent(event: REPORT) strategy sum -> number {
     | facts.high => 1
     | event.repeat => 1
   }
@@ -383,7 +406,7 @@ machine Signals {
   3. **异步调用**：`invoke actor(ctx.id) { onDone -> ok  onError [guard canRetry] -> retry / inc }`
   4. **规则集分流（`match`）**：
      ```sc
-     on MSG -> match pickMood {
+     on MSG -> match pickMood(event) {
        | Mood.Calm             => idle
        | Mood.Happy(reason)    => warm / logMood(reason)
        | Mood.Upset(reason, _) => defensive / logMood(reason)
@@ -430,16 +453,16 @@ machine ExpenseReview {
   events { SUBMIT(amount: number) RETRY }
   guards { isLocked hasReceipt exempt(amount: number) canRetry }
 
-  facts { overLimit = event.amount > ctx.limit }
-  ruleset needsReview -> boolean {
-    | event.type == "SUBMIT" and facts.overLimit => true
+  facts(event: SUBMIT) { overLimit = event.amount > ctx.limit }
+  ruleset needsReview(event: SUBMIT) -> boolean {
+    | facts.overLimit => true
     | _ => false
   }
 
   initial Editing
   state Editing {
     on SUBMIT [guard isLocked or not (guard hasReceipt or guard exempt(event.amount))] -> Blocked
-    on SUBMIT [ruleset needsReview] -> Manual
+    on SUBMIT [ruleset needsReview(event)] -> Manual
     on SUBMIT -> Approved
   }
   state Blocked {
@@ -457,8 +480,8 @@ machine ExpenseReview {
   - 字段类型为 `"Night" | "Day"` 时，`toBe(ctx.phase, "Dusk")` 报错。普通 `==` 仍按运行时种类检查。到达时只读一次，严格判等，缺键和显式 `undefined` 均不匹配 `null`。判断不向动作或后续叶子传递收窄证明。
   - 谓词及构造器不能占用内建名。同名宿主写 `[guard toBe(...)]`，无参写 `[guard toBe]`。改名后才能在本机使用内建。
 - **组合宿主守卫**。`[guard canRetry and not guard isLocked]` 等价于 `[guard canRetry and !guard isLocked]`。可用括号分组。优先级从高到低为 `not` 或 `!`、`and`、`or`。从左到右短路，实际到达的每次调用只执行一次。上例中 `isLocked` 返回真便跳过其余调用，`hasReceipt` 返回真也会跳过 `exempt` 及其实参。重复写同一调用会按到达次数分别执行。无参宿主写 `guard 名称`，省略空括号。
-- **规则守卫与混合短路**。`ruleset needsReview` 可单独使用，也可写 `[ruleset needsReview and (guard senior or !guard isLocked)]` 或 `[not ruleset needsReview]`。与宿主调用遵循相同的优先级和短路规则，每个到达的引用求值一次，未到达时连规则事实也跳过，显式重复不缓存。只允许本机默认或显式 `first`、返回 `boolean` 且无 `fails` 的规则集。即使能证明所有输入都已覆盖，规则本身也必须显式写 `_`，否则引用处报 Error。规则引用不传参，与宿主同名时按前缀区分。其他操作数和右侧不能读取规则内部的 `facts` 和模式绑定。
-- **输入边界**。规则读取此次转移前的上下文。`on EVENT` 传入本次公开或内部事件。定时器、容器完成和调用分支只传 `event.type`，以免把系统的 `output`、`error` 等当成同名业务字段。规则声明处的 `missing-event-field` 是警告。若本次触发必然读到缺失的必填值，守卫引用处会报错 `missing-guard-event-field`。要检查调用结果，可写 `onDone [toBe(event.output.ready, true)]`、宿主守卫 `onDone [guard valid(event.output)]` 或下节的直接匹配。
+- **规则守卫与混合短路**。`ruleset needsReview(event)` 可单独使用，也可写 `[ruleset needsReview(event) and (guard senior or !guard isLocked)]` 或 `[not ruleset needsReview(event)]`。与宿主调用遵循相同的优先级和短路规则，每个到达的引用求值一次，未到达时连规则事实也跳过，显式重复不缓存。只允许本机默认或显式 `first`、返回 `boolean` 且无 `fails` 的规则集。即使能证明所有输入都已覆盖，规则本身也必须显式写 `_`，否则引用处报 Error。有事件域时只传 `event`。与宿主同名时按前缀区分。其他操作数和右侧不能读取规则内部的 `facts` 和模式绑定。
+- **输入边界**。规则读取转移前的上下文。业务事件表必须显式接收当前事件。定时器、容器完成和调用分支只可使用无事件表，或将可用值传给纯谓词。规则中的 `missing-event-field` 是警告。若本次触发必然读到缺失的必填值，守卫引用处会报错 `missing-guard-event-field`。要检查调用结果，可写 `onDone [toBe(event.output.ready, true)]`、宿主守卫 `onDone [guard valid(event.output)]` 或下节的直接匹配。
 
 使用组合或规则守卫时，各条转移的实参按实际触发器校验，相邻分支也不能借用其他事件的字段。若动态输入让组合中的某个调用或规则守卫实际返回字符串 `"false"` 等非布尔值，生成代码会抛出 `TypeError`。单个 `[guard ready]` 保持宿主布尔签名。详见 [ADR 0021](adr/0021-pure-predicates.md)。
 
@@ -473,8 +496,8 @@ machine StockReservation {
   actors { stock: Promise<Result<number, string>> fails unknown }
   actions { reserve(units: number) reject(reason: string) }
 
-  facts { positive = event.units > 0 }
-  ruleset offer -> Option<number> {
+  facts(event: ACCEPT) { positive = event.units > 0 }
+  ruleset offer(event: ACCEPT) -> Option<number> {
     | event.type == "ACCEPT" => Option.Some(event.units)
     | _ => Option.None
   }
@@ -498,7 +521,7 @@ machine StockReservation {
     }
   }
   state Partial {
-    on ACCEPT -> match offer {
+    on ACCEPT -> match offer(event) {
       | Option.Some(n) where facts.positive and n <= ctx.available => Reserved / reserve(n)
       | _ => Partial
     }
@@ -512,7 +535,7 @@ machine StockReservation {
 }
 ```
 
-- **选择值**。`on ACCEPT -> match offer` 选择规则集，`choice` 可选规则集或 `ctx.*`。`invoke` 的 `onDone` 只允许直接匹配 `event.output`，类型取 Actor 成功值或子机声明的输出。可在箭头前加[转移守卫](#转移守卫)，如 `onDone [guard ready and !guard locked] -> match event.output`。先判守卫，再读一次选择值。`onError`、无输出的子机和容器完成不提供这种匹配。
+- **选择值**。`on ACCEPT -> match offer(event)` 选择规则集，`choice` 可选规则集或 `ctx.*`。`invoke` 的 `onDone` 只允许直接匹配 `event.output`，类型取 Actor 成功值或子机声明的输出。可在箭头前加[转移守卫](#转移守卫)，如 `onDone [guard ready and !guard locked] -> match event.output`。先判守卫，再读一次选择值。`onError`、无输出的子机和容器完成不提供这种匹配。
 - **分支条件**。三处都可以写 `模式 where 条件 => 目标`。先匹配，再用本臂绑定计算条件。条件为假便继续尝试下一臂。外层模式绑定可在本臂条件和右侧读取。条件内部 `is` 新引入的绑定只供它自己的 `where` 使用。分支条件不会改写上下文，也不替代状态进入约束。
 - **可选字段**。用 `{ memo } where memo is string` 将本次捕获的 `memo` 作为必填字符串传给目标或动作。详见[本臂收窄](#用-where-收窄本臂绑定)。
 - **覆盖与执行**。带条件的分支不计入穷尽性证明，连 `_ where ...` 也要有后备分支。删掉第二个 `Result.Ok(n)` 或 `Availability` 中的无条件 `_` 都会报错。传参、赋值和动作实参读取本次决策前的快照，进入目标后才读到更新。两种转移 `match` 允许动作，`choice` 禁止动作和重入。
@@ -907,11 +930,11 @@ machine OrderCheck {
 
 模式顶层的裸名字会按构造器解析。`fee => Paid` 不能绑定数值结果，`number` 只检查类型。若目标状态需要这个数值，可以返回带载荷的变体，再用 `Option.Some(fee) => Paid(fee)` 这类模式传参。CLI `eval` 输入中 `Option.Some(3)` 应写成 `{"_adt":"Option","_tag":"Some","value":3}`，少了 `_adt` 可能直接进入兜底。
 
-事件转移用 `on EVENT -> match 规则名` 匹配规则结果。只需分流时用 [`onDone -> match event.output`](#调用结果与分支条件)。需要保留回复时，可像[支付查询](../examples/models/features/payment-check.sc)一样在 `onDone` 用 `assign` 保存结果，再在 `choice` 中匹配上下文字段。[雾港回声](../examples/models/fog-harbor/fog-harbor.sc)演示了如何根据调查进度更新目标并区分线索缺失和解码失败。
+事件转移用 `on EVENT -> match 规则名(event)` 或无事件表的 `on EVENT -> match 规则名` 匹配规则结果。只需分流时用 [`onDone -> match event.output`](#调用结果与分支条件)。需要保留回复时，可像[支付查询](../examples/models/features/payment-check.sc)一样在 `onDone` 用 `assign` 保存结果，再在 `choice` 中匹配上下文字段。[雾港回声](../examples/models/fog-harbor/fog-harbor.sc)演示了如何根据调查进度更新目标并区分线索缺失和解码失败。
 
 ### 用 `where` 收窄本臂绑定
 
-[OfferDesk](../skills/stateclause/examples/offer-desk.sc) 接受 `Offer = { cents: number, memo?: string }`，显示动作要求 `show(text: string)`。在 `on FILE -> match incoming` 中写 `{ cents, memo } where cents > 0 and memo is string => Reviewing(cents, memo)`，再用 `_ => Invalid` 收尾。`Reviewing` 可以直接在 `entry` 调用 `show(input.memo)`。
+[OfferDesk](../skills/stateclause/examples/offer-desk.sc) 接受 `Offer = { cents: number, memo?: string }`，显示动作要求 `show(text: string)`。在 `on FILE -> match incoming(event)` 中写 `{ cents, memo } where cents > 0 and memo is string => Reviewing(cents, memo)`，再用 `_ => Invalid` 收尾。`Reviewing` 可以直接在 `entry` 调用 `show(input.memo)`。
 
 | 正金额的输入                    | 匹配与结果                                                    |
 | ------------------------------- | ------------------------------------------------------------- |

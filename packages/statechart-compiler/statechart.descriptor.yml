@@ -10,7 +10,7 @@ languages:
       StateClause (.sc) is a typed statechart language with nominal ADTs (data) and constant nullary variants, newtypes, structural TS type aliases,
       built-in Option and Result types, nominal errors and first rulesets with a `fails` clause,
       finite decimal numbers, unary minus and numeric +, -, *, / with grouping,
-      acyclic derived facts with checked record fields and preserved optionality, checked comparison operands, rulesets (first / collect / sum / max / count), pattern matching with where guards,
+      explicit event domains on facts and rulesets, acyclic derived facts with checked record fields and preserved optionality, checked comparison operands, rulesets (first / collect / sum / max / count), pattern matching with where guards,
       hierarchical/parallel states, fixed and named timers (after and timeout), logical service requirements, optional `fails` types for Effect actors (default `never`), state tags, shallow and deep history,
       shared event bodies (`on A | B`), targetless transitions, explicit reentry, internal events (raise), typed notifications (emit), async actor invocations, child machines with named inputs, typed machine input and output,
       machine-local typed pure predicates without captures, short-circuit guards mixing predicate calls, built-in `toBe(fieldPath, literal)` leaves, explicit `guard` host calls and `ruleset` first boolean references (not or !, and, or), required wildcard on guard rules,
@@ -66,6 +66,10 @@ examples:
     description: Calculates the change in score with decimal arithmetic and compares weighted `sum` with `count` on the same conditions. Exercises machine-scoped type declarations, array/parenthesized/optional record types, `null` values/patterns, `not` negation, named pattern args, nested compound states, `exit` hooks, and `after` transitions combining rulesets with host guards.
     file: ../../examples/models/features/full-syntax-tour.sc
     tags: [advanced, coverage, nested-states, named-patterns, hooks, arithmetic]
+  - name: Rule Event Domains
+    description: Dispatch SUBMIT and RETRY to a shared guard. Project common and event-specific facts per rule, skipping unrelated tables on CANCEL.
+    file: ../../examples/models/features/rule-event-domains.sc
+    tags: [intermediate, facts, ruleset, events, guards]
   - name: Expense Review
     description: Check receipt requirements with grouped host guards, then route large submissions using a standalone boolean ruleset guard.
     file: ../../examples/models/features/expense-review.sc

@@ -65,6 +65,7 @@ node packages/statechart-compiler/dist/cli/main.mjs check examples/models/checko
 | [语法巡览](models/features/full-syntax-tour.sc)         | 类型声明、派生事实、同一组条件的加权与计数   |
 | [支付凭据](models/features/payment-receipt.sc)          | 机器输入、上下文赋值与终态输出               |
 | [包裹入柜](models/features/parcel-locker.sc)            | `toBe` 判等、复用谓词与宿主守卫短路          |
+| [事件输入域](models/features/rule-event-domains.sc)     | 比较提交、重试与取消时的事实投影和跳过报告   |
 | [费用审核](models/features/expense-review.sc)           | 短路检查凭证，再用布尔规则决定是否转人工审核 |
 | [库存预留](models/features/stock-reservation.sc)        | 直接匹配调用结果，按分支条件接受部分库存     |
 | [支付状态](models/features/payment-status.sc)           | 状态参数与上下文类型收窄                     |

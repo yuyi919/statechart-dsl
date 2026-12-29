@@ -2,7 +2,7 @@
 
 状态 `Accepted`
 
-> 宿主守卫调用语法已由 [ADR 0021](0021-pure-predicates.md) 更新，现须写显式 `guard` 前缀。
+> 宿主守卫调用语法已由 [ADR 0021](0021-pure-predicates.md) 更新，现须写显式 `guard` 前缀。[ADR 0022](0022-rule-event-domains.md) 取代下文的隐式事件传递与生命周期标签规则。事件表须显式传 `r(event)`，生命周期只能调用无事件表。
 
 ## 动机与取舍
 

@@ -49,7 +49,7 @@ light.stop()
 
 公开入口导出每台机器的 `implement<Name>` 工厂、共享类型与构造器，以及有事实或规则的机器对应的 `rules<Name>`。按声明顺序传递动作与守卫的位置参数。机器声明上下文字段时，最后追加一个包含只读 `context` 和 `event` 的对象，便于无参守卫读取上下文。动作返回 void，守卫同步返回 boolean。没有槽位时传入空对象。
 
-[组合守卫](DSL-SYNTAX.md#转移守卫)只需绑定表达式中声明的各个宿主函数，Pure 与 Effect 都按从左到右的顺序短路。`[ruleset needsReview and !guard locked]` 中只给 `locked` 提供宿主绑定。`ruleset needsReview` 直接运行编译后的规则。机内 `predicate` 编译为内部布尔函数，调用前依次求值实参。`outline --json` 在 `predicates` 列出签名，不增加 `contracts.slots` 或独立规则入口。内建 `toBe` 在守卫内直接生成 `===`，无需绑定，也不列入 `predicates`。内部事件与生命周期触发不会扩展公开规则入口的事件类型。
+[组合守卫](DSL-SYNTAX.md#转移守卫)只需绑定表达式中声明的各个宿主函数，Pure 与 Effect 都按从左到右的顺序短路。`[ruleset needsReview(event) and !guard locked]` 中只给 `locked` 提供宿主绑定。`ruleset needsReview(event)` 直接运行编译后的规则。机内 `predicate` 编译为内部布尔函数，调用前依次求值实参。`outline --json` 在 `predicates` 列出签名，不增加 `contracts.slots` 或独立规则入口。内建 `toBe` 在守卫内直接生成 `===`，无需绑定，也不列入 `predicates`。内部事件与生命周期触发不会扩展公开规则入口的事件类型。
 
 按需打包时，建议用 ESM 具名导入。生成器在可安全丢弃结果的调用前写入 `/*#__PURE__*/`，包括构造器、规则对象、类型描述和机器的初始化。打包器可以移除未使用的调用，仍会保留参数中的副作用。动作入队、子机登记、运行时校验和宿主回调保持原有行为。运行 `node scripts/smoke-effect-pkg.mjs` 可验证安装后的示例包只导入 `./rules` 的 `Option` 时，产物中不含 `Result`、错误构造器或其他规则。
 
@@ -63,7 +63,21 @@ light.stop()
 
 默认包的助手位于 `src/index.ts`。双目标包在私有 `src/core.ts` 中共享事件名转换、入队类型、子机校验算法、构造器和规则。根入口和 `./effect` 分别传入计时器名称，并各自维护子机品牌与注册表。同名子机也不能跨入口或跨包实例混用。实现类型、机器配置、服务需求、失败和取消处理保留在各自入口。`./rules` 只重导出规则和公开类型、构造器，不公开内部助手。
 
-公开规则函数的输入及轨迹覆盖同一台机器的事件联合。在 `on A -> match …` 和规则 `choice` 分支中，生成器按可能触发该分支的事件推导 `facts`。例如只有 A 携带 `n: number` 时，`on A` 可将转取的 `n` 传给必填参数，公开规则的调用方仍须处理其他事件缺少 `n` 的情况。记录自身的 `memo?: string` 在两个入口都保留缺值类型。详见[可选值传播](adr/0016-optional-value-narrowing.md)。
+## 机外规则求值
+
+Pure、Effect 和 `./rules` 共享 `rules<Name>`。机外可以省略无事件表的 `event`，只给 `{ context }`。事件表的参数类型收窄到该表声明的**公开事件**，仅含内部事件的表不提供机外调用。`on A -> match …` 和 `choice` 分支中的事实继续按实际触发投影，`memo?: string` 仍可能缺值。
+
+| 生成代码                     | 浏览器零 `eval`                     | 返回值                                                             |
+| ---------------------------- | ----------------------------------- | ------------------------------------------------------------------ |
+| `evalRule_r(input)`          | `evaluateRuleset("r", input).value` | 直接返回结果，包括布尔值 `false`。                                 |
+| `evalRule_rWithTrace(input)` | `evaluateRuleset("r", input)`       | 结果、该表可见事实与 `matchedArms`。                               |
+| `reportRule_r(input)`        | `reportRuleset("r", input)`         | 单表报告，成功时读取 `results.r.value`。                           |
+| `evaluateAll(input)`         | `evaluateAll(input)`                | 批量报告，读取 `ok`、`results`、`skipped` 和本批事实并集 `facts`。 |
+| `computeFacts(input)`        | `evaluateFacts(input)`              | 独立计算公共事实及接受当前标签的事实块。                           |
+
+直接值与轨迹入口在事件缺失、域外或载荷非法时抛出 `RuleInputError`，含 `rule`、`expected`、`actual` 和 `path`。报告入口返回 `ok: false`、`error` 和输入错误详情 `inputError`，不发布半份结果。算术错误保留位置和可用的 `ruleId`。批量报告对不匹配的表返回 `skipped.r`，带期望标签和原因 `missing-event` 或 `domain-mismatch`，正常跳过仍为 `ok: true`。只把 `results` 中实际执行的单表轨迹交给 `toReasonerFacts`。旧代码读取 `evaluateAll(input).r` 时改为先检查 `ok`，再查 `results.r` 或 `skipped.r`。
+
+[审核队列示例](DSL-SYNTAX.md#事件输入域)展示三种输入的差异。CLI、浏览器与生成包都先分派再验证选中事件的声明字段。一次求值共享已读字段，额外键不进入事件快照。规则直接看到传入的上下文，机外不会运行初始化器。
 
 在 [OfferDesk](../skills/stateclause/examples/offer-desk.sc) 中，两端都接受省略 `memo` 的 `Offer`，动作 `show` 仍只接收 `string`。生成的 TypeScript 在 `where` 分支内检查本次捕获的值，直接把已收窄的绑定传给 `Reviewing`。宿主无需填入占位字符串。
 

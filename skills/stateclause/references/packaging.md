@@ -26,7 +26,9 @@ actor.send(event) // page 80
 console.log(actor.getSnapshot().value) // Alerted
 ```
 
-Use `rulesTriage.evalRule_points(input)` for the weighted result and `rulesTriage.evalRule_countWithTrace(input)` to inspect the same hits with one unit each. The event match uses `route` and does not automatically store `points`. Regeneration replaces the machine and diagram files. Review signatures in existing `.impl.ts` files because the CLI preserves them. XState v6 is the only generation target. The `generate` command accepts `--target v6` explicitly or by default.
+Use `rulesTriage.evalRule_points(input)` for the weighted result and `rulesTriage.evalRule_countWithTrace(input)` to inspect the same hits with one unit each. A direct or traced call throws `RuleInputError` for a missing, malformed or mismatched event. Use `rulesTriage.reportRule_points(input)` for a single report or `rulesTriage.evaluateAll(input)` for a batch. Check `ok` first. The batch skips incompatible tables before reading their payloads or facts. Inspect `skipped` for expected tags and `results.points?.value` for a hit. Omit `event` for eventless rules. Only public events can be supplied externally. The live equivalents are `reportRuleset("points", input)` and `evaluateAll(input)`.
+
+The event match uses `route(event)` and does not automatically store `points`. Regeneration replaces the machine and diagram files. Review signatures in existing `.impl.ts` files because the CLI preserves them. XState v6 is the only generation target. The `generate` command accepts `--target v6` explicitly or by default.
 
 Pure and Effect share the same [numeric checks](language.md#numeric-expressions). Both plain and traced rule functions throw on division by zero or overflow. The message includes a source location and a rule ID when available. No partial trace is returned. Handle this as an evaluation error outside the Actor's business failure channel.
 

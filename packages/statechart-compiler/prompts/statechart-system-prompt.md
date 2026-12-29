@@ -10,7 +10,7 @@ You write valid, idiomatic **StateClause (`.sc`)** programs that parse cleanly w
 - Durations use unsigned integer digits immediately followed by `ms`, `s`, `m` or `h`. Write half a second as `500ms`.
 - Booleans: `true`, `false`. Strings: `"..."` or `'...'`. Null: `null`.
 - Reserved words and symbols include `machine`, `data`, `newtype`, `type`, `context`, `events`, `actions`, `guards`, `actors`, `facts`, `ruleset`, `initial`, `state`, `parallel`, `region`, `final`, `entry`, `exit`, `on`, `after`, `invoke`, `onDone`, `onError`, `match`, `is`, `where`, `and`, `or`, `not`, `null`, `true`, `false`, and `_`.
-- `guard`, `predicate`, `strategy`, `first`, `collect`, `sum`, `max`, and `count` are contextual keywords. You can use them as names, as in `actions { log first }` or `ruleset max strategy first -> number { _ => ctx.first }` with a numeric context field named `first`. Keep `event.type` for the event tag and `facts.name` for derived facts.
+- `event`, `guard`, `predicate`, `strategy`, `first`, `collect`, `sum`, `max`, and `count` are contextual keywords. You can use them as names, as in `actions { log first }` or `ruleset max strategy first -> number { _ => ctx.first }` with a numeric context field named `first`. Keep `event.type` for the event tag and `facts.name` for derived facts.
 
 ## 2. Type Declarations (Top-Level or Inside `machine`)
 
@@ -83,7 +83,7 @@ actors {
 
 ```sc
 predicate strong(n: number) { n / 100 >= 0.7 }
-facts {
+facts(event: STIMULUS | RESET) {
   escalated = facts.isHostile and facts.isStrong
   isHostile = event.kind == "insult" or event.kind == "threat"
   isStrong = event.type == "STIMULUS" and strong(event.intensity)
@@ -91,24 +91,25 @@ facts {
 ```
 
 - Declaration order does not matter (topologically sorted), **but cycles are errors**.
-- Facts can reference `ctx.*`, `event.*` and other `facts.*`. All facts run before the arms. Keep event-specific arithmetic behind a check as in `isStrong` so `RESET` skips the division.
+- `facts { ... }` and a rule without an event slot cannot capture `event`. Put `(event: A | B)` before `strategy` on every fact block or rule that needs an event, including indirectly through facts. The name `event` is fixed. List distinct local public or internal events only. Never use `event.A`, a type alias, `emitted`, `null` or `Option<A>` here.
+- Every trigger must fit the rule domain, and every event in the rule domain must fit each referenced fact domain. Common facts are available everywhere. Only active fact blocks run before the arms, including unused items. Guard arithmetic within a shared block so `RESET` skips the division.
 - After `copy = ctx.row`, use the declared field name (`facts.copy.price`). A field missing from every known record or single-variant ADT, such as `prcie`, causes `unknown-fact-field`.
 - Copying `memo?: string` through facts preserves possible `undefined`. Check the value before passing it to a required parameter. For a string-only action, return `Option.Some(facts.label)` when `facts.label is string`, otherwise `Option.None`, then use the `Some` binding. This preserves `""`.
-- A constructor inside a fact runs even if the selected rule never reads that fact. Keep payload-dependent constructors in a guarded arm. Timer, completion and invocation rule guards supply only `event.type`, as do `choice` rules reached from these triggers or startup.
+- Timers, startup, completion and invocation supply no business event to rules. Split out an eventless rule or call a pure predicate with available values. This also applies if any such path reaches a `choice`, including through another choice.
 - In facts and rules, bind own fields named `__proto__`, `constructor` or `prototype` with a record pattern. Direct path access is an error.
 
 ## 6. `ruleset` & Strategies
 
 ```sc
-ruleset scoreDelta strategy sum -> number {
+ruleset scoreDelta(event: STIMULUS | RESET) strategy sum -> number {
   | facts.isHostile => 25
   | facts.isStrong  => (event.intensity - 70) * 0.5
 }
-ruleset signalCount strategy count -> number {
+ruleset signalCount(event: STIMULUS) strategy count -> number {
   | facts.isHostile
   | facts.isStrong
 }
-ruleset needsReview -> boolean {
+ruleset needsReview(event: STIMULUS) -> boolean {
   | facts.escalated => true
   | _ => false
 }
@@ -130,7 +131,7 @@ ruleset needsReview -> boolean {
   - In a rule, either `match` or `choice`, narrow a captured name inside `where`. For `memo?: string` use `{ cents, memo } where cents > 0 and memo is string => Reviewing(cents, memo)`. Missing keys fail the pattern, explicit `undefined` fails the type check, and `""` passes. A positive `is` test narrows that binding for later top-level `and` terms and the same arm's right side. Never carry proof out of `or` or `not`, across shadowing, into another arm or onto a fresh read such as `event.offer.memo`.
 - Prefer ending `first` with `_ => ...`. Omitting it warns on the ruleset, and evaluation throws on a miss. An explicit fallback is mandatory for a `first` rule used as a transition guard or `choice` selector.
 - `sum` and `collect` default to `0` and `[]`. A `max` without `_` warns and defaults to `0` on a miss, even for negative candidates. Choose a meaningful fallback or retain the warning for an empty `matchedArms` trace. Fallbacks never compete with actual hits. An explicit fallback adds a wildcard trace and no contribution.
-- For CLI `eval` supply `context` and `event` explicitly. Machine initializers do not run. Include both tags in ADT inputs, e.g. `{"_adt":"Option","_tag":"Some","value":3}`. Arm indexes start at 0. The first hit in `signalCount` above has ID `signalCount#0` if `facts.isHostile` is true.
+- For CLI `eval` supply `context` and, for an event rule, a matching public `event` with all required fields. Single-rule errors return `ok: false`. Batch `skipped` entries have no trace. Omit `event` for context-only evaluation. Machine initializers do not run. Include both tags in ADT inputs, e.g. `{"_adt":"Option","_tag":"Some","value":3}`. Arm indexes start at 0. The first hit in `signalCount` above has ID `signalCount#0` if `facts.isHostile` is true.
 - With `A(n: number)` and `B`, guard a required result using `event.type == "A" => event.n` and a fallback. A provably missing field warns at the rule read. If a specific transition using `[ruleset ...]` is guaranteed to hit that read without the field, the guard reference is an error. Returning a missing required value throws, even through copied facts or `Option.Some(event.n)`.
 - Avoid reserved ruleset names `rule_contribution` and names starting with `fact_`. Use `event.type` or declared parameters. Invoke branches also expose `event.output` in `onDone` and `event.error` in `onError`.
 
@@ -141,7 +142,7 @@ state idle {
   entry logNote("enter")
   exit logNote("exit")
   on STIMULUS [not guard accepts(event.kind)] -> rejected
-  on STIMULUS [ruleset needsReview] -> review / logNote("escalated")
+  on STIMULUS [ruleset needsReview(event)] -> review / logNote("escalated")
   on STIMULUS -> match pickDecision {
     | Decision.Approve => done
     | Decision.Review(reason) => review / logNote(reason)
@@ -157,7 +158,7 @@ state idle {
 - Brackets allow named leaves only. Use `[strong(event.intensity) and guard canRetry]`. Never inline a comparison, path or literal. A reached call evaluates every argument once from left to right before entering its body. Skipping the leaf skips its arguments.
 - Only as a direct guard leaf, use `[toBe(event.ready, true)]` for strict field equality. Pass a visible field path and an assignable string, finite number (including negative), Boolean or null literal. No computed or grouped arguments, nested use, `undefined`, `any`, `unknown` or out-of-domain literals. Missing and undefined never match null. No narrowing. Reserve `toBe` for built-in calls. A same-named host hides this built-in. Write `[guard toBe(...)]` or `[guard toBe]` for zero arguments.
 - Compose synchronous Boolean host calls with parentheses and `not` or `!`, then `and`, then `or` in decreasing precedence. `[guard canRetry and !guard isLocked]` short-circuits left to right. Each reached occurrence runs once. Pass arguments in declared order, as in `guard accepts(event.kind)`. Always prefix host calls, including `guard online` without parentheses. A host named `guard` takes the form `[guard guard(true)]`. A bare call sharing a host name is an error.
-- Use `ruleset name` as a Boolean operand, e.g. `[ruleset needsReview and (guard senior or guard override)]` or `[!ruleset stale]`. Choose a local default or explicit `first` returning `boolean` with a final `_` and no `fails`. Each reached occurrence evaluates once without arguments or exported bindings or `facts`. Short-circuiting skips the entire rule, including its facts. The rule sees context and the public or internal event. On timers, completion and invocation branches it sees only `event.type` alongside context. To inspect an invocation result, use a predicate, host guard or success `match`.
+- Use `[ruleset needsReview(event) and (guard senior or guard override)]` for a rule with an event slot. Pass only the current `event`, also in `on A -> match r(event)` or `choice C { match r(event) { ... } }`. Omit parentheses on an eventless rule, e.g. `[!ruleset stale]` or `match pickDecision`. Guard rules require local `first -> boolean`, a final `_` and no `fails`. Each reached occurrence evaluates once. A skipped leaf computes no facts. Guard bindings and facts stay private. Inspect invocation results with a predicate, host guard or `onDone -> match event.output`.
 - Every ADT variant returned by a `ruleset` MUST be covered in `on EVENT -> match <ruleset>` (unless a wildcard `| _ => ...` arm is present).
 - Event `match`, invocation success `match` and `choice` accept `Pattern where condition => Target`. Read the selector once. Check the pattern first, then the condition. On false, try the next arm. The pattern binds only inside that arm's condition and right side. Bindings from a nested `is` stay inside its own `where`.
 - Only unconditional arms prove coverage. Supply an unguarded fallback or cover all cases without conditions. Even `_ where ...` needs a later alternative.

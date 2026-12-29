@@ -5,13 +5,13 @@
 ```sc
 machine Order {
   events { SUBMIT(amount: number) }
-  ruleset route -> "manual" | "auto" {
+  ruleset route(event: SUBMIT) -> "manual" | "auto" {
     | event.amount > 100 => "manual"
     _ => "auto"
   }
   initial Draft
   state Draft {
-    on SUBMIT -> match route {
+    on SUBMIT -> match route(event) {
       | "manual" => Review
       | "auto" => Approved
     }
@@ -20,6 +20,8 @@ machine Order {
   final Approved
 }
 ```
+
+`(event: SUBMIT)` 限定规则可接收的事件，`route(event)` 显式传入当前事件。无事件规则省略两处括号。见[事件输入域](docs/DSL-SYNTAX.md#事件输入域)和[可运行示例](examples/models/features/rule-event-domains.sc)。
 
 生成 `order.machine.ts` 后，宿主只需发送订单金额。将 `150` 改为 `100`，结果就从 `Review` 变为 `Approved`。
 
@@ -52,7 +54,7 @@ node "$demo/run.ts"
 
 用 [纯谓词](docs/DSL-SYNTAX.md#纯谓词) 封装判断，如 `predicate stale(sent: number, today: number) { sent != today }`。转移只组合具名判断，如 `[stale(event.day, ctx.day) or not guard alive(event.by)]`。单个字段与字面量判等可写 `[toBe(event.ready, true)]`。旧宿主调用 `[online]` 需迁移为 `[guard online]`。
 
-[费用审核](examples/models/features/expense-review.sc)先用组合守卫检查锁定状态和凭证，再用 `[ruleset needsReview]` 判断是否超限。见[转移守卫](docs/DSL-SYNTAX.md#转移守卫)。
+[费用审核](examples/models/features/expense-review.sc)先用组合守卫检查锁定状态和凭证，再用 `[ruleset needsReview(event)]` 判断是否超限。见[转移守卫](docs/DSL-SYNTAX.md#转移守卫)。
 
 [库存预留](examples/models/features/stock-reservation.sc)用 `onDone -> match event.output` 直接处理查询结果。模式命中后还可以用 `where` 筛选，如只接受不超过可用库存的数量。见[调用结果与分支条件](docs/DSL-SYNTAX.md#调用结果与分支条件)。
 
