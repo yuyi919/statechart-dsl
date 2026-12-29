@@ -1,6 +1,7 @@
 import { eventContract } from "./event-domains.js"
 import { choiceTriggers } from "./choice.js"
 import { eventReferences } from "./event-references.js"
+import { eventRecord } from "./fact-types.js"
 import { AstUtils, type AstNode, type LeafCstNode, type NamedAstNode } from "langium"
 import { builtinVariant } from "./builtin-adt.js"
 import { bindingName, patternName, resolveConstructor } from "./constructors.js"
@@ -78,7 +79,12 @@ function* precedingChecks(
   if (isRuleBinaryExpr(expr) && expr.op === "and") {
     yield* precedingChecks(expr.left, read)
     yield* precedingChecks(expr.right, read)
-  } else if (isRuleCompareOrMatch(expr) && expr.$cstNode!.end <= read.$cstNode!.offset) {
+  } else if (
+    isRuleCompareOrMatch(expr) &&
+    expr.$cstNode &&
+    read.$cstNode &&
+    expr.$cstNode.end <= read.$cstNode.offset
+  ) {
     yield expr
   }
 }
@@ -86,7 +92,7 @@ function* precedingChecks(
 // Only project as far as the source path goes. ValueTypes retains declaration
 // identities across recursive aliases and private types in child signatures.
 export class ValueSymbols {
-  private readonly types: SymbolTypes
+  readonly types: SymbolTypes
   private readonly context
   private readonly entry
   private readonly events
@@ -97,17 +103,19 @@ export class ValueSymbols {
   constructor(
     private readonly machine: Machine,
     private readonly links: SymbolLinks,
+    types?: SymbolTypes,
+    private readonly recoverChild?: (name: string) => Machine | undefined,
   ) {
     const declarations = machineTypes(machine)
     for (const local of machine.typeDecls)
       if (declarations.some((d) => d !== local && d.name === local.name))
         links.duplicates.add(local)
-    this.types = new SymbolTypes(new Map(declarations.map((t) => [t.name, t])))
+    this.types = types ?? new SymbolTypes(new Map(declarations.map((t) => [t.name, t])))
     this.context = machine.sections.filter(isContextSection).flatMap((s) => s.fields)
     this.entry = new StateEntry(this.context, this.types, () => {})
     this.events = machine.sections.flatMap((s) =>
       isEventsSection(s) || isInternalEventsSection(s)
-        ? s.events.map((event) => ({ fields: event.params, event }))
+        ? s.events.map((event) => ({ ...eventRecord(event), event }))
         : [],
     )
     const fields: { name: string; type: ValueType; source: AstNode }[] = []
@@ -217,19 +225,20 @@ export class ValueSymbols {
     return source
   }
 
-  private output(branch: InvokeBranch): ValueType {
+  output(branch: InvokeBranch): ValueType {
     const invoke = branch.$container
     if (branch.kind !== "onDone") return []
     const actor = invoke.actor?.ref
     if (actor) return this.types.resolve(actor.returnType, true)
     const children =
       invoke.child && getModuleSymbols(this.machine.$container).byName.get(invoke.child)
-    const child = children && children.length === 1 ? children[0] : undefined
+    const child =
+      children?.length === 1 ? children[0] : invoke.child && this.recoverChild?.(invoke.child)
     const output = isMachine(child) && child.sections.find(isOutputSection)
     return output ? this.types.resolve(output.type) : []
   }
 
-  private root(node: AstNode, name: string): ValueType | undefined {
+  root(node: AstNode, name: string): ValueType | undefined {
     if (name !== "ctx" && AstUtils.hasContainerOfType(node, isGuardDecl)) return
     if (name !== "input" && AstUtils.hasContainerOfType(node, isFieldDecl)) return
     if (name === "facts") return this.facts
@@ -253,7 +262,8 @@ export class ValueSymbols {
         : this.events
       if (owner?.domain?.wrapper) return optionalEventType(events)
       const arm = AstUtils.getContainerOfType(node, isRuleArm)
-      for (const { subject, compOp, right } of precedingChecks(arm?.condition, node)) {
+      const condition = arm?.condition ?? AstUtils.getContainerOfType(node, isFactDecl)?.expr
+      for (const { subject, compOp, right } of precedingChecks(condition, node)) {
         if (compOp !== "==") continue
         const [path, literal] = isLiteralValue(subject) ? [right, subject] : [subject, right]
         if (
@@ -280,7 +290,7 @@ export class ValueSymbols {
     }
   }
 
-  private value(node: AstNode): ValueType {
+  value(node: AstNode): ValueType {
     if (!isCallOrPathValue(node)) return []
     const path = tokens(node, "path")
     const [head, ...tail] = path
@@ -319,14 +329,14 @@ export class ValueSymbols {
     return variant ? [{ variant, payload: node.args[0] ? this.value(node.args[0]) : [] }] : []
   }
 
-  private choice(node: ChoiceState): ValueType {
+  choice(node: ChoiceState): ValueType {
     const [root, ...tail] = tokens(node, "selector")
     if (root?.text === "ctx" && tail.length) return this.project(this.root(node, "ctx")!, tail)
     const rule = this.machine.rulesets.find((r) => r.name === node.selector)
     return rule ? selectorResult(rule, this.types) : []
   }
 
-  private subject(pattern: Pattern): ValueType {
+  subject(pattern: Pattern): ValueType {
     const parent = pattern.$container
     if (isRecordPatternField(parent)) return this.recordField(parent)
     if (isPatternArg(parent)) return this.payload(parent)
@@ -365,7 +375,7 @@ export class ValueSymbols {
     return param ? this.types.resolve(param.type) : []
   }
 
-  private captured(binding: Binding, read: CallOrPathValue): ValueType {
+  captured(binding: Binding, read: CallOrPathValue): ValueType {
     let source = isRecordPatternField(binding) ? this.recordField(binding) : this.subject(binding)
     // Only completed conjuncts of this binder's own guard can select an
     // individual ADT variant. Do not leak a proof from another arm or shadow.

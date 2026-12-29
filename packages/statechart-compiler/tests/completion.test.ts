@@ -212,7 +212,7 @@ test("event payloads follow the trigger including internal and multiple events",
   expect(await complete("facts(event: GO) { x = event.^ }")).toEqual(["id", "n", "type"])
   expect(
     await complete("ruleset pick(event: GO | NEXT) -> boolean { event.^ => true _ => false }"),
-  ).toEqual(["id", "n", "ok", "type"])
+  ).toEqual(["id", "type"])
   expect(await complete("facts(event: GO | ^) { x = true }")).toEqual(["NEXT", "STOP"])
   expect(
     await complete("facts(event: GO) { x = true } ruleset pick -> boolean { _ => facts.^ }"),
