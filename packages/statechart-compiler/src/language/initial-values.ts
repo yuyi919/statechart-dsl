@@ -32,7 +32,10 @@ export function createInitialChecks(
   const { checkInit, usesCheckedValues } = policy
   const output = machine.sections.find(isOutputSection)
   if (output && !machine.states.some(isFinalState)) {
-    accept("error", "Machine output requires a top-level final state.", { node: output })
+    accept("error", "Machine output requires a top-level final state.", {
+      node: output,
+      code: "output-without-final",
+    })
   }
   const initialValues = new Map<string, ValueType>()
 
@@ -49,17 +52,20 @@ export function createInitialChecks(
           accept("error", "Only top-level final states can return output.", {
             node,
             property: "output",
+            code: "nested-final-output",
           })
         else if (!output)
           accept("error", "Final output requires a machine output declaration.", {
             node,
             property: "output",
+            code: "undeclared-output",
           })
         else check(node.output, output.type, runtime)
       } else if (output && node.$container === machine) {
         accept("error", `Final state '${node.name}' must provide output.`, {
           node,
           property: "name",
+          code: "missing-final-output",
         })
       }
     }
@@ -105,7 +111,11 @@ export function checkInputRead(
     return
   if (AstUtils.hasContainerOfType(node, isFieldDecl)) {
     if (!checkInit)
-      accept("error", "Declare machine input before reading it.", { node, property: "path" })
+      accept("error", "Declare machine input before reading it.", {
+        node,
+        property: "path",
+        code: "undeclared-input",
+      })
     return
   }
   // Assignments, target arguments, initials and final outputs are checked

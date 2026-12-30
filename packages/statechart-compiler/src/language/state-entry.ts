@@ -55,6 +55,7 @@ export function checkHistory(node: HistoryState, accept: ValidationAcceptor) {
     accept("error", "History default must be a direct sibling other than a history state.", {
       node,
       property: "target",
+      code: "invalid-history-default",
     })
 
   // beta.14 records active nodes but drops exited inputs. A shallow restore
@@ -68,6 +69,7 @@ export function checkHistory(node: HistoryState, accept: ValidationAcceptor) {
       accept("error", `History '${node.name}' cannot restore required input for '${state.name}'.`, {
         node,
         property: "name",
+        code: "history-required-input",
       })
 }
 
@@ -115,7 +117,14 @@ export class StateEntry {
       const seen = new Set<string>()
       for (const node of fields) {
         if (seen.has(node.name))
-          this.accept("error", `Duplicate ${kind} '${node.name}'.`, { node, property: "name" })
+          this.accept("error", `Duplicate ${kind} '${node.name}'.`, {
+            node,
+            property: "name",
+            code:
+              kind === "state parameter"
+                ? "duplicate-state-parameter"
+                : "duplicate-refinement-field",
+          })
         seen.add(node.name)
       }
     }
@@ -127,6 +136,7 @@ export class StateEntry {
         this.accept("error", `Unknown context field '${node.name}' in where.`, {
           node,
           property: "name",
+          code: "unknown-context-field",
         })
       else {
         const narrowed = this.types.resolve(node.type)
@@ -137,7 +147,7 @@ export class StateEntry {
           this.accept(
             "error",
             `The where field '${node.name}' must narrow '${parent.type.$cstNode?.text}'.`,
-            { node, property: "type" },
+            { node, property: "type", code: "invalid-state-refinement" },
           )
       }
     }
@@ -150,15 +160,17 @@ export class StateEntry {
       this.accept(
         "error",
         `Cannot pass arguments to already active state '${target.name}'. Its input is retained.`,
-        { node: args[0]! },
+        { node: args[0]!, code: "retained-state-input" },
       )
       return
     }
     if (args.length !== (active ? 0 : params.length)) {
       const message = `State '${target.name}' expects ${params.length} argument(s), got ${args.length}.`
-      if ("targetArgs" in node) this.accept("error", message, { node, property: "target" })
-      else if (node.initial) this.accept("error", message, { node, property: "initial" })
-      else this.accept("error", message, { node: target, property: "name" })
+      if ("targetArgs" in node)
+        this.accept("error", message, { node, property: "target", code: "state-arity" })
+      else if (node.initial)
+        this.accept("error", message, { node, property: "initial", code: "state-arity" })
+      else this.accept("error", message, { node: target, property: "name", code: "state-arity" })
     }
     args.forEach((arg, i) => check(arg, params[i]?.type))
   }
@@ -178,11 +190,22 @@ export class StateEntry {
       if (!actual.includes("any") && this.types.accepts(this.types.resolve(field.type), actual))
         continue
       const message = `State '${state.name}' requires where { ${field.name}: ${field.type.$cstNode?.text} }. Provide a compatible context value before entry.`
-      if (isMachine(node)) this.accept("error", message, { node, property: "initial" })
+      if (isMachine(node))
+        this.accept("error", message, {
+          node,
+          property: "initial",
+          code: "unsatisfied-state-refinement",
+        })
       else {
         const write = node.assignments.find((a) => a.name === field.name)
-        if (write) this.accept("error", message, { node: write.value })
-        else this.accept("error", message, { node, property: "target" })
+        if (write)
+          this.accept("error", message, { node: write.value, code: "unsatisfied-state-refinement" })
+        else
+          this.accept("error", message, {
+            node,
+            property: "target",
+            code: "unsatisfied-state-refinement",
+          })
       }
     }
   }
@@ -199,7 +222,7 @@ export class StateEntry {
       this.accept(
         "error",
         `Cannot reenter a ${isHistoryState(target) ? "history" : "choice"} state.`,
-        { node, property: "target" },
+        { node, property: "target", code: "invalid-reentry" },
       )
     const active = lineage(source)
     const retained =
@@ -231,7 +254,7 @@ export class StateEntry {
           this.accept(
             "error",
             `Cannot skip required input for ancestor '${current.name}'. Target that state with arguments.`,
-            { node, property: "target" },
+            { node, property: "target", code: "missing-ancestor-input" },
           )
         this.requires(current, values, node)
       } else if (isRegion(current)) {

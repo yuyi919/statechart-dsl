@@ -64,7 +64,11 @@ export function bind(
 ) {
   const bindings = new Set<string>()
   function add(name: string, value: ValueType, node: Pattern | RecordPatternField) {
-    if (bindings.has(name)) accept("error", `Duplicate pattern binding '${name}'.`, { node })
+    if (bindings.has(name))
+      accept("error", `Duplicate pattern binding '${name}'.`, {
+        node,
+        code: "duplicate-pattern-binding",
+      })
     bindings.add(name)
     scope.set(name, value)
   }
@@ -83,7 +87,10 @@ export function bind(
       differentVariant ||
       (!types.accepts(subject, [key]) && !subject.some((atom) => types.accepts([key], [atom])))
     )
-      accept("error", `Pattern '${node.$cstNode?.text}' cannot match the selected type.`, { node })
+      accept("error", `Pattern '${node.$cstNode?.text}' cannot match the selected type.`, {
+        node,
+        code: "pattern-type-mismatch",
+      })
   }
   function visit(pattern: Pattern, subject: ValueType) {
     if (isLiteralPattern(pattern))
@@ -97,13 +104,17 @@ export function bind(
             openType(atom) || pattern.fields.every((field) => types.project([atom], [field.name])),
         )
       )
-        accept("error", "Record pattern cannot match the selected type.", { node: pattern })
+        accept("error", "Record pattern cannot match the selected type.", {
+          node: pattern,
+          code: "pattern-type-mismatch",
+        })
       const seen = new Set<string>()
       for (const field of pattern.fields) {
         if (seen.has(field.name))
           accept("error", `Duplicate pattern field '${field.name}'.`, {
             node: field,
             property: "name",
+            code: "duplicate-pattern-field",
           })
         seen.add(field.name)
         const value = types.project(records, [field.name]) ?? ["unknown"]
@@ -123,6 +134,7 @@ export function bind(
           accept("error", `Unknown constructor pattern '${pattern.name}'.`, {
             node: pattern,
             property: "name",
+            code: "unknown-constructor-pattern",
           })
         return
       }
@@ -136,6 +148,7 @@ export function bind(
         )
           accept("error", `Pattern '${pattern.name}' cannot match the selected type.`, {
             node: pattern,
+            code: "pattern-type-mismatch",
           })
         const type = types.payload(subject, variant)
         if (variant.payload)
@@ -143,13 +156,14 @@ export function bind(
         if (!!pattern.called !== !!params.length)
           accept("error", `Pattern '${pattern.name}' expects ${params.length} argument(s).`, {
             node: pattern,
+            code: "pattern-arity",
           })
       } else checkPattern(pattern, subject, ctor?.owner ?? pattern.name)
       if (ctor?.error && !pattern.called)
         accept(
           "error",
           `Pattern '${pattern.name}' requires parentheses. Use ${pattern.name}(${params.map(() => "_").join(", ")}).`,
-          { node: pattern },
+          { node: pattern, code: "pattern-parentheses" },
         )
       const seen = new Set<string>()
       if (
@@ -159,6 +173,7 @@ export function bind(
       )
         accept("error", `Pattern '${pattern.name}' expects ${params.length} argument(s).`, {
           node: pattern,
+          code: "pattern-arity",
         })
       // Only nominal errors validate the full payload of an unknown input.
       // A tag and an own key alone do not establish the parameter's type.
@@ -172,10 +187,18 @@ export function bind(
             accept("error", `Unknown pattern field '${arg.fieldName}'.`, {
               node: arg,
               property: "fieldName",
+              code: "unknown-pattern-field",
             })
-          else accept("error", `Unexpected argument in pattern '${pattern.name}'.`, { node: arg })
+          else
+            accept("error", `Unexpected argument in pattern '${pattern.name}'.`, {
+              node: arg,
+              code: "pattern-arity",
+            })
         } else if (seen.has(param.name))
-          accept("error", `Duplicate pattern field '${param.name}'.`, { node: arg })
+          accept("error", `Duplicate pattern field '${param.name}'.`, {
+            node: arg,
+            code: "duplicate-pattern-field",
+          })
         if (param) seen.add(param.name)
         visit(arg.pattern, typedPayload && param ? types.resolve(param.type) : ["unknown"])
       })

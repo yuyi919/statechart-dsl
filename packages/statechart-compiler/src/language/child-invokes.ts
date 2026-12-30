@@ -60,19 +60,20 @@ export function resolveChildren(
           accept(
             "error",
             `Child alias '${node.alias}' already invokes '${previous.child}' at ${source(previous)} and cannot invoke '${node.child}'.`,
-            { node, property: "alias" },
+            { node, property: "alias", code: "duplicate-child-alias" },
           )
         else aliases.set(node.alias, node)
         if (entries.length > 1)
           accept(
             "error",
             `Ambiguous child machine '${node.child}' declared at ${entries.map(source).join(", ")}.`,
-            { node, property: "child" },
+            { node, property: "child", code: "ambiguous-child-machine" },
           )
         else if (!isMachine(child))
           accept("error", `Unknown child machine '${node.child}' in this module.`, {
             node,
             property: "child",
+            code: "unknown-child-machine",
           })
       }
       if (entries.length === 1 && isMachine(child)) yield [node, child] as const
@@ -109,7 +110,7 @@ export function resolveChildren(
       accept(
         "error",
         `Child invocation cycle: ${path.map((m) => m.name).join(" -> ")} (${path.map(source).join(" -> ")}).`,
-        { node, property: "child" },
+        { node, property: "child", code: "child-invocation-cycle" },
       )
       continue
     }
@@ -130,12 +131,25 @@ export function checkChildInputs(
   for (const node of call.inputs) {
     const field = fields.find((f) => f.name === node.name)
     if (seen.has(node.name))
-      accept("error", `Duplicate child input '${node.name}'.`, { node, property: "name" })
-    if (!field) accept("error", `Unknown child input '${node.name}'.`, { node, property: "name" })
+      accept("error", `Duplicate child input '${node.name}'.`, {
+        node,
+        property: "name",
+        code: "duplicate-child-input",
+      })
+    if (!field)
+      accept("error", `Unknown child input '${node.name}'.`, {
+        node,
+        property: "name",
+        code: "unknown-child-input",
+      })
     seen.add(node.name)
     check(node.value, field?.type)
   }
   for (const field of fields)
     if (!seen.has(field.name))
-      accept("error", `Missing child input '${field.name}'.`, { node: call, property: "child" })
+      accept("error", `Missing child input '${field.name}'.`, {
+        node: call,
+        property: "child",
+        code: "missing-child-input",
+      })
 }

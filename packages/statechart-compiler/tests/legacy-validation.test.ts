@@ -9,7 +9,7 @@ import { createStatechartServices, type Model, StatechartValidator } from "../sr
 import { isCallOrPathValue } from "../src/language/generated/ast.js"
 import { normalizeDiagnostics } from "../src/runtime/diagnostics.js"
 
-// Characterize the legacy boundary in DRAFT-12, including diagnostics with no code.
+// Characterize the legacy boundary in DRAFT-12, including separate validators at the same span.
 type Issue = [span: string, message: unknown, details?: { code?: string; severity?: "warning" }]
 function expected(source: string, issues: Issue[]) {
   return issues.map(([span, message, details]) => {
@@ -49,22 +49,28 @@ const legacy = `machine M {
   final Done
 }`
 
-const mismatch = (value: string): Issue => [
+const mismatch = (value: string, code = "action-argument-type"): Issue => [
   value,
   `Value '${value}' is not assignable to type 'string'.`,
+  { code },
 ]
+const initializer = mismatch("1", "value-type-mismatch")
 
 test("guard grouping, declarations and inputs enable distinct sets of checks", async () => {
   await check(legacy)
   await check(legacy.replace("[guard ok]", "[(guard ok)]"), mismatch("event.n"), mismatch("3"))
-  const all = ["1", "2", "event.n", "3"].map(mismatch)
+  const all = [initializer, mismatch("2"), mismatch("event.n"), mismatch("3")]
   await check("error Timeout\n" + legacy, ...all)
   await check("type Unused = Option<string>\n" + legacy, ...all)
-  await check(legacy.replace("initial", "input { n: number } initial"), mismatch("1"))
+  await check(legacy.replace("initial", "input { n: number } initial"), initializer)
   await check(
     legacy.replace("Done / show(3)", "Done assign { label = event.extra } / show(ctx.label)"),
-    mismatch("1"),
-    ["ctx.label", expect.stringContaining("reads the old value"), { severity: "warning" }],
+    initializer,
+    [
+      "ctx.label",
+      expect.stringContaining("reads the old value"),
+      { severity: "warning", code: "action-reads-old-value" },
+    ],
   )
 })
 
@@ -95,15 +101,24 @@ test("a missing field can belong to the event pass, the value pass, or both", as
   await check(extra.replace("[guard ok]", "[(guard ok)]"), [
     "event.extra",
     "Unknown field 'event.extra'.",
+    { code: "unknown-field" },
   ])
   const missing = clean.replace("event.n", "event.bad")
-  const global: Issue = ["event.bad", "Unknown event field 'event.bad' in machine 'M'."]
-  const local: Issue = ["event.bad", "Unknown field 'event.bad'."]
+  const global: Issue = [
+    "event.bad",
+    "Unknown event field 'event.bad' in machine 'M'.",
+    { code: "unknown-event-field" },
+  ]
+  const local: Issue = ["event.bad", "Unknown field 'event.bad'.", { code: "unknown-field" }]
   await check(missing, global)
   await check(missing.replace("[guard ok]", "[(guard ok)]"), local)
   await check("error Timeout\n" + missing, local, global)
   const init = clean.replace('= ""', "= event.bad").replace("event.n", "event.text")
-  const unavailable: Issue = ["event.bad", "Unknown or unavailable value 'event.bad'."]
+  const unavailable: Issue = [
+    "event.bad",
+    "Unknown or unavailable value 'event.bad'.",
+    { code: "unavailable-value" },
+  ]
   await check(init, global)
   await check(init.replace("initial", "input { n: number } initial"), unavailable)
   await check("error Timeout\n" + init, unavailable, global)
@@ -148,10 +163,11 @@ test("editing a child output alias and recovering a parent rechecks the same wor
   )
   writeFileSync(types.fsPath, "type Kind = string")
   await DocumentBuilder.update([main, worker, types], [])
-  const init = mismatch("1")
+  const init = initializer
   const child: Issue = [
     "event.output",
     expect.stringMatching(/not assignable.*string.*job: Worker.*worker\.sc/),
+    { code: "action-argument-type" },
   ]
   function verify(...issues: Issue[]) {
     const doc = LangiumDocuments.getDocument(main)!
@@ -170,7 +186,11 @@ test("editing a child output alias and recovering a parent rechecks the same wor
   rmSync(types.fsPath)
   await DocumentBuilder.update([], [types])
   verify(
-    [invoke, expect.stringMatching(/Invalid child signature.*worker\.sc.*Unknown type 'Kind'/)],
+    [
+      invoke,
+      expect.stringMatching(/Invalid child signature.*worker\.sc.*Unknown type 'Kind'/),
+      { code: "unknown-type" },
+    ],
     init,
   )
   writeFileSync(types.fsPath, "type Kind = string")

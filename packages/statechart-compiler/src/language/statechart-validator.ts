@@ -237,8 +237,9 @@ export class StatechartValidator {
     const machine = AstUtils.getContainerOfType(node, isMachine)
     if (machine?.typeDecls.some((d) => d.name === name)) return
     const message = `Ambiguous type '${name}'.`
-    if (isCallOrPathValue(node)) accept("error", message, { node, property: "path" })
-    else accept("error", message, { node, property: "name" })
+    if (isCallOrPathValue(node))
+      accept("error", message, { node, property: "path", code: "ambiguous-type" })
+    else accept("error", message, { node, property: "name", code: "ambiguous-type" })
   }
 
   checkImportedTypes = (model: Model, accept: ValidationAcceptor): void => {
@@ -258,6 +259,7 @@ export class StatechartValidator {
         accept("error", `Invalid ${dependency} in ${uri}. ${message}`, {
           node: origin,
           relatedInformation: range ? [{ location: { uri, range }, message }] : [],
+          code: info.code ?? "invalid-imported-type",
         })
       }
       if (isSection(decl)) {
@@ -290,7 +292,11 @@ export class StatechartValidator {
     const shared = sharedTypes(model)
     const privateType = local.some((d) => d.name === name)
     if (!privateType && model && (getModuleSymbols(model).byName.get(name)?.length ?? 0) > 1) {
-      accept("error", `Ambiguous type '${name}'.`, { node, property: "name" })
+      accept("error", `Ambiguous type '${name}'.`, {
+        node,
+        property: "name",
+        code: "ambiguous-type",
+      })
       return
     }
     const declared = privateType || shared.some((d) => d.name === name)
@@ -311,7 +317,7 @@ export class StatechartValidator {
       accept(
         "error",
         `Type '${name}' expects ${expected} type argument${expected === 1 ? "" : "s"}, got ${typeArgs.length}.`,
-        { node, property: "name" },
+        { node, property: "name", code: "type-arity" },
       )
     }
   }
@@ -336,6 +342,7 @@ export class StatechartValidator {
           accept("error", `Duplicate event '${event.name}' in machine '${machine.name}'.`, {
             node: event,
             property: "name",
+            code: "duplicate-event",
           })
         names.add(event.name)
         const params = new Set<string>()
@@ -344,6 +351,7 @@ export class StatechartValidator {
             accept("error", `Duplicate parameter '${param.name}' in event '${event.name}'.`, {
               node: param,
               property: "name",
+              code: "duplicate-event-parameter",
             })
           params.add(param.name)
           if (!isEmittedSection(section)) fields.add(param.name)
@@ -376,6 +384,7 @@ export class StatechartValidator {
       accept("error", `Unknown event field 'event.${field}' in machine '${machine.name}'.`, {
         node,
         property: "path",
+        code: "unknown-event-field",
       })
     }
   }
@@ -387,12 +396,14 @@ export class StatechartValidator {
         accept("error", `Ruleset name '${node.name}' is reserved for exported facts.`, {
           node,
           property: "name",
+          code: "reserved-ruleset-name",
         })
       }
       if (seen.has(node.name)) {
         accept("error", `Duplicate ruleset '${node.name}' in machine '${machine.name}'.`, {
           node,
           property: "name",
+          code: "duplicate-ruleset",
         })
       }
       seen.add(node.name)
@@ -406,12 +417,13 @@ export class StatechartValidator {
         accept(
           "error",
           `Reserved nominal discriminator field '${node.name}' in error '${decl.name}'.`,
-          { node, property: "name" },
+          { node, property: "name", code: "reserved-discriminator-field" },
         )
       if (seen.has(node.name))
         accept("error", `Duplicate payload field '${node.name}' in error '${decl.name}'.`, {
           node,
           property: "name",
+          code: "duplicate-error-field",
         })
       seen.add(node.name)
     }
@@ -424,6 +436,7 @@ export class StatechartValidator {
         accept("error", `Duplicate variant '${variant.name}' in data type '${dataDecl.name}'.`, {
           node: variant,
           property: "name",
+          code: "duplicate-variant",
         })
       }
       seen.add(variant.name)
@@ -436,7 +449,7 @@ export class StatechartValidator {
         accept(
           "error",
           `Reserved nominal discriminator field '${field.name}' cannot be declared in a structural record type.`,
-          { node: field, property: "name" },
+          { node: field, property: "name", code: "reserved-discriminator-field" },
         )
       }
     }
@@ -451,6 +464,7 @@ export class StatechartValidator {
         accept("error", `Duplicate fact '${fact.name}' in machine '${machine.name}'.`, {
           node: fact,
           property: "name",
+          code: "duplicate-fact",
         })
       } else {
         declared.set(fact.name, fact)
@@ -466,6 +480,7 @@ export class StatechartValidator {
           accept("error", `Unknown fact 'facts.${refName}' referenced in fact '${fact.name}'.`, {
             node: fact,
             property: "expr",
+            code: "unknown-fact",
           })
         }
       }
@@ -485,7 +500,7 @@ export class StatechartValidator {
             accept(
               "error",
               `Unknown fact 'facts.${refName}' referenced in ruleset '${ruleset.name}'.`,
-              { node: arm },
+              { node: arm, code: "unknown-fact" },
             )
           }
         }
@@ -503,6 +518,7 @@ export class StatechartValidator {
           {
             node: firstFact ?? machine,
             property: "name",
+            code: "fact-cycle",
           },
         )
       }
@@ -539,7 +555,7 @@ export class StatechartValidator {
         accept(
           "error",
           `Ruleset '${ruleset.name}' with strategy '${strategy}' must declare return type 'number'.`,
-          { node: ruleset.returnType },
+          { node: ruleset.returnType, code: "ruleset-result-type" },
         )
       }
     }
@@ -559,13 +575,13 @@ export class StatechartValidator {
           accept(
             "warning",
             `Duplicate fallback wildcard '_' in ruleset '${ruleset.name}' (strategy '${strategy}').`,
-            { node: arm },
+            { node: arm, code: "duplicate-rule-fallback" },
           )
         } else {
           accept(
             "warning",
             `Fallback wildcard '_' should be the last arm in ruleset '${ruleset.name}' (strategy '${strategy}').`,
-            { node: arm },
+            { node: arm, code: "misplaced-rule-fallback" },
           )
         }
       }
@@ -658,10 +674,14 @@ export class StatechartValidator {
     let fallback = false
     for (const node of state.completions) {
       if (isCompoundState(state) && !state.children.length)
-        accept("error", `onDone is invalid on atomic state '${state.name}'.`, { node })
+        accept("error", `onDone is invalid on atomic state '${state.name}'.`, {
+          node,
+          code: "invalid-completion",
+        })
       else if (fallback)
         accept("error", `Unreachable onDone after an unguarded completion in '${state.name}'.`, {
           node,
+          code: "unreachable-completion",
         })
       if (!node.guard) fallback = true
     }
@@ -716,7 +736,7 @@ export class StatechartValidator {
             accept(
               "error",
               `Duplicate unguarded transition for event '${eventName}' in state '${state.name}'. Earlier transition shadows this one.`,
-              site,
+              { ...site, code: "duplicate-unguarded-transition" },
             )
           }
           unguardedEvents.add(eventName)
@@ -726,7 +746,7 @@ export class StatechartValidator {
           accept(
             "error",
             `Duplicate timeout in state '${state.name}'. Only one timeout is allowed.`,
-            { node: transition, property: "timeout" },
+            { node: transition, property: "timeout", code: "duplicate-timeout" },
           )
         timeout = true
       }
@@ -815,7 +835,7 @@ function checkArgCount(
     accept(
       "error",
       `${kind} '${decl.name}' expects ${decl.params.length} argument(s), but got ${args.length}.`,
-      { node },
+      { node, code: `${kind.toLowerCase()}-arity` },
     )
   }
 }

@@ -49,6 +49,26 @@ import { literalType, type ValueTypes, type ValueType } from "./value-types.js"
 
 export type Scope = Map<string, ValueType>
 
+// Observe the immediate argument only. In log(Box(x)) a bad x belongs to
+// Box, even when the outer action is checked via a shared transition.
+function mismatchCode(node: ValueExpr) {
+  const owner = node.$container
+  switch (owner.$type) {
+    case "ActionCall":
+      return owner.kind ? "event-argument-type" : "action-argument-type"
+    case "GuardCall":
+      return "guard-argument-type"
+    case "Invoke":
+      return "actor-argument-type"
+    case "ChildInput":
+      return "child-input-type"
+    case "CallOrPathValue":
+      return "constructor-argument-type"
+    default:
+      return "value-type-mismatch"
+  }
+}
+
 // Only inspect rejected reads. Valid outer bindings may share a name with a
 // pattern inside a boolean expression, and remain visible outside that pattern.
 function crossesBooleanBinding(node: CallOrPathValue, name: string): boolean {
@@ -189,7 +209,7 @@ export function createValueChecks(
         accept(
           "error",
           "Cyclic dependency on the complete facts record. Read an individual fact instead.",
-          { node, property: "path" },
+          { node, property: "path", code: "fact-cycle" },
         )
         return
       }
@@ -285,7 +305,9 @@ export function createValueChecks(
         accept("error", `Unknown field '${node.path}'.`, {
           node,
           property: "path",
-          ...(AstUtils.hasContainerOfType(node, isGuardDecl) && { code: "unknown-guard-field" }),
+          code: AstUtils.hasContainerOfType(node, isGuardDecl)
+            ? "unknown-guard-field"
+            : "unknown-field",
         })
       return result
     }
@@ -321,7 +343,10 @@ export function createValueChecks(
     if (variant) {
       const count = variant.payload ? 1 : 0
       if (node.args.length !== count || !!node.isCall !== !!count)
-        accept("error", `Constructor '${node.path}' expects ${count} argument(s).`, { node })
+        accept("error", `Constructor '${node.path}' expects ${count} argument(s).`, {
+          node,
+          code: "constructor-arity",
+        })
       // Keep the inferred payload itself, including open projections.
       const args = node.args.map((arg) => check(arg, undefined, scope) ?? ["never"])
       const payload = args.length === 1 ? args[0]! : args.flat()
@@ -338,26 +363,33 @@ export function createValueChecks(
       return
     }
     if (!params) {
-      const message =
+      const [code, message] =
         scope === staticScope
-          ? "Initial state arguments must be static values."
+          ? ["non-static-initial", "Initial state arguments must be static values."]
           : root === "input"
             ? scope === init && !input
-              ? "Declare machine input before reading it."
-              : "Machine input is only available in context initializers. Declare parameters on this state to read local input."
-            : `Unknown or unavailable value '${node.path}'.`
-      accept("error", message, { node, property: "path" })
+              ? ["undeclared-input", "Declare machine input before reading it."]
+              : [
+                  "unavailable-input",
+                  "Machine input is only available in context initializers. Declare parameters on this state to read local input.",
+                ]
+            : ["unavailable-value", `Unknown or unavailable value '${node.path}'.`]
+      accept("error", message, { node, property: "path", code })
       return
     }
     if (ctor.error && !node.isCall && !params.length)
       accept("error", `Constructor '${node.path}' requires parentheses. Use ${node.path}().`, {
         node,
+        code: "constructor-parentheses",
       })
     else if (
       node.args.length !== params.length ||
       !!node.isCall !== (!!params.length || !!ctor.error)
     ) {
-      accept("error", `Constructor '${node.path}' expects ${params.length} argument(s).`, { node })
+      accept("error", `Constructor '${node.path}' expects ${params.length} argument(s).`, {
+        node,
+        code: "constructor-arity",
+      })
     }
     node.args.forEach((arg, i) => check(arg, params[i]?.type, scope))
     return [ctor.owner]
@@ -392,7 +424,7 @@ export function createValueChecks(
         "error",
         `Value '${node.$cstNode?.text}' is not assignable to type '${expected.$cstNode?.text}'.` +
           (missing ? " It may be undefined. Check the value first or accept undefined here." : ""),
-        { node, ...(missing ? { code: "possibly-undefined" } : code ? { code } : {}) },
+        { node, code: missing ? "possibly-undefined" : (code ?? mismatchCode(node)) },
       )
     }
   }

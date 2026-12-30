@@ -168,12 +168,23 @@ export function checkCoverage(
   let fallback = false
   for (const arm of node.arms) {
     const pattern = arm.pattern
-    if (fallback) accept("error", `Unreachable ${kind} arm after wildcard '_'.`, { node: arm })
+    if (fallback)
+      accept("error", `Unreachable ${kind} arm after wildcard '_'.`, {
+        node: arm,
+        code: `unreachable-${kind}-arm`,
+      })
     else if (isWildcardPattern(pattern) && !arm.whereClause) fallback = true
     else if (covered(rows, [pattern], [subject], types)) {
       if (isWildcardPattern(pattern))
-        accept("error", `Unreachable ${kind} arm after exhaustive patterns.`, { node: arm })
-      else accept("error", `Duplicate ${kind} arm for '${key(pattern)}'.`, { node: pattern })
+        accept("error", `Unreachable ${kind} arm after exhaustive patterns.`, {
+          node: arm,
+          code: `unreachable-${kind}-arm`,
+        })
+      else
+        accept("error", `Duplicate ${kind} arm for '${key(pattern)}'.`, {
+          node: pattern,
+          code: `duplicate-${kind}-arm`,
+        })
     }
     // A condition may fail even when the pattern matches every remaining value.
     if (!arm.whereClause) rows.push([pattern])
@@ -188,6 +199,6 @@ export function checkCoverage(
       : `match on ruleset '${node.ruleset.ref?.name}'`
   const message = `Non-exhaustive ${label}: missing branch(es) ${missing.map((v) => v.name).join(", ")}.`
   if (isChoiceState(node) || isInvokeBranch(node))
-    accept("error", message, { node, property: "selector" })
-  else accept("error", message, { node, property: "ruleset" })
+    accept("error", message, { node, property: "selector", code: `non-exhaustive-${kind}` })
+  else accept("error", message, { node, property: "ruleset", code: `non-exhaustive-${kind}` })
 }

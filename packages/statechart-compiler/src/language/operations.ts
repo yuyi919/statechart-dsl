@@ -42,11 +42,21 @@ export function checkOperations(machine: Machine, accept: ValidationAcceptor) {
     node.requirements.forEach((name, index) => {
       const info = { node, property: "requirements", index } as const
       const entries = byName.get(name)
-      if (seen.has(name)) accept("error", `Duplicate service requirement '${name}'.`, info)
+      if (seen.has(name))
+        accept("error", `Duplicate service requirement '${name}'.`, {
+          ...info,
+          code: "duplicate-service-requirement",
+        })
       else if (entries && entries.length > 1)
-        accept("error", `Ambiguous service '${name}' in this module.`, info)
+        accept("error", `Ambiguous service '${name}' in this module.`, {
+          ...info,
+          code: "ambiguous-service",
+        })
       else if (!isServiceDecl(entries?.[0]))
-        accept("error", `Unknown service '${name}' in this module.`, info)
+        accept("error", `Unknown service '${name}' in this module.`, {
+          ...info,
+          code: "unknown-service",
+        })
       seen.add(name)
     })
   }
@@ -54,7 +64,11 @@ export function checkOperations(machine: Machine, accept: ValidationAcceptor) {
   function checkSlots(kind: keyof typeof names, slots: Slot[]) {
     for (const [i, node] of slots.entries()) {
       const info = { node, property: "name" } as const
-      if (names[kind].has(node.name)) accept("error", `Duplicate ${kind} '${node.name}'.`, info)
+      if (names[kind].has(node.name))
+        accept("error", `Duplicate ${kind} '${node.name}'.`, {
+          ...info,
+          code: "duplicate-operation",
+        })
       names[kind].add(node.name)
       if (isActorDecl(node) || isActionDecl(node)) checkRequirements(node)
       // Slot declarations have no separators. Without this check a misplaced
@@ -72,7 +86,7 @@ export function checkOperations(machine: Machine, accept: ValidationAcceptor) {
         accept(
           "error",
           `${node.$type.replace("Decl", "")} declarations cannot specify '${node.name}'.`,
-          info,
+          { ...info, code: "invalid-operation-clause" },
         )
     }
   }
@@ -97,5 +111,6 @@ export function checkOperations(machine: Machine, accept: ValidationAcceptor) {
       accept("error", `Unknown delay '${node.delay}' in machine '${machine.name}'.`, {
         node,
         property: "delay",
+        code: "unknown-delay",
       })
 }

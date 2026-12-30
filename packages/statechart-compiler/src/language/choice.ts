@@ -35,16 +35,26 @@ function selectorType(
   const info = { node, property: "selector" } as const
   if (path.length) {
     if (name !== "ctx") {
-      accept("error", "Choice selector must be a ruleset name or a ctx field path.", info)
+      accept("error", "Choice selector must be a ruleset name or a ctx field path.", {
+        ...info,
+        code: "invalid-choice-selector",
+      })
       return
     }
     const type = types.project(context, path)
-    if (!type) accept("error", `Unknown context path '${node.selector}'.`, info)
+    if (!type)
+      accept("error", `Unknown context path '${node.selector}'.`, {
+        ...info,
+        code: "unknown-field",
+      })
     return type
   }
   const rule = machine.rulesets.find((r) => r.name === name)
   if (!rule) {
-    accept("error", `Unknown ruleset '${name}' in choice '${node.name}'.`, info)
+    accept("error", `Unknown ruleset '${name}' in choice '${node.name}'.`, {
+      ...info,
+      code: "unknown-choice-ruleset",
+    })
     return
   }
   if ((!rule.strategy || rule.strategy === "first") && !hasRuleFallback(rule))
@@ -70,6 +80,7 @@ export function checkChoice(
     if (arm.actions.length)
       accept("error", "Choice branches cannot run actions. Use assign to update context.", {
         node: arm.actions[0]!,
+        code: "choice-action",
       })
   }
   if (subject) checkCoverage(node, subject, types, accept)
@@ -232,6 +243,7 @@ export function checkChoiceCycles(choices: ChoiceState[], accept: ValidationAcce
           {
             node: arm,
             property: "target",
+            code: "choice-ancestor-target",
           },
         )
         continue
@@ -251,5 +263,6 @@ export function checkChoiceCycles(choices: ChoiceState[], accept: ValidationAcce
       accept("error", `Choice '${node.name}' leads to a cycle without an exit.`, {
         node,
         property: "name",
+        code: "choice-cycle",
       })
 }

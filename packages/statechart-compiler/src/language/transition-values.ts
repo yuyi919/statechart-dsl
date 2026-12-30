@@ -153,11 +153,20 @@ export function createTransitionChecks(
     if (isInvokeBranch(edge) && edge.selector) {
       const info = { node: edge, property: "selector" } as const
       if (edge.kind !== "onDone")
-        accept("error", "Cannot match onError. Only onDone can match event.output.", info)
+        accept("error", "Cannot match onError. Only onDone can match event.output.", {
+          ...info,
+          code: "invalid-invoke-match",
+        })
       else if (edge.selector !== "event.output")
-        accept("error", "Invoke match selector must be event.output.", info)
+        accept("error", "Invoke match selector must be event.output.", {
+          ...info,
+          code: "invalid-invoke-selector",
+        })
       else if (!output)
-        accept("error", "Cannot match event.output on a child without an output declaration.", info)
+        accept("error", "Cannot match event.output on a child without an output declaration.", {
+          ...info,
+          code: "missing-child-output",
+        })
       else {
         checkCoverage(edge, output, types, accept)
         checkArms(edge.arms, output)
@@ -177,9 +186,17 @@ export function createTransitionChecks(
     for (const node of edge.assignments) {
       const field = context.find((f) => f.name === node.name)
       if (!field)
-        accept("error", `Unknown context field '${node.name}'.`, { node, property: "name" })
+        accept("error", `Unknown context field '${node.name}'.`, {
+          node,
+          property: "name",
+          code: "unknown-context-field",
+        })
       if (written.has(node.name))
-        accept("error", `Duplicate assignment to '${node.name}'.`, { node, property: "name" })
+        accept("error", `Duplicate assignment to '${node.name}'.`, {
+          node,
+          property: "name",
+          code: "duplicate-assignment",
+        })
       written.set(node.name, check(node.value, field?.type, scope) ?? ["never"])
     }
     entry.edge(edge, owner, written, (arg, type) => check(arg, type, scope))
@@ -195,7 +212,7 @@ export function createTransitionChecks(
         accept(
           "warning",
           `'${node.path}' reads the old value before assign. ${hint} the action to the target state's entry to read the new value.`,
-          { node, property: "path" },
+          { node, property: "path", code: "action-reads-old-value" },
         )
       }
     }

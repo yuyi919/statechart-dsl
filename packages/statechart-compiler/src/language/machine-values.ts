@@ -66,16 +66,20 @@ export function checkSignatureSection(section: Section, accept: ValidationAccept
     checkPublicTypes(section, section.$container, accept)
   const sections = section.$container.sections
   if (isOutputSection(section) && sections.find(isOutputSection) !== section)
-    accept("error", "Duplicate output declaration.", { node: section })
+    accept("error", "Duplicate output declaration.", { node: section, code: "duplicate-output" })
   if (!isInputSection(section)) return
   if (sections.find(isInputSection) !== section) {
-    accept("error", "Duplicate input section.", { node: section })
+    accept("error", "Duplicate input section.", { node: section, code: "duplicate-input" })
     return
   }
   const keys = new Set<string>()
   for (const node of section.fields) {
     if (keys.has(node.name))
-      accept("error", `Duplicate input field '${node.name}'.`, { node, property: "name" })
+      accept("error", `Duplicate input field '${node.name}'.`, {
+        node,
+        property: "name",
+        code: "duplicate-input-field",
+      })
     keys.add(node.name)
   }
 }
