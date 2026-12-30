@@ -106,7 +106,8 @@ pnpm run build
 
 | 命令                                                             | 用途                                                                    |
 | ---------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| `pnpm run build`                                                 | 构建四个库、结账、巡检、狼人杀示例及三个应用，生成七个单机示例。        |
+| `pnpm run build`                                                 | 构建四个库、三个应用及示例，刷新 Web 的七个单机模型。                   |
+| `pnpm run example:gate`                                          | 回放 [Agent 工具门控](examples/README.md#回放-agent-工具门控)。         |
 | `pnpm run example:patrol`                                        | 回放 [PatrolBot](examples/README.md#回放-patrolbot-双点巡检) 巡检轨迹。 |
 | `pnpm run example:werewolf-configurable`                         | 回放[配置版狼人杀](examples/packages/werewolf-configurable)。           |
 | `pnpm run example:werewolf`                                      | 回放[七人狼人杀](examples/packages/werewolf)的两天对局。                |

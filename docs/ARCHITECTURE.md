@@ -34,6 +34,7 @@ StateClause 采用路线 B（DRAFT-22）。`.sc` 编排阶段、权限、超时�
 - [`emit-pkg --effect`](EMIT-PKG.md#effect-与服务绑定) 增加 `./rules` 和 `./effect`。两个目标从同一 IR 生成具体配置，复用内部模块中的规则函数与构造器。根入口和 `./rules` 的 JavaScript 与声明文件均不依赖 Effect、适配器或宿主服务，`./rules` 也不依赖 XState。只有 Effect 绑定通过模块目录中的 `stateclause.module.json` 查找服务值，保留每个槽位和子机别名实际使用的依赖。
 - Web 从 [基础示例](../examples/models/basics)、[调查游戏](../examples/models/fog-harbor)和[支付查询](../examples/models/features/payment-check.sc)生成单机代码与图示。[雾港回声](../examples/models/fog-harbor/fog-harbor.sc)在机器中保存证据并判定结局。调查和查询都运行预编译的 Actor，只有打开动态调规、主备支付或 Effect 支付时才需要加载浏览器编译器。[查询宿主](../apps/web/src/payment-check.ts)实现模拟 I/O 和计时参数，重试与取消由机器控制。
 - [Effect 消费者](../examples/packages/effect-consumer)构建共享的主备支付绑定。Node 和 [Playground](../apps/web/src/effect-checkout.ts) 分别为同一份服务标识提供模拟响应。切换演示会关闭 Effect 作用域。
+- [Agent Action Gate](../examples/README.md#回放-agent-工具门控) 从单文件模型生成 Actor。Node 入口通过编译器的公开 `./mcp` 入口回放同一组输入，逐步核对审批与熔断轨迹。
 - [PatrolBot](../examples/packages/patrol-bot) 是独立的私有示例包。回放模块用生成的 Pure / Effect Actor 执行巡检，用 `@stateclause/compiler/browser` 对照规则轨迹。读取模型与打印日志由 Node 入口负责。Web 不依赖该包。
 - [七人狼人杀](../examples/packages/werewolf)用五台机器处理命令。主机通过 `emitted` 发布事实，Node 宿主追加私有事件流，公屏、单席和法官投影只读事件前缀。该示例独立于 Web。
 - [结账示例包](EMIT-PKG.md#工作区结账示例)由 pnpm 的 `examples/packages/*` 匹配。Web 通过 `workspace:*` 消费根入口的 `dist` 制品。[Web 入口](../apps/web/src/main.ts)用 `?raw` 导入两份 DSL 供页面展示。[Web 宿主](../apps/web/src/checkout.ts)负责模拟扣款和响应取消信号。

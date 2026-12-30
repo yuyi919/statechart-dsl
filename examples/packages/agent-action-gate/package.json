@@ -1,0 +1,13 @@
+{
+  "name": "@stateclause/agent-action-gate",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@stateclause/compiler": "workspace:*",
+    "xstate": "catalog:"
+  },
+  "devDependencies": {
+    "typescript": "catalog:",
+    "vite-plus": "catalog:"
+  }
+}

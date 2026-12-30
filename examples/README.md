@@ -26,6 +26,20 @@ node packages/statechart-compiler/dist/cli/main.mjs check examples/models/checko
 - **异步订单**。选「首次断网，重试成功」并提交 500，观察 `retryCount` 从 0 变为 1，第二次调用进入 `paid`。换成「持续断网」后重新提交，第三次调用失败即进入 `failed`。只模拟扣款请求发出前的故障。业务拒绝的处理见[支付查询](models/features/payment-check.sc)。
 - **订单风控**。提交默认订单，直接用 `PAID` 确认收款。切到 `RiskLevel.Medium` 后提交，先用 `APPROVE` 通过复核，再用 `PAID`。切到 `RiskLevel.High(92)` 后提交会直接拒绝。等候复核或收款时可用 `CANCEL` 取消。
 
+## 回放 Agent 工具门控
+
+安装工作区依赖后，在根目录运行 `pnpm run example:gate`。命令从 [Agent Action Gate 模型](models/agent-action-gate/agent-action-gate.sc) 生成 XState Actor，执行严格类型检查，再用同一组[输入与预期](packages/agent-action-gate/src/replay.ts)对照 Actor、`simulate_sc` 和 `test_sc`。动作只记名和请求 ID，全程离线、无真实工具调用。构建后用 `node examples/packages/agent-action-gate/run.mjs --json` 导出审计记录和反例。
+
+`route(event: REQUEST)` 只放行 `preview`，`apply` 必须等到同一 ID 的审批，其他工具或空 ID 一律拦截。试读三段轨迹。
+
+| 步骤  | 应当观察到的结果                                                                                                                                   |
+| ----- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1–5   | `apply` 进入 Pending。错 ID 和插入的请求都被拦截，正确审批只执行一次 `applyChange`。把第 2 步写成已放行，`test_sc` 在该步报告 `assertion-failed`。 |
+| 6–15  | 两次执行失败之间穿插拒绝、审批超时和迟到回执。它们都不能重置失败计数。第二次失败依次记录 `recordFailure`、`trip` 并进入 Cooling。                  |
+| 16–23 | 冷却 4,999 毫秒时仍拒绝请求，再过 1 毫秒恢复 Ready。下一次成功执行会清零失败计数。                                                                 |
+
+**信任边界**　Agent 只提议工具名。宿主生成不复用的 ID，固定对应的请求内容，验证审批与结果的来源并控制时间。不要直接转发 Agent 自报的审批、执行结果或其他字段。审批 30 秒过期，运行中的操作由宿主负责回报结果。[MCP](../docs/MCP.md) 断言状态与有序调用，生成的 Actor 另验 `context.failures` 和动作实参。
+
 ## 回放 PatrolBot 双点巡检
 
 安装依赖后，在仓库根运行 `pnpm run example:patrol`。命令从[巡检模型](models/patrol-bot/patrol-bot.sc)生成 Pure 和 Effect 两个入口，用[同一组传感器响应](packages/patrol-bot/src/replay.ts)驱动真实 Actor，并逐步对照浏览器规则解释器的结果。需要 JSON 时，构建后运行 `node --disallow-code-generation-from-strings examples/packages/patrol-bot/run.mjs --json`。

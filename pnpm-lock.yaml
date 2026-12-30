@@ -327,6 +327,22 @@ importers:
         specifier: 'catalog:'
         version: 6.0.0-beta.14
 
+  examples/packages/agent-action-gate:
+    dependencies:
+      '@stateclause/compiler':
+        specifier: workspace:*
+        version: link:../../../packages/statechart-compiler
+      xstate:
+        specifier: 'catalog:'
+        version: 6.0.0-beta.14
+    devDependencies:
+      typescript:
+        specifier: 'catalog:'
+        version: 7.1.2
+      vite-plus:
+        specifier: 'catalog:'
+        version: 1.10.0(@types/node@26.6.12)(@vitest/ui@5.1.2)(esbuild@0.28.2)(happy-dom@21.0.4)(tsx@4.23.16)(typescript@7.1.2)(yaml@2.9.1)
+
   examples/packages/effect-consumer:
     dependencies:
       '@stateclause/effect-example':

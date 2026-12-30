@@ -4,7 +4,7 @@ title: 探索 StateClause 作为强化学习环境、奖励机（Reward Machine�
 status: Draft
 assignee: []
 created_date: '2026-12-24T19:59:44Z'
-updated_date: '2026-12-26T09:04:47Z'
+updated_date: '2026-12-30T11:16:20Z'
 labels:
   - rl
   - reward-machines
@@ -56,4 +56,8 @@ dependencies: []
 - 对候选事件逐一调用 `snapshot.can`。探测时只允许取消，剩 1 点的 `Ready` 只允许返航，`Home` 无可用动作。A(0) 两次后还有 2 点能量，再探 A 合法且能返航，但会失去完成 B 的机会。掩码只保证可执行性与返航余量。
 - 在同一模型版本内，`progress` 差值与新增 `ruleId` 集合大小相等。A(0) → A(0) → B(5) → 返航的增量为 1、0、1、0。先 B 后 A 时 A 插入命中列表头部，不能按数组末尾取新增项。
 - 若把一次探测到结果合并成一步，策略无法在调用中发出 `CANCEL`。立项前需决定是否暴露进行中的观测、宿主信号和取消时机，再选定 PatrolBot 或雾港及输出方式。本次未实现学习器、环境适配或桥接。
+
+TASK-120 已将安全护盾独立验证为 [Agent Action Gate](../../examples/models/agent-action-gate/agent-action-gate.sc)，运行 `pnpm run example:gate`。23 步输入加启动快照，覆盖错 ID、重复授权、审批过期、连续失败与冷却。只有匹配审批能启动高风险操作，拒绝不计作执行失败且不能重置历史。第 2 步故意期待误放行时，test_sc 能定位 Pending / block。MCP 与生成的 Actor 在状态和有序动作上逐步一致，计数与调用参数由 Actor 补验。输入与断言的使用边界见 DRAFT-33。
+
+此切片只验证执行前约束和审计，不训练策略。模拟执行、可信审批和结果回执都来自固定脚本。动作掩码、奖励归因、跨状态经验复用和选定实验模型仍按原草案另议。
 <!-- SECTION:NOTES:END -->

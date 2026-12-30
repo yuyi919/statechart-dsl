@@ -16,6 +16,7 @@
     "@stateclause/effect-example",
     "@stateclause/effect-services",
     "@stateclause/effect-consumer",
+    "@stateclause/agent-action-gate",
     "@stateclause/patrol-bot",
     "@stateclause/werewolf",
     "@stateclause/werewolf-configurable"

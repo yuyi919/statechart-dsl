@@ -78,6 +78,7 @@ test("verification expands one workspace build and waits for all preflight tasks
   const expanded = result["build:workspace"]?.steps?.find((step) => step.plan)?.plan ?? {}
   expect(Object.keys(expanded).map(slash).sort()).toEqual(
     [
+      "examples/packages/agent-action-gate#build:unit",
       "examples/packages/effect-consumer#build:unit",
       "examples/packages/effect-consumer#emit:checkout",
       "examples/packages/effect-services#build:unit",
@@ -101,7 +102,7 @@ test("verification expands one workspace build and waits for all preflight tasks
   expect(tasks["apps/vscode#build:unit"]?.dependsOn?.map(slash)).toEqual([
     "packages/statechart-compiler#build:unit",
   ])
-  for (const example of ["patrol-bot", "werewolf", "werewolf-configurable"]) {
+  for (const example of ["agent-action-gate", "patrol-bot", "werewolf", "werewolf-configurable"]) {
     expect(tasks[`examples/packages/${example}#build:unit`]?.dependsOn?.map(slash)).toEqual([
       "packages/statechart-compiler#build:unit",
     ])

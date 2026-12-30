@@ -13,6 +13,7 @@
     "release": "pnpm run check:pack && pnpm --dir packages/statechart-compiler publish --access public --publish-branch master",
     "example:bundles": "vp run @stateclause/effect-consumer#build:unit && node examples/bundles/measure.mjs",
     "example:effect": "vp run @stateclause/effect-consumer#demo",
+    "example:gate": "vp run @stateclause/agent-action-gate#demo",
     "example:patrol": "vp run @stateclause/patrol-bot#demo",
     "example:werewolf": "vp run @stateclause/werewolf#demo",
     "example:werewolf-configurable": "vp run @stateclause/werewolf-configurable#demo",

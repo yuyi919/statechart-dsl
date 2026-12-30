@@ -7,6 +7,7 @@ statechart-compiler langium:generate → statechart-compiler build:unit
 contract + shared → server build:unit
 statechart-compiler → stateclause (apps/vscode) build:unit
 statechart-compiler → effect-services → effect-consumer emit:checkout → effect-consumer build:unit
+statechart-compiler → agent-action-gate build:unit
 statechart-compiler → patrol-bot build:unit
 statechart-compiler → werewolf build:unit
 statechart-compiler → werewolf-configurable build:unit
@@ -19,11 +20,12 @@ build:workspace → check:workspace、test:workspace、smoke:packages
 以上三个前置任务 → verify:workspace（生产冒烟）
 ```
 
-库名均代表其 build:unit。全量构建展开十七个任务，单独 Web 展开十一个，跳过 Server、VS Code、reasoner、PatrolBot 和狼人杀。任务数与实际执行命令数不同。有些任务包含多个命令。Linux 和 Windows CI 在验收后运行 `node scripts/check-generated.mjs`，检查 `packages`、`apps/web/src/generated` 和 `examples/packages/{npm-example,effect-example}` 下的修改、删除与未忽略的新增文件。
+库名均代表其 build:unit。全量构建展开十八个任务，单独 Web 展开十一个，跳过 Server、VS Code、reasoner、门控、巡检和狼人杀。任务数与实际执行命令数不同。有些任务包含多个命令。Linux 和 Windows CI 在验收后运行 `node scripts/check-generated.mjs`，检查 `packages`、`apps/web/src/generated` 和 `examples/packages/{npm-example,effect-example}` 下的修改、删除与未忽略的新增文件。
 
 | 需要什么                 | 命令                                                                               |
 | ------------------------ | ---------------------------------------------------------------------------------- |
 | 完整生产验收             | `pnpm run verify`                                                                  |
+| 回放 Agent 工具门控      | `pnpm run example:gate`                                                            |
 | 构建并回放双点巡检       | `pnpm run example:patrol`                                                          |
 | 构建并回放七人狼人杀     | `pnpm run example:werewolf`                                                        |
 | 回放配置版狼人杀         | `pnpm run example:werewolf-configurable`                                           |

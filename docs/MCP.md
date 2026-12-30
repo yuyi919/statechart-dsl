@@ -30,6 +30,8 @@
 
 把第一步的 `["lit"]` 改为 `[]` 即可复现失败。工具在第 1 步停止，`divergence` 给出 `step`、`expected` 和 `actual`，轨迹包含发生差异的快照。启动时就不符合预期则是第 0 步。
 
+运行 `pnpm run example:gate` 可用[有状态工具门控](../examples/README.md#回放-agent-工具门控)对照生成的 Actor，观察一次错误审批预期如何被定位。`test_sc` 只接受 `state` 与 `calls` 两个断言字段。计数、动作实参和终态输出可在 Actor 上另行核对。
+
 ## 输入与执行范围
 
 - `source` 包含用到的声明，有多台机器时用 `machine` 指名。`input` 只填写模型声明的启动字段。每步在 `event` 和 `advanceMs` 中二选一，只能从外部发送声明过的公开事件。时间增量和累计毫秒数必须是非负安全整数。
