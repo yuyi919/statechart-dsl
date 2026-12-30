@@ -54,6 +54,10 @@ describe("StatechartMcpServer (JSON-RPC 2.0 MCP protocol)", () => {
     expect.assert(!cli.ok)
     const mcp = await server.callTool("eval_sc_ruleset", { source: SAMPLE_SC, input })
     expect(mcp.isError).toBe(true)
+    expect(mcp.structuredContent).toEqual({
+      ok: false,
+      error: { code: "invalid-arguments", message: cli.error },
+    })
     expect(mcp.content[0]?.text).toBe(`Invalid arguments: ${cli.error}`)
   })
 
@@ -132,6 +136,8 @@ describe("StatechartMcpServer (JSON-RPC 2.0 MCP protocol)", () => {
       "eval_sc_ruleset",
       "compile_mermaid",
       "get_sc_syntax_guide",
+      "simulate_sc",
+      "test_sc",
     ])
   })
 
@@ -153,7 +159,7 @@ describe("StatechartMcpServer (JSON-RPC 2.0 MCP protocol)", () => {
     }
   })
 
-  test("executes all 5 MCP tools and handles invalid arguments cleanly", async () => {
+  test("keeps the original five tools and their argument errors compatible", async () => {
     const valRes = await server.callTool("validate_sc", { source: SAMPLE_SC })
     expect(valRes.isError).toBeUndefined()
     expect(JSON.parse(valRes.content[0]!.text)).toMatchObject({
