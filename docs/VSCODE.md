@@ -89,6 +89,7 @@ F2 会先在内存中重新校验模块并核对引用目标。若字段可能�
 | ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
 | `action-arity`、`event-arity`、`guard-arity`、`actor-arity`                                      | 调用的参数数量不符。`raise` 和 `emit` 按事件声明检查。                                   |
 | `action-argument-type`、`event-argument-type`、`constructor-argument-type`                       | 检查报错处的直接接收者。`log(Box(x))` 中传给 `Box` 的 `x` 类型不对时，先检查构造器参数。 |
+| `action-reads-old-value`                                                                         | 警告。动作读取同次 `assign` 前的旧值。需要新值时，可在目标状态的 `entry` 中读取。        |
 | `unknown-type`、`ambiguous-type`、`type-arity`                                                   | 确认类型拼写、可见声明和类型参数数量，例如 `Result<T, E>` 需要两个参数。                 |
 | `unknown-field`、`unknown-event-field`、`value-type-mismatch`、`possibly-undefined`              | 核对接收者、事件来源及目标类型。可能缺值时先在当前臂证明其存在。                         |
 | `non-exhaustive-match`、`non-exhaustive-choice`                                                  | 在选择器处查看未覆盖情况。带条件的臂可能不命中，须显式设计其余路径。                     |

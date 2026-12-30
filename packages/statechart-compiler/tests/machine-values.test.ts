@@ -37,6 +37,7 @@ test("browser validation and live rules agree on nested reads of an assigned fie
   expect(result.ok).toBe(true)
   expect(result.diagnostics).toEqual([
     {
+      code: "action-reads-old-value",
       severity: "warning",
       message: expect.stringMatching(/ctx\.receipt.*old.*event\.output.*entry/i),
       ...location(source, "Note(ctx.receipt)", "ctx.receipt"),
