@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vite-plus/test"
+import { readJsonInput } from "../src/cli/cli-util.js"
 import { StatechartMcpServer } from "../src/mcp/server.js"
 
 const SAMPLE_SC = `
@@ -38,6 +39,40 @@ machine Gate {
 
 describe("StatechartMcpServer (JSON-RPC 2.0 MCP protocol)", () => {
   const server = new StatechartMcpServer()
+
+  test.each([
+    { ctx: { score: 90 } },
+    { extra: true },
+    { context: [] },
+    { event: null },
+    { args: [] },
+    { arg: 0 },
+    { arg: false, args: {} },
+    "@file.json",
+  ])("rejects the same malformed JSON input as CLI eval: %j", async (input) => {
+    const cli = readJsonInput(JSON.stringify(input))
+    expect.assert(!cli.ok)
+    const mcp = await server.callTool("eval_sc_ruleset", { source: SAMPLE_SC, input })
+    expect(mcp.isError).toBe(true)
+    expect(mcp.content[0]?.text).toBe(`Invalid arguments: ${cli.error}`)
+  })
+
+  test("allows business keys in the payload, never silently drops misplaced arguments", async () => {
+    const request = { source: SAMPLE_SC, ruleset: "decide" }
+    const valid = await server.callTool("eval_sc_ruleset", {
+      ...request,
+      input: { context: { ctx: true, score: 75 }, event: { type: "CHECK", extra: 1 } },
+    })
+    expect(JSON.parse(valid.content[0]!.text)).toMatchObject({
+      ok: true,
+      results: { decide: { value: { _tag: "Pass" } } },
+    })
+    for (const key of ["context", "arg", "args"]) {
+      const invalid = await server.callTool("eval_sc_ruleset", { ...request, [key]: {} })
+      expect(invalid.isError).toBe(true)
+      expect(invalid.content[0]!.text).toContain(key)
+    }
+  })
 
   test.each([
     [{ input: { arg: false, args: {} } }, /both 'arg' and 'args'/],

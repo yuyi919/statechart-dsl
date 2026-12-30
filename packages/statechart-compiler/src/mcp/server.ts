@@ -6,8 +6,7 @@ import {
   outlineStatechartSource,
   validateStatechartSource,
 } from "../runtime/agent-tools.js"
-import type { LiveEvalInput } from "../runtime/live-rules.js"
-import { ruleArgumentError } from "../runtime/eval-input.js"
+import { isRecord, parseEvalInput } from "../runtime/eval-input.js"
 import { version } from "../version.js"
 
 export interface JsonRpcRequest {
@@ -88,6 +87,7 @@ export const STATECHART_MCP_TOOLS: readonly McpToolDefinition[] = Object.freeze(
           type: "object",
           description:
             "Runtime input with context, optional event and either arg (single rule) or args (batch).",
+          additionalProperties: false,
           properties: {
             context: { type: "object" },
             event: { type: "object" },
@@ -162,40 +162,6 @@ function readSyntaxGuide(format: "system-prompt" | "full-manual"): McpToolCallRe
   }
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-function parseEvalInput(
-  raw: unknown = {},
-  ruleset?: string,
-): { ok: true; input: LiveEvalInput } | { ok: false; error: string } {
-  if (!isPlainObject(raw)) {
-    return {
-      ok: false,
-      error: "'input' must be an object with optional 'context' and 'event' objects.",
-    }
-  }
-  const error = ruleArgumentError(raw, ruleset)
-  if (error) return { ok: false, error }
-  const context = raw.context === undefined ? {} : isPlainObject(raw.context) ? raw.context : null
-  const event = raw.event === undefined ? {} : isPlainObject(raw.event) ? raw.event : null
-  if (!context || !event) {
-    return { ok: false, error: "'input.context' and 'input.event' must be plain objects." }
-  }
-  if (raw.args !== undefined && !isPlainObject(raw.args))
-    return { ok: false, error: "'input.args' must be an object keyed by ruleset name." }
-  return {
-    ok: true,
-    input: {
-      context,
-      ...(raw.event !== undefined && { event }),
-      ...(Object.hasOwn(raw, "arg") && { arg: raw.arg }),
-      ...(raw.args && { args: raw.args }),
-    },
-  }
-}
-
 function textResult(text: string, isError = false): McpToolCallResult {
   return isError
     ? { content: [{ type: "text", text }], isError: true }
@@ -260,7 +226,7 @@ export class StatechartMcpServer {
     if (request.method === "tools/call") {
       const params = request.params
       const toolName = typeof params?.name === "string" ? params.name : ""
-      const args = isPlainObject(params?.arguments) ? params.arguments : {}
+      const args = isRecord(params?.arguments) ? params.arguments : {}
       const callResult = await this.callTool(toolName, args)
       return { jsonrpc: "2.0", id, result: callResult }
     }
@@ -298,7 +264,15 @@ export class StatechartMcpServer {
         if (args.ruleset !== undefined && typeof args.ruleset !== "string") {
           return textResult("Invalid arguments: 'ruleset' must be a string when provided.", true)
         }
-        const parsedInput = parseEvalInput(args.input, args.ruleset)
+        const extra = Object.keys(args).find(
+          (key) => !["source", "input", "ruleset", "maxSteps"].includes(key),
+        )
+        if (extra !== undefined)
+          return textResult(
+            `Invalid arguments: unexpected '${extra}'. Put rule input under 'input'.`,
+            true,
+          )
+        const parsedInput = parseEvalInput(args.input === undefined ? {} : args.input, args.ruleset)
         if (!parsedInput.ok) {
           return textResult(`Invalid arguments: ${parsedInput.error}`, true)
         }
