@@ -142,6 +142,8 @@ machine Stats {
 
 旧脚本中未声明的类型名（如 `string2`）和外部限定名（如 `SDK.User`）现在会报错。请修正拼写或在模块中声明对应类型，如 `type User = { id: string }`。嵌套类型如 `Promise<Record<string, User[]>>` 会逐层检查名称与参数个数。类型兼容性和泛型约束仍由 TypeScript 检查。
 
+别名直接自指或互指（如 `type A = B` 与 `type B = A | null`）会报 `type-alias-cycle`。请指定实际类型，或让递归经过记录字段、ADT、数组或容器的值，例如 `type Tree = { children: Tree[] }`。见 [ADR 0027](adr/0027-alias-cycles.md)。
+
 ### 查询结果与名义错误
 
 - 无参变体写作 `Mood.Calm`、`Option.None`，不加括号。同一生成模块或同一规则包里，每次读取都是同一个冻结常量，`==` 按引用比较。对宿主传入、JSON 还原或其他模块创建的值，用 `ctx.mood is Mood.Calm` 检查变体。带参变体和 `Timeout()` 等错误构造器每次调用都创建新值。

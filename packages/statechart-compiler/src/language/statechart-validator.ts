@@ -1,4 +1,5 @@
 import { checkRulesetGuard } from "./ruleset-guard.js"
+import { aliasCycles } from "./alias-cycles.js"
 import { checkEventCases } from "./optional-events.js"
 import { eventContract } from "./event-domains.js"
 import { eventReferences } from "./event-references.js"
@@ -246,7 +247,13 @@ export class StatechartValidator {
     const imports = importedTypes(model)
     const signatures = childSignatures(model)
     const checked = new Set<Machine>()
-    for (const [decl, origin] of new Map([...signatures, ...imports])) {
+    const dependencies = new Map([...signatures, ...imports])
+    const cycles = aliasCycles(model, dependencies.keys())
+    for (const [owner, { ref, message }] of cycles) {
+      if (!dependencies.has(owner))
+        accept("error", message, { node: ref, property: "name", code: "type-alias-cycle" })
+    }
+    for (const [decl, origin] of dependencies) {
       // Use the same checks regardless of the order in which documents validate.
       const report: ValidationAcceptor = (severity, message, info) => {
         if (severity !== "error") return
@@ -262,6 +269,13 @@ export class StatechartValidator {
           code: info.code ?? "invalid-imported-type",
         })
       }
+      const cycle = cycles.get(decl)
+      if (cycle)
+        report("error", cycle.message, {
+          node: cycle.ref,
+          property: "name",
+          code: "type-alias-cycle",
+        })
       if (isSection(decl)) {
         checkSignatureSection(decl, report)
         const child = decl.$container

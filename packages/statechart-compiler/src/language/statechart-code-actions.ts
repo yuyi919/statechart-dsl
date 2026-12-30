@@ -51,9 +51,8 @@ const repairable = new Set([
   "pattern-parentheses",
 ])
 
-// The validator may find one spelling but more than one declaration. Do
-// not propose a new recursive reference either: a bare alias cycle still
-// parses and validates, but TypeScript rejects it (DRAFT-32).
+// A spelling may name multiple declarations. Even a legal recursive field
+// (ADR 0027) would change the shape of the type. Never infer that edit.
 function uniqueType(node: NamedTypeRef, replacement: string) {
   const model = AstUtils.getContainerOfType(node, isModel)
   if (!model || typeDeclaration(node) || builtinTypeArity.has(node.name)) return false

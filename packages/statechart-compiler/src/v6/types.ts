@@ -2,6 +2,7 @@ import { reservedTypes } from "../target-names.js"
 import { checkedScalar, emitArithmetic, type ScalarScope } from "./numeric.js"
 import { numericLocation } from "../language/numeric.js"
 import { builtinArities, builtinVariant, variants, type Variant } from "../language/builtin-adt.js"
+import { typeUtilities } from "../language/value-types.js"
 import type { MachineIR, TypeDeclIR, ParamIR, SourceSpan, TypeIR, ValueIR } from "../ir/model.js"
 
 export function predicateName(machine: MachineIR, name: string) {
@@ -64,12 +65,52 @@ export function constructorName(name: string, machine?: MachineIR) {
   return "$new$" + typeName(name, machine)
 }
 
-export function declaration(t: TypeDeclIR, machine?: MachineIR) {
+// TS defers recursion through records and array / interface instances, but
+// rejects the same shape through a generic type alias (TS2456). Only unfold
+// a wrapper when it participates in such a cycle, never the recursive payload.
+function throughAliases(type: TypeIR, name: string, aliases: ReadonlyMap<string, TypeIR>) {
+  const pending = new Set([type])
+  for (const item of pending) {
+    if (item.kind === "union") for (const member of item.members) pending.add(member)
+    if (item.kind !== "named") continue
+    if (item.name === name) return true
+    const next = aliases.get(item.name)
+    if (next) pending.add(next)
+    if (builtinArities.has(item.name) || item.name === "Record" || typeUtilities.has(item.name))
+      for (const arg of item.args) pending.add(arg)
+  }
+  return false
+}
+
+export function typeDeclarations(types: readonly TypeDeclIR[], machine?: MachineIR) {
+  const aliases = new Map<string, TypeIR>()
+  for (const t of types) if (t.kind === "type") aliases.set(t.name, t.type)
+  return types.map((t) => declaration(t, aliases, machine))
+}
+
+function declaration(t: TypeDeclIR, aliases: ReadonlyMap<string, TypeIR>, machine?: MachineIR) {
   const name = typeName(t.name, machine)
   if (reservedTypes.has(name)) unsupported(t, "reserved type name " + name)
   const prefix = machine ? "" : "export "
   const type = (arg: TypeIR) => emitType(arg, t, machine)
-  if (t.kind === "type") return `${prefix}type ${name} = ${type(t.type)}`
+  if (t.kind === "type") {
+    function rhs(item: TypeIR): string {
+      if (item.kind === "union") return item.members.map(rhs).join(" | ")
+      if (item.kind !== "named" || !item.args.length) return type(item)
+      if (typeUtilities.has(item.name)) return `${item.name}<${item.args.map(rhs).join(", ")}>`
+      if (
+        (item.name === "Record" || builtinArities.has(item.name)) &&
+        throughAliases(item, t.name, aliases)
+      ) {
+        const args = item.args.map(type)
+        return item.name === "Record"
+          ? `{ [$Key in ${args[0]}]: ${args[1]} }`
+          : builtinShape(item.name, args)
+      }
+      return type(item)
+    }
+    return `${prefix}type ${name} = ${rhs(t.type)}`
+  }
   const brand = `$brand$${name}`
   const base = `readonly [${brand}]: true`
   function payload(params: ParamIR[]) {
@@ -114,26 +155,36 @@ ${prefix}const ${name} = ${factory}
 const ${constructorName(t.name, machine)} = ${name}`
 }
 
+function variantShape({ owner, tag, payload }: Variant, args: readonly string[]) {
+  const base = `readonly _adt: "${owner}"; readonly _tag: "${tag}"`
+  return `{ ${base}${payload ? `; readonly ${payload.field}: ${args[payload.index] ?? "unknown"}` : ""} }`
+}
+
+function builtinShape(name: string, args: readonly string[]) {
+  return variants
+    .filter((v) => v.owner === name)
+    .map((v) => variantShape(v, args))
+    .join(" | ")
+}
+
 export function builtinDeclaration(name: string) {
   const typeParams = ["T", "E"].slice(0, builtinArities.get(name))
-  const shapes: string[] = []
   const members: string[] = []
-  for (const { tag, payload } of variants.filter((v) => v.owner === name)) {
+  for (const variant of variants.filter((v) => v.owner === name)) {
+    const { tag, payload } = variant
     const param = payload && typeParams[payload.index]
-    const base = `readonly _adt: "${name}"; readonly _tag: "${tag}"`
-    shapes.push(`{ ${base}${payload ? `; readonly ${payload.field}: ${param}` : ""} }`)
     const fn = payload
       ? `<const ${param},>(${payload.field}: ${param}) => `
       : "/*#__PURE__*/ globalThis.Object.freeze"
     members.push(
       `${tag}: ${fn}({ _adt: "${name}", _tag: "${tag}"${payload ? ", " + payload.field : ""} } as const)`,
     )
-    const guard = `{ ${base}${payload ? `; readonly ${payload.field}: unknown` : ""} }`
+    const guard = variantShape(variant, [])
     members.push(
       `is${tag}: (v: unknown): v is ${guard} => typeof v === "object" && v !== null && "_adt" in v && v._adt === "${name}" && "_tag" in v && v._tag === "${tag}"${payload ? ` && globalThis.Object.hasOwn(v, "${payload.field}")` : ""}`,
     )
   }
-  return `export type ${name}<${typeParams.join(", ")}> = ${shapes.join(" | ")}
+  return `export type ${name}<${typeParams.join(", ")}> = ${builtinShape(name, typeParams)}
 export const ${name} = /*#__PURE__*/ globalThis.Object.freeze({ ${members.join(",\n")} } as const)
 const ${constructorName(name)} = ${name}`
 }

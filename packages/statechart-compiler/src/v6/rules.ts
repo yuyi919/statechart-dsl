@@ -40,7 +40,7 @@ import {
   hostScope,
   builtinDeclaration,
   typeName,
-  declaration,
+  typeDeclarations,
   emitType,
   eventUnion,
   fields,
@@ -535,7 +535,7 @@ function emitMachineRules(
   const { name } = machine
   const withIdentity = usesIdentity(machine)
   const context = `$${name}Context`
-  const declarations = machine.types.map((t) => declaration(t, machine))
+  const declarations = typeDeclarations(machine.types, machine)
   declarations.push(`type ${context} = ${fields(machine.context, machine)}`)
   function emitCondition(decl: SignatureIR, expr: RuleExprIR, kind: "predicate" | "guard") {
     const predicate = kind === "predicate"
@@ -789,7 +789,7 @@ type $Arm<T> = { armIndex: number, ruleId: string, wildcard: boolean, bindings: 
     ruleHelpers(ir),
     ...(ir.builtins ?? []).map(builtinDeclaration),
     ...emitErrorGuards(ir, sharedReads),
-    ...ir.types.map((t) => declaration(t)),
+    ...typeDeclarations(ir.types),
     ...machines,
   ].join("\n")
 }

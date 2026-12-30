@@ -55,6 +55,19 @@ export const builtinTypeArity = new Map<string, number>([
 
 const containers = new Set(["Promise", "PromiseLike", "Set", "ReadonlySet", "Map", "ReadonlyMap"])
 
+// These transform an existing type without introducing a payload of their own.
+export const typeUtilities = new Set([
+  "Partial",
+  "Required",
+  "Readonly",
+  "NonNullable",
+  "Awaited",
+  "Pick",
+  "Omit",
+  "Exclude",
+  "Extract",
+])
+
 const widerContainers = new Map([
   ["Promise", "PromiseLike"],
   ["Set", "ReadonlySet"],

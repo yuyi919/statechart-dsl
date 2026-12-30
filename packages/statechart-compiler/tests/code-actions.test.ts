@@ -311,7 +311,8 @@ test.each([
 test.each([
   [unknown, "type Local = WithoutAnyCandidate"],
   [unknown, "type Local = Optio"], // Option still needs an argument.
-  [unknown, "type Token = Toke"], // A successful reparse alone would leave TS2456.
+  [unknown, "type Token = Toke"],
+  [unknown, "type Token = { next?: Toke }"], // A valid recursive field still needs author intent.
   [unknown, "type Label = Toke type Token = Label"],
   [unknown, "type Local = strng machine Incomplete { state }"],
   [unknown, "type Local = strng @"],
