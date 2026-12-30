@@ -50,13 +50,13 @@
     "chalk": "catalog:",
     "commander": "catalog:",
     "langium": "catalog:",
-    "vscode-languageserver": "catalog:"
+    "vscode-languageserver": "catalog:",
+    "xstate": "catalog:"
   },
   "devDependencies": {
     "langium-ai-tools": "catalog:",
     "langium-cli": "catalog:",
     "vscode-textmate": "9.4.1",
-    "xstate": "catalog:",
     "yaml": "catalog:"
   },
   "engines": {

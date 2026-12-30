@@ -9,6 +9,7 @@ import { ValueTypes, type ValueType } from "./value-types.js"
 import {
   isCallOrPathValue,
   isGroup,
+  type LifecycleHook,
   type Machine,
   type RuleExpr,
   type TopLevelDecl,
@@ -23,7 +24,11 @@ export interface TypeRegistry {
 
 // Index the required reads once. The same spelling in a fact, condition or
 // another arm can have different requirements, so key by expression identity.
-export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): TypeRegistry {
+export function buildTypeRegistry(
+  machine: Machine,
+  decls: TopLevelDecl[],
+  hooks: readonly LifecycleHook[] = [],
+): TypeRegistry {
   const types = new ValueTypes(new Map(decls.map((d) => [d.name, d])))
   const index = new Map(decls.flatMap(constructors).map((c) => [c.name, c]))
   const runtime = new Map<string, { owner: string; params: readonly { name: string }[] }>(index)
@@ -81,6 +86,19 @@ export function buildTypeRegistry(machine: Machine, decls: TopLevelDecl[]): Type
       if (arm.whereClause) visitCalls(arm.whereClause, ruleId)
       if (arm.result) visit(arm.result, ruleId, expected)
     })
+  }
+  // Only whole-machine replay executes hooks. Mirror the emitter's typedValue
+  // checks, including constructor arguments, without changing rule-only scopes.
+  for (const hook of hooks) {
+    for (const call of hook.actions) {
+      if (call.kind) continue
+      const slot = call.action.ref
+      if (!slot) continue
+      call.args.forEach((arg, i) => {
+        const expected = slot.params[i]?.type
+        visit(arg, `${machine.name}.${slot.name}`, expected && types.resolve(expected))
+      })
+    }
   }
   return { constructors: runtime, requiredPaths, expectedPaths }
 }

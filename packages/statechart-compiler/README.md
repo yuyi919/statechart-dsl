@@ -36,7 +36,7 @@ Running it again reuses an identical copy. If the contents differ, move the exis
 ## Integrations
 
 - Launch `pnpm exec statechart-lsp --stdio` from your editor's language client for `.sc` files.
-- Configure a stdio MCP client to run `pnpm exec statechart-mcp` from the project directory.
+- Configure a stdio MCP client to run `pnpm exec statechart-mcp` from the project directory. Use `simulate_sc` to replay public events and virtual time, then `test_sc` to check states and ordered calls. Both take self-contained source and data-only steps. See the [replay examples and limits](https://github.com/yuyi919/stateclause/blob/master/docs/MCP.md).
 - In Node.js, import `validateStatechartSource` from `@stateclause/compiler`. In a browser bundle, import it from `@stateclause/compiler/browser`. Both return a promise resolving to a report with `ok` and `diagnostics`.
 
 See the [language guide](https://github.com/yuyi919/stateclause/blob/master/docs/DSL-SYNTAX.md) for syntax and examples.

@@ -140,7 +140,7 @@ function getLanguageServices(): StatechartServices {
   return cachedServices
 }
 
-async function parseAndValidateDocument(source: string): Promise<{
+export async function parseAndValidateDocument(source: string): Promise<{
   model: Model | undefined
   diagnostics: readonly LiveDiagnostic[]
   hasErrors: boolean

@@ -45,6 +45,16 @@ export function checkMigration(report) {
 
 export function checkMcp(run, bin, guides, missing, scenario, version) {
   const { source, input, lookup, mermaid } = scenario
+  const lamp =
+    "machine Lamp { events { ON } actions { lit } initial idle state idle { on ON -> active / lit } state active { after 1ms -> idle } }"
+  const steps = [{ event: { type: "ON" } }, { advanceMs: 1 }]
+  const idle = { state: "idle", calls: [] }
+  const trace = [idle, { state: "active", calls: ["lit"] }, idle]
+  const replay = {
+    source: lamp,
+    initial: idle,
+    steps: steps.map((step, i) => ({ ...step, expected: trace[i + 1] })),
+  }
   const requests =
     [
       message(
@@ -85,6 +95,18 @@ export function checkMcp(run, bin, guides, missing, scenario, version) {
               "eval",
             ),
             message("tools/call", { name: "compile_mermaid", arguments: { source } }, "diagram"),
+            message("tools/list", {}, "tools"),
+            message(
+              "tools/call",
+              { name: "eval_sc_ruleset", arguments: { source, input: { arg: false, args: {} } } },
+              "conflict",
+            ),
+            message(
+              "tools/call",
+              { name: "simulate_sc", arguments: { source: lamp, steps } },
+              "simulate",
+            ),
+            message("tools/call", { name: "test_sc", arguments: replay }, "test"),
           ]),
     ].join("\n") + "\n"
   const [hello, ...responses] = run([bin], requests)
@@ -125,6 +147,17 @@ export function checkMcp(run, bin, guides, missing, scenario, version) {
   assert.equal(slot.success, "Awaited<Readonly<Promise<string>>>")
   assert.deepEqual(report("eval").results.lookup, lookup)
   assert.equal(report("diagram").mermaid, mermaid)
+  const tools = responses.find((r) => r.id === "tools").result.tools.map((t) => t.name)
+  assert.ok(tools.includes("simulate_sc") && tools.includes("test_sc"))
+  const conflict = responses.find((r) => r.id === "conflict").result
+  assert.equal(conflict.isError, true)
+  assert.match(conflict.content[0].text, /both 'arg' and 'args'/)
+  for (const id of ["simulate", "test"]) {
+    const actual = report(id)
+    assert.deepEqual(actual, responses.find((r) => r.id === id).result.structuredContent)
+    assert.deepEqual(actual.trace, trace)
+    assert.deepEqual(actual.replay, id === "test" ? replay : { source: lamp, steps })
+  }
 }
 
 // LSP uses byte lengths and can send notifications before the initialize response.

@@ -6,9 +6,10 @@ import {
   outlineStatechartSource,
   validateStatechartSource,
 } from "../runtime/agent-tools.js"
-import type { LiveEvalInput } from "../runtime/live-rules.js"
-import { ruleArgumentError } from "../runtime/eval-input.js"
+import { isRecord, parseEvalInput } from "../runtime/eval-input.js"
 import { version } from "../version.js"
+import { simulationTool } from "./simulation-input.js"
+import { runSimulation } from "./simulation.js"
 
 export interface JsonRpcRequest {
   readonly jsonrpc?: string
@@ -35,6 +36,7 @@ export interface McpToolDefinition {
 
 interface McpToolCallResult {
   readonly content: readonly { readonly type: "text"; readonly text: string }[]
+  readonly structuredContent?: Record<string, unknown>
   readonly isError?: boolean
 }
 
@@ -88,6 +90,7 @@ export const STATECHART_MCP_TOOLS: readonly McpToolDefinition[] = Object.freeze(
           type: "object",
           description:
             "Runtime input with context, optional event and either arg (single rule) or args (batch).",
+          additionalProperties: false,
           properties: {
             context: { type: "object" },
             event: { type: "object" },
@@ -143,6 +146,8 @@ export const STATECHART_MCP_TOOLS: readonly McpToolDefinition[] = Object.freeze(
       additionalProperties: false,
     },
   },
+  simulationTool(false),
+  simulationTool(true),
 ])
 
 function readSyntaxGuide(format: "system-prompt" | "full-manual"): McpToolCallResult {
@@ -162,44 +167,19 @@ function readSyntaxGuide(format: "system-prompt" | "full-manual"): McpToolCallRe
   }
 }
 
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null && !Array.isArray(value)
-}
-
-function parseEvalInput(
-  raw: unknown = {},
-  ruleset?: string,
-): { ok: true; input: LiveEvalInput } | { ok: false; error: string } {
-  if (!isPlainObject(raw)) {
-    return {
-      ok: false,
-      error: "'input' must be an object with optional 'context' and 'event' objects.",
-    }
-  }
-  const error = ruleArgumentError(raw, ruleset)
-  if (error) return { ok: false, error }
-  const context = raw.context === undefined ? {} : isPlainObject(raw.context) ? raw.context : null
-  const event = raw.event === undefined ? {} : isPlainObject(raw.event) ? raw.event : null
-  if (!context || !event) {
-    return { ok: false, error: "'input.context' and 'input.event' must be plain objects." }
-  }
-  if (raw.args !== undefined && !isPlainObject(raw.args))
-    return { ok: false, error: "'input.args' must be an object keyed by ruleset name." }
-  return {
-    ok: true,
-    input: {
-      context,
-      ...(raw.event !== undefined && { event }),
-      ...(Object.hasOwn(raw, "arg") && { arg: raw.arg }),
-      ...(raw.args && { args: raw.args }),
-    },
-  }
-}
-
 function textResult(text: string, isError = false): McpToolCallResult {
   return isError
     ? { content: [{ type: "text", text }], isError: true }
     : { content: [{ type: "text", text }] }
+}
+
+// Keep the original text for existing clients and expose the same failure
+// as a stable code for clients that consume structured tool results.
+function invalidArguments(message: string): McpToolCallResult {
+  return {
+    ...textResult(`Invalid arguments: ${message}`, true),
+    structuredContent: { ok: false, error: { code: "invalid-arguments", message } },
+  }
 }
 
 export class StatechartMcpServer {
@@ -260,7 +240,7 @@ export class StatechartMcpServer {
     if (request.method === "tools/call") {
       const params = request.params
       const toolName = typeof params?.name === "string" ? params.name : ""
-      const args = isPlainObject(params?.arguments) ? params.arguments : {}
+      const args = isRecord(params?.arguments) ? params.arguments : {}
       const callResult = await this.callTool(toolName, args)
       return { jsonrpc: "2.0", id, result: callResult }
     }
@@ -275,6 +255,11 @@ export class StatechartMcpServer {
 
   async callTool(name: string, args: Record<string, unknown>): Promise<McpToolCallResult> {
     switch (name) {
+      case "simulate_sc":
+      case "test_sc": {
+        const report = await runSimulation(args, name === "test_sc")
+        return { ...textResult(JSON.stringify(report), !report.ok), structuredContent: report }
+      }
       case "validate_sc": {
         if (typeof args.source !== "string") {
           return textResult("Invalid arguments: 'source' (string) is required.", true)
@@ -293,22 +278,25 @@ export class StatechartMcpServer {
 
       case "eval_sc_ruleset": {
         if (typeof args.source !== "string") {
-          return textResult("Invalid arguments: 'source' (string) is required.", true)
+          return invalidArguments("'source' (string) is required.")
         }
         if (args.ruleset !== undefined && typeof args.ruleset !== "string") {
-          return textResult("Invalid arguments: 'ruleset' must be a string when provided.", true)
+          return invalidArguments("'ruleset' must be a string when provided.")
         }
-        const parsedInput = parseEvalInput(args.input, args.ruleset)
-        if (!parsedInput.ok) {
-          return textResult(`Invalid arguments: ${parsedInput.error}`, true)
-        }
+        const extra = Object.keys(args).find(
+          (key) => !["source", "input", "ruleset", "maxSteps"].includes(key),
+        )
+        if (extra !== undefined)
+          return invalidArguments(`unexpected '${extra}'. Put rule input under 'input'.`)
+        const parsedInput = parseEvalInput(args.input === undefined ? {} : args.input, args.ruleset)
+        if (!parsedInput.ok) return invalidArguments(parsedInput.error)
         if (
           args.maxSteps !== undefined &&
           (typeof args.maxSteps !== "number" ||
             !Number.isInteger(args.maxSteps) ||
             args.maxSteps < 1)
         ) {
-          return textResult("Invalid arguments: 'maxSteps' must be a positive integer.", true)
+          return invalidArguments("'maxSteps' must be a positive integer.")
         }
         const options: { ruleset?: string; maxSteps?: number } = {}
         if (args.ruleset !== undefined) options.ruleset = args.ruleset

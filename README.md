@@ -174,7 +174,7 @@ node packages/statechart-compiler/dist/cli/main.mjs coverage examples/models/bas
 - `check <file>` 解析并静态校验，不生成文件。`generate <file> -d <outDir> --mermaid --impl` 输出 XState TypeScript、Mermaid 图和实现骨架，已有的 `.impl.ts` 会保留。单文件或目录 `generate` 只要选中了调用子机的父机，就会在写入前整体报错并提示改用 `emit-pkg`。仍可单独生成没有子机调用的文件。
 - 支付示例的 Mermaid 转移标签列出 `assign` 写入的字段，终态连到结束节点的边标注 `output`。同一转移的动作读取旧上下文，目标态的 `entry` 和终态输出读取更新后的值。见[赋值时序](docs/DSL-SYNTAX.md#机器输入上下文赋值与终态输出)。
 - `validate` 返回诊断，`outline` 列出顶层状态及类型。`outline --json` 还提供[事件载荷与逐槽位绑定契约](docs/EMIT-PKG.md#读取绑定契约)。每台机器的 [`structure` 报告](CONTRIBUTING.md#读取结构投影)说明能否交给 XState 的纯数据 CLI 验证，并列出需要的宿主实现。普通叶状态为 `atomic`，含子状态的普通状态为 `compound`，路由、并行态和终态分别为 `choice`、`parallel` 和 `final`。
-- `eval -i` 接受 JSON 或 `@input.json`。顶层仅允许 `context`、`event` 两个可选对象。脚本里的 `ctx.trust` 对应输入的 `context.trust`。省略 `-r` 会求值全部规则集。动态除零或数值溢出时，`eval --json` 返回 `ok: false` 和 `error`，以非零状态退出。见[数值求值错误](docs/SEMANTICS.md#有限数与求值错误)。
+- `eval -i` 接受 JSON 或 `@input.json`。脚本里的 `ctx.trust` 对应输入的 `context.trust`。按需传入 `context` 和 `event`，单表 `-r` 用 `arg` 传业务值，省略 `-r` 时用 `args` 按表名传值。混用、错位或未知顶层键会报错。动态除零或数值溢出时，`eval --json` 返回 `ok: false` 和 `error`，以非零状态退出。见[数值求值错误](docs/SEMANTICS.md#有限数与求值错误)。
 - `coverage` 分别统计规则条件与宿主守卫中的取反。`!` 对应 `RuleUnaryBang` 或 `GuardUnaryBang`，`not` 对应 `RuleUnaryNot` 或 `GuardUnaryNot`。
 
 ## 迁移到 XState v6
@@ -226,7 +226,7 @@ pnpm exec stateclause install-skill
 
 可用 `pnpm exec statechart-cli check .agents/skills/stateclause/examples/triage.sc` 试用，再按入口中的示例求值。分数 80 且重复上报时，两条规则分别贡献 10 和 2。需要本地 CLI 安装包时见[独立语言 Skill](CONTRIBUTING.md#独立语言-skill)。
 
-- **MCP Server（stdio）**：构建后在 Claude Code / Cursor / Gemini CLI 等 MCP 客户端中配置 `node packages/statechart-compiler/dist/mcp/main.mjs` 即可调用 `validate_sc`、`outline_sc`、`eval_sc_ruleset`、`compile_mermaid` 和 `get_sc_syntax_guide`。
+- **MCP Server（stdio）** 在项目里运行 `pnpm exec statechart-mcp`，也可从本仓构建后运行 `node packages/statechart-compiler/dist/mcp/main.mjs`。除 `validate_sc`、`outline_sc`、`eval_sc_ruleset`、`compile_mermaid` 和 `get_sc_syntax_guide` 外，还可以用 [`simulate_sc` 和 `test_sc`](docs/MCP.md) 离线回放事件、推进虚拟时间并定位首个轨迹差异。
 - **Descriptor / System Prompt / Eval 套件**：语言描述位于 [statechart.descriptor.yml](packages/statechart-compiler/statechart.descriptor.yml)，对齐 System Prompt 位于 [statechart-system-prompt.md](packages/statechart-compiler/prompts/statechart-system-prompt.md)；运行 `pnpm exec vpx packages/statechart-compiler/evals/run-evals.ts`（默认 `--mode=reference` 离线基线；设置 `OPENAI_API_KEY` 后可加 `--mode=llm` 评测模型一次通过率）。
 
 CLI `validate`、浏览器 `validateStatechartSource` 和 MCP `validate_sc` 都可以校验纯类型或服务文件。没有机器时 `machineName` 为 `null`，空白或仅含注释的文本也可以通过静态校验。求值与 Mermaid 绘图仍需要机器。浏览器与 MCP 只读取传入的文本，请一并提供依赖的声明。校验同目录模块可直接把目录交给 CLI。

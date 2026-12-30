@@ -36,6 +36,8 @@ import {
   isRuleUnaryNot,
   isWildcardPattern,
   type FactDecl,
+  type GuardDecl,
+  type LifecycleHook,
   type Machine,
   type Model,
   type Pattern,
@@ -80,10 +82,10 @@ function tick(budget: StepBudget): void {
 interface LiveTypes extends TypeRegistry {
   readonly predicates: ReadonlyMap<string, PredicateDecl>
   readonly errors: ReturnType<typeof liveErrorGuards>
-  readonly constants: ReadonlyMap<string, object>
+  readonly constants: ReadonlyMap<string, Record<string, unknown>>
 }
 
-interface EvaluationScope {
+export interface EvaluationScope {
   readonly argument?: unknown
   readonly input: LiveEvalInput & { original?: (value: unknown) => unknown }
   readonly facts: Readonly<Record<string, unknown>>
@@ -91,21 +93,15 @@ interface EvaluationScope {
   readonly types: LiveTypes
   readonly budget: StepBudget
   readonly ruleId?: string
-  readonly owner: RuleArm | FactDecl | PredicateDecl
+  readonly owner: RuleArm | FactDecl | PredicateDecl | GuardDecl | Machine
 }
 
-export function createImmutableRuleBundle(
-  model: Model,
-  machine: Machine,
-  source: string,
-  warnings: readonly LiveDiagnostic[],
-  version: number,
-  defaultMaxSteps: number,
-): RuleBundle {
+// A simulation and its rules must share nullary constructor identities.
+export function liveBindings(model: Model, machine: Machine, hooks?: readonly LifecycleHook[]) {
   const declarations = machineTypes(machine, model)
-  const registry = buildTypeRegistry(machine, declarations)
+  const registry = buildTypeRegistry(machine, declarations, hooks)
   // Like generated constants, nullary variants have one identity per bundle.
-  const constants = new Map<string, object>()
+  const constants = new Map<string, Record<string, unknown>>()
   for (const [path, ctor] of registry.constructors) {
     const tag = path.split(".")[1]
     if (tag && !ctor.params.length)
@@ -117,6 +113,19 @@ export function createImmutableRuleBundle(
     constants,
     errors: liveErrorGuards(machine, declarations),
   }
+  return { types, declarations }
+}
+
+export function createImmutableRuleBundle(
+  model: Model,
+  machine: Machine,
+  source: string,
+  warnings: readonly LiveDiagnostic[],
+  version: number,
+  defaultMaxSteps: number,
+): RuleBundle {
+  const { types, declarations } = liveBindings(model, machine)
+  const { constants } = types
   const factSort = sortFactsTopologically(collectMachineFacts(machine))
   if (factSort.cycles.length > 0) {
     throw new Error(
@@ -231,7 +240,6 @@ export function createImmutableRuleBundle(
       if (!consumers.length) continue
       const start = Math.max(...consumers.map(([key]) => costs.get(key) ?? 0))
       const budget: StepBudget = { count: start, maxSteps }
-      tick(budget)
       const value = evaluateFactExpr(fact, { ...scope, budget, owner: fact })
       Object.defineProperty(facts, fact.name, { value, enumerable: true })
       for (const [key] of consumers) costs.set(key, (costs.get(key) ?? 0) + budget.count - start)
@@ -246,100 +254,13 @@ export function createImmutableRuleBundle(
           : Object.freeze(Object.fromEntries(Array.from(keys, (f) => [f.name, facts[f.name]])))
       return {
         input,
+        types,
         argument: args?.[name],
         facts: projected,
         budget: { count: costs.get(name) ?? 0, maxSteps },
       }
     }
     return { view, facts, active, skipped: Object.freeze(skipped) }
-  }
-
-  const evaluateWithFacts = <T = unknown>(
-    ruleset: RulesetDecl,
-    snapshot: ReturnType<ReturnType<typeof prepareEvaluation>["view"]>,
-  ): LiveRuleEvaluation<T> => {
-    const { input, facts } = snapshot
-    // Each rule starts with the cost of the shared facts, independent of earlier rules.
-    const budget = { ...snapshot.budget }
-    const strategy = ruleset.strategy ?? "first"
-
-    const matchedArms: LiveRuleArmTrace[] = []
-    let aggregate = 0
-    let fallbackIndex: number | undefined
-
-    function evaluateArm(arm: RuleArm, armIndex: number) {
-      const ruleId = `${ruleset.name}#${armIndex}`
-      const scope = matchRuleArm(arm, {
-        input,
-        argument: snapshot.argument,
-        facts,
-        types,
-        budget,
-        ruleId,
-        owner: arm,
-        locals: {},
-      })
-      if (!scope) return
-      let result = evaluateRuleResult(arm, scope)
-      // Check each contribution before evaluating another condition or exposing a trace.
-      if (strategy === "sum" || strategy === "max") {
-        const location = numericLocation(arm, ruleId)
-        const value = finiteNumber(result, location)
-        result = value
-        if (strategy === "sum") aggregate = finiteNumber(aggregate + value, location)
-        else if (matchedArms.length === 0 || value > aggregate) aggregate = value
-      } else if (typeof result === "number" && strategy !== "count") {
-        result = finiteNumber(result, numericLocation(arm, ruleId))
-      }
-      matchedArms.push(
-        Object.freeze({
-          armIndex,
-          ruleId,
-          wildcard: arm.wildcard,
-          bindings: traceBindings(scope),
-          result,
-          sourceLine: (arm.$cstNode?.range.start.line ?? 0) + 1,
-        }),
-      )
-    }
-
-    for (let i = 0; i < ruleset.arms.length; i++) {
-      tick(budget)
-      const arm = ruleset.arms[i]!
-      if (arm.wildcard && strategy !== "first") {
-        fallbackIndex ??= i
-        continue
-      }
-      evaluateArm(arm, i)
-      if (strategy === "first" && matchedArms.length) break
-    }
-
-    if (matchedArms.length === 0 && fallbackIndex !== undefined) {
-      tick(budget)
-      evaluateArm(ruleset.arms[fallbackIndex]!, fallbackIndex)
-    }
-
-    let value: unknown
-    if (strategy === "first") {
-      if (!matchedArms.length) throw new Error(`Non-exhaustive ruleset: ${ruleset.name}`)
-      value = matchedArms[0]!.result
-    } else if (strategy === "collect") {
-      value = matchedArms.map((m) => m.result)
-    } else if (strategy === "count") {
-      value = matchedArms.length
-    } else {
-      value = aggregate
-    }
-
-    return Object.freeze({
-      machine: machine.name,
-      ruleset: ruleset.name,
-      strategy,
-      value: value as T,
-      facts,
-      matchedArms: Object.freeze(matchedArms),
-      steps: budget.count,
-    })
   }
 
   function evaluateRuleset<T = unknown>(
@@ -391,6 +312,96 @@ export function createImmutableRuleBundle(
   })
 }
 
+// Event dispatch and host bindings differ between a standalone rule and a
+// transition. Once their input views are ready the evaluator is identical.
+export function evaluateWithFacts<T = unknown>(
+  ruleset: RulesetDecl,
+  snapshot: Pick<EvaluationScope, "input" | "types" | "argument" | "facts" | "budget">,
+): LiveRuleEvaluation<T> {
+  const { input, facts, types } = snapshot
+  // Each rule starts with the cost of the shared facts, independent of earlier rules.
+  const budget = { ...snapshot.budget }
+  const strategy = ruleset.strategy ?? "first"
+
+  const matchedArms: LiveRuleArmTrace[] = []
+  let aggregate = 0
+  let fallbackIndex: number | undefined
+
+  function evaluateArm(arm: RuleArm, armIndex: number) {
+    const ruleId = `${ruleset.name}#${armIndex}`
+    const scope = matchRuleArm(arm, {
+      input,
+      argument: snapshot.argument,
+      facts,
+      types,
+      budget,
+      ruleId,
+      owner: arm,
+      locals: {},
+    })
+    if (!scope) return
+    let result = evaluateRuleResult(arm, scope)
+    // Check each contribution before evaluating another condition or exposing a trace.
+    if (strategy === "sum" || strategy === "max") {
+      const location = numericLocation(arm, ruleId)
+      const value = finiteNumber(result, location)
+      result = value
+      if (strategy === "sum") aggregate = finiteNumber(aggregate + value, location)
+      else if (matchedArms.length === 0 || value > aggregate) aggregate = value
+    } else if (typeof result === "number" && strategy !== "count") {
+      result = finiteNumber(result, numericLocation(arm, ruleId))
+    }
+    matchedArms.push(
+      Object.freeze({
+        armIndex,
+        ruleId,
+        wildcard: arm.wildcard,
+        bindings: traceBindings(scope),
+        result,
+        sourceLine: (arm.$cstNode?.range.start.line ?? 0) + 1,
+      }),
+    )
+  }
+
+  for (let i = 0; i < ruleset.arms.length; i++) {
+    tick(budget)
+    const arm = ruleset.arms[i]!
+    if (arm.wildcard && strategy !== "first") {
+      fallbackIndex ??= i
+      continue
+    }
+    evaluateArm(arm, i)
+    if (strategy === "first" && matchedArms.length) break
+  }
+
+  if (matchedArms.length === 0 && fallbackIndex !== undefined) {
+    tick(budget)
+    evaluateArm(ruleset.arms[fallbackIndex]!, fallbackIndex)
+  }
+
+  let value: unknown
+  if (strategy === "first") {
+    if (!matchedArms.length) throw new Error(`Non-exhaustive ruleset: ${ruleset.name}`)
+    value = matchedArms[0]!.result
+  } else if (strategy === "collect") {
+    value = matchedArms.map((m) => m.result)
+  } else if (strategy === "count") {
+    value = matchedArms.length
+  } else {
+    value = aggregate
+  }
+
+  return Object.freeze({
+    machine: ruleset.$container.name,
+    ruleset: ruleset.name,
+    strategy,
+    value: value as T,
+    facts,
+    matchedArms: Object.freeze(matchedArms),
+    steps: budget.count,
+  })
+}
+
 // Validate only scalar values that the DSL publishes. Do not enumerate
 // arbitrary host objects, whose nested properties may be lazy or cyclic.
 function checkedScalar(value: unknown, scope: EvaluationScope): unknown {
@@ -407,7 +418,8 @@ function traceBindings(scope: EvaluationScope) {
   )
 }
 
-function evaluateFactExpr(fact: FactDecl, scope: EvaluationScope): unknown {
+export function evaluateFactExpr(fact: FactDecl, scope: EvaluationScope): unknown {
+  tick(scope.budget)
   const expr = unwrapRule(fact.expr)
   if (isRuleCompareOrMatch(expr) && !expr.isMatch && !expr.compOp) {
     const value = evaluateValueExpr(expr.subject, scope)
@@ -454,7 +466,7 @@ function matchRulePattern(
   return matched
 }
 
-function evaluateRuleExpr(condition: RuleExpr, scope: EvaluationScope): boolean {
+export function evaluateRuleExpr(condition: RuleExpr, scope: EvaluationScope): boolean {
   tick(scope.budget)
   const expr = unwrapRule(condition)
   if (isRuleBinaryExpr(expr)) {
@@ -475,10 +487,12 @@ function evaluateRuleExpr(condition: RuleExpr, scope: EvaluationScope): boolean 
   }
   if (scope.owner.$type === "PredicateDecl" && typeof subject !== "boolean")
     throw new TypeError(`Expected a boolean in predicate '${scope.owner.name}'.`)
+  if (scope.owner.$type === "GuardDecl" && typeof subject !== "boolean")
+    throw new TypeError(`Expected a boolean in guard default '${scope.owner.name}'.`)
   return Boolean(subject)
 }
 
-function matchPattern(
+export function matchPattern(
   value: unknown,
   pattern: Pattern,
   bindings: Record<string, unknown>,
@@ -556,7 +570,17 @@ function matchPattern(
   return false
 }
 
-function evaluateValueExpr(expr: ValueExpr, scope: EvaluationScope): unknown {
+// Call by value. Keep the budget and rule identity, never caller bindings.
+export function evaluatePredicate(
+  predicate: PredicateDecl,
+  args: unknown[],
+  scope: EvaluationScope,
+) {
+  const locals = Object.fromEntries(predicate.params.map((p, i) => [p.name, args[i]]))
+  return evaluateRuleExpr(predicate.body, { ...scope, locals, owner: predicate })
+}
+
+export function evaluateValueExpr(expr: ValueExpr, scope: EvaluationScope): unknown {
   const { input, facts, locals, types, budget, ruleId } = scope
   tick(budget)
   if (isArithmetic(expr)) {
@@ -590,11 +614,7 @@ function evaluateValueExpr(expr: ValueExpr, scope: EvaluationScope): unknown {
     if (expr.isCall) {
       const argVals = expr.args.map((a) => checkedScalar(evaluateValueExpr(a, scope), scope))
       const predicate = types.predicates.get(rawPath)
-      if (predicate) {
-        // Call by value. Keep the budget and rule identity, never caller bindings.
-        const locals = Object.fromEntries(predicate.params.map((p, i) => [p.name, argVals[i]]))
-        return evaluateRuleExpr(predicate.body, { ...scope, locals, owner: predicate })
-      }
+      if (predicate) return evaluatePredicate(predicate, argVals, scope)
       const ctor = types.constructors.get(rawPath)
       if (ctor) {
         const tag = rawPath.split(".")[1]
@@ -628,7 +648,7 @@ function evaluateValueExpr(expr: ValueExpr, scope: EvaluationScope): unknown {
   return undefined
 }
 
-function readPath(target: unknown, fields: readonly string[]): unknown {
+export function readPath(target: unknown, fields: readonly string[]): unknown {
   let curr: unknown = target
   for (const key of fields) {
     if (protectedRuleKeys.has(key)) return undefined

@@ -63,9 +63,21 @@ export function compileModuleIR(model: AST.Model): ModuleIR {
   }
 }
 
+// An in-process consumer can reuse the live expression evaluator without
+// embedding ASTs in the portable IR. Keep links local to a single lowering.
+export interface ControlSources {
+  values: Map<ValueIR, AST.ValueExpr>
+  arms: Map<MatchArmIR, AST.MatchArm | AST.ChoiceArm>
+  hooks: AST.LifecycleHook[]
+}
+
 // A single-file output has one public namespace, including its local ADTs.
 // Do not lower unrelated sibling machines when compiling one selected file.
-export function compileMachineIR(machine: AST.Machine, model?: AST.Model): ModuleIR {
+export function compileMachineIR(
+  machine: AST.Machine,
+  model?: AST.Model,
+  sources?: ControlSources,
+): ModuleIR {
   ensureRuleResults(machine)
   const { services } = getModuleSymbols(model ?? machine.$container)
   const declarations = machineTypes(machine, model)
@@ -76,7 +88,7 @@ export function compileMachineIR(machine: AST.Machine, model?: AST.Model): Modul
     ...(builtins.length && { builtins }),
     ...(services.length && { services: services.map(named) }),
     types: declarations.filter((d) => !scoped || d.$container !== machine).map(declaration),
-    machines: [machineIR(machine, scoped ? undefined : [])],
+    machines: [machineIR(machine, scoped ? undefined : [], sources)],
   }
 }
 
@@ -277,10 +289,10 @@ function rule(expression: AST.RuleExpr): RuleExprIR {
   }
 }
 
-function initialState(node: AST.Machine | AST.CompoundState | AST.Region) {
+function initialState(node: AST.Machine | AST.CompoundState | AST.Region, lower: typeof value) {
   return {
     ...(node.initial && { initial: node.initial.$refText }),
-    ...(node.initialArgs.length > 0 && { initialArgs: node.initialArgs.map(value) }),
+    ...(node.initialArgs.length > 0 && { initialArgs: node.initialArgs.map(lower) }),
   }
 }
 
@@ -303,7 +315,18 @@ function armTest(arm: AST.RuleArm): { condition?: RuleExprIR } {
   return arm.condition ? { condition: rule(arm.condition) } : {}
 }
 
-function machineIR(node: AST.Machine, types = node.typeDecls.map(declaration)): MachineIR {
+function machineIR(
+  node: AST.Machine,
+  types = node.typeDecls.map(declaration),
+  sources?: ControlSources,
+): MachineIR {
+  const lower = sources
+    ? (expr: AST.ValueExpr) => {
+        const ir = value(expr)
+        sources.values.set(ir, expr)
+        return ir
+      }
+    : value
   const facts = sortFactsTopologically(collectMachineFacts(node)).ordered
   const machine: MachineIR = {
     ...named(node),
@@ -330,8 +353,8 @@ function machineIR(node: AST.Machine, types = node.typeDecls.map(declaration)): 
         result: rs.strategy === "count" ? { kind: "literal", value: 1 } : value(a.result!),
       })),
     })),
-    ...initialState(node),
-    states: states(node),
+    ...initialState(node, lower),
+    states: states(node, lower, sources),
   }
   for (const section of node.sections) {
     switch (section.$type) {
@@ -345,7 +368,7 @@ function machineIR(node: AST.Machine, types = node.typeDecls.map(declaration)): 
         for (const f of section.fields)
           machine.context.push({
             ...param(f),
-            ...(f.defaultValue && { defaultValue: value(f.defaultValue) }),
+            ...(f.defaultValue && { defaultValue: lower(f.defaultValue) }),
           })
         break
       case "EventsSection":
@@ -388,35 +411,39 @@ function machineIR(node: AST.Machine, types = node.typeDecls.map(declaration)): 
   return machine
 }
 
-function call(node: AST.ActionCall): CallIR {
+function call(node: AST.ActionCall, lower: typeof value): CallIR {
   return {
     name: node.action.$refText,
     ...(node.kind && { kind: node.kind }),
-    args: node.args.map(value),
+    args: node.args.map(lower),
     source: source(node),
   }
 }
 
-function ruleArgument(rule: AST.RulesetDecl | undefined, args: AST.ValueExpr[]): RuleInputIR {
+function ruleArgument(
+  rule: AST.RulesetDecl | undefined,
+  args: AST.ValueExpr[],
+  lower: typeof value,
+): RuleInputIR {
   const arg = businessArgument(rule, args)
   return {
     ...(rule?.domain?.wrapper && { optionalInput: optionalArgument(args[0])! }),
-    ...(arg && { argument: value(arg) }),
+    ...(arg && { argument: lower(arg) }),
   }
 }
 
-function guard(node: AST.Guard): GuardIR {
+function guard(node: AST.Guard, lower: typeof value): GuardIR {
   switch (node.$type) {
     case "RulesetGuard":
       return {
         kind: "ruleset",
         name: node.ruleset.$refText,
         source: source(node),
-        ...ruleArgument(node.ruleset.ref, node.args),
+        ...ruleArgument(node.ruleset.ref, node.args, lower),
       }
     case "PureGuardCall": {
       const target = resolveCall(node)
-      const args = node.args.map(value)
+      const args = node.args.map(lower)
       if (target?.kind === "predicate")
         return { kind: "predicate", path: node.path, args, source: source(node) }
       if (target?.kind === "builtin") {
@@ -427,22 +454,22 @@ function guard(node: AST.Guard): GuardIR {
       throw new Error(`Expected a validated guard predicate '${node.path}'.`)
     }
     case "GuardCall":
-      return { name: node.guard.$refText, args: node.args.map(value), source: source(node) }
+      return { name: node.guard.$refText, args: node.args.map(lower), source: source(node) }
     case "GuardUnaryNot":
-      return { kind: "not", operand: guard(node.operand), source: source(node) }
+      return { kind: "not", operand: guard(node.operand, lower), source: source(node) }
     case "GuardGroup":
-      return { kind: "group", operand: guard(node.operand), source: source(node) }
+      return { kind: "group", operand: guard(node.operand, lower), source: source(node) }
     case "GuardBinaryExpr":
       return {
         kind: node.op,
-        left: guard(node.left),
-        right: guard(node.right),
+        left: guard(node.left, lower),
+        right: guard(node.right, lower),
         source: source(node),
       }
   }
 }
 
-function states(machine: AST.Machine): StateIR[] {
+function states(machine: AST.Machine, lower: typeof value, sources?: ControlSources): StateIR[] {
   const paths = new Map(collectQualifiedStates(machine).map(([path, state]) => [state, path]))
   let triggers: ReturnType<typeof choiceTriggers> | undefined
 
@@ -489,21 +516,23 @@ function states(machine: AST.Machine): StateIR[] {
       source: source(node),
       ...(node.target && { target: resolveTarget(node.target) }),
       ...("reenter" in node && node.reenter && { reenter: true }),
-      ...(node.targetArgs.length > 0 && { targetArgs: node.targetArgs.map(value) }),
+      ...(node.targetArgs.length > 0 && { targetArgs: node.targetArgs.map(lower) }),
       ...(node.assignments.length > 0 && {
-        assignments: node.assignments.map((a) => ({ ...named(a), value: value(a.value) })),
+        assignments: node.assignments.map((a) => ({ ...named(a), value: lower(a.value) })),
       }),
-      actions: node.actions.map(call),
-      ...("guard" in node && node.guard && { guard: guard(node.guard) }),
+      actions: node.actions.map((a) => call(a, lower)),
+      ...("guard" in node && node.guard && { guard: guard(node.guard, lower) }),
     }
   }
 
   function arm(node: AST.MatchArm | AST.ChoiceArm): MatchArmIR {
-    return {
+    const ir = {
       ...edge(node),
       pattern: pattern(node.pattern),
       ...(node.whereClause && { where: rule(node.whereClause) }),
     }
+    sources?.arms.set(ir, node)
+    return ir
   }
 
   function transition(node: AST.Transition): TransitionIR[] {
@@ -531,7 +560,7 @@ function states(machine: AST.Machine): StateIR[] {
             kind: "match",
             event,
             ruleset: body.ruleset.$refText,
-            ...ruleArgument(body.ruleset.ref, body.args),
+            ...ruleArgument(body.ruleset.ref, body.args, lower),
             ...(projectsFacts && { factDomain: events }),
             arms: body.arms.map(arm),
           },
@@ -554,13 +583,13 @@ function states(machine: AST.Machine): StateIR[] {
       source: source(node),
       branches: node.branches.map(branch),
     }
-    if (node.actor) return { ...base, actor: node.actor.$refText, args: node.args.map(value) }
+    if (node.actor) return { ...base, actor: node.actor.$refText, args: node.args.map(lower) }
     if (!node.child || !node.alias) throw new Error("Missing child machine or alias")
     return {
       ...base,
       child: node.child,
       alias: node.alias,
-      inputs: node.inputs.map((input) => ({ ...named(input), value: value(input.value) })),
+      inputs: node.inputs.map((input) => ({ ...named(input), value: lower(input.value) })),
     }
   }
 
@@ -573,7 +602,7 @@ function states(machine: AST.Machine): StateIR[] {
       transitions: [],
       invokes: [],
       ...("tags" in node && node.tags.length && { tags: [...node.tags] }),
-      ...("initialArgs" in node && initialState(node)),
+      ...("initialArgs" in node && initialState(node, lower)),
       ...("completions" in node &&
         node.completions.length > 0 && { onDone: node.completions.map(edge) }),
     }
@@ -593,13 +622,14 @@ function states(machine: AST.Machine): StateIR[] {
             ...ruleArgument(
               machine.rulesets.find((r) => r.name === node.selector),
               node.args,
+              lower,
             ),
             arms: node.arms.map(arm),
             ...projectedTriggers(node),
           },
         }
       case "FinalState":
-        return { ...base, kind: "final", ...(node.output && { output: value(node.output) }) }
+        return { ...base, kind: "final", ...(node.output && { output: lower(node.output) }) }
       case "ParallelState":
         return { ...base, kind: "parallel", children: node.regions.map(visit) }
       case "Region":
@@ -616,7 +646,9 @@ function states(machine: AST.Machine): StateIR[] {
         }
         const concrete = state.children.filter((child) => child.kind !== "history")
         if (!state.initial && concrete.length === 1) state.initial = concrete[0]!.name
-        for (const hook of node.entryExit) state[hook.kind].push(...hook.actions.map(call))
+        sources?.hooks.push(...node.entryExit)
+        for (const hook of node.entryExit)
+          state[hook.kind].push(...hook.actions.map((a) => call(a, lower)))
         return state
       }
     }

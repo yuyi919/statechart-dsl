@@ -604,4 +604,4 @@ machine OrderCheck {
 3. **No unreferenced/undeclared actions, guards, events, or states**: declare every symbol in its section before using it.
 4. **No duplicate state, event, fact, or ruleset names** within the same machine.
 5. **No `sum`/`max`/`count` ruleset returning non-`number`** (e.g. `-> string` or `-> Mood` is a static error).
-6. **Verify before finishing**: when CLI or MCP tools are available, run `validate_sc` (or `statechart-cli validate --json`) and `eval_sc_ruleset` to confirm zero errors and expected runtime outputs.
+6. **Verify before finishing**. Use `statechart-cli validate --json` and `eval` or MCP `validate_sc` and `eval_sc_ruleset` for diagnostics and rule results. When available, use `simulate_sc` and `test_sc` for offline event and timer traces. Check real host effects separately.

@@ -8,7 +8,7 @@ import * as fs from "node:fs"
 import { URI } from "langium"
 import { Diagnostic } from "vscode-languageserver"
 import type { LiveEvalInput } from "../runtime/live-rules.js"
-import { ruleArgumentError } from "../runtime/eval-input.js"
+import { parseEvalInput } from "../runtime/eval-input.js"
 
 // Build complete directories once, retaining the caller's file selection and order.
 export async function loadDocuments(files: readonly string[]): Promise<LangiumDocument<Model>[]> {
@@ -78,58 +78,7 @@ export function readJsonInput(
 ): { ok: true; input: LiveEvalInput } | { ok: false; error: string } {
   try {
     const text = raw.startsWith("@") ? fs.readFileSync(path.resolve(raw.slice(1)), "utf-8") : raw
-    const parsed: unknown = JSON.parse(text)
-    if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
-      return {
-        ok: false,
-        error:
-          "Input JSON must be an object with context, event and optional arg (single) or args (batch).",
-      }
-    }
-    const rec = parsed as Record<string, unknown>
-    const unknownKeys = Object.keys(rec).filter(
-      (key) => !["context", "event", "arg", "args"].includes(key),
-    )
-    if (unknownKeys.length > 0) {
-      return {
-        ok: false,
-        error: `Unknown top-level input keys: ${unknownKeys.map((key) => JSON.stringify(key)).join(", ")}. Use "context", "event", "arg" or "args".${unknownKeys.includes("ctx") ? ' Use "context" instead of "ctx".' : ""}`,
-      }
-    }
-    const error = ruleArgumentError(rec, ruleset)
-    if (error) return { ok: false, error }
-    const context =
-      rec.context === undefined
-        ? {}
-        : typeof rec.context === "object" && rec.context !== null && !Array.isArray(rec.context)
-          ? (rec.context as Record<string, unknown>)
-          : null
-    const event =
-      rec.event === undefined
-        ? {}
-        : typeof rec.event === "object" && rec.event !== null && !Array.isArray(rec.event)
-          ? (rec.event as Record<string, unknown>)
-          : null
-    if (!context || !event) {
-      return {
-        ok: false,
-        error: "'context' and 'event' fields in input JSON must be plain objects.",
-      }
-    }
-    if (
-      rec.args !== undefined &&
-      (!rec.args || typeof rec.args !== "object" || Array.isArray(rec.args))
-    )
-      return { ok: false, error: "'args' must be an object keyed by ruleset name." }
-    return {
-      ok: true,
-      input: {
-        context,
-        ...(rec.event !== undefined && { event }),
-        ...(Object.hasOwn(rec, "arg") && { arg: rec.arg }),
-        ...(rec.args && { args: rec.args as Record<string, unknown> }),
-      },
-    }
+    return parseEvalInput(JSON.parse(text), ruleset)
   } catch (err) {
     return {
       ok: false,

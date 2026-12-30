@@ -5,7 +5,13 @@ import {
   effectImports,
   type SourceOptions,
 } from "./effect.js"
-import { type Contracts, stateContracts, stateScope } from "./state.js"
+import {
+  type Contracts,
+  stateContracts,
+  stateScope,
+  transitionGroups,
+  contextDefault,
+} from "./state.js"
 import {
   actorCallbacks,
   actorSources,
@@ -26,17 +32,8 @@ import { ruleCallFrame } from "./rule-api.js"
 import { checkedScalar } from "./numeric.js"
 import { numericLocation } from "../language/numeric.js"
 import { hasGuardDefault } from "../ir/model.js"
-import type {
-  CallIR,
-  EdgeIR,
-  GuardIR,
-  MachineIR,
-  ModuleIR,
-  StateIR,
-  TransitionIR,
-} from "../ir/model.js"
+import type { CallIR, EdgeIR, GuardIR, MachineIR, ModuleIR, StateIR } from "../ir/model.js"
 import {
-  allowsUndefined,
   type Bindings,
   emitType,
   enqueueType,
@@ -124,20 +121,9 @@ function renderEdge(
     (field) => field.name + ": " + value(field.value, field, machine, bindings),
   )
   const parts = []
-  // In beta.14 an absolute transition to a parent restarts it. A targetless
-  // result selects this handler (even when empty) and keeps active inputs.
-  // A compound self-transition can also restart children without their input.
   if (edge.target) {
-    const target = contracts.nodes.get(edge.target)
-    const retain =
-      !edge.reenter &&
-      contracts.nodes.get(path)?.kind !== "choice" &&
-      target &&
-      (edge.target === path
-        ? contracts.contracted.has(target)
-        : target.params && path.startsWith(edge.target + "."))
-    if (!retain)
-      parts.push(`target: "#${machine.name}.${edge.target}"${contracts.setup ? " as const" : ""}`)
+    const target = contracts.target(path, edge)
+    if (target) parts.push(`target: "${target}"${contracts.setup ? " as const" : ""}`)
     if (edge.reenter) parts.push("reenter: true as const")
     if (edge.targetArgs)
       parts.push("input: " + contracts.input(edge.target, edge.targetArgs, bindings))
@@ -355,24 +341,15 @@ ${state.onDone.map((edge) => render(edge)).join("\n")}
     )
   }
   // Calling enqueue selects a transition, so declining every branch must queue nothing.
-  const on = new Map<string, TransitionIR[]>()
-  const after = new Map<string, TransitionIR[]>()
-  for (const edge of state.transitions) {
-    if (edge.kind === "timeout") {
-      sections.push(
-        `timeout: ${edge.delay ? "impl.delays." + edge.delay : edge.delayMs}`,
-        `onTimeout: (${params(machine, scope)}) => {
+  const { on, after, timeouts } = transitionGroups(state)
+  for (const edge of timeouts) {
+    sections.push(
+      `timeout: ${edge.delay ? "impl.delays." + edge.delay : edge.delayMs}`,
+      `onTimeout: (${params(machine, scope)}) => {
 ${normalizeEvent}
 ${render(edge)}
 }`,
-      )
-      continue
-    }
-    const table = edge.kind === "after" ? after : on
-    const key = edge.kind === "after" ? (edge.delay ?? String(edge.delayMs)) : edge.event
-    const group = table.get(key) ?? []
-    group.push(edge)
-    table.set(key, group)
+    )
   }
   for (const [trigger, table] of [
     ["on", on],
@@ -399,17 +376,7 @@ function contextConfig(machine: MachineIR, types: ModuleIR["types"]) {
     if (field.defaultValue) {
       return field.name + ": " + value(field.defaultValue, field, machine, bindings)
     }
-    switch (emitType(field.type, field, machine)) {
-      case "string":
-        return field.name + ': ""'
-      case "number":
-        return field.name + ": 0"
-      case "boolean":
-        return field.name + ": false"
-      default:
-        if (allowsUndefined(field.type, visibleTypes)) return field.name + ": undefined"
-        return unsupported(field, "missing context default for " + field.name)
-    }
+    return field.name + ": " + JSON.stringify(contextDefault(field, visibleTypes, machine))
   })
   const params = machine.input ? `{ input }: { input: ${fields(machine.input, machine)} }` : ""
   return `context: (${params}): $${machine.name}Context => (${block(entries)}),`
