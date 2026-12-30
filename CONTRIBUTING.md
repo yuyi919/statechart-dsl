@@ -128,4 +128,6 @@ CLI `outline <file> --json` 的 `files[].machines[].structure`、`outlineStatech
 
 仅当 `dataOnly: true` 时才可把 `definition` 单独保存为 JSON 交给 XState CLI。这个投影只覆盖扁平普通状态和终态、无参数事件及简单直连转移。含上下文、实现槽、定时器、动作、守卫或赋值等结构时，`definition` 为 `null`，`structure.diagnostics` 给出原因、从 1 开始的行列和需要绑定的实现名。源文件有错误时禁止投影，完整错误见文件诊断。
 
+[MCP 回放](docs/MCP.md) 直接使用校验后的控制流 IR、现有规则解释器和 Eval 的 XState 模拟时钟，不加载用户生成的 TS。[差分测试](packages/statechart-compiler/tests/mcp-simulation.test.ts) 仅对仓内固定样例运行生成的 Actor，比较守卫、状态、动作和取消顺序。`check:pack` 还会在独立安装的包中通过 stdio 发现并调用两项工具。
+
 [对照测试](packages/statechart-compiler/tests/structure.test.ts)用同一份可信样例核对投影和真实 Actor 的状态轨迹。实际生成机器的 `machineToJSON` 包含上下文和转移函数，beta.14 的 `validate` 和 `simulate` 都返回 `EVALUATOR_REQUIRED`。投影验证无法确认运行时载荷、实现或副作用。
