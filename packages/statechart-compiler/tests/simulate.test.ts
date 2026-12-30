@@ -143,6 +143,12 @@ test("a single clock advance visits intermediate deadlines like split advances",
   expect(split.divergence).toBeUndefined()
   expect(single.divergence).toBeUndefined()
   expect(single.trace.at(-1)).toStrictEqual(split.trace.at(-1))
+  expect(simulate(() => implementChain({}), undefined, [{ advanceMs: 200 }])).toEqual(single)
+  expect(() =>
+    simulate(() => implementChain({}), undefined, [{ advanceMs: 100 }, { advanceMs: 100 }], {
+      maxTimers: 1,
+    }),
+  ).toThrow("Timer limit")
   expect(() =>
     simulate(() => implementChain({}), a, [
       { advanceMs: Number.MAX_SAFE_INTEGER, expected: c },

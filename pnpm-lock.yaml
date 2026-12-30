@@ -486,6 +486,9 @@ importers:
       vscode-languageserver:
         specifier: 'catalog:'
         version: 11.0.2
+      xstate:
+        specifier: 'catalog:'
+        version: 6.0.0-beta.14
     devDependencies:
       langium-ai-tools:
         specifier: 'catalog:'
@@ -496,9 +499,6 @@ importers:
       vscode-textmate:
         specifier: 9.4.1
         version: 9.4.1
-      xstate:
-        specifier: 'catalog:'
-        version: 6.0.0-beta.14
       yaml:
         specifier: 'catalog:'
         version: 2.9.1
