@@ -10,6 +10,7 @@ DRAFT-32 转为 TASK-119。基线 `016f800` 对 `type A = A` 及互指别名返�
 
 - 按引用所在声明的作用域解析，每个机内声明有独立身份。只检查当前文件和它实际使用的同目录声明（含子机签名）。局部同名不污染共享声明。重名歧义、未解析的引用和内建名保护沿用原诊断。
 - 若沿别名、括号、联合成员或仅变换类型的工具类型能回到同一别名，且途中没有经过数据结构，在成环的类型引用处报 `type-alias-cycle`（Error）。即使另一个联合成员为 `null` 也不改变该路径。改为实际的底层类型，或让递归经过字段等结构。共享错误沿引用转报。
+- `Awaited` 沿别名、联合和括号解开 `Promise` 或 `PromiseLike`。`type A = Awaited<Promise<A>>` 没有实际载荷，拆成 `type B = PromiseLike<A>` 和 `type A = Awaited<B>` 也报错。普通访问和解包分别记录已检查的声明。`type Future = Promise<Future>` 本身合法，若另写 `type Flat = Awaited<Future>`，错误指向解包处。`Partial`、`Pick` 和 `Omit` 可能改变 `then` 字段，不能假设变换后的对象仍能解包。
 - 记录字段、名义声明（ADT、Newtype、错误）、数组与具体容器的值可以递归。`Option`、`Result` 和 `Record` 的值也能承载递归，`Record` 的键不能。TypeScript 不允许通过泛型别名直接回指，因此只在这种回指路径上输出等价的带标签联合或映射字段。保持运行时表示、公开类型关系和一般声明的输出。
 - 不改文法、词法、保留字、构造器、无分隔符槽位或 IR。CLI、LSP、浏览器零 `eval` 与规则入口共享校验。Pure / Effect 共用类型声明。同步手册、提示词与语言 Skill，TextMate 无需刷新。
 

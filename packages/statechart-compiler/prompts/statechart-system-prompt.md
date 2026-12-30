@@ -31,7 +31,7 @@ data Decision {
 - Use `data` for an **ADT** with tagged variants (`Decision`) and `newtype` for a distinct **Newtype** wrapper (`UserId`).
 - Use `type` for aliases. A **Struct** groups record fields (`Money`). A **Union** separates alternatives with `|` (`Currency`). `TagList` names an array with Union element type `string | number`. Write `type Label = string` for a plain string alias.
 - Separate Struct fields with commas. A trailing comma is allowed. Prefer `string[]` for arrays. `Array<string>` is equivalent.
-- Avoid direct and mutual alias cycles, even through a union. Put recursive values in a field, ADT, array or container, e.g. `type Tree = { children: Tree[] }`.
+- Avoid direct and mutual alias cycles, even through a union or `Awaited<Promise<...>>`. Define recursive structures separately, e.g. `type Tree = { children: Tree[] }` then `type Loaded = Awaited<Promise<Tree>>`.
 - Use only built-ins or visible `data`, `error`, `newtype`, and `type` declarations. Top-level declarations are shared across .sc files in the same directory. Include all declarations in standalone MCP input. Machine declarations stay in that machine. Forward references work. User types take no type arguments. Top-level and machine-local declarations must not redefine built-in types such as `unknown`, `Option`, or `Result`.
 - No arguments are needed for `string`, `number`, `boolean`, `null`, `undefined`, `void`, `unknown`, `never`, `any`, `object`, `bigint`, `symbol`, `Date`, `Error`, `RegExp`.
 - Supply one argument for `Option`, `Promise`, `PromiseLike`, `Array`, `ReadonlyArray`, `Set`, `ReadonlySet`, `Partial`, `Required`, `Readonly`, `NonNullable`, `Awaited`.

@@ -33,7 +33,7 @@ Put shared declarations before the first machine. Use `services { Shipping Audit
 
 `type` gives a type expression an alias. For example, `type TicketId = string` accepts an ordinary string. Struct and Union describe the shape of the expression on the right. Use `type` for both in source.
 
-`type-alias-cycle` means an alias refers back to itself without a data structure, even through other aliases or a Union. Supply a concrete type or use a field, ADT, array or container value, e.g. `type Tree = { children: Tree[] }`.
+`type-alias-cycle` means an alias refers back to itself without a data structure, even through other aliases or a Union. `Awaited` unwraps `Promise` and `PromiseLike`, so `type A = Awaited<Promise<A>>` still cycles. Put recursion in a field, ADT, array or container value. Define `type Tree = { children: Tree[] }` before writing `type Loaded = Awaited<Promise<Tree>>`.
 
 - **ADT** (algebraic data type). `data Route { Queue Escalate(score: number) }` declares a nonempty set of unique variants. Write `Route.Queue` or `Route.Escalate(80)`. Values carry `_adt`, `_tag` and named payload fields.
   A nullary variant such as `Route.Queue` or `Option.None` is a frozen constant within one module or rule bundle. Test host or deserialized values with `is Route.Queue`. A JSON copy has a different identity under `==`.

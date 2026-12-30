@@ -142,7 +142,7 @@ machine Stats {
 
 旧脚本中未声明的类型名（如 `string2`）和外部限定名（如 `SDK.User`）现在会报错。请修正拼写或在模块中声明对应类型，如 `type User = { id: string }`。嵌套类型如 `Promise<Record<string, User[]>>` 会逐层检查名称与参数个数。类型兼容性和泛型约束仍由 TypeScript 检查。
 
-别名直接自指或互指（如 `type A = B` 与 `type B = A | null`）会报 `type-alias-cycle`。请指定实际类型，或让递归经过记录字段、ADT、数组或容器的值，例如 `type Tree = { children: Tree[] }`。见 [ADR 0027](adr/0027-alias-cycles.md)。
+别名直接自指或互指（如 `type A = B` 与 `type B = A | null`）会报 `type-alias-cycle`。请指定实际类型，或让递归经过记录字段、ADT、数组或容器的值，例如 `type Tree = { children: Tree[] }`。`type Future = Promise<Future>` 可以声明，但 `Awaited` 会解开 `Promise` 和 `PromiseLike`，因此 `type A = Awaited<Promise<A>>` 仍会成环。需要异步返回递归结构时，先定义 `Tree`，再写 `type Loaded = Awaited<Promise<Tree>>`。见 [ADR 0027](adr/0027-alias-cycles.md)。
 
 ### 查询结果与名义错误
 

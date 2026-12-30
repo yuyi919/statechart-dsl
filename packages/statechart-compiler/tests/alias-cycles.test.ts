@@ -17,7 +17,13 @@ test.each([
   "type A = B type B = C type C = A",
   "type A = { next: A } | (A | null)",
   "type A = Readonly<B> type B = A",
-  "type A = Partial<A>",
+  "type A = Awaited<Promise<A>>",
+  "type A = Awaited<PromiseLike<A>>",
+  "type A = Promise<Awaited<A>>",
+  "type A = Awaited<(Promise<PromiseLike<A>> | null)>",
+  "type A = Awaited<Promise<B>> type B = A",
+  "type B = PromiseLike<A> type A = Awaited<B>",
+  "type A = Awaited<B> type B = C type C = Promise<A>",
   "type A = Record<A, string>",
   "machine M { type Local = Other type Other = Local }",
 ])("rejects unguarded references, not every caller, in %s", async (source) => {
@@ -26,6 +32,42 @@ test.each([
   expect(report.diagnostics).toHaveLength(1)
   expect(report.diagnostics[0]).toMatchObject({ severity: "error", code })
   expect(report.diagnostics[0]!.message).toContain(" -> ")
+})
+
+test.each([
+  "Partial<A>",
+  "Required<A>",
+  "Readonly<A>",
+  "NonNullable<A>",
+  "Awaited<A>",
+  'Pick<A, "key">',
+  'Omit<A, "key">',
+  "Exclude<A, null>",
+  "Extract<A, string>",
+  "Pick<{ key: string }, A>",
+  "Omit<{ key: string }, A>",
+  "Exclude<string, A>",
+  "Extract<string, A>",
+])("does not treat a utility argument as a payload in %s", async (rhs) => {
+  const { diagnostics } = await validateStatechartSource("type A = " + rhs)
+  expect(diagnostics).toEqual([expect.objectContaining({ severity: "error", code })])
+})
+
+test("an independent recursive promise is legal until explicitly unwrapped", async () => {
+  const future = "type Future = Promise<Future>"
+  const { diagnostics } = await validateStatechartSource(future + "\ntype Flat = Awaited<Future>")
+  expect(diagnostics).toEqual([
+    expect.objectContaining({
+      code,
+      line: 2,
+      column: 21,
+      message: expect.stringContaining("Awaited"),
+    }),
+  ])
+  const intrinsic = await validateStatechartSource(
+    "type Consumer = Awaited<A>\ntype A = Awaited<Promise<A>>",
+  )
+  expect(intrinsic.diagnostics).toEqual([expect.objectContaining({ code, line: 2 })])
 })
 
 test("CLI, browser, live rules and LSP locate the reference, not the alias name", async ({
@@ -68,41 +110,48 @@ test("CLI, browser, live rules and LSP locate the reference, not the alias name"
   ])
 })
 
-test("same-directory cycles propagate only to consumers, and disappear after an unsaved repair", async () => {
-  const { Statechart, shared } = createStatechartServices(EmptyFileSystem)
-  const parse = parseHelper<Model>(Statechart)
-  const add = (file: string, text: string) =>
-    parse(text, { documentUri: "file:///aliases/" + file + ".sc", validation: true })
-  const a = await add("a", "type A = B")
-  const b = await add("b", "type B = A")
-  const use = await add("use", "machine Use { actions { take(value: A) } }")
-  const unrelated = await add("else", "machine Unrelated {}")
-  const shadow = await add("local", "machine Local { type B = string type X = B }")
-  const self = await add("self", "machine Self { type A = A }")
-  shared.workspace.TextDocuments.set(
-    TextDocument.create(b.uri.toString(), "statechart", 1, "type B = A"),
-  )
-  await shared.workspace.DocumentBuilder.update([b.uri], [])
-  for (const [doc, text] of [
-    [a, "B"],
-    [b, "A"],
-    [use, "A"],
-    [self, "A"],
-  ] as const) {
-    const issues = doc.diagnostics!.filter((d) => d.code === code)
-    expect(issues, doc.uri.toString()).toHaveLength(1)
-    expect(doc.textDocument.getText(issues[0]!.range)).toBe(text)
-  }
-  expect(use.diagnostics![0]!.relatedInformation?.[0]?.location.uri).toMatch(/(a|b)\.sc$/)
-  expect(shadow.diagnostics).toEqual([])
-  expect(unrelated.diagnostics).toEqual([])
-  shared.workspace.TextDocuments.set(
-    TextDocument.create(b.uri.toString(), "statechart", 2, "type B = { next?: A }"),
-  )
-  await shared.workspace.DocumentBuilder.update([b.uri], [])
-  for (const doc of [a, b, use, shadow]) expect(doc.diagnostics).toEqual([])
-  expect(self.diagnostics?.map((d) => d.code)).toEqual([code])
-})
+test.each([
+  ["B", "A"],
+  ["Awaited<B>", "PromiseLike<A>"],
+  ["B", "PromiseLike<Awaited<A>>"],
+])(
+  "same-directory cycles via %s and %s affect only consumers until an unsaved repair",
+  async (lhs, rhs) => {
+    const { Statechart, shared } = createStatechartServices(EmptyFileSystem)
+    const parse = parseHelper<Model>(Statechart)
+    const add = (file: string, text: string) =>
+      parse(text, { documentUri: "file:///aliases/" + file + ".sc", validation: true })
+    const a = await add("a", "type A = " + lhs)
+    const b = await add("b", "type B = " + rhs)
+    const use = await add("use", "machine Use { actions { take(value: A) } }")
+    const unrelated = await add("else", "machine Unrelated {}")
+    const shadow = await add("local", "machine Local { type B = string type X = B }")
+    const self = await add("self", "machine Self { type A = A }")
+    shared.workspace.TextDocuments.set(
+      TextDocument.create(b.uri.toString(), "statechart", 1, "type B = " + rhs),
+    )
+    await shared.workspace.DocumentBuilder.update([b.uri], [])
+    for (const [doc, text] of [
+      [a, "B"],
+      [b, "A"],
+      [use, "A"],
+      [self, "A"],
+    ] as const) {
+      const issues = doc.diagnostics!.filter((d) => d.code === code)
+      expect(issues, doc.uri.toString()).toHaveLength(1)
+      expect(doc.textDocument.getText(issues[0]!.range)).toBe(text)
+    }
+    expect(use.diagnostics![0]!.relatedInformation?.[0]?.location.uri).toMatch(/(a|b)\.sc$/)
+    expect(shadow.diagnostics).toEqual([])
+    expect(unrelated.diagnostics).toEqual([])
+    shared.workspace.TextDocuments.set(
+      TextDocument.create(b.uri.toString(), "statechart", 2, "type B = { next?: A }"),
+    )
+    await shared.workspace.DocumentBuilder.update([b.uri], [])
+    for (const doc of [a, b, use, shadow]) expect(doc.diagnostics).toEqual([])
+    expect(self.diagnostics?.map((d) => d.code)).toEqual([code])
+  },
+)
 
 test("private aliases with identical spellings have independent cycles", async () => {
   const report = await validateStatechartSource(`machine One { type A = A }
@@ -151,6 +200,12 @@ type Forest = Array<Forest>
 type Registry = Map<string, Registry>
 type Members = Set<Members>
 type Future = Promise<Future>
+type Deferred = PromiseLike<Deferred>
+type MaybeFuture = Awaited<Partial<Future>>
+type NoThen = Awaited<Omit<Future, "then">>
+type Selected = Awaited<Pick<Future, "catch">>
+type Layer = { next?: Settled }
+type Settled = Awaited<PromiseLike<Layer>>
 newtype Key = Keys
 type Keys = Key
 type Info = Readonly<{ next?: Info }>
@@ -162,6 +217,11 @@ type Index = Record<string, Index>
 type Nested = Option<Record<string, Nested>>
 type Table = Record<string, Option<Table>>
 type Wrapped = Readonly<Option<Wrapped>>
+type SparseTree = Partial<Option<SparseTree>>
+type Excluded = Exclude<Option<Excluded> | null, null>
+type Extracted = Extract<Option<Extracted> | number, object>
+type Defined = NonNullable<Option<Defined> | null>
+type Branch = Record<string, Branch> | number
 type Mutual = Option<Back>
 type Back = Mutual
 type Regular = Option<string>
@@ -183,6 +243,8 @@ test("strict consumers of both targets retain recursive shapes and reject bad pa
     `
 import { Chain, Option, Result, type Node, type Tree, type Outcome, type Link, type Index, type Mutual } from "./src/index.js"
 import type { Tree as EffectTree } from "./src/effect.js"
+import type { SparseTree, Excluded, Extracted, Defined, Branch, Settled } from "./src/index.js"
+import type { Branch as EffectBranch, Defined as EffectDefined } from "./src/effect.js"
 const node: Node = { children: [{ children: [] }, []] }
 const link: Link = Chain.Next(Chain.End)
 const tree: Tree = Option.Some(Option.None)
@@ -196,6 +258,24 @@ const mutual: Mutual = Option.Some(Option.None)
 const bad: Tree = Option.Some("oops")
 // @ts-expect-error dictionary recursion is not any
 const badKey: Index = { nested: false }
+const recursive: Settled = { next: {} }
+const sparse: SparseTree = Option.Some({})
+const excluded: Excluded = Option.Some(Option.None)
+const extracted: Extracted = Option.Some(Option.None)
+const defined: Defined = Option.Some(Option.None)
+const definedEffect: EffectDefined = defined
+const branch: Branch = { nested: { leaf: 0 } }
+const effectBranch: EffectBranch = branch
+// @ts-expect-error Partial does not remove the recursive payload contract
+const invalidSparse: SparseTree = Option.Some(1)
+// @ts-expect-error Exclude removes null
+const invalidExcluded: Excluded = null
+// @ts-expect-error Extract keeps only the object branches
+const invalidExtracted: Extracted = 1
+// @ts-expect-error NonNullable removes null at every level
+const invalidDefined: EffectDefined = Option.Some(null)
+// @ts-expect-error the dictionary still requires Branch values
+const invalidBranch: EffectBranch = { nested: { leaf: false } }
 `,
   )
   expect(readFileSync(join(dest, "src/core.ts"), "utf8")).toContain("type Regular = Option<string>")
