@@ -4,6 +4,7 @@ import type { Observation, ReplayStep } from "./simulate.js"
 
 export const maxWork = 10_000
 const maxSourceLength = 131_072
+const maxStateDepth = 64
 
 const time = { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER }
 const observation = {
@@ -12,6 +13,7 @@ const observation = {
   required: ["state", "calls"],
   properties: {
     state: {
+      description: `A state name or a state tree with at most ${maxStateDepth} object levels.`,
       oneOf: [
         { type: "string", minLength: 1 },
         { type: "object", minProperties: 1 },
@@ -125,15 +127,20 @@ function exact(record: Record<string, unknown>, keys: string[], label: string, s
   if (key !== undefined) invalid(`Unexpected field '${key}' in ${label}.`, step)
 }
 
-function stateValue(value: unknown): value is StateValue {
+function stateValue(value: unknown, step: number, depth = 0): value is StateValue {
+  if (depth > maxStateDepth) invalid(`Expected state exceeds ${maxStateDepth} levels.`, step)
   if (typeof value === "string") return value.length > 0
-  return isRecord(value) && Object.keys(value).length > 0 && Object.values(value).every(stateValue)
+  return (
+    isRecord(value) &&
+    Object.keys(value).length > 0 &&
+    Object.values(value).every((child) => stateValue(child, step, depth + 1))
+  )
 }
 
 function readObservation(value: unknown, step: number): Observation {
   if (
     !isRecord(value) ||
-    !stateValue(value.state) ||
+    !stateValue(value.state, step) ||
     !Array.isArray(value.calls) ||
     !value.calls.every((s: unknown) => typeof s === "string")
   )

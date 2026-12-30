@@ -132,6 +132,27 @@ test("test_sc compares startup and returns directly replayable input", async () 
   expect(await report(result.replay, "test_sc")).toEqual(result)
 })
 
+test("test_sc bounds nested state assertions before replay", async () => {
+  function nested(depth: number) {
+    let state: unknown = "locked"
+    for (let i = 0; i < depth; i++) state = { child: state }
+    return { state, calls: [] }
+  }
+  // A well-formed assertion of the maximum depth is compared normally.
+  expect((await report({ ...assertion, initial: nested(64) }, "test_sc")).error.code).toBe(
+    "assertion-failed",
+  )
+  for (const [step, args] of [
+    [0, { ...assertion, initial: nested(65) }],
+    [1, { ...assertion, steps: [{ ...unlock, expected: nested(10000) }] }],
+  ] as const) {
+    const result = await report(args, "test_sc")
+    expect(result.error).toMatchObject({ code: "invalid-arguments", step })
+    expect(result.trace).toEqual([])
+    expect(result).not.toHaveProperty("replay")
+  }
+})
+
 test("rejects oversized input before echoing replay data or parsing the model", async () => {
   const result = await report({ source: " ".repeat(131073), steps: [] })
   expect(result).toMatchObject({ ok: false, error: { code: "step-limit" }, trace: [] })
