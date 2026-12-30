@@ -81,9 +81,29 @@ machine Inbox {
 
 F2 会先在内存中重新校验模块并核对引用目标。若字段可能对应多个声明、改名会遮蔽其他引用，或有语法错误的同目录文件可能漏改，先消除歧义再试。字符串和注释不会被批量替换，涉及 `Pick` / `Omit` 等静态字符串键的字段可能无法自动更名。请另行核对宿主代码、配置及外部数据。详见[符号测试](../packages/statechart-compiler/tests/symbol-editor.test.ts)。
 
+## 诊断码与定位
+
+在编辑器的“问题”面板或 `statechart-cli validate <文件或目录> --json` 中按 `code` 识别语义诊断。同一条诊断沿用相同的级别和源码范围。LSP 行列从 0 起，CLI 的 `line`、`column`、`endLine`、`endColumn` 从 1 起，均按 UTF-16 计列且不含终点。同目录共享类型或子机签名出错时，使用处保留原码，位置指向本文件的引用，消息标明来源。
+
+| 常见诊断                                                                                         | 定位与处理                                                                               |
+| ------------------------------------------------------------------------------------------------ | ---------------------------------------------------------------------------------------- |
+| `action-arity`、`event-arity`、`guard-arity`、`actor-arity`                                      | 调用的参数数量不符。`raise` 和 `emit` 按事件声明检查。                                   |
+| `action-argument-type`、`event-argument-type`、`constructor-argument-type`                       | 检查报错处的直接接收者。`log(Box(x))` 中传给 `Box` 的 `x` 类型不对时，先检查构造器参数。 |
+| `unknown-type`、`ambiguous-type`、`type-arity`                                                   | 确认类型拼写、可见声明和类型参数数量，例如 `Result<T, E>` 需要两个参数。                 |
+| `unknown-field`、`unknown-event-field`、`value-type-mismatch`、`possibly-undefined`              | 核对接收者、事件来源及目标类型。可能缺值时先在当前臂证明其存在。                         |
+| `non-exhaustive-match`、`non-exhaustive-choice`                                                  | 在选择器处查看未覆盖情况。带条件的臂可能不命中，须显式设计其余路径。                     |
+| `duplicate-match-arm`、`duplicate-choice-arm`、`unreachable-match-arm`、`unreachable-choice-arm` | 核对重复模式以及前面的无条件覆盖或通配臂。                                               |
+| `misplaced-rule-fallback`、`duplicate-rule-fallback`、`unreachable-rule-arm`                     | 警告。核对策略和 `_` 的次序，避免分支被遮住。                                            |
+
 ## 快速修复
 
-在问题处按 Ctrl+. 查看当前可用的修复。旧 Actor 或 `first` 规则子句出现 `legacy-failure` 时，可把 `failure` 改为 `fails`。`legacy-pattern-where` 可将模式后的 `where` 改为 `if`。只替换诊断对应的单词，保留状态精化 `where { ... }`、普通标识符、字符串和注释。
+在问题处按 `Ctrl+.` 查看可用的操作。对 `unknown-type`，若唯一拼写建议能解析到确定的类型，可将 `strng` 改为 `string`。出现同样接近的第二个名字、改后仍缺类型参数或引入自引用时，不提供此操作。共享声明出错请到原文件修改。
+
+对零参名义错误，`constructor-parentheses` 和 `pattern-parentheses` 可将值或明确的构造器模式 `Timeout` 改为 `Timeout()`。编辑器不补实参、默认值或业务分支。
+
+编辑器按当前同目录文件和未保存内容在内存中预检。诊断过期、缓冲仍在重建、修复后仍有目标诊断、出现新错误或无关引用的绑定发生变化时，不返回该编辑。遇到语法恢复不完整的情况，先补全语句，再查看修复。
+
+旧 Actor 或 `first` 规则子句出现 `legacy-failure` 时，可把 `failure` 改为 `fails`。`legacy-pattern-where` 可将模式后的 `where` 改为 `if`。只替换诊断对应的单词，保留状态精化 `where { ... }`、普通标识符、字符串和注释。
 
 当 `error Timeout` 在当前作用域可见时，选中 `Result.Err(Timeout)` 中的 `Timeout`，使用「快速修复」查看建议。未读取该绑定时，可选 `_` 忽略任意载荷。编辑器还会用当前模块预检 `Timeout()`，若只匹配超时会造成类型冲突或遗漏其他分支，就不提供此选项。已读取时仅提供重命名，连同这一绑定的引用一起修改。
 
@@ -148,5 +168,6 @@ ls "$tmp/package/templates/packages/extension"
 - 在包含旧子句的文件中，TextMate 将 `fails` 标为关键字。语义高亮将同名 Actor 标为函数声明，将旧子句 `failure` 标为弃用关键字。实测在未保存文本中分别应用旧子句、模式守卫和规则臂分隔符三种修复，确认诊断消失、磁盘文件不变。测试调用 VS Code 内部的 `_workbench.captureSyntaxTokens`，升级宿主时应核对该命令。
 - 对探针中的 `on GO`，跳转返回事件声明，查找引用和重命名覆盖声明、转移、必选与可选事件域。悬停显示 `event GO`，范围只覆盖 `GO`。另核对子机和上下文字段的补全，以及 `PaymentFlow` 的两处调用、子机输入、跨文件类型、同名变体与字段。在未保存的缓冲区中应用重命名后，分别核对 `Flow.Accepted` 和根状态 `Accepted` 的定义。
 - 补全探针在未保存的调用方保留末尾的点号，在同目录类型文件把 `city` 暂改为 `town` 再放弃编辑。开发宿主、安装版和窗口重载后均检查候选随之更新和恢复，两个磁盘文件保持原样。
+- 诊断探针检查动作实参、类型和分支覆盖的错误码与范围，实际应用类型拼写和两种零参错误修复。未保存的 `Ticker` 声明让 `Ticke` 的建议产生歧义，撤销后才恢复 `Ticket` 修复。
 - 格式化探针在未保存的文本中检查行尾注释、多行注释和模式绑定，第二次请求应无编辑。开发宿主还会打开全部模型、打包夹具与独立 Skill 示例的临时副本，立即格式化后再次请求。[模块回归](../packages/statechart-compiler/tests/formatter-models.test.ts)重解析前后文本，对照语法树、每个词元的符号目标和诊断。
 - 同时打开 checkout.sc 和 payment.sc，等待符号返回，再在未保存的 payment.sc 中改名 PaymentFlow，验证 checkout.sc 报错并在撤销后清除。第二个根目录包含空格和中文，测试新增类型、未保存改名、撤销并关闭、移至其他根、移回和删除。切换为纯文本会触发文档关闭并清理诊断。关闭标签页时编辑器可能暂时保留缓冲区。

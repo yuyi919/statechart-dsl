@@ -60,8 +60,10 @@ description: 开发或审查 StateClause 的 Langium 文法、链接与作用域
   先验证修复后的解析结果，再抑制对应级联。必须保留无关错误。
 - `StatechartCodeActions` 按诊断码分发，核对当前文本、版本、范围和服务端诊断。
   不凭客户端传回的 `data` 或消息生成编辑。异步预检后再次确认快照。
-- 测试 `ambiguous-error-binding`、`legacy-failure` 与缺分臂符的正反例。
-  实际应用编辑再校验，歧义、过期诊断与同名普通标识符不能触发误改。
+- 共享类型与子机签名转报保留原码。用同一源码核对 LSP、CLI 的级别和 UTF-16 范围。
+- `quick-fix-preview.ts` 用当前目录缓冲验证候选，与 F2 共用 `editor-preview.ts`。确认目标诊断
+  消失、未新增错误、无关绑定不变。拒绝歧义、脏缓冲失效和恢复不完整的修复，不补业务默认值。
+- 实际应用编辑，覆盖类型拼写、零参错误、`ambiguous-error-binding`、旧子句和缺分臂符。
 
 ## LSP 注册与后续扩展
 
@@ -88,7 +90,7 @@ description: 开发或审查 StateClause 的 Langium 文法、链接与作用域
 
 ```sh
 pnpm run build:packages
-pnpm exec vp test run packages/statechart-compiler/tests/{editor-feedback,symbol-editor,completion,completion-context,code-actions,formatter,formatter-models,skill}.test.ts tests/docs-drift.test.ts
+pnpm exec vp test run packages/statechart-compiler/tests/{editor-feedback,symbol-editor,completion,completion-context,diagnostic-codes,code-actions,error-binding,formatter,formatter-models,skill}.test.ts tests/docs-drift.test.ts
 pnpm run verify
 node scripts/check-generated.mjs
 ```

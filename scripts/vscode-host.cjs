@@ -10,6 +10,11 @@ const file = (...paths) => Uri.file(path.join(__dirname, "..", ...paths))
 const errors = (uri) =>
   languages.getDiagnostics(uri).filter((d) => d.severity === vscode.DiagnosticSeverity.Error)
 
+// Cancellation can cross VS Code's RPC boundary as a plain Error.
+const canceled = (error) =>
+  error instanceof vscode.CancellationError ||
+  (error?.name === "Canceled" && error.message === "Canceled")
+
 async function until(check, label) {
   for (let i = 0; i < 120; i++) {
     const result = await check()
@@ -302,9 +307,9 @@ machine Probe {
   assert.deepEqual(errors(checkout.uri), [])
   assert.deepEqual(errors(payment.uri), [])
   await checkSymbols()
-  report.contextualCompletion = await checkCompletions(
-    dev ? "dev" : reloaded ? "reload" : "installed",
-  )
+  const stage = dev ? "dev" : reloaded ? "reload" : "installed"
+  report.contextualCompletion = await checkCompletions(stage)
+  report.diagnostics = await checkDiagnostics(stage)
   if (dev && !reloaded) await checkModule()
   // GO appears in its declaration, a transition and both kinds of event domain.
   assert.ok(report.refs >= 4 && report.rename === 4 && report.completions > 0 && report.symbols > 0)
@@ -344,7 +349,13 @@ machine Probe {
   if (dev) report.formattedModels = await checkModelFormatting()
   if (!dev && !reloaded) {
     fs.writeFileSync(marker, JSON.stringify(report))
-    await command("workbench.action.reloadWindow")
+    // The old host can lose its RPC connection as the window reloads.
+    // Only the new host can certify success with the beforeReload marker.
+    try {
+      await command("workbench.action.reloadWindow")
+    } catch (error) {
+      if (!canceled(error)) throw error
+    }
     await delay(20000)
     throw new Error("Window did not reload")
   }
@@ -443,23 +454,42 @@ function key({ uri, range }) {
   return JSON.stringify([uri.fsPath, range.start, range.end])
 }
 
-async function applyQuickFix(doc, diagnostic) {
-  assert.ok(doc.isDirty)
+async function quickFixes(doc, diagnostic, requireEdit) {
   const kind = vscode.CodeActionKind.QuickFix.value
   const version = doc.version
-  // On a cold host diagnostics can become visible before VS Code returns
-  // editable actions. Wait only for this unchanged buffer, never apply stale edits.
-  const fixes = await until(async () => {
-    const actions = await command(
-      "vscode.executeCodeActionProvider",
-      doc.uri,
-      diagnostic.range,
-      kind,
-    )
+  function unchanged() {
     assert.equal(doc.version, version)
+    assert.ok(
+      errors(doc.uri).some(
+        (d) =>
+          d.code === diagnostic.code &&
+          d.message === diagnostic.message &&
+          d.range.isEqual(diagnostic.range),
+      ),
+      "stale " + diagnostic.code,
+    )
+  }
+  // VS Code can cancel a provider query even for unchanged text. Retry
+  // only that read. A cancellation is never evidence of an empty list.
+  let retries = 0
+  return until(async () => {
+    unchanged()
+    let actions
+    try {
+      actions = await command("vscode.executeCodeActionProvider", doc.uri, diagnostic.range, kind)
+    } catch (error) {
+      if (!canceled(error) || ++retries > 3) throw error
+      return
+    }
+    unchanged()
     const edits = actions.filter((action) => action.kind?.value === kind && action.edit)
-    return edits.length ? edits : undefined
+    return edits.length || !requireEdit ? edits : undefined
   }, "quick fix " + diagnostic.code)
+}
+
+async function applyQuickFix(doc, diagnostic) {
+  assert.ok(doc.isDirty)
+  const fixes = await quickFixes(doc, diagnostic, true)
   assert.equal(fixes.length, 1, diagnostic.code + " " + JSON.stringify(fixes))
   const [fix] = fixes
   assert.equal(fix.edit.size, 1)
@@ -740,6 +770,82 @@ async function checkSymbols() {
     await command("workbench.action.revertAndCloseActiveEditor")
   }
   await checkDefinition(eventType, ticket)
+}
+
+// Exercise the language client's conversion of ranges, severities and edits,
+// including an unsaved declaration that makes a previous suggestion unsafe.
+async function checkDiagnostics(stage) {
+  const dir = file("checkout", "diagnostics-" + stage)
+  fs.mkdirSync(dir.fsPath, { recursive: true })
+  const types = Uri.joinPath(dir, "types.sc")
+  const uri = Uri.joinPath(dir, "desk.sc")
+  const declarations = "type Ticket = string\nerror Timeout\ndata Route { Fast Slow }"
+  const saved = `machine Desk {
+  events { GO }
+  actions { log(id: Ticket) }
+  ruleset fail -> Timeout { _ => Timeout() }
+  ruleset late(x: Timeout) { x is Timeout() => true _ => false }
+  ruleset pick -> Route { _ => Route.Fast }
+  initial Start
+  state Start { on GO -> match pick {
+    Route.Fast => End / log("ok")
+    | Route.Slow => End
+  } }
+  final End
+}`
+  fs.writeFileSync(types.fsPath, declarations)
+  fs.writeFileSync(uri.fsPath, saved)
+  const doc = await workspace.openTextDocument(uri)
+  let editor = await window.showTextDocument(doc)
+  const source = "// local edit\n" + saved
+  const issues = []
+  const fixes = []
+  async function problem(from, to, code, span) {
+    const range = new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length))
+    assert.ok(await editor.edit((e) => e.replace(range, source.replace(from, to))))
+    const issue = await until(() => errors(uri).find((d) => d.code === code), code)
+    assert.equal(doc.getText(issue.range), span)
+    issues.push(code)
+    return issue
+  }
+  async function noFix(diagnostic) {
+    assert.deepEqual(await quickFixes(doc, diagnostic, false), [])
+  }
+  await noFix(await problem('log("ok")', "log", "action-arity", "log"))
+  await noFix(await problem('log("ok")', "/* 📬 */ log(7)", "action-argument-type", "7"))
+  await noFix(await problem("| Route.Slow => End", "", "non-exhaustive-match", "pick"))
+  const initial = await problem("id: Ticket", "id: Ticke", "unknown-type", "Ticke")
+  assert.match(initial.message, /Ticket/)
+  const sibling = await window.showTextDocument(await workspace.openTextDocument(types))
+  assert.ok(
+    await sibling.edit((e) =>
+      e.insert(sibling.document.positionAt(declarations.length), "\ntype Ticker = number"),
+    ),
+  )
+  const ambiguous = await until(
+    () => errors(uri).find((d) => d.code === "unknown-type" && !d.message.includes("Ticket")),
+    "ambiguous spelling",
+  )
+  await noFix(ambiguous)
+  assert.equal(fs.readFileSync(types.fsPath, "utf8"), declarations)
+  await command("workbench.action.revertAndCloseActiveEditor")
+  editor = await window.showTextDocument(doc)
+  const unique = await until(
+    () => errors(uri).find((d) => d.code === "unknown-type" && d.message.includes("Ticket")),
+    "unique spelling restored",
+  )
+  fixes.push(await applyQuickFix(doc, unique))
+  assert.equal(doc.getText(), source)
+  for (const [from, to, code] of [
+    ["=> Timeout()", "=> Timeout", "constructor-parentheses"],
+    ["is Timeout()", "is Timeout", "pattern-parentheses"],
+  ]) {
+    fixes.push(await applyQuickFix(doc, await problem(from, to, code, "Timeout")))
+    assert.equal(doc.getText(), source)
+  }
+  await command("workbench.action.revertAndCloseActiveEditor")
+  assert.equal(fs.readFileSync(uri.fsPath, "utf8"), saved)
+  return { issues, fixes }
 }
 
 async function checkCompletions(stage) {
