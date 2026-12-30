@@ -837,7 +837,30 @@ data Decision { Approve Wait(id: number) }`
   assert.equal(fs.readFileSync(types.fsPath, "utf8"), decls)
   await command("workbench.action.revertAndCloseActiveEditor")
   await hasField("city", "town")
-  await window.showTextDocument(doc)
+  const active = await window.showTextDocument(doc)
+  // The incomplete argument is detached from the dispatch by recovery.
+  // Apply the actual edit supplied by the language client, including a typo
+  // to the right of the cursor and the unclosed call at the end of the file.
+  const dispatch = `machine Draft {
+    events { GO(box: Parcel) }
+    internalEvents { SEND(value: unknown) }
+    emitted { Sent(value: unknown) }
+    initial A state A { on GO / `
+  for (const [prefix, typed, label] of [
+    ["raise SEND(event.box.destination.", "ci", "city"],
+    ["emit Sent(", "ev", "event"],
+  ]) {
+    const before = dispatch + prefix
+    const range = new vscode.Range(doc.positionAt(0), doc.positionAt(doc.getText().length))
+    assert.ok(await active.edit((e) => e.replace(range, before + typed + "typo")))
+    const cursor = doc.positionAt(before.length + typed.length)
+    const item = await until(async () => (await complete(cursor)).get(label), "dispatch " + label)
+    assert.equal(item.insertText, label)
+    assert.ok(
+      await active.edit((e) => e.replace(item.range.replacing ?? item.range, item.insertText)),
+    )
+    assert.equal(doc.getText(), before + label)
+  }
   await command("workbench.action.revertAndCloseActiveEditor")
   assert.equal(fs.readFileSync(uri.fsPath, "utf8"), source)
   return "city -> town -> city"

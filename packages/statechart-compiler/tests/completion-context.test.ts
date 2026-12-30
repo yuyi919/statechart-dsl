@@ -532,6 +532,29 @@ test("incomplete dispatch arguments retain their enclosing transition and local 
   expect((await propose("state A {on GO / raise TICK(event.nope.^) }")).labels).toEqual([])
 })
 
+test("partially typed dispatch arguments replace the whole current segment during recovery", async () => {
+  const dispatch = (site: string) =>
+    propose(
+      "internalEvents { SEND(x:unknown) } emitted { Sent(x:unknown) } state A { on GO / " + site,
+    )
+  for (const prefix of ["raise SEND(", "emit Sent("]) {
+    for (const end of ["", "typo", ") }", "typo) }"]) {
+      const path = await dispatch(prefix + "event.box.destination.ci^" + end)
+      expect(path.labels, path.marked).toContain("city")
+      expect(path.apply("city")).toBe(path.marked.replace(/ci\^(typo)?/, "city"))
+      const root = await dispatch(prefix + "ev^" + end)
+      expect(root.labels, root.marked).toContain("event")
+      expect(root.apply("event")).toBe(root.marked.replace(/ev\^(typo)?/, "event"))
+    }
+    const following = await dispatch(prefix + "ev^typo.box.destination.city) }")
+    expect(following.apply("event")).toBe(following.marked.replace("ev^typo", "event"))
+  }
+  const branch = await propose(
+    "emitted { Sent(x:unknown) } state A { on GO -> match route { Stage.Accepted(p) => A / emit Sent(p.destination.ci^typo",
+  )
+  expect(branch.apply("city")).toBe(branch.marked.replace("ci^typo", "city"))
+})
+
 test("a positive event tag in a pattern guard can prove later event reads on the same rule arm", async () => {
   const arm = (body: string) =>
     propose(
@@ -565,6 +588,9 @@ test("event arguments admit only the declared event form before the business arg
   const qualified = await guard("safe(Option.So^)")
   expect(qualified.apply("Some")).toBe(qualified.marked.replace("So^", "Some(event)"))
   expect((await guard("safe(Option.Some(^))")).labels).toEqual(["event"])
+  expect((await guard("safe(Option.Some(event)^)")).labels).not.toContain("event")
+  expect((await guard("safe(Option.Some(event) ^)")).labels).not.toContain("event")
+  expect((await guard("safe(Option.Some(ev^))")).labels).toEqual(["event"])
   expect((await offer("after 3s [ruleset safe(^)] -> A")).labels).toEqual(["Option.None"])
   expect((await offer("after 3s [ruleset safe(Option.^)] -> A")).labels).toEqual(["None"])
 })
@@ -634,4 +660,31 @@ test("copied facts project the consumer's event domain and keep branch proofs lo
   ])
   expect(await fields("ruleset r(event: BACK) { _ => facts.copy.a.^ }")).toEqual([])
   expect(await fields("ruleset absent { _ => facts.copy.^ }")).toEqual([])
+})
+
+test("choice arms keep the event-independent scope even for all-business entries", async () => {
+  const inspect = (triggers: string, field = "event.^") =>
+    propose(
+      "initial A state A { " +
+        triggers +
+        " } choice C { match route { Stage.Waiting if " +
+        field +
+        " => End | _ => End } } final End",
+    )
+  for (const triggers of [
+    "on GO -> C",
+    "on GO | BACK -> C",
+    "after 1s -> C on GO -> C",
+    "on GO -> End",
+  ])
+    expect((await inspect(triggers)).labels, triggers).toEqual(["type"])
+  expect((await inspect("on GO -> C on BACK -> C", "event.box.destination.^")).labels).toEqual([])
+  const selector = await propose(
+    "ruleset select(key: number) { _ => true } initial A state A { on GO | BACK -> C } choice C { match select(event.^) { _ => End } } final End",
+  )
+  expect(selector.labels).toEqual(["box", "id", "type"])
+  const shadow = await propose(
+    "initial A state A { on GO -> C } choice C { match route { Stage.Accepted(event) if event.^ => End | _ => End } } final End",
+  )
+  expect(shadow.labels).toEqual(["code", "destination"])
 })

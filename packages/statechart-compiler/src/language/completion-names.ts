@@ -114,11 +114,15 @@ export function nameCompletions(
   if (machine) {
     const recovered = dispatchArgument(ctx, services)
     if (recovered) {
-      const { call, root, steps } = recovered
+      const { call, root, steps, typed } = recovered
+      const range = {
+        tokenOffset: ctx.offset - typed.length,
+        tokenEndOffset: ctx.tokenEndOffset,
+        replaceSegment: true,
+      }
       if (!root)
         return {
-          tokenOffset: ctx.offset,
-          tokenEndOffset: ctx.offset,
+          ...range,
           suggestions: [
             ...scopedValues(call, ctx.offset),
             ...suggestions(["true", "false", "null"], CompletionItemKind.Keyword, "Literal")
@@ -126,8 +130,7 @@ export function nameCompletions(
           ],
         }
       return {
-        tokenOffset: ctx.offset,
-        tokenEndOffset: ctx.offset,
+        ...range,
         ...suggestions(
           members(call, root, steps, machine, documents) ?? [],
           CompletionItemKind.Field,

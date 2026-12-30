@@ -23,6 +23,7 @@ import {
   isEventDomain,
   isRecordPattern,
   isRecordPatternField,
+  isCallOrPathValue,
   isMatchTransitionBody,
   Group,
   isMachine,
@@ -121,6 +122,19 @@ export class StatechartCompletionProvider extends DefaultCompletionProvider {
         const names = nameCompletions(context, id, this.services, snippets)
         if (names) {
           yield { ...context, ...names, features: [id ?? first] }
+          return
+        }
+      }
+      // Once the closing ')' has been typed, the argument is a regular
+      // QualifiedName. Editing its root must not consume following fields.
+      if (
+        id &&
+        isCallOrPathValue(context.node) &&
+        context.node.$cstNode?.offset === context.tokenOffset
+      ) {
+        const head = CstUtils.findLeafNodeAtOffset(context.node.$cstNode, context.tokenOffset)
+        if (head && context.offset <= head.end) {
+          yield { ...context, tokenEndOffset: head.end, replaceSegment: true }
           return
         }
       }

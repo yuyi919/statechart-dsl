@@ -33,6 +33,8 @@
 - 悬停可查看声明签名和已有文档注释。`Flow.Pending`、`ctx.order.amount`、`Payment.Paid` 按光标所在段解析。同目录子机可直接查看输入和输出。未解析或有歧义的引用可能没有提示。
 - 输入 `.` 逐层查看 `ctx`、`event`、`facts`、`input`、形参或模式绑定的可见成员。`ctx.order.destination.` 能沿同目录别名和可选记录查找字段。补全只替换光标所在段，保留两侧路径。可选值仍需按使用位置处理缺失情况。`context` 用于声明，读取时写 `ctx.`。
 - 多事件转移和普通联合事件域先提示共同字段及 `type`。在 `event.type == "GO"` 成立后的同一条 `and` 链和同臂结果中可补全 `GO` 专有字段。`or`、`not` 或下一臂不能沿用这个证明。同名局部绑定优先，纯谓词不会提示环境根，默认守卫只额外开放机级 `ctx`。
+- 仅由业务事件进入的 `choice`，选择器实参可以补全共同载荷。分支内的 `event.` 仅提示 `type`。使用规则表选择时，可通过覆盖所有入口事件的 `facts` 读取载荷。若模式绑定也叫 `event`，则按该绑定的类型补全。
+- 在 `raise` 和 `emit` 的实参中，即使还没输入右括号，也可补全 `ev` 或 `event.box.destination.ci`。接受候选仅替换当前名称，保留后续路径。
 - 在 `match`、`choice` 和 `is` 的模式位置按 Ctrl+Space。若选择值为 `Decision`，直接输入 `Wait` 可补成 `Decision.Wait(_)`，已写 `Decision.` 也可继续补全。编辑器依据类型和前面无条件分支的覆盖范围筛选候选，保留已写的参数。仅[可选事件表](DSL-SYNTAX.md#显式可选事件域)的臂首直接使用 `Some(_)` 和 `None`。
 - 在类型、子机、`requires` 或命名延迟位置按 Ctrl+Space 获取可见名称。对规则表调用，首个事件实参按事件域提供 `event`、`Option.Some(event)` 或 `Option.None`。若还声明了业务形参，逗号后恢复普通值补全。
 

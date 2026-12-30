@@ -127,7 +127,10 @@ export function dispatchArgument(ctx: CompletionContext, services: LangiumServic
     return
   const prefix = ctx.textDocument.getText().slice(call.$cstNode.end, ctx.offset)
   if (!prefix.includes("(")) return
-  const text = prefix + "member"
+  // Stand in for the entire last identifier, including a partially typed
+  // root. Keep the prefix length for the edit back in the real document.
+  const typed = /\b[A-Za-z_]\w*$/.exec(prefix)?.[0] ?? ""
+  const text = prefix.slice(0, prefix.length - typed.length) + "member"
   const expr = services.parser.LangiumParser.parse(text, { rule: "ValueExpr" }).value
   if (!isCallOrPathValue(expr) || !expr.isCall) return
   for (const part of AstUtils.streamAllContents(expr)) {
@@ -138,8 +141,8 @@ export function dispatchArgument(ctx: CompletionContext, services: LangiumServic
       !(part.path === "member" || part.path?.endsWith(".member"))
     )
       continue
-    if (part.path === "member") return { call, root: undefined }
+    if (part.path === "member") return { call, root: undefined, typed }
     const [root, ...steps] = part.path.split(".")
-    if (root) return { call, root, steps: steps.slice(0, -1) }
+    if (root) return { call, root, steps: steps.slice(0, -1), typed }
   }
 }

@@ -53,7 +53,10 @@ export function eventArgument(
 
   const [arg] = call.args
   const ctor = isCallOrPathValue(arg) && GrammarUtils.findNodeForKeyword(arg.$cstNode, "(")
-  if (ctor && ctx.tokenOffset >= ctor.end) return arg.path === "Option.Some" ? event : []
+  if (ctor && ctx.tokenOffset >= ctor.end) {
+    const close = GrammarUtils.findNodeForKeyword(arg.$cstNode, ")")
+    return arg.path === "Option.Some" && (!close || ctx.offset <= close.offset) ? event : []
+  }
   const items: CompletionValueItem[] = []
   if (current)
     items.push({
