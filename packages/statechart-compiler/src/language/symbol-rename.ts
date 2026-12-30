@@ -1,10 +1,8 @@
 import {
   AstUtils,
   CstUtils,
-  TextDocument,
   UriUtils,
   isNamed,
-  type AstNode,
   type LangiumDocument,
   type NamedAstNode,
 } from "langium"
@@ -16,6 +14,7 @@ import type {
   TextEdit,
   WorkspaceEdit,
 } from "vscode-languageserver"
+import { preservesBindings, previewEdits } from "./editor-preview.js"
 import { symbolsFor } from "./editor-symbols.js"
 import { reservedTypes } from "../target-names.js"
 import {
@@ -129,34 +128,6 @@ export class StatechartRenameProvider implements RenameProvider {
     return this.select(doc, params)?.leaf.range
   }
 
-  // A successful parse does not rule out capture. Compare both ends of
-  // every link, including untouched references (e.g. a local state that
-  // starts shadowing a root state). Addresses are independent of spelling.
-  private preservesBindings(before: LangiumDocument, after: LangiumDocument, links: SymbolLinks) {
-    const locator = this.services.workspace.AstNodeLocator
-    const next = symbolsFor(after.parseResult.value)
-    const root = before.parseResult.value.$cstNode
-    const changed = after.parseResult.value.$cstNode
-    if (!next || !root || !changed) return false
-    const address = (target: AstNode) =>
-      AstUtils.getDocument(target).uri.toString() + "#" + locator.getAstNodePath(target)
-    const leaves = CstUtils.flattenCst(changed)[Symbol.iterator]()
-    for (const leaf of CstUtils.flattenCst(root)) {
-      const current = leaves.next()
-      if (current.done || leaf.astNode.$type !== current.value.astNode.$type) return false
-      const first = links.targets.get(leaf)
-      const second = next.targets.get(current.value)
-      if (!first || !second) {
-        if (first !== second) return false
-      } else if (
-        address(first) !== address(second) ||
-        (!links.blocked.has(first) && next.blocked.has(second))
-      )
-        return false
-    }
-    return !!leaves.next().done
-  }
-
   async rename(
     doc: LangiumDocument,
     params: RenameParams,
@@ -193,19 +164,11 @@ export class StatechartRenameProvider implements RenameProvider {
 
     // Validate an isolated copy of the current buffers. Nothing in the
     // editor's workspace, diagnostics or disk state changes during preview.
-    const scratch = this.preview()
-    const copies = module.models.map((model) => {
+    const snapshots = module.models.map((model) => {
       const original = AstUtils.getDocument(model)
-      const text = TextDocument.applyEdits(original.textDocument, changes.get(original) ?? [])
-      const copy = scratch.LangiumDocumentFactory.fromString(text, original.uri)
-      scratch.LangiumDocuments.addDocument(copy)
-      return { original, copy, model, version: TextDocuments.get(original.uri)?.version ?? null }
+      return { original, model, version: TextDocuments.get(original.uri)?.version ?? null }
     })
-    await scratch.DocumentBuilder.build(
-      copies.map((entry) => entry.copy),
-      { validation: true },
-      token,
-    )
+    const copies = await previewEdits(this.preview(), snapshots, changes, token)
     const documentChanges = []
     for (const { original, copy, model, version } of copies) {
       const current = TextDocuments.get(original.uri)
@@ -224,7 +187,7 @@ export class StatechartRenameProvider implements RenameProvider {
               (old) => old.severity === 1 && old.code === d.code && old.message === d.message,
             ),
         ) ||
-        !this.preservesBindings(original, copy, links)
+        !preservesBindings(this.services.workspace.AstNodeLocator, original, copy)
       )
         return
       const edits = changes.get(original)

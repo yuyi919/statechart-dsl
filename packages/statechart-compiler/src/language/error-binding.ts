@@ -1,13 +1,5 @@
-import {
-  AstUtils,
-  CstUtils,
-  GrammarUtils,
-  TextDocument,
-  type LangiumDocument,
-  type ValidationAcceptor,
-} from "langium"
-import type { LangiumSharedServices } from "langium/lsp"
-import type { CancellationToken, Range, TextEdit } from "vscode-languageserver"
+import { AstUtils, CstUtils, GrammarUtils, type ValidationAcceptor } from "langium"
+import type { Range, TextEdit } from "vscode-languageserver"
 import { bindingName } from "./constructors.js"
 import {
   type ConstructorPattern,
@@ -17,7 +9,6 @@ import {
   isFactDecl,
   isMachine,
   isMatchArm,
-  isModel,
   isRuleArm,
 } from "./generated/ast.js"
 import { getModuleSymbols, resolvePatternBinding, typeDeclaration } from "./module-symbols.js"
@@ -80,51 +71,18 @@ function freshName(node: ConstructorPattern) {
   return name
 }
 
-// Narrowing a catch-all can invalidate the payload type or make a match
-// non-exhaustive. Recheck the edit against the current unsaved module, out
-// of band so the editor's documents and diagnostics are never mutated.
-async function canNarrow(
-  doc: LangiumDocument,
-  edit: TextEdit,
-  workspace: LangiumSharedServices["workspace"],
-  token?: CancellationToken,
-) {
-  const model = doc.parseResult.value
-  if (!isModel(model)) return false
-  const { LangiumDocumentFactory, LangiumDocuments, DocumentBuilder } = workspace
-  const next = LangiumDocumentFactory.fromString(
-    TextDocument.applyEdits(doc.textDocument, [edit]),
-    doc.uri,
-  )
-  LangiumDocuments.addDocument(next)
-  for (const member of getModuleSymbols(model).models) {
-    if (member === model) continue
-    const sibling = AstUtils.getDocument(member)
-    LangiumDocuments.addDocument(
-      LangiumDocumentFactory.fromString(sibling.textDocument.getText(), sibling.uri),
-    )
-  }
-  await DocumentBuilder.build([next], { validation: true }, token)
-  return !next.diagnostics?.some((d) => d.severity === 1 && d.code !== errorBindingCode)
-}
-
-export async function errorBindingFixes(
-  node: ConstructorPattern,
-  range: Range,
-  preview: () => LangiumSharedServices["workspace"],
-  token?: CancellationToken,
-) {
+// The code-action provider validates each alternative in its own module copy.
+export function errorBindingFixes(node: ConstructorPattern, range: Range) {
   const doc = AstUtils.getDocument(node)
   const text = doc.textDocument
   const binding = errorBinding(node)
   if (!binding || binding.name !== text.getText(range)) return []
   const { name, reads } = binding
   if (!reads.length) {
-    const fixes = [{ title: "Ignore any value with '_'", edits: [{ range, newText: "_" }] }]
-    const narrow = { range, newText: name + "()" }
-    if (await canNarrow(doc, narrow, preview(), token))
-      fixes.unshift({ title: `Match only '${name}()'`, edits: [narrow] })
-    return fixes
+    return [
+      { title: `Match only '${name}()'`, edits: [{ range, newText: name + "()" }] },
+      { title: "Ignore any value with '_'", edits: [{ range, newText: "_" }] },
+    ]
   }
   const newText = freshName(node)
   const edits: TextEdit[] = [{ range, newText }]

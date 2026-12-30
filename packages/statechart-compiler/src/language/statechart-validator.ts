@@ -312,6 +312,7 @@ export class StatechartValidator {
         node,
         property: "name",
         code: "unknown-type",
+        ...(matches.length === 1 && { data: { suggestedType: matches[0] } }),
       })
     } else if (typeArgs.length !== expected) {
       accept(

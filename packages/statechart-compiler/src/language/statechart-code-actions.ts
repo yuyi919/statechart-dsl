@@ -1,11 +1,4 @@
-import {
-  AstUtils,
-  CstUtils,
-  DocumentState,
-  GrammarUtils,
-  UriUtils,
-  type LangiumDocument,
-} from "langium"
+import { AstUtils, CstUtils, GrammarUtils, UriUtils, type LangiumDocument } from "langium"
 import type { CodeActionProvider, LangiumServices, LangiumSharedServices } from "langium/lsp"
 import type {
   CancellationToken,
@@ -19,6 +12,12 @@ import { errorBindingCode, errorBindingFixes } from "./error-binding.js"
 import {
   isActorDecl,
   isConstructorPattern,
+  isCallOrPathValue,
+  isNamedTypeRef,
+  isTopLevelDecl,
+  isMachine,
+  isErrorDecl,
+  type NamedTypeRef,
   isModel,
   isRulesetDecl,
   isMatchArm,
@@ -26,7 +25,10 @@ import {
   isRuleArm,
   isRuleCompareOrMatch,
 } from "./generated/ast.js"
-import { getModuleSymbols } from "./module-symbols.js"
+import { getModuleSymbols, typeDeclaration } from "./module-symbols.js"
+import { symbolsFor } from "./editor-symbols.js"
+import { quickFixPreview, QuickFixWorkspace } from "./quick-fix-preview.js"
+import { builtinTypeArity } from "./value-types.js"
 import { missingSeparator } from "./statechart-document-validator.js"
 import { legacyFailureCode, legacyPatternWhereCode } from "./statechart-validator.js"
 
@@ -39,13 +41,58 @@ function sameRange(a: Range, b: Range) {
   )
 }
 
+const repairable = new Set([
+  errorBindingCode,
+  legacyPatternWhereCode,
+  legacyFailureCode,
+  missingSeparator,
+  "unknown-type",
+  "constructor-parentheses",
+  "pattern-parentheses",
+])
+
+// The validator may find one spelling but more than one declaration. Do
+// not propose a new recursive reference either: a bare alias cycle still
+// parses and validates, but TypeScript rejects it (DRAFT-32).
+function uniqueType(node: NamedTypeRef, replacement: string) {
+  const model = AstUtils.getContainerOfType(node, isModel)
+  if (!model || typeDeclaration(node) || builtinTypeArity.has(node.name)) return false
+  const machine = AstUtils.getContainerOfType(node, isMachine)
+  const candidates = [
+    ...(machine?.typeDecls.filter((d) => d.name === replacement) ?? []),
+    ...(getModuleSymbols(model).byName.get(replacement) ?? []),
+  ]
+  if (builtinTypeArity.has(replacement)) return !candidates.length
+  const [target] = candidates
+  if (candidates.length !== 1 || !isTopLevelDecl(target)) return false
+  const owner = AstUtils.getContainerOfType(node, isTopLevelDecl)
+  if (!owner) return true
+  const pending = new Set([target])
+  for (const type of pending) {
+    if (type === owner) return false
+    for (const ref of AstUtils.streamAllContents(type).filter(isNamedTypeRef)) {
+      const next = typeDeclaration(ref)
+      if (next) pending.add(next)
+    }
+  }
+  return true
+}
+
+function separatorEdit(doc: LangiumDocument, { start }: Range): TextEdit {
+  const offset = doc.textDocument.offsetAt(start)
+  const newText = /\s/.test(doc.textDocument.getText().charAt(offset - 1)) ? "| " : " | "
+  return { range: { start, end: start }, newText }
+}
+
 export class StatechartCodeActions implements CodeActionProvider {
   private versioned = true
+  private readonly preview: QuickFixWorkspace
 
   constructor(
     private readonly services: LangiumServices,
-    private readonly preview: () => LangiumSharedServices["workspace"],
+    preview: () => LangiumSharedServices["workspace"],
   ) {
+    this.preview = new QuickFixWorkspace(preview)
     services.shared.lsp.LanguageServer.onInitialize(({ capabilities }) => {
       this.versioned = !!capabilities.workspace?.workspaceEdit?.documentChanges
     })
@@ -53,10 +100,10 @@ export class StatechartCodeActions implements CodeActionProvider {
 
   async getCodeActions(
     doc: LangiumDocument,
-    { context, textDocument }: CodeActionParams,
+    { context, textDocument, range }: CodeActionParams,
     token?: CancellationToken,
   ): Promise<CodeAction[]> {
-    const { value, lexerErrors } = doc.parseResult
+    const { lexerErrors } = doc.parseResult
     const text = doc.textDocument
     const { version } = text
     // Langium normalizes open documents (e.g. D: becomes d%3A) while
@@ -69,54 +116,57 @@ export class StatechartCodeActions implements CodeActionProvider {
     )
       return []
 
-    const { TextDocuments } = this.services.shared.workspace
-    const module =
-      isModel(value) && context.diagnostics.some((d) => d.code === errorBindingCode)
-        ? getModuleSymbols(value)
-        : undefined
-    const current = () => {
-      // An unsaved sibling may have lost or changed an error declaration
-      // before the builder has caught up. Check again after async preview.
-      for (const model of module?.models ?? []) {
-        const sibling = AstUtils.getDocument(model)
-        const buffer = TextDocuments.get(sibling.uri)
-        if (
-          getModuleSymbols(model) !== module ||
-          sibling.parseResult.value !== model ||
-          (buffer && buffer.getText() !== model.$cstNode?.root.fullText)
-        )
-          return false
-      }
-      const live = TextDocuments.get(doc.uri)
-      return (
-        doc.state === DocumentState.Validated &&
-        doc.parseResult.value === value &&
-        value.$cstNode?.root.fullText === text.getText() &&
-        (!live || (live.version === version && live.getText() === text.getText()))
-      )
-    }
-    if (!current()) return []
-
-    const actions: CodeAction[] = []
-    for (const diagnostic of context.diagnostics) {
+    // A client can send diagnostics for the whole line, repeat them or omit
+    // their data. Only use current server diagnostics at the selection.
+    const requested = new Map<Diagnostic, Diagnostic>()
+    const start = text.offsetAt(range.start)
+    const caret = start === text.offsetAt(range.end)
+    const issues = doc.diagnostics ?? []
+    for (const issue of issues) {
+      if (typeof issue.code !== "string" || !repairable.has(issue.code)) continue
       if (
-        diagnostic.code !== missingSeparator &&
-        diagnostic.code !== legacyPatternWhereCode &&
-        diagnostic.code !== legacyFailureCode &&
-        diagnostic.code !== errorBindingCode
+        caret
+          ? start < text.offsetAt(issue.range.start) || start > text.offsetAt(issue.range.end)
+          : !CstUtils.inRange(issue.range, range)
       )
         continue
-      // Clients may drop diagnostic data. Trust only the server's snapshot.
-      const issue = doc.diagnostics?.find(
+      const diagnostic = context.diagnostics.find(
         (d) =>
-          d.code === diagnostic.code &&
-          (diagnostic.source === undefined || d.source === diagnostic.source) &&
-          d.message === diagnostic.message &&
-          d.severity === diagnostic.severity &&
-          sameRange(d.range, diagnostic.range),
+          d.code === issue.code &&
+          (d.source === undefined || d.source === issue.source) &&
+          d.message === issue.message &&
+          d.severity === issue.severity &&
+          sameRange(d.range, issue.range),
       )
-      if (!issue) continue
-      for (const { title, edits } of await this.fixes(doc, issue, token)) {
+      if (diagnostic) requested.set(issue, diagnostic)
+    }
+    if (!requested.size) return []
+    const syntaxOnly = [...requested.keys()].every(
+      (d) =>
+        d.code === legacyFailureCode ||
+        d.code === legacyPatternWhereCode ||
+        d.code === missingSeparator,
+    )
+    const snapshot = quickFixPreview(this.services, doc, this.preview, syntaxOnly, token)
+    if (!snapshot) return []
+    const actions: CodeAction[] = []
+    for (const [issue, diagnostic] of requested) {
+      for (const { title, edits } of this.fixes(doc, issue)) {
+        // Check the actual one-site edit as well as the fully parsed result
+        // when several independent separators are missing.
+        const pipes =
+          issue.code === missingSeparator
+            ? issues.filter((d) => d.code === missingSeparator && d.data?.canInsertSeparator)
+            : []
+        if (!(await snapshot.allows(issue, edits, pipes.length > 1))) continue
+        if (
+          pipes.length > 1 &&
+          !(await snapshot.allows(
+            issue,
+            pipes.map((d) => separatorEdit(doc, d.range)),
+          ))
+        )
+          continue
         actions.push({
           title,
           kind: "quickfix",
@@ -127,32 +177,51 @@ export class StatechartCodeActions implements CodeActionProvider {
         })
       }
     }
-    // Narrowing an error pattern can await validation of an isolated module.
-    return current() ? actions : []
+    return snapshot.current() ? actions : []
   }
 
-  private async fixes(
+  private fixes(
     doc: LangiumDocument,
     { code, range, data }: Diagnostic,
-    token?: CancellationToken,
-  ): Promise<{ title: string; edits: TextEdit[] }[]> {
+  ): { title: string; edits: TextEdit[] }[] {
     const text = doc.textDocument
     const { start } = range
     const offset = text.offsetAt(start)
-    if (code === missingSeparator && data?.canInsertSeparator) {
-      const newText = /\s/.test(text.getText().charAt(offset - 1)) ? "| " : " | "
+    if (code === missingSeparator && data?.canInsertSeparator)
       return [
-        {
-          title: "Insert '|' before this ruleset condition",
-          edits: [{ range: { start, end: start }, newText }],
-        },
+        { title: "Insert '|' before this ruleset condition", edits: [separatorEdit(doc, range)] },
       ]
-    }
     const root = doc.parseResult.value.$cstNode
     if (doc.parseResult.parserErrors.length || !root) return []
-    const node = CstUtils.findLeafNodeAtOffset(root, offset)?.astNode
+    const leaf = CstUtils.findLeafNodeAtOffset(root, offset)
+    const node = leaf?.astNode
     if (code === errorBindingCode && isConstructorPattern(node))
-      return errorBindingFixes(node, range, this.preview, token)
+      return errorBindingFixes(node, range)
+    if (
+      code === "unknown-type" &&
+      isNamedTypeRef(node) &&
+      text.getText(range) === node.name &&
+      typeof data?.suggestedType === "string" &&
+      uniqueType(node, data.suggestedType)
+    ) {
+      const newText = data.suggestedType
+      return [{ title: `Replace '${node.name}' with '${newText}'`, edits: [{ range, newText }] }]
+    }
+    if (
+      leaf &&
+      sameRange(range, leaf.range) &&
+      ((code === "constructor-parentheses" && isCallOrPathValue(node) && !node.isCall) ||
+        (code === "pattern-parentheses" && isConstructorPattern(node) && !node.called))
+    ) {
+      const target = symbolsFor(node)?.targets.get(leaf)
+      if (isErrorDecl(target) && !target.params.length)
+        return [
+          {
+            title: `Use '${leaf.text}()'`,
+            edits: [{ range: { start: range.end, end: range.end }, newText: "()" }],
+          },
+        ]
+    }
     if (code === legacyPatternWhereCode && text.getText(range) === "where") {
       if (
         !isRuleCompareOrMatch(node) &&
@@ -163,13 +232,7 @@ export class StatechartCodeActions implements CodeActionProvider {
         return []
       const keyword = GrammarUtils.findNodeForKeyword(node.$cstNode, "where")
       if (!keyword || !sameRange(range, keyword.range)) return []
-      const source = text.getText()
-      const parsed = this.services.parser.LangiumParser.parse(
-        source.slice(0, offset) + "if" + source.slice(keyword.end),
-        { buildCst: false },
-      )
-      if (!parsed.lexerErrors.length && !parsed.parserErrors.length)
-        return [{ title: "Replace pattern 'where' with 'if'", edits: [{ range, newText: "if" }] }]
+      return [{ title: "Replace pattern 'where' with 'if'", edits: [{ range, newText: "if" }] }]
     }
     if (code === legacyFailureCode && text.getText(range) === "failure") {
       if (!isActorDecl(node) && !(isRulesetDecl(node) && (node.strategy ?? "first") === "first"))
