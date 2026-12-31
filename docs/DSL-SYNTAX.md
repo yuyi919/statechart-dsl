@@ -530,7 +530,7 @@ machine ExpenseReview {
 
 直接事件转移、`after`、`timeout`、容器 `onDone` 和 `invoke` 的 `onDone`、`onError` 都可在效果前写一对方括号。守卫为假就继续尝试下一条，最后可写无守卫的转移兜底。事件 `on EVENT -> match` 要筛选分支时用臂上的 `if`。
 
-- **仅组合具名判断**。方括号内可用 `stale(event.day, ctx.day)`、`guard name` 和 `ruleset name`，禁止裸路径、内联比较和字面量。旧 `[online]` 改为 `[guard online]`。带参宿主也要加前缀，即使同名谓词可用，裸调用也会报错。若宿主名为 `guard`，写 `[guard guard(true)]`。
+- **仅组合具名判断**。方括号内可用 `stale(event.day, ctx.day)`、`guard name` 和 `ruleset name`，禁止裸路径、内联比较和字面量。`[event.generation == ctx.generation]` 会收到 `transition-guard-comparison` 提示。可定义 `predicate same(a: number, b: number) { a == b }`，再写 `[same(event.generation, ctx.generation)]`，也可改用返回布尔值的 `ruleset`。旧 `[online]` 改为 `[guard online]`。带参宿主也要加前缀，即使同名谓词可用，裸调用也会报错。若宿主名为 `guard`，写 `[guard guard(true)]`。
 - **字段判等**。[配置版狼人杀](../examples/models/werewolf-configurable/table.sc) 用 `[toBe(event.tally.duplicate, true) or invalidTarget(event.by, event.target, event.tally)]` 拒绝重复票，命中即跳过后续检查。也可单独写 `[toBe(event.ready, true)]`。内建 `toBe` 只能作为直接守卫叶子，不能嵌入实参、谓词、事实、规则或赋值。第一个参数必须是可读字段路径，第二个必须是可赋给该字段的字符串、有限数（含负数）、布尔或 `null` 字面量。两参均不能有分组、计算或调用。拒绝 `undefined` 字面量及类型含 `any` 或 `unknown` 的字段。
   - 字段类型为 `"Night" | "Day"` 时，`toBe(ctx.phase, "Dusk")` 报错。普通 `==` 仍按运行时种类检查。到达时只读一次，严格判等，缺键和显式 `undefined` 均不匹配 `null`。判断不向动作或后续叶子传递收窄证明。
   - 谓词及构造器不能占用内建名。同名宿主写 `[guard toBe(...)]`，无参写 `[guard toBe]`。改名后才能在本机使用内建。

@@ -1,16 +1,18 @@
 import { domainNames } from "../language/event-domains.js"
 import { $failedReport } from "./rule-dispatch.js"
 import { EmptyFileSystem, URI } from "langium"
-import { rulesetReturnType } from "../language/ruleset-result.js"
-import { renderTypeExpr } from "../language/render-type.js"
+import { checkHostContract, type SourceOptions } from "./host-contract.js"
+export type { RulesetOutline } from "./outline-contracts.js"
 import {
   outlineContracts,
+  outlineRuleset,
+  type RulesetOutline,
   signature,
   type SignatureOutline,
   type MachineContracts,
 } from "./outline-contracts.js"
 import { inspectStructure, type StructureReport } from "./structure.js"
-import { normalizeDiagnostics } from "./diagnostics.js"
+import { normalizeDiagnostics, sourceDiagnostics, type SourceDiagnostics } from "./diagnostics.js"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
 import {
   isActionsSection,
@@ -43,32 +45,17 @@ import {
   type LiveDiagnostic,
   type LiveEvalInput,
   type RuleReport,
-  type RuleStrategyKind,
 } from "./live-rules.js"
 
-export interface ValidateSourceReport {
+export interface ValidateSourceReport extends SourceDiagnostics {
   readonly ok: boolean
-  readonly machineName: string | null
-  readonly errorCount: number
-  readonly warningCount: number
-  readonly diagnostics: readonly LiveDiagnostic[]
+  readonly error?: { readonly code: "invalid-source"; readonly message: string }
 }
 
 export interface TypeDeclOutline {
   readonly kind: "data" | "error" | "newtype" | "type"
   readonly name: string
   readonly variants?: readonly string[]
-}
-
-export interface RulesetOutline {
-  readonly eventDomain?: readonly string[]
-  readonly optionalEvent?: true
-  readonly parameter?: { readonly name: string; readonly type: string }
-  readonly name: string
-  readonly strategy: RuleStrategyKind
-  readonly returnType: string
-  readonly armCount: number
-  readonly hasWildcard: boolean
 }
 
 export interface StateOutline {
@@ -103,12 +90,10 @@ export interface MachineOutline {
   })[]
 }
 
-export interface OutlineSourceReport {
+export interface OutlineSourceReport extends ValidateSourceReport {
   readonly services?: readonly string[]
-  readonly ok: boolean
   readonly types: readonly TypeDeclOutline[]
   readonly machines: readonly MachineOutline[]
-  readonly diagnostics: readonly LiveDiagnostic[]
 }
 
 export interface EvalSourceReport extends RuleReport {
@@ -140,7 +125,10 @@ function getLanguageServices(): StatechartServices {
   return cachedServices
 }
 
-export async function parseAndValidateDocument(source: string): Promise<{
+export async function parseAndValidateDocument(
+  source: string,
+  options?: SourceOptions,
+): Promise<{
   model: Model | undefined
   diagnostics: readonly LiveDiagnostic[]
   hasErrors: boolean
@@ -153,12 +141,11 @@ export async function parseAndValidateDocument(source: string): Promise<{
 
   try {
     await shared.workspace.DocumentBuilder.build([document], { validation: true })
-    const frozenDiagnostics = normalizeDiagnostics(document)
-    return {
-      model: document.parseResult.value,
-      diagnostics: frozenDiagnostics,
-      hasErrors: frozenDiagnostics.some((d) => d.severity === "error"),
-    }
+    const model = document.parseResult.value
+    let diagnostics = normalizeDiagnostics(document)
+    if (options?.contract && !diagnostics.some((d) => d.severity === "error"))
+      diagnostics = Object.freeze([...diagnostics, ...checkHostContract(model, options.contract)])
+    return { model, diagnostics, hasErrors: diagnostics.some((d) => d.severity === "error") }
   } finally {
     shared.workspace.LangiumDocuments.deleteDocument(uri)
   }
@@ -233,23 +220,7 @@ function summarizeMachine(machine: Machine, error?: LiveDiagnostic): MachineOutl
   const factNames =
     factSort.cycles.length === 0 ? factSort.ordered.map((f) => f.name) : rawFacts.map((f) => f.name)
 
-  const rulesets: RulesetOutline[] = machine.rulesets.map((rs) =>
-    Object.freeze({
-      name: rs.name ?? "",
-      ...(rs.domain && { eventDomain: Object.freeze(domainNames(rs.domain)!) }),
-      ...(rs.domain?.wrapper && { optionalEvent: true as const }),
-      ...(rs.parameter && {
-        parameter: Object.freeze({
-          name: rs.parameter.name,
-          type: renderTypeExpr(rs.parameter.type),
-        }),
-      }),
-      strategy: rs.strategy ?? "first",
-      returnType: renderTypeExpr(rulesetReturnType(rs)),
-      armCount: rs.arms.length,
-      hasWildcard: rs.arms.some((a) => Boolean(a.wildcard)),
-    }),
-  )
+  const rulesets = machine.rulesets.map(outlineRuleset)
 
   return Object.freeze({
     name: machine.name ?? "",
@@ -283,8 +254,11 @@ function summarizeMachine(machine: Machine, error?: LiveDiagnostic): MachineOutl
   })
 }
 
-export async function validateStatechartSource(source: string): Promise<ValidateSourceReport> {
-  const { model, diagnostics } = await parseAndValidateDocument(source)
+export async function validateStatechartSource(
+  source: string,
+  options?: SourceOptions,
+): Promise<ValidateSourceReport> {
+  const { model, diagnostics } = await parseAndValidateDocument(source, options)
   return validationReport(model, diagnostics)
 }
 
@@ -293,18 +267,24 @@ export function validationReport(
   model: Model | undefined,
   diagnostics: readonly LiveDiagnostic[],
 ): ValidateSourceReport {
-  const errorCount = diagnostics.filter((d) => d.severity === "error").length
+  const summary = sourceDiagnostics(model?.machines[0]?.name ?? null, diagnostics)
   return Object.freeze({
-    ok: errorCount === 0,
-    machineName: model?.machines[0]?.name ?? null,
-    errorCount,
-    warningCount: diagnostics.filter((d) => d.severity === "warning").length,
-    diagnostics,
+    ...summary,
+    ok: summary.errorCount === 0,
+    ...(summary.errorCount && {
+      error: {
+        code: "invalid-source" as const,
+        message: "Fix the source diagnostics before continuing.",
+      },
+    }),
   })
 }
 
-export async function outlineStatechartSource(source: string): Promise<OutlineSourceReport> {
-  const { model, diagnostics } = await parseAndValidateDocument(source)
+export async function outlineStatechartSource(
+  source: string,
+  options?: SourceOptions,
+): Promise<OutlineSourceReport> {
+  const { model, diagnostics } = await parseAndValidateDocument(source, options)
   return outlineModel(model, diagnostics)
 }
 export function outlineModel(
@@ -313,13 +293,12 @@ export function outlineModel(
 ): OutlineSourceReport {
   const error = diagnostics.find((d) => d.severity === "error")
   return Object.freeze({
-    ok: !error,
+    ...validationReport(model, diagnostics),
     ...(model?.services.length
       ? { services: Object.freeze(model.services.map((s) => s.name)) }
       : {}),
     types: Object.freeze((model?.declarations ?? []).map(summarizeTypeDecl)),
     machines: Object.freeze((model?.machines ?? []).map((m) => summarizeMachine(m, error))),
-    diagnostics,
   })
 }
 

@@ -189,7 +189,28 @@ export async function checkBrowser(stage) {
   writeFileSync(
     entry,
     `
-    import {evalStatechartSource, outlineStatechartSource, validateStatechartSource} from "@stateclause/compiler/browser"
+    import {createActor} from "xstate"
+    import {
+      evalStatechartSource, outlineStatechartSource, validateStatechartSource,
+      loadLiveMachine, createLiveMachineStore, simulateStatechartSource, testStatechartSource,
+    } from "@stateclause/compiler/browser"
+    export async function runMachine() {
+      const source = ${JSON.stringify(order)}
+      const { event } = ${JSON.stringify(rejected)}
+      const store = createLiveMachineStore({ contract: { events: { CHECK: { amount: "number" } } } })
+      const loaded = await loadLiveMachine(source)
+      if (!loaded.ok) throw new Error(JSON.stringify(loaded.errors))
+      const actor = createActor(loaded.machine).start()
+      actor.send(event)
+      const state = actor.getSnapshot().value
+      actor.stop()
+      await store.apply(source)
+      const invalid = await store.apply("// empty")
+      const trace = await simulateStatechartSource(source, { steps: [{ event }], traceRules: true })
+      const expected = { state, calls: [], rules: [{ ruleset: "lookup", value: trace.trace[1].rules[0].value }] }
+      const test = await testStatechartSource(source, { initial: trace.trace[0], steps: [{ event, expected }] })
+      return { state, invalid: invalid.ok, version: store.getCurrent().version, test: test.ok, rule: expected.rules[0].value }
+    }
     export const declarations = validateStatechartSource(${JSON.stringify(sharedTypes)})
     export const wrapped = outlineStatechartSource(${JSON.stringify(wrappedQuery)})
     export const migration = validateStatechartSource(${JSON.stringify(legacyOrder)})
@@ -208,12 +229,13 @@ export async function checkBrowser(stage) {
     build: { write: false, minify: false, lib: { entry, formats: ["iife"], name: "Smoke" } },
   })
   const [{ output }] = bundle
-  const { result, migration, binding, route, resume, triage, wrapped, declarations } =
+  const { result, migration, binding, route, resume, triage, wrapped, declarations, runMachine } =
     runInNewContext(
       output[0].code + "\nSmoke",
       {
         TextEncoder,
         TextDecoder,
+        AbortController,
         URL,
         setTimeout,
         clearTimeout,
@@ -222,6 +244,13 @@ export async function checkBrowser(stage) {
       },
       { codeGeneration: { strings: false, wasm: false } },
     )
+  assert.deepEqual(structuredClone(await runMachine()), {
+    state: "Denied",
+    invalid: false,
+    version: 1,
+    test: true,
+    rule: { _adt: "Result", _tag: "Err", error: { _tag: "PaymentDeclined", reason: "negative" } },
+  })
   assert.equal((await result).results.score.value, 7)
   assert.equal(
     (await wrapped).machines[0].contracts.slots[0].success,

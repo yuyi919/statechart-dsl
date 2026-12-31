@@ -1,24 +1,29 @@
 stateDiagram-v2
     [*] --> baseline
+    baseline : baseline (targetless SET_PROFILE [guard validProfile] / assign trust, fatigue, tone)
     baseline --> calm : STIMULUS [evaluateTrigger(event) => EmotionTrigger.Calm]
     baseline --> warm : STIMULUS [evaluateTrigger(event) => EmotionTrigger.Warmth(reason)] / action recordTrigger
     baseline --> tense : STIMULUS [evaluateTrigger(event) => EmotionTrigger.Frustration(_, peak)] / action recordPeak
     baseline --> defensive : STIMULUS [evaluateTrigger(event) => EmotionTrigger.Hostility(reason)] / action recordTrigger
+    calm : calm (targetless SET_PROFILE [guard validProfile] / assign trust, fatigue, tone)
     calm --> calm : STIMULUS [evaluateTrigger(event) => EmotionTrigger.Calm]
     calm --> warm : STIMULUS [evaluateTrigger(event) => EmotionTrigger.Warmth(reason)] / action recordTrigger
     calm --> tense : STIMULUS [evaluateTrigger(event) => EmotionTrigger.Frustration(_, peak)] / action recordPeak
     calm --> defensive : STIMULUS [evaluateTrigger(event) => EmotionTrigger.Hostility(reason)] / action recordTrigger
     calm --> baseline : COOL_DOWN
+    warm : warm (targetless SET_PROFILE [guard validProfile] / assign trust, fatigue, tone)
     warm --> calm : STIMULUS [evaluateTrigger(event) => EmotionTrigger.Calm]
     warm --> warm : STIMULUS [evaluateTrigger(event) => EmotionTrigger.Warmth(reason)] / action recordTrigger
     warm --> tense : STIMULUS [evaluateTrigger(event) => EmotionTrigger.Frustration(_, peak)] / action recordPeak
     warm --> defensive : STIMULUS [evaluateTrigger(event) => EmotionTrigger.Hostility(reason)] / action recordTrigger
     warm --> baseline : COOL_DOWN
+    tense : tense (targetless SET_PROFILE [guard validProfile] / assign trust, fatigue, tone)
     tense --> baseline : COOL_DOWN
     tense --> calm : STIMULUS [evaluateTrigger(event) => EmotionTrigger.Calm]
     tense --> warm : STIMULUS [evaluateTrigger(event) => EmotionTrigger.Warmth(reason)] / action recordTrigger
     tense --> tense : STIMULUS [evaluateTrigger(event) => EmotionTrigger.Frustration(_, peak)] / action recordPeak
     tense --> defensive : STIMULUS [evaluateTrigger(event) => EmotionTrigger.Hostility(reason)] / action recordTrigger
+    defensive : defensive (targetless SET_PROFILE [guard validProfile] / assign trust, fatigue, tone)
     defensive --> baseline : COOL_DOWN
     defensive --> calm : STIMULUS [evaluateTrigger(event) => EmotionTrigger.Calm]
     defensive --> warm : STIMULUS [evaluateTrigger(event) => EmotionTrigger.Warmth(reason)] / action recordTrigger

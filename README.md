@@ -78,7 +78,7 @@ node "$demo/run.ts"
 | `@stateclause/effect-services`       | [服务](examples/packages/effect-services)               | 提供支付通道和审计的 Effect 服务标识。                                                                                    |
 | `@stateclause/effect-example`        | [生成包](examples/packages/effect-example)              | 从[模型](examples/models/effect-checkout)生成根入口、规则与 Effect 入口。                                                 |
 | `@stateclause/effect-consumer`       | [消费者](examples/packages/effect-consumer)             | 为 Node 和 Playground 提供同一套支付绑定。                                                                                |
-| `@stateclause/patrol-bot`            | [双点巡检](examples/packages/patrol-bot)                | 在 Node 中回放 Pure 和 Effect Actor，并与浏览器规则解释器逐步对照。                                                       |
+| `@stateclause/patrol-bot`            | [双点巡检](examples/packages/patrol-bot)                | 逐步对照生成的 Pure / Effect Actor、动态 XState 机器及规则轨迹。                                                          |
 | `@stateclause/werewolf-configurable` | [配置版狼人杀](examples/packages/werewolf-configurable) | TypeScript 组织座位和计票，状态机编排阶段与裁决。                                                                         |
 | `@stateclause/werewolf`              | [七人狼人杀](examples/packages/werewolf)                | 用五台机器裁决一局，对照双入口事件流，按序号回放公屏、玩家和法官视图。                                                    |
 | `stateclause`                        | [VS Code 扩展](apps/vscode)                             | 为桌面编辑器打包客户端、语言服务器与语法高亮。                                                                            |
@@ -118,6 +118,12 @@ pnpm run build
 | `pnpm run verify`                                                | 执行构建、静态检查、测试、隔离制品验证和生产冒烟测试。                  |
 | `pnpm run lsp` / `pnpm run mcp`                                  | 构建后通过标准输入输出启动对应的语言服务或 MCP 服务。                   |
 | `pnpm exec vp run fuzz:openai` / `pnpm exec vp run fuzz:minimax` | 使用指定模型进行脚本生成与诊断修复实验，会调用外部服务。                |
+
+## 运行动态 XState 机器
+
+在 Node.js 从 `@stateclause/compiler` 导入 `loadLiveMachine` 或 `createLiveMachineStore`，浏览器使用 `@stateclause/compiler/browser`。两者都可将 `.sc` 文本直接绑定到 XState v6，支持宿主动作、守卫、异步调用和延时。`simulateStatechartSource` 和 `testStatechartSource` 可在进程内回放事件，断言状态、调用顺序和规则结果。见[动态机器接入指南](docs/LIVE-MACHINE.md)。
+
+运行 `pnpm run dev` 后打开 [EmotionIntake](http://127.0.0.1:5173/#emotion)，把 `isIntense` 的阈值从 70 改成 90。点击「校验并热替换」，观察同一刺激如何从 `defensive` 转为 `calm`。继续尝试[只改状态迁移、提交错误版本与回滚](examples/README.md#热替换情绪状态机)。
 
 ## 试玩雾港回声
 

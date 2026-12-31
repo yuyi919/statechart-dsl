@@ -15,7 +15,7 @@ type Step = {
   mask: string[]
 }
 
-test("PatrolBot replays the same probes through both compiled actors and live browser rules", () => {
+test("PatrolBot replays the same probes through generated and live machines on XState and Effect", () => {
   const output = execFileSync(
     process.execPath,
     ["--disallow-code-generation-from-strings", "examples/packages/patrol-bot/run.mjs", "--json"],

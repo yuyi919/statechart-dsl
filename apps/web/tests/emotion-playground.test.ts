@@ -47,6 +47,7 @@ async function mount() {
   expect(trace.textContent).toContain("arousalDelta#")
   return {
     version,
+    stateEl,
     status: controlsEl.querySelector('[role="status"]')!,
     editor,
     trust,
@@ -158,4 +159,79 @@ test("an unrelated event table is visibly skipped before its failing fact can ru
   expect(JSON.parse(ui.ctxEl.textContent!).facts).not.toHaveProperty("chilled")
   ui.rollback.click()
   expect(ui.status.textContent).toBe("v1 求值成功")
+})
+
+test("live source controls the Actor, including actions, guard denial, cooling and rollback", async ({
+  onTestFinished,
+}) => {
+  const ui = await mount()
+  onTestFinished(ui.dispose)
+  expect(ui.stateEl.textContent).toBe("defensive")
+  expect(ui.logs.join("\n")).toContain('recordTrigger("intense_hostility")')
+  ui.button("冷却 · COOL_DOWN").click()
+  expect(ui.stateEl.textContent).toBe("baseline")
+  ui.trust.value = "101"
+  ui.retry.click()
+  expect(ui.stateEl.textContent).toBe("baseline")
+  expect(ui.status.textContent).toContain("validProfile")
+  ui.trust.value = "25"
+  ui.retry.click()
+  expect(ui.stateEl.textContent).toBe("defensive")
+
+  // Edit a transition but keep every rule identical. A rule-only preview
+  // would still show the old result and never invoke this host action.
+  const changed = source.replace("=> defensive / recordTrigger(reason)", "=> warm / recordPeak(42)")
+  ui.apply(changed)
+  await vi.waitFor(() => expect(ui.version.textContent).toContain("v2"))
+  expect(ui.stateEl.textContent).toBe("warm")
+  expect(ui.logs.join("\n")).toContain("recordPeak(42)")
+  expect(JSON.parse(ui.ctxEl.textContent!).emotionTrigger._tag).toBe("Hostility")
+  ui.apply("// no executable policy")
+  await vi.waitFor(() => expect(ui.diagnostics.textContent).toContain("当前仍为 v2"))
+  expect(ui.stateEl.textContent).toBe("warm")
+  ui.button("冷却 · COOL_DOWN").click()
+  expect(ui.stateEl.textContent).toBe("baseline")
+  ui.retry.click()
+  expect(ui.stateEl.textContent).toBe("warm")
+  ui.rollback.click()
+  expect(ui.stateEl.textContent).toBe("defensive")
+  expect(ui.version.textContent).toContain("v1")
+})
+
+test("failed edits preserve active timers, replacement and disposal cancel them", async ({
+  onTestFinished,
+}) => {
+  const ui = await mount()
+  onTestFinished(() => {
+    ui.dispose()
+    vi.useRealTimers()
+  })
+  vi.useFakeTimers()
+  const timed = source.replace(
+    "state defensive {",
+    "state defensive { after 10s -> baseline / recordPeak(77)",
+  )
+  const signals = () => ui.logs.filter((line) => line === "recordPeak(77)")
+  ui.apply(timed)
+  expect(ui.editor.disabled).toBe(true)
+  await vi.waitFor(() => expect(ui.version.textContent).toContain("v2"))
+  expect(ui.editor.disabled).toBe(false)
+  expect(ui.stateEl.textContent).toBe("defensive")
+  ui.apply("// rejected")
+  expect(ui.rollback.disabled).toBe(true)
+  await vi.waitFor(() => expect(ui.diagnostics.textContent).toContain("校验失败"))
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(ui.stateEl.textContent).toBe("baseline")
+  expect(signals()).toHaveLength(1)
+  ui.retry.click()
+  expect(ui.stateEl.textContent).toBe("defensive")
+  ui.rollback.click()
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(ui.stateEl.textContent).toBe("defensive")
+  expect(signals()).toHaveLength(1)
+  ui.apply(timed)
+  await vi.waitFor(() => expect(ui.version.textContent).toContain("v3"))
+  ui.dispose()
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(signals()).toHaveLength(1)
 })

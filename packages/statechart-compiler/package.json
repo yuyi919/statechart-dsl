@@ -1,7 +1,7 @@
 {
   "name": "@stateclause/compiler",
   "version": "0.3.0",
-  "description": "Compile StateClause models to XState v6 TypeScript, validate .sc files and evaluate rules in Node.js or the browser.",
+  "description": "Compile and run StateClause models as XState v6 machines, validate .sc files and evaluate rules in Node.js or the browser.",
   "keywords": [
     "dsl",
     "langium",

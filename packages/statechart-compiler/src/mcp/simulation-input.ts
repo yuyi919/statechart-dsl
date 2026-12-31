@@ -1,6 +1,11 @@
 import type { StateValue } from "xstate"
 import { isRecord } from "../runtime/eval-input.js"
-import type { Observation, ReplayStep } from "./simulate.js"
+import {
+  ruleObservation,
+  type Observation,
+  type ReplayStep,
+  type RuleObservation,
+} from "./simulate.js"
 
 export const maxWork = 10_000
 const maxSourceLength = 131_072
@@ -18,6 +23,28 @@ const observation = {
         { type: "string", minLength: 1 },
         { type: "object", minProperties: 1 },
       ],
+    },
+    rules: {
+      type: "array",
+      maxItems: maxWork,
+      description:
+        "Optional ordered results actually used by guards, match and choice during this step.",
+      items: {
+        type: "object",
+        required: ["ruleset", "value"],
+        additionalProperties: false,
+        properties: {
+          ruleset: { type: "string", minLength: 1 },
+          value: {},
+          undefinedPaths: {
+            description: "JSON Pointers to null placeholders for undefined, relative to value.",
+            type: "array",
+            items: { type: "string" },
+            minItems: 1,
+            uniqueItems: true,
+          },
+        },
+      },
     },
     calls: {
       type: "array",
@@ -59,6 +86,10 @@ export function simulationTool(check: boolean) {
       additionalProperties: { const: "pending" },
       description: "Explicit pending, cancellable offline actor doubles.",
     },
+    traceRules: {
+      type: "boolean",
+      description: "Include the ordered ruleset decisions in each observation.",
+    },
     maxSteps: {
       type: "integer",
       minimum: 1,
@@ -89,7 +120,7 @@ export function simulationTool(check: boolean) {
   return {
     name: check ? "test_sc" : "simulate_sc",
     description: check
-      ? "Check a deterministic StateClause trace. Supply initial and each step's expected {state, calls} from simulate_sc. Stops at the first difference (startup is step 0). No host code or I/O."
+      ? "Check a deterministic StateClause trace. Supply initial and each step's expected {state, calls} and optionally rules from simulate_sc. Stops at the first difference (startup is step 0). No host code or I/O."
       : "Replay StateClause public events or virtual time offline. Returns startup and per-step {state, calls} plus replay input. Actions are recorded by name. Supply data-only guard, delay or pending actor doubles.",
     inputSchema: {
       type: "object",
@@ -145,8 +176,36 @@ function readObservation(value: unknown, step: number): Observation {
     !value.calls.every((s: unknown) => typeof s === "string")
   )
     invalid("Expected {state, calls: string[]} for startup and every asserted step.", step)
-  exact(value, ["state", "calls"], "observation", step)
-  return { state: value.state, calls: value.calls }
+  exact(value, ["state", "calls", "rules"], "observation", step)
+  const snapshot = { state: value.state, calls: value.calls }
+  if (!Object.hasOwn(value, "rules")) return snapshot
+  if (!Array.isArray(value.rules) || value.rules.length > maxWork)
+    invalid("Expected rules to be an array of ruleset decisions.", step)
+  const rules = value.rules.map((item: unknown): RuleObservation => {
+    if (
+      !isRecord(item) ||
+      typeof item.ruleset !== "string" ||
+      !item.ruleset ||
+      !Object.hasOwn(item, "value")
+    )
+      invalid("Expected a {ruleset, value} decision.", step)
+    exact(item, ["ruleset", "value", "undefinedPaths"], "ruleset decision", step)
+    const { ruleset, value, undefinedPaths } = item
+    if (
+      undefinedPaths !== undefined &&
+      (!Array.isArray(undefinedPaths) ||
+        !undefinedPaths.length ||
+        new Set(undefinedPaths).size !== undefinedPaths.length ||
+        !undefinedPaths.every((p: unknown) => typeof p === "string"))
+    )
+      invalid("Expected a non-empty array of distinct JSON Pointers in undefinedPaths.", step)
+    try {
+      return ruleObservation({ ruleset, value, ...(undefinedPaths && { undefinedPaths }) })
+    } catch (error) {
+      invalid(error instanceof Error ? error.message : String(error), step)
+    }
+  })
+  return { ...snapshot, rules }
 }
 
 function isTime(value: unknown): value is number {
@@ -167,7 +226,16 @@ function bindings<T>(name: string, raw: unknown, valid: (value: unknown) => valu
 
 export function readSimulation(raw: Record<string, unknown>, check: boolean) {
   exact(raw, Object.keys(simulationTool(check).inputSchema.properties), "tool arguments")
-  const { source, machine, input = {}, initial, steps, maxSteps = maxWork } = raw
+  const {
+    source,
+    machine,
+    input = {},
+    initial,
+    steps,
+    maxSteps = maxWork,
+    traceRules = false,
+  } = raw
+  if (typeof traceRules !== "boolean") invalid("'traceRules' must be a boolean.")
   if (typeof source !== "string" || !Array.isArray(steps))
     invalid("Provide source (string) and steps (array).")
   if (source.length > maxSourceLength)
@@ -206,6 +274,7 @@ export function readSimulation(raw: Record<string, unknown>, check: boolean) {
     machine,
     input,
     maxSteps,
+    traceRules,
     initial: check ? readObservation(initial, 0) : undefined,
     steps: commands,
     guards: bindings("guards", raw.guards, (value) => typeof value === "boolean"),

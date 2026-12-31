@@ -37,7 +37,9 @@ import {
   isWildcardPattern,
   type FactDecl,
   type GuardDecl,
-  type LifecycleHook,
+  type ActionCall,
+  type FinalState,
+  type Invoke,
   type Machine,
   type Model,
   type Pattern,
@@ -93,13 +95,17 @@ export interface EvaluationScope {
   readonly types: LiveTypes
   readonly budget: StepBudget
   readonly ruleId?: string
-  readonly owner: RuleArm | FactDecl | PredicateDecl | GuardDecl | Machine
+  readonly owner: RuleArm | FactDecl | PredicateDecl | GuardDecl | Machine | FinalState
 }
 
 // A simulation and its rules must share nullary constructor identities.
-export function liveBindings(model: Model, machine: Machine, hooks?: readonly LifecycleHook[]) {
+export function liveBindings(
+  model: Model,
+  machine: Machine,
+  typedCalls?: readonly (ActionCall | Invoke)[],
+) {
   const declarations = machineTypes(machine, model)
-  const registry = buildTypeRegistry(machine, declarations, hooks)
+  const registry = buildTypeRegistry(machine, declarations, typedCalls)
   // Like generated constants, nullary variants have one identity per bundle.
   const constants = new Map<string, Record<string, unknown>>()
   for (const [path, ctor] of registry.constructors) {
@@ -123,8 +129,9 @@ export function createImmutableRuleBundle(
   warnings: readonly LiveDiagnostic[],
   version: number,
   defaultMaxSteps: number,
+  bindings = liveBindings(model, machine),
 ): RuleBundle {
-  const { types, declarations } = liveBindings(model, machine)
+  const { types, declarations } = bindings
   const { constants } = types
   const factSort = sortFactsTopologically(collectMachineFacts(machine))
   if (factSort.cycles.length > 0) {
@@ -404,7 +411,7 @@ export function evaluateWithFacts<T = unknown>(
 
 // Validate only scalar values that the DSL publishes. Do not enumerate
 // arbitrary host objects, whose nested properties may be lazy or cyclic.
-function checkedScalar(value: unknown, scope: EvaluationScope): unknown {
+export function checkedScalar(value: unknown, scope: EvaluationScope): unknown {
   return typeof value === "number"
     ? finiteNumber(value, numericLocation(scope.owner, scope.ruleId))
     : value

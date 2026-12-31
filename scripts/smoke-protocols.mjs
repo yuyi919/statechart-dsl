@@ -152,9 +152,10 @@ export function checkMcp(run, bin, guides, missing, scenario, version) {
   const conflict = responses.find((r) => r.id === "conflict").result
   assert.equal(conflict.isError, true)
   assert.match(conflict.content[0].text, /both 'arg' and 'args'/)
-  for (const id of ["simulate", "test"]) {
-    const actual = report(id)
+  for (const id of ["legacy", "validate", "declarations", "wrapped", "simulate", "test"]) {
+    const actual = report(id, id !== "legacy")
     assert.deepEqual(actual, responses.find((r) => r.id === id).result.structuredContent)
+    if (id !== "simulate" && id !== "test") continue
     assert.deepEqual(actual.trace, trace)
     assert.deepEqual(actual.replay, id === "test" ? replay : { source: lamp, steps })
   }

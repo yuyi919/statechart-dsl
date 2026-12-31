@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from "node:util"
 import {
   createActor,
   SimulatedClock,
@@ -7,18 +6,76 @@ import {
   type AnyEventObject,
 } from "xstate"
 
+export interface RuleObservation {
+  readonly ruleset: string
+  readonly value: unknown
+  /** JSON Pointers to null placeholders for DSL undefined values. */
+  readonly undefinedPaths?: readonly string[]
+}
+
+// JSON omits undefined fields and turns undefined array items into null.
+// Keep the distinction outside the value so no user payload is a sentinel.
+export function ruleObservation({
+  ruleset,
+  value,
+  undefinedPaths,
+}: RuleObservation): RuleObservation {
+  const marked = new Set(undefinedPaths)
+  const missing: string[] = []
+  function encode(item: unknown, path: string): unknown {
+    if (item === undefined || (item === null && marked.delete(path))) {
+      missing.push(path)
+      return null
+    }
+    if (Array.isArray(item)) return item.map((v, i) => encode(v, path + "/" + i))
+    if (item !== null && typeof item === "object")
+      return Object.fromEntries(
+        Object.entries(item).map(([key, v]) => [
+          key,
+          encode(v, path + "/" + key.replaceAll("~", "~0").replaceAll("/", "~1")),
+        ]),
+      )
+    return item
+  }
+  const encoded = encode(value, "")
+  if (marked.size)
+    throw new TypeError("Each undefinedPaths entry must point to a null placeholder.")
+  return { ruleset, value: encoded, ...(missing.length && { undefinedPaths: missing.sort() }) }
+}
+
 export interface Observation {
   readonly state: StateValue
   readonly calls: readonly string[]
+  /** Evaluate nothing extra. Preserve repeated decisions and their execution order. */
+  readonly rules?: readonly RuleObservation[]
 }
 
-export type ReplayStep = ({ readonly event: AnyEventObject } | { readonly advanceMs: number }) & {
+export type SimulationCommand =
+  | { readonly event: AnyEventObject; readonly advanceMs?: never }
+  | { readonly advanceMs: number; readonly event?: never }
+
+export type ReplayStep = SimulationCommand & {
   readonly expected?: Observation
 }
 
 export type SimulationStep = ReplayStep & { readonly expected: Observation }
 
 export class SimulationLimit extends RangeError {}
+
+// Observations are JSON data. Compare record keys independently of insertion
+// order, including across realms. Ordered arrays remain significant.
+function equalData(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false
+  if (Array.isArray(a) !== Array.isArray(b)) return false
+  const keys = Object.keys(a)
+  return (
+    keys.length === Object.keys(b).length &&
+    keys.every(
+      (key) => Object.hasOwn(b, key) && equalData(Reflect.get(a, key), Reflect.get(b, key)),
+    )
+  )
+}
 
 // Only trusted logic is accepted here. The caller binds data-only test doubles.
 // Steps contain data only. Step 0 is startup, subsequent steps are numbered from 1.
@@ -30,6 +87,8 @@ export function simulate(
     trace?: Observation[]
     maxTimers?: number
     validateEvent?: (event: AnyEventObject) => void
+    traceRules?: boolean
+    takeRules?: () => RuleObservation[]
   } = {},
 ) {
   const clock = replayClock(options.maxTimers)
@@ -44,10 +103,22 @@ export function simulate(
   const observe = (expected?: Observation) => {
     const snapshot = actor.getSnapshot()
     if (snapshot.status === "error") throw snapshot.error
-    const actual: Observation = { state: snapshot.value, calls: calls.splice(0) }
+    const decisions = options.takeRules?.() ?? []
+    const rules = options.traceRules || expected?.rules ? decisions.map(ruleObservation) : undefined
+    const actual: Observation = {
+      state: snapshot.value,
+      calls: calls.splice(0),
+      ...(rules && { rules }),
+    }
     const step = trace.length
     trace.push(actual)
-    if (expected && !isDeepStrictEqual(expected, actual)) return { step, expected, actual }
+    if (
+      expected &&
+      (!equalData(expected.state, actual.state) ||
+        !equalData(expected.calls, actual.calls) ||
+        (expected.rules && !equalData(expected.rules, rules)))
+    )
+      return { step, expected, actual }
   }
   actor.subscribe({
     error: () => {

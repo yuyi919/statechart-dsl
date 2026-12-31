@@ -93,7 +93,7 @@ async function install(filename, pkg) {
   const manifest = {
     private: true,
     type: "module",
-    dependencies: { [name]: "file:" + basename(filename) },
+    dependencies: { [name]: "file:" + basename(filename), xstate: pkg.dependencies.xstate },
   }
   writeFileSync(join(stage, "package.json"), JSON.stringify(manifest))
   writeFileSync(join(stage, "pnpm-workspace.yaml"), "packages: []\n")
@@ -119,14 +119,33 @@ async function install(filename, pkg) {
   run(pnpm, ["exec", "statechart-cli", "generate", "light.sc"])
   assert.match(read(join(stage, "generated/light.machine.ts")), /implementLight/)
   run(process.execPath, [
+    "--disallow-code-generation-from-strings",
     "--input-type=module",
     "-e",
     `
     import assert from "node:assert/strict"
+    import { createActor } from "xstate"
+    const source = ${JSON.stringify(model)}
     for (const entry of ["@stateclause/compiler", "@stateclause/compiler/browser"]) {
       const api = await import(entry)
-      const report = await api.validateStatechartSource(${JSON.stringify(model)})
+      const report = await api.validateStatechartSource(source)
       assert.ok(report.ok && report.machineName === "Light")
+      const live = await api.loadLiveMachine(source)
+      assert.ok(live.ok)
+      const actor = createActor(live.machine).start()
+      const event = { type: "Toggle" }
+      actor.send(event)
+      assert.equal(actor.getSnapshot().value, "On")
+      actor.stop()
+      const store = api.createLiveMachineStore()
+      assert.ok((await store.apply(source)).ok)
+      assert.ok((await store.apply(source + " ")).ok)
+      assert.equal(store.rollback().version, 1)
+      const { trace } = await api.simulateStatechartSource(source, { steps: [{ event }] })
+      assert.deepEqual(trace.map(s => s.state), ["Off", "On"])
+      assert.ok((await api.testStatechartSource(source, {
+        initial: trace[0], steps: [{ event, expected: trace[1] }],
+      })).ok)
     }
   `,
   ])

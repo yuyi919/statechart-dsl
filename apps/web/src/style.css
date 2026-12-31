@@ -375,6 +375,7 @@ button.ghost {
 }
 
 .emotion-section {
+  overflow-wrap: anywhere;
   display: flex;
   flex-direction: column;
   gap: 0.5rem;
@@ -382,6 +383,28 @@ button.ghost {
   border-radius: 8px;
   border: 1px solid color-mix(in srgb, CanvasText 14%, transparent);
   background: color-mix(in srgb, CanvasText 3%, transparent);
+}
+
+.emotion-section .btn-row > *,
+.metric-pill {
+  max-width: 100%;
+}
+
+.emotion-section .panel-head {
+  flex-wrap: wrap;
+}
+
+.emotion-section summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+}
+
+.emotion-section > code {
+  font-size: 0.85rem;
+}
+
+.emotion-section > code:empty {
+  display: none;
 }
 
 .inline-field {
@@ -444,15 +467,17 @@ button.ghost {
 
 .metric-pill {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.4rem;
   padding: 0.3rem 0.6rem;
-  border-radius: 999px;
+  border-radius: 0.85rem;
   background: color-mix(in srgb, CanvasText 8%, transparent);
   font-size: 0.82rem;
 }
 
 .metric-key {
+  flex-shrink: 0;
   opacity: 0.75;
 }
 

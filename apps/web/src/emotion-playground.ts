@@ -1,10 +1,11 @@
 import {
-  createLiveRuleStore,
+  createLiveMachineStore,
   toReasonerFacts,
   type LiveDiagnostic,
   type LiveRuleEvaluation,
-  type RuleBundle,
+  type LiveMachineBundle,
 } from "@stateclause/compiler/browser"
+import { createActor, type Actor, type AnyStateMachine } from "xstate"
 
 export interface EmotionPlaygroundHost {
   readonly controlsEl: HTMLDivElement
@@ -13,6 +14,7 @@ export interface EmotionPlaygroundHost {
   readonly dslEl: HTMLPreElement
   readonly pushLog: (entry: string) => void
   readonly showMermaid: (source: string) => void
+  readonly highlight?: (value: unknown) => void
 }
 
 type ProviderKey = "mock" | "openai" | "minimax" | "minimax-cn" | "custom"
@@ -214,7 +216,43 @@ export function mountEmotionIntakePlayground(
   initialSource: string,
   host: EmotionPlaygroundHost,
 ): () => void {
-  const store = createLiveRuleStore({ maxSteps: 10_000 })
+  let actor: Actor<AnyStateMachine> | undefined
+  const lastAction = document.createElement("code")
+  const recordAction = (call: string) => {
+    lastAction.textContent = `宿主动作 · ${call}`
+    host.pushLog(call)
+  }
+  const eventDomain = ["STIMULUS"]
+  const store = createLiveMachineStore({
+    contract: {
+      machineName: "EmotionIntakeEngine",
+      input: {},
+      events: {
+        SET_PROFILE: { trust: "number", fatigue: "number", tone: "StimulusTone" },
+        STIMULUS: { kind: "string", intensity: "number" },
+        COOL_DOWN: {},
+      },
+      rulesets: {
+        arousalDelta: { eventDomain, strategy: "sum", returnType: "number" },
+        peakIntensity: { eventDomain, strategy: "max", returnType: "number" },
+        tags: { eventDomain, strategy: "collect", returnType: "string[]" },
+        evaluateTrigger: {
+          eventDomain,
+          strategy: "first",
+          returnType: "EmotionTrigger",
+          hasWildcard: true,
+        },
+      },
+    },
+    guards: {
+      validProfile: (trust: number, fatigue: number) =>
+        trust >= 0 && trust <= 100 && fatigue >= 0 && fatigue <= 100,
+    },
+    actions: {
+      recordTrigger: (reason: string) => recordAction(`recordTrigger(${JSON.stringify(reason)})`),
+      recordPeak: (level: number) => recordAction(`recordPeak(${level})`),
+    },
+  })
   const controller = new AbortController()
   const { signal } = controller
 
@@ -224,7 +262,7 @@ export function mountEmotionIntakePlayground(
 
   const stimTitle = document.createElement("span")
   stimTitle.className = "label"
-  stimTitle.textContent = "1. 触发刺激评估 (Stimulus Intake)"
+  stimTitle.textContent = "1. 发送刺激事件"
   stimBox.append(stimTitle)
 
   const presetRow = document.createElement("div")
@@ -279,6 +317,12 @@ export function mountEmotionIntakePlayground(
   evalBtn.type = "button"
   evalBtn.textContent = "评估当前刺激"
 
+  const coolBtn = document.createElement("button")
+  coolBtn.type = "button"
+  coolBtn.textContent = "冷却 · COOL_DOWN"
+  coolBtn.className = "ghost"
+  coolBtn.disabled = true
+
   const inputRow = document.createElement("div")
   inputRow.className = "btn-row"
   inputRow.append(
@@ -288,6 +332,7 @@ export function mountEmotionIntakePlayground(
     labeledInline("信任", trustInput),
     labeledInline("疲劳", fatigueInput),
     evalBtn,
+    coolBtn,
   )
 
   const evaluationStatus = document.createElement("div")
@@ -295,7 +340,7 @@ export function mountEmotionIntakePlayground(
   const traceBox = document.createElement("div")
   traceBox.className = "trace-box"
 
-  stimBox.append(presetRow, inputRow, evaluationStatus, traceBox)
+  stimBox.append(presetRow, inputRow, evaluationStatus, lastAction, traceBox)
 
   // --- Live .sc editor + Hot-Reload + Rollback ---
   const editorBox = document.createElement("div")
@@ -305,7 +350,7 @@ export function mountEmotionIntakePlayground(
   editorHead.className = "panel-head"
   const editorLabel = document.createElement("span")
   editorLabel.className = "label"
-  editorLabel.textContent = "2. 在线编辑 .sc 规则（零 eval 实时热替换）"
+  editorLabel.textContent = "2. 编辑 .sc 并重启 Actor"
   const versionBadge = document.createElement("span")
   versionBadge.className = "tag"
   versionBadge.textContent = "loading..."
@@ -313,6 +358,7 @@ export function mountEmotionIntakePlayground(
 
   const editorArea = document.createElement("textarea")
   editorArea.className = "dsl-editor"
+  editorArea.setAttribute("aria-label", "StateClause 机器源码")
   editorArea.rows = 12
   editorArea.spellcheck = false
   editorArea.value = initialSource
@@ -342,7 +388,7 @@ export function mountEmotionIntakePlayground(
 
   const llmLabel = document.createElement("span")
   llmLabel.className = "label"
-  llmLabel.textContent = "3. 前端 LLM 动态调规 + Langium 诊断自修复闭环"
+  llmLabel.textContent = "3. 用 LLM 改写并修复规则"
 
   const providerSelect = document.createElement("select")
   for (const [k, preset] of Object.entries(PROVIDER_PRESETS)) {
@@ -396,8 +442,8 @@ export function mountEmotionIntakePlayground(
 
   // --- Helpers ---
   const currentInput = () => ({
-    context: {
-      speaker: { _tag: "SpeakerId", value: "user_01" },
+    profile: {
+      type: "SET_PROFILE",
       trust: Number(trustInput.value) || 0,
       fatigue: Number(fatigueInput.value) || 0,
       tone: buildToneValue(toneSelect.value),
@@ -446,11 +492,49 @@ export function mountEmotionIntakePlayground(
   const displayValue = (value: unknown) =>
     typeof value === "string" ? value : value == null ? "-" : JSON.stringify(value)
 
-  const renderEvaluation = (bundle: RuleBundle) => {
-    const input = currentInput()
-    // Evaluation depends on the input. A failure leaves the installed bundle
-    // and the editor's validation diagnostics intact.
-    const report = bundle.evaluateAll(input)
+  const startMachine = (bundle: LiveMachineBundle) => {
+    actor?.stop()
+    lastAction.textContent = ""
+    traceBox.replaceChildren()
+    evaluationStatus.textContent = ""
+    coolBtn.disabled = true
+    const next = createActor(bundle.machine)
+    actor = next
+    next.subscribe({
+      next(snapshot) {
+        if (signal.aborted || actor !== next) return
+        host.stateEl.textContent = displayValue(snapshot.value)
+        host.highlight?.(snapshot.value)
+        host.ctxEl.textContent = JSON.stringify(snapshot.context, null, 2)
+        coolBtn.disabled = !snapshot.can({ type: "COOL_DOWN" })
+      },
+      error(error) {
+        if (signal.aborted || actor !== next) return
+        evaluationStatus.className = "diag-error"
+        evaluationStatus.textContent = `v${bundle.version} Actor 运行失败 · ${String(error)}`
+        host.pushLog(evaluationStatus.textContent)
+      },
+    })
+    next.start()
+    renderEvaluation(bundle)
+  }
+
+  const renderEvaluation = (bundle: LiveMachineBundle) => {
+    if (!actor || actor.getSnapshot().status !== "active") return
+    const { profile, event } = currentInput()
+    if (!actor.getSnapshot().can(profile)) {
+      evaluationStatus.className = "diag-error"
+      evaluationStatus.textContent = "validProfile 未放行。信任与疲劳应在 0–100 之间。"
+      host.pushLog(evaluationStatus.textContent)
+      return
+    }
+    actor.send(profile)
+    const before = actor.getSnapshot()
+    if (before.status !== "active") return
+    // Show all four traces against the same pre-transition context. Only
+    // the actor selects a transition and executes its host actions.
+    const input = { context: before.context, event }
+    const report = bundle.rules.evaluateAll(input)
     if (!report.ok) {
       const reason = report.error ?? "规则求值失败"
       const failure = `v${bundle.version} 求值失败`
@@ -480,9 +564,15 @@ export function mountEmotionIntakePlayground(
         ? `${displayValue(triggerVal._tag)}${triggerVal.reason ? `(${displayValue(triggerVal.reason)})` : ""}`
         : displayValue(trigger?.value)
 
-    host.stateEl.textContent = triggerLabel
+    lastAction.textContent = ""
+    actor.send(event)
+    const after = actor.getSnapshot()
+    if (after.status === "error") return
+    host.pushLog(`STIMULUS · ${displayValue(before.value)} → ${displayValue(after.value)}`)
     host.ctxEl.textContent = JSON.stringify(
       {
+        state: after.value,
+        context: after.context,
         input: {
           kind: input.event.kind,
           intensity: input.event.intensity,
@@ -533,13 +623,17 @@ export function mountEmotionIntakePlayground(
       row.append(armsUl)
       traceList.append(row)
     }
-    traceBox.append(traceList)
+    const traceDetails = document.createElement("details")
+    const traceSummary = document.createElement("summary")
+    traceSummary.textContent = "查看规则命中详情"
+    traceDetails.append(traceSummary, traceList)
+    traceBox.append(traceDetails)
 
     if (trigger) {
       const details = document.createElement("details")
       details.className = "mermaid-source"
       const summary = document.createElement("summary")
-      summary.textContent = "查看对齐 @stateclause/reasoner FactBase 的标准化输出"
+      summary.textContent = "查看 Reasoner 事实"
       const pre = document.createElement("pre")
       pre.className = "code-view"
       try {
@@ -552,12 +646,19 @@ export function mountEmotionIntakePlayground(
     }
   }
 
-  let applySeq = 0
+  // Keep the editor, store and running actor on the same version. The
+  // previous actor stays usable until a candidate has passed validation.
+  const setEditingLocked = (locked: boolean) => {
+    llmRunBtn.disabled = locked
+    applyBtn.disabled = locked
+    editorArea.disabled = locked
+    updateVersionUi()
+  }
+
   const applyAndRender = async (source: string, label: string): Promise<boolean> => {
-    const reqId = ++applySeq
     const startedAt = performance.now()
     const res = await store.apply(source)
-    if (signal.aborted || reqId !== applySeq) return false
+    if (signal.aborted) return false
     const elapsedMs = Math.round(performance.now() - startedAt)
     const timeStr = new Date().toLocaleTimeString("zh-CN", { hour12: false })
     updateVersionUi()
@@ -575,7 +676,7 @@ export function mountEmotionIntakePlayground(
     host.dslEl.textContent = res.bundle.source
     host.showMermaid(res.bundle.mermaid)
     host.pushLog(summary)
-    renderEvaluation(res.bundle)
+    startMachine(res.bundle)
     return true
   }
 
@@ -607,8 +708,32 @@ export function mountEmotionIntakePlayground(
     }
   })
 
+  coolBtn.addEventListener("click", () => {
+    if (!actor) return
+    lastAction.textContent = ""
+    traceBox.replaceChildren()
+    evaluationStatus.textContent = ""
+    actor.send({ type: "COOL_DOWN" })
+    host.pushLog(`COOL_DOWN → ${displayValue(actor.getSnapshot().value)}`)
+  })
+
+  const installSource = async (source: string, label: string) => {
+    setEditingLocked(true)
+    try {
+      await applyAndRender(source, label)
+    } catch (error) {
+      if (!signal.aborted) {
+        evaluationStatus.className = "diag-error"
+        evaluationStatus.textContent = `${label} 失败 · ${String(error)}`
+        host.pushLog(evaluationStatus.textContent)
+      }
+    } finally {
+      setEditingLocked(false)
+    }
+  }
+
   applyBtn.addEventListener("click", () => {
-    void applyAndRender(editorArea.value, "手动编辑")
+    void installSource(editorArea.value, "手动编辑")
   })
 
   rollbackBtn.addEventListener("click", () => {
@@ -620,7 +745,7 @@ export function mountEmotionIntakePlayground(
       host.showMermaid(prev.mermaid)
       renderDiagnostics(prev.warnings, `已回滚至 v${prev.version}`)
       host.pushLog(`已回滚至 v${prev.version}`)
-      renderEvaluation(prev)
+      startMachine(prev)
     }
   })
 
@@ -645,13 +770,6 @@ export function mountEmotionIntakePlayground(
       !/^http:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(baseUrl)
     ) {
       host.pushLog("警告：当前自定义端点使用非本地 http:// 明文连接，API Key 存在泄露风险。")
-    }
-
-    const setEditingLocked = (locked: boolean) => {
-      llmRunBtn.disabled = locked
-      applyBtn.disabled = locked
-      updateVersionUi()
-      editorArea.disabled = locked
     }
 
     setEditingLocked(true)
@@ -695,10 +813,12 @@ export function mountEmotionIntakePlayground(
   })
 
   // Initial load
-  void applyAndRender(initialSource, "初始规则加载")
+  void installSource(initialSource, "初始机器加载")
 
   return () => {
     controller.abort()
+    actor?.stop()
+    actor = undefined
   }
 }
 

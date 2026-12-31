@@ -6,6 +6,7 @@ import {
   outlineStatechartSource,
   validateStatechartSource,
 } from "../runtime/agent-tools.js"
+import { sourceDiagnostics } from "../runtime/diagnostics.js"
 import { isRecord, parseEvalInput } from "../runtime/eval-input.js"
 import { version } from "../version.js"
 import { simulationTool } from "./simulation-input.js"
@@ -182,6 +183,15 @@ function invalidArguments(message: string): McpToolCallResult {
   }
 }
 
+// Source tools expose the same JSON object to MCP and in-process callers.
+// JSON-RPC protocol errors remain on the response itself.
+function sourceResult<T extends { readonly ok: boolean }>(
+  report: T,
+  isError = !report.ok,
+): McpToolCallResult {
+  return { ...textResult(JSON.stringify(report), isError), structuredContent: { ...report } }
+}
+
 export class StatechartMcpServer {
   readonly name = "statechart-mcp"
   readonly version = version
@@ -256,24 +266,26 @@ export class StatechartMcpServer {
   async callTool(name: string, args: Record<string, unknown>): Promise<McpToolCallResult> {
     switch (name) {
       case "simulate_sc":
-      case "test_sc": {
-        const report = await runSimulation(args, name === "test_sc")
-        return { ...textResult(JSON.stringify(report), !report.ok), structuredContent: report }
-      }
-      case "validate_sc": {
-        if (typeof args.source !== "string") {
-          return textResult("Invalid arguments: 'source' (string) is required.", true)
-        }
-        const report = await validateStatechartSource(args.source)
-        return textResult(JSON.stringify(report, null, 2))
-      }
-
+      case "test_sc":
+        return sourceResult(await runSimulation(args, name === "test_sc"))
+      case "validate_sc":
       case "outline_sc": {
-        if (typeof args.source !== "string") {
-          return textResult("Invalid arguments: 'source' (string) is required.", true)
+        const extra = Object.keys(args).find((key) => key !== "source")
+        if (typeof args.source !== "string" || extra !== undefined) {
+          const message =
+            extra === undefined ? "'source' (string) is required." : `Unexpected field '${extra}'.`
+          return sourceResult({
+            ...sourceDiagnostics(null, []),
+            ok: false,
+            error: { code: "invalid-arguments", message },
+          })
         }
-        const report = await outlineStatechartSource(args.source)
-        return textResult(JSON.stringify(report, null, 2))
+        const report =
+          name === "validate_sc"
+            ? await validateStatechartSource(args.source)
+            : await outlineStatechartSource(args.source)
+        // Retain the validation tools' existing isError behavior for valid requests.
+        return sourceResult(report, false)
       }
 
       case "eval_sc_ruleset": {

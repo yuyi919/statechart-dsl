@@ -1,3 +1,4 @@
+import { factKeys } from "../ir/fact-keys.js"
 import { inputShapes, ruleInputPlan } from "../ir/error-guards.js"
 import type { MachineIR, ModuleIR, RuleInputIR, TypeDeclIR } from "../ir/model.js"
 import optionSource from "../runtime/rule-option.ts?raw"
@@ -87,14 +88,6 @@ export function ruleHelpers(ir: ModuleIR) {
 }`
       : "",
   ].join("\n")
-}
-
-export function factKeys(machine: MachineIR, domain?: readonly string[], optional = false) {
-  return machine.facts
-    .filter(
-      (f) => !f.eventDomain || (!!f.optionalEvent === optional && covers(f.eventDomain, domain)),
-    )
-    .map((f) => f.name)
 }
 
 function union(items: string[]) {

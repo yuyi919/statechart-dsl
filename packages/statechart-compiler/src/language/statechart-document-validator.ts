@@ -109,6 +109,25 @@ export class StatechartDocumentValidator extends DefaultDocumentValidator {
       // A former parameterless host leaf now expects an opening parenthesis.
       // Diagnose only names declared by this machine, never arbitrary paths.
       const index = tokens.findIndex((t) => t.startOffset === offset)
+      // Only square-bracket guards accept expressions between their brackets.
+      // Work on lexer tokens so comparisons in comments, rule bodies and
+      // predicate definitions keep their own diagnostics.
+      if (
+        ["==", "!=", "<", "<=", ">", ">="].includes(error.token.image) &&
+        index >= 0 &&
+        tokens.slice(0, index).findLast((t) => ["[", "]", "{", "}"].includes(t.image))?.image ===
+          "["
+      ) {
+        diagnostics.push({
+          severity: 1,
+          source: this.metadata.languageId,
+          code: "transition-guard-comparison",
+          message:
+            "A transition guard cannot contain a direct comparison. Define a predicate and call it as [same(event.generation, ctx.generation)], or use a boolean ruleset as [ruleset matches(event)].",
+          range: CstUtils.tokenToRange(error.token),
+        })
+        continue
+      }
       const at = error.token.image === "guard" ? index : index - 1
       const name = tokens[at]
       if (

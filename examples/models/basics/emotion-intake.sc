@@ -25,8 +25,15 @@ machine EmotionIntakeEngine {
   }
 
   events {
+    SET_PROFILE(trust: number, fatigue: number, tone: StimulusTone)
     STIMULUS(kind: string, intensity: number)
     COOL_DOWN
+  }
+
+  guards {
+    validProfile(trust: number, fatigue: number) {
+      trust >= 0 and trust <= 100 and fatigue >= 0 and fatigue <= 100
+    }
   }
 
   actions {
@@ -84,6 +91,8 @@ machine EmotionIntakeEngine {
   initial baseline
 
   state baseline {
+    on SET_PROFILE [guard validProfile(event.trust, event.fatigue)]
+      assign { trust = event.trust, fatigue = event.fatigue, tone = event.tone }
     on STIMULUS -> match evaluateTrigger(event) {
       | EmotionTrigger.Calm                  => calm
       | EmotionTrigger.Warmth(reason)        => warm / recordTrigger(reason)
@@ -93,6 +102,8 @@ machine EmotionIntakeEngine {
   }
 
   state calm {
+    on SET_PROFILE [guard validProfile(event.trust, event.fatigue)]
+      assign { trust = event.trust, fatigue = event.fatigue, tone = event.tone }
     on STIMULUS -> match evaluateTrigger(event) {
       | EmotionTrigger.Calm                  => calm
       | EmotionTrigger.Warmth(reason)        => warm / recordTrigger(reason)
@@ -103,6 +114,8 @@ machine EmotionIntakeEngine {
   }
 
   state warm {
+    on SET_PROFILE [guard validProfile(event.trust, event.fatigue)]
+      assign { trust = event.trust, fatigue = event.fatigue, tone = event.tone }
     on STIMULUS -> match evaluateTrigger(event) {
       | EmotionTrigger.Calm                  => calm
       | EmotionTrigger.Warmth(reason)        => warm / recordTrigger(reason)
@@ -114,6 +127,8 @@ machine EmotionIntakeEngine {
 
   state tense {
     on COOL_DOWN -> baseline
+    on SET_PROFILE [guard validProfile(event.trust, event.fatigue)]
+      assign { trust = event.trust, fatigue = event.fatigue, tone = event.tone }
     on STIMULUS -> match evaluateTrigger(event) {
       | EmotionTrigger.Calm                  => calm
       | EmotionTrigger.Warmth(reason)        => warm / recordTrigger(reason)
@@ -124,6 +139,8 @@ machine EmotionIntakeEngine {
 
   state defensive {
     on COOL_DOWN -> baseline
+    on SET_PROFILE [guard validProfile(event.trust, event.fatigue)]
+      assign { trust = event.trust, fatigue = event.fatigue, tone = event.tone }
     on STIMULUS -> match evaluateTrigger(event) {
       | EmotionTrigger.Calm                  => calm
       | EmotionTrigger.Warmth(reason)        => warm / recordTrigger(reason)

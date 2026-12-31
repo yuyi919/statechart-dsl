@@ -22,5 +22,7 @@ else {
       })),
     )
   }
-  console.log("Pure and Effect agree. Browser rules match each trace.")
+  console.log(
+    "Generated and live machines agree under createActor and createEffectActor. Browser rules match each trace.",
+  )
 }

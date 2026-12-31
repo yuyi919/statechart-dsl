@@ -9,11 +9,45 @@ import {
   type Machine,
   type Param,
   type StateNode,
+  type RulesetDecl,
   type TypeExpr,
 } from "../language/generated/ast.js"
 import { builtinArities } from "../language/builtin-adt.js"
 import { getModuleSymbols, typeDeclaration } from "../language/module-symbols.js"
 import { renderTypeExpr } from "../language/render-type.js"
+
+import { domainNames } from "../language/event-domains.js"
+import { rulesetReturnType } from "../language/ruleset-result.js"
+import type { RuleStrategyKind } from "./live-types.js"
+
+export interface RulesetOutline {
+  readonly eventDomain?: readonly string[]
+  readonly optionalEvent?: true
+  readonly parameter?: { readonly name: string; readonly type: string }
+  readonly name: string
+  readonly strategy: RuleStrategyKind
+  readonly returnType: string
+  readonly armCount: number
+  readonly hasWildcard: boolean
+}
+
+export function outlineRuleset(rs: RulesetDecl): RulesetOutline {
+  return Object.freeze({
+    name: rs.name ?? "",
+    ...(rs.domain && { eventDomain: Object.freeze(domainNames(rs.domain)!) }),
+    ...(rs.domain?.wrapper && { optionalEvent: true as const }),
+    ...(rs.parameter && {
+      parameter: Object.freeze({
+        name: rs.parameter.name,
+        type: renderTypeExpr(rs.parameter.type),
+      }),
+    }),
+    strategy: rs.strategy ?? "first",
+    returnType: renderTypeExpr(rulesetReturnType(rs)),
+    armCount: rs.arms.length,
+    hasWildcard: rs.arms.some((a) => Boolean(a.wildcard)),
+  })
+}
 
 export interface ParameterOutline {
   readonly name: string

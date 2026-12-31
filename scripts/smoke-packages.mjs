@@ -60,7 +60,20 @@ try {
     import { normalizeLabel } from ${shared}
     import {createReasonerEngine,pred,type QueryResult} from "@stateclause/reasoner"
     import {compileMachineToXState,type GenerateTarget,type Machine} from "@stateclause/compiler"
-    import {evalStatechartSource,type EvalSourceReport} from "@stateclause/compiler/browser"
+    import {createActor} from "xstate"
+    import {
+      evalStatechartSource, type EvalSourceReport, loadLiveMachine, createLiveMachineStore,
+      simulateStatechartSource, testStatechartSource, type LiveMachineBindings, type SimulationSourceReport,
+    } from "@stateclause/compiler/browser"
+    import * as compiler from "@stateclause/compiler"
+    const bindings: LiveMachineBindings = { contract: { events: { GO: { amount: "number" } } } }
+    const store: compiler.LiveMachineStore = createLiveMachineStore(bindings)
+    const live: compiler.LoadLiveMachineResult = await loadLiveMachine("", bindings)
+    if (live.ok) createActor(live.machine).start().stop()
+    const replay: SimulationSourceReport = await simulateStatechartSource("", { steps: [] })
+    const scenario = await testStatechartSource("", {
+      initial: { state: "idle", calls: [], rules: [{ ruleset: "score", value: 7 }] }, steps: [],
+    })
     const query:QueryResult=createReasonerEngine([]).query(pred("active"))
     declare const machine:Machine
     const code:string=compileMachineToXState(machine)
@@ -70,6 +83,9 @@ try {
     // @ts-expect-error unsupported generation target
     compileMachineToXState(machine,undefined,"v4")
     const report:EvalSourceReport=await evalStatechartSource("",{context:{},event:{type:"GO"}})
+    if (scenario.replay) {
+      const verified: compiler.SimulationSourceReport = await compiler.testStatechartSource(scenario.replay)
+    }
     const response: GreetingResponse = parseGreetingResponse({ kind: "greeting", message: "Hello" })
     const normalized: string = normalizeLabel(response.message)
     // @ts-expect-error the declaration must describe a string result

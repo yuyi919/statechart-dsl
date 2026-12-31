@@ -1,5 +1,5 @@
 // No Node dependencies here. Replay the same scenarios under a browser CSP.
-import { loadLiveRules, type RuleBundle } from "@stateclause/compiler/browser"
+import { loadLiveMachine, type RuleBundle } from "@stateclause/compiler/browser"
 import { createEffectActor, sendAndAwait } from "@xstate/effect"
 import { Effect } from "effect"
 import { createActor, waitFor, type SendableEventFromLogic, type SnapshotFrom } from "xstate"
@@ -217,14 +217,26 @@ async function drive(
   return steps
 }
 
-async function run(target: "pure" | "effect", route: Route, live: RuleBundle, equal: Equal) {
+async function run(source: string, route: Route, equal: Equal) {
   const hardware = sensor()
   const switches = { online: false, locked: false }
   const guards = { online: () => switches.online, locked: () => switches.locked }
-  if (target === "pure") {
-    const bot = createActor(
-      implementPatrolBot({ guards, actors: { probe: hardware.probe } }),
-    ).start()
+  const bindings = { guards, actors: { probe: hardware.probe } }
+  const loaded = await loadLiveMachine(source, {
+    ...bindings,
+    contract: {
+      machineName: "PatrolBot",
+      rulesets: {
+        canProbe: { returnType: "boolean", hasWildcard: true },
+        progress: { returnType: "number", strategy: "count" },
+      },
+    },
+  })
+  if (!loaded.ok) throw new Error(JSON.stringify(loaded.diagnostics))
+  equal(loaded.diagnostics, [], "PatrolBot validation")
+  const { rules: live, machine: dynamic } = loaded
+  async function pure(machine: Logic | typeof dynamic) {
+    const bot = createActor(machine).start()
     try {
       return await drive(
         {
@@ -242,7 +254,7 @@ async function run(target: "pure" | "effect", route: Route, live: RuleBundle, eq
       bot.stop()
     }
   }
-  const machine = implementPatrolBotEffect({
+  const generated = implementPatrolBotEffect({
     guards,
     actors: {
       probe: (point) =>
@@ -252,39 +264,43 @@ async function run(target: "pure" | "effect", route: Route, live: RuleBundle, eq
         }),
     },
   })
-  return Effect.runPromise(
-    Effect.scoped(
-      Effect.gen(function* () {
-        const bot = yield* createEffectActor(machine)
-        return yield* Effect.promise(() =>
-          drive(
-            {
-              read: () => bot.getSnapshot(),
-              send: (event) => Effect.runPromise(sendAndAwait(bot, event)),
-              ready: () => waitFor(bot, (s) => s.value === "Ready", { timeout: 3000 }),
-            },
-            hardware,
-            switches,
-            route,
-            live,
-            equal,
-          ),
-        )
-      }),
-    ),
-  )
+  function effect(machine: typeof generated | typeof dynamic) {
+    return Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const bot = yield* createEffectActor(machine)
+          return yield* Effect.promise(() =>
+            drive(
+              {
+                read: () => bot.getSnapshot(),
+                send: (event) => Effect.runPromise(sendAndAwait(bot, event)),
+                ready: () => waitFor(bot, (s) => s.value === "Ready", { timeout: 3000 }),
+              },
+              hardware,
+              switches,
+              route,
+              live,
+              equal,
+            ),
+          )
+        }),
+      ),
+    )
+  }
+
+  // Each driver starts a fresh actor. The dynamic machine uses the same
+  // Promise/AbortSignal binding under both actor hosts.
+  const expected = await pure(implementPatrolBot(bindings))
+  equal(await effect(generated), expected, "generated Effect")
+  equal(await pure(dynamic), expected, "live XState")
+  equal(await effect(dynamic), expected, "live XState on the Effect host")
+  return expected
 }
 
 export async function replay(source: string, equal: Equal) {
-  const result = await loadLiveRules(source)
-  if (!result.ok) throw new Error(JSON.stringify(result.diagnostics))
-  equal(result.diagnostics, [], "PatrolBot validation")
   const traces: Record<string, Awaited<ReturnType<typeof drive>>> = {}
   for (const [name, route] of Object.entries(routes)) {
-    const pure = await run("pure", route, result.bundle, equal)
-    const effect = await run("effect", route, result.bundle, equal)
-    equal(pure, effect, name)
-    traces[name] = pure
+    traces[name] = await run(source, route, equal)
   }
   return traces
 }

@@ -4,7 +4,7 @@ title: 降低 numeric-live 的多次 CLI 启动对并发验收耗时的敏感性
 status: Draft
 assignee: []
 created_date: '2026-12-30T11:41:33Z'
-updated_date: '2026-12-30T11:41:48Z'
+updated_date: '2026-12-31T11:16:07Z'
 labels:
   - tests
   - dx
@@ -28,3 +28,9 @@ priority: low
 
 优先评估按三种输入参数化拆分，让每次 CLI 与浏览器对照独立计时，保留 stdout 纯 JSON、状态码和异常位置断言。也可评估只按真实子进程开销设置本用例预算。先在受限并发与双平台下比较稳定性，保留全局超时门槛。
 <!-- SECTION:DESCRIPTION:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+TASK-121 在四核容器的默认并发 `pnpm run verify` 中复现同一项 TestTimeoutError（5237 ms，限时 5000 ms）。文件单跑 10/10，其中原用例 2840 ms。未放宽超时，`VP_RUN_CONCURRENCY_LIMIT=1 VITEST_MAX_WORKERS=1 pnpm run verify` 首轮 37/37 任务、142 个文件 1737 项通过。资源受限时串行绕法仍有效，保留拆分三组输入或单独设置预算的待裁定项。
+<!-- SECTION:NOTES:END -->

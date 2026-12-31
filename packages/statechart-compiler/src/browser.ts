@@ -54,3 +54,4 @@ export {
   type FactSortResult,
 } from "./language/facts-utils.js"
 export type * from "./language/generated/ast.js"
+export * from "./runtime/machine-api.js"

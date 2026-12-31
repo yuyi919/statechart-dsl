@@ -29,7 +29,6 @@ import trafficMmd from "./generated/traffic-light.mmd?raw"
 import checkoutMmd from "./generated/checkout-flow.mmd?raw"
 import orderMmd from "./generated/order-flow.mmd?raw"
 import riskMmd from "./generated/risk-order-flow.mmd?raw"
-import emotionMmd from "./generated/emotion-intake-engine.mmd?raw"
 
 const checkoutSource = [checkoutParent, checkoutChild].join("\n")
 
@@ -51,6 +50,7 @@ const controlsEl = document.querySelector<HTMLDivElement>("#demo-controls")!
 const ctxEl = document.querySelector<HTMLPreElement>("#context-view")!
 const logEl = document.querySelector<HTMLUListElement>("#event-log")!
 const dslEl = document.querySelector<HTMLPreElement>("#dsl-source")!
+const compileMode = document.querySelector<HTMLElement>("#compile-mode")!
 const mmdEl = document.querySelector<HTMLPreElement>("#mermaid-source")!
 const diagramEl = document.querySelector<HTMLDivElement>("#mermaid-diagram")!
 const resetBtn = document.querySelector<HTMLButtonElement>("#reset-btn")!
@@ -100,6 +100,7 @@ function mountDemo(key: DemoKey) {
   logs = []
   logEl.innerHTML = ""
   controlsEl.innerHTML = ""
+  compileMode.textContent = key === "emotion" ? "Live · XState v6" : "Compiled via statechart-cli"
   highlightState(diagramEl, undefined)
 
   for (const tab of tabs) {
@@ -272,12 +273,13 @@ function mountDemo(key: DemoKey) {
   }
 
   if (key === "emotion") {
-    titleEl.textContent = "EmotionIntake (LLM 动态规则 + 零 eval 热替换)"
+    titleEl.textContent = "EmotionIntake · 动态 XState 机器"
     descEl.textContent =
-      "基于 @stateclause/compiler/browser，支持前端直接编辑或由 OpenAI/MiniMax 动态改写 .sc，Langium 校验失败自动回传修复，通过后热替换并展示规则 Trace。"
+      "发送刺激，观察 Actor 状态和动作日志。试把 isIntense 的阈值从 70 改到 90，点击「校验并热替换」，再回滚对比。校验失败会保留正在运行的版本。"
     dslEl.textContent = emotionSc
-    showMermaid(emotionMmd)
-    stateEl.textContent = "正在加载规则…"
+    diagramEl.replaceChildren()
+    mmdEl.textContent = ""
+    stateEl.textContent = "正在编译机器…"
     ctxEl.textContent = "{}"
     let cancelled = false
     cleanupDemo = () => {
@@ -293,10 +295,11 @@ function mountDemo(key: DemoKey) {
           dslEl,
           pushLog,
           showMermaid,
+          highlight: (value) => highlightState(diagramEl, value),
         })
       },
       () => {
-        if (!cancelled) stateEl.textContent = "规则模块加载失败，请点 Reset 重试"
+        if (!cancelled) stateEl.textContent = "动态机器加载失败，请点 Reset 重试"
       },
     )
     return

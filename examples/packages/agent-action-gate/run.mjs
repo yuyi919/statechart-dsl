@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
-import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
-import { fileURLToPath } from "node:url"
+import { simulateStatechartSource, testStatechartSource } from "@stateclause/compiler"
 import { initial, replay, steps } from "./dist/run/replay.mjs"
 
 const model = new URL("../../models/agent-action-gate/agent-action-gate.sc", import.meta.url)
@@ -9,42 +8,30 @@ const source = readFileSync(model, "utf8")
 const commands = steps.map(({ command }) => command)
 const checks = steps.map(({ command, expected }) => ({ ...command, expected }))
 
-// Send three independent replays through the installed stdio entry, in order.
-function call(id, name, args) {
-  return { id, method: "tools/call", params: { name, arguments: { source, ...args } } }
-}
+// In-process verification needs only the source and data. It never starts
+// the MCP server or calls the host's tools.
+const simulated = await simulateStatechartSource(source, { steps: commands })
+const checked = await testStatechartSource(source, { initial, steps: checks })
 const wrong = { state: "Running", calls: ["applyChange"] }
-const messages = [
-  {
-    id: 0,
-    method: "initialize",
-    params: {
-      protocolVersion: "2025-03-26",
-      clientInfo: { name: "agent-action-gate", version: "1" },
-      capabilities: {},
-    },
-  },
-  { method: "notifications/initialized" },
-  call(1, "simulate_sc", { steps: commands }),
-  call(2, "test_sc", { initial, steps: checks }),
-  // The second event approves another ID. An expectation of execution MUST fail here.
-  call(3, "test_sc", { initial, steps: checks.with(1, { ...checks[1], expected: wrong }) }),
-]
-const server = fileURLToPath(import.meta.resolve("@stateclause/compiler/mcp"))
-const result = execFileSync(process.execPath, ["--disallow-code-generation-from-strings", server], {
-  input: messages.map((m) => JSON.stringify({ jsonrpc: "2.0", ...m }) + "\n").join(""),
-  encoding: "utf8",
-  timeout: 30_000,
+const denied = await testStatechartSource(source, {
+  initial,
+  steps: checks.with(1, { ...checks[1], expected: wrong }),
 })
-const replies = result
-  .trim()
-  .split("\n")
-  .map((line) => JSON.parse(line))
-assert.deepEqual(
-  replies.map((r) => r.id),
-  [0, 1, 2, 3],
-)
-const [, simulated, checked, denied] = replies.map((r) => r.result.structuredContent)
+
+// An identical state and action trace must not hide a different rule result.
+const route = (value) =>
+  testStatechartSource(source, {
+    initial,
+    steps: [
+      { ...commands[0], expected: { ...checks[0].expected, rules: [{ ruleset: "route", value }] } },
+    ],
+  })
+assert.equal((await route("review")).ok, true)
+const mismatch = await route("allow")
+assert.equal(mismatch.error.code, "assertion-failed")
+assert.equal(mismatch.divergence.step, 1)
+assert.equal(mismatch.divergence.actual.state, "Pending")
+assert.equal(mismatch.divergence.actual.rules[0].value, "review")
 for (const report of [simulated, checked]) {
   assert.equal(report.ok, true, report.error?.message)
   assert.deepEqual(report.diagnostics, [])
@@ -78,7 +65,9 @@ function describe({ event, advanceMs }) {
 }
 
 if (process.argv.includes("--json")) {
-  console.log(JSON.stringify({ audit, divergence: denied.divergence }))
+  console.log(
+    JSON.stringify({ audit, divergence: denied.divergence, ruleDivergence: mismatch.divergence }),
+  )
 } else {
   console.table(
     audit.map((row) => ({
@@ -89,5 +78,7 @@ if (process.argv.includes("--json")) {
       id: row.ids.join(),
     })),
   )
-  console.log("Actor, simulate_sc and test_sc agree. False approval caught at step 2.")
+  console.log(
+    "Actor and in-process replay agree. Wrong route caught at step 1, false approval at step 2.",
+  )
 }

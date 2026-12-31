@@ -390,8 +390,32 @@ type $EmotionIntakeEngineContext = {
   fatigue: number
   tone: StimulusTone
 }
+function $default$EmotionIntakeEngine$validProfile(
+  $arg$trust: number,
+  $arg$fatigue: number,
+): boolean {
+  return (
+    ((a: unknown, b: unknown) =>
+      typeof a === "string" && typeof b === "string"
+        ? a >= b
+        : globalThis.Number(a) >= globalThis.Number(b))($arg$trust, 0) &&
+    ((a: unknown, b: unknown) =>
+      typeof a === "string" && typeof b === "string"
+        ? a <= b
+        : globalThis.Number(a) <= globalThis.Number(b))($arg$trust, 100) &&
+    ((a: unknown, b: unknown) =>
+      typeof a === "string" && typeof b === "string"
+        ? a >= b
+        : globalThis.Number(a) >= globalThis.Number(b))($arg$fatigue, 0) &&
+    ((a: unknown, b: unknown) =>
+      typeof a === "string" && typeof b === "string"
+        ? a <= b
+        : globalThis.Number(a) <= globalThis.Number(b))($arg$fatigue, 100)
+  )
+}
 const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
   type $PublicEvent =
+    | ({ type: "SET_PROFILE" } & { trust: number; fatigue: number; tone: StimulusTone })
     | ({ type: "STIMULUS" } & { kind: string; intensity: number })
     | { type: "COOL_DOWN" }
   type $Event = $PublicEvent | undefined
@@ -483,8 +507,8 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
     const $matched: $Arm<number>[] = []
     let $aggregate = 0
     if (globalThis.Boolean(facts.isHostile)) {
-      const $result: number = $finite(25, "line 50, offset 1112 (arousalDelta#0)")
-      $aggregate = $finite($aggregate + $result, "line 50, offset 1112 (arousalDelta#0)")
+      const $result: number = $finite(25, "line 57, offset 1323 (arousalDelta#0)")
+      $aggregate = $finite($aggregate + $result, "line 57, offset 1323 (arousalDelta#0)")
       $matched.push({
         armIndex: 0,
         ruleId: "arousalDelta#0",
@@ -494,8 +518,8 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (globalThis.Boolean(facts.isIntense)) {
-      const $result: number = $finite(15, "line 51, offset 1177 (arousalDelta#1)")
-      $aggregate = $finite($aggregate + $result, "line 51, offset 1177 (arousalDelta#1)")
+      const $result: number = $finite(15, "line 58, offset 1388 (arousalDelta#1)")
+      $aggregate = $finite($aggregate + $result, "line 58, offset 1388 (arousalDelta#1)")
       $matched.push({
         armIndex: 1,
         ruleId: "arousalDelta#1",
@@ -505,8 +529,8 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (globalThis.Boolean(facts.isLowTrust)) {
-      const $result: number = $finite(10, "line 52, offset 1242 (arousalDelta#2)")
-      $aggregate = $finite($aggregate + $result, "line 52, offset 1242 (arousalDelta#2)")
+      const $result: number = $finite(10, "line 59, offset 1453 (arousalDelta#2)")
+      $aggregate = $finite($aggregate + $result, "line 59, offset 1453 (arousalDelta#2)")
       $matched.push({
         armIndex: 2,
         ruleId: "arousalDelta#2",
@@ -516,8 +540,8 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (globalThis.Boolean(facts.isFatigued)) {
-      const $result: number = $finite(8, "line 53, offset 1307 (arousalDelta#3)")
-      $aggregate = $finite($aggregate + $result, "line 53, offset 1307 (arousalDelta#3)")
+      const $result: number = $finite(8, "line 60, offset 1518 (arousalDelta#3)")
+      $aggregate = $finite($aggregate + $result, "line 60, offset 1518 (arousalDelta#3)")
       $matched.push({
         armIndex: 3,
         ruleId: "arousalDelta#3",
@@ -536,14 +560,14 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
               ? a >= b
               : globalThis.Number(a) >= globalThis.Number(b))($binding$sev, 70)
         ) {
-          const $result: number = $finite(12, "line 54, offset 1371 (arousalDelta#4)")
-          $aggregate = $finite($aggregate + $result, "line 54, offset 1371 (arousalDelta#4)")
+          const $result: number = $finite(12, "line 61, offset 1582 (arousalDelta#4)")
+          $aggregate = $finite($aggregate + $result, "line 61, offset 1582 (arousalDelta#4)")
           $matched.push({
             armIndex: 4,
             ruleId: "arousalDelta#4",
             wildcard: false,
             bindings: {
-              sev: $numericResult($binding$sev, "line 54, offset 1371 (arousalDelta#4)"),
+              sev: $numericResult($binding$sev, "line 61, offset 1582 (arousalDelta#4)"),
             },
             result: $result,
           })
@@ -551,8 +575,8 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       }
     }
     if (globalThis.Boolean(facts.isPositive)) {
-      const $result: number = $finite(-18, "line 55, offset 1433 (arousalDelta#5)")
-      $aggregate = $finite($aggregate + $result, "line 55, offset 1433 (arousalDelta#5)")
+      const $result: number = $finite(-18, "line 62, offset 1644 (arousalDelta#5)")
+      $aggregate = $finite($aggregate + $result, "line 62, offset 1644 (arousalDelta#5)")
       $matched.push({
         armIndex: 5,
         ruleId: "arousalDelta#5",
@@ -562,8 +586,8 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (!$matched.length) {
-      const $result: number = $finite(0, "line 56, offset 1499 (arousalDelta#6)")
-      $aggregate = $finite($aggregate + $result, "line 56, offset 1499 (arousalDelta#6)")
+      const $result: number = $finite(0, "line 63, offset 1710 (arousalDelta#6)")
+      $aggregate = $finite($aggregate + $result, "line 63, offset 1710 (arousalDelta#6)")
       $matched.push({
         armIndex: 6,
         ruleId: "arousalDelta#6",
@@ -595,7 +619,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
     const $matched: $Arm<number>[] = []
     let $aggregate = 0
     if (globalThis.Boolean(facts.isHostile)) {
-      const $result: number = $finite(85, "line 60, offset 1581 (peakIntensity#0)")
+      const $result: number = $finite(85, "line 67, offset 1792 (peakIntensity#0)")
       if (!$matched.length || $result > $aggregate) $aggregate = $result
       $matched.push({
         armIndex: 0,
@@ -608,7 +632,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
     if (globalThis.Boolean(facts.isIntense)) {
       const $result: number = $finite(
         $required($field(event, "intensity"), "peakIntensity#1 event.intensity"),
-        "line 61, offset 1609 (peakIntensity#1)",
+        "line 68, offset 1820 (peakIntensity#1)",
       )
       if (!$matched.length || $result > $aggregate) $aggregate = $result
       $matched.push({
@@ -620,7 +644,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (globalThis.Boolean(facts.isPositive)) {
-      const $result: number = $finite(20, "line 62, offset 1650 (peakIntensity#2)")
+      const $result: number = $finite(20, "line 69, offset 1861 (peakIntensity#2)")
       if (!$matched.length || $result > $aggregate) $aggregate = $result
       $matched.push({
         armIndex: 2,
@@ -631,7 +655,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
       })
     }
     if (!$matched.length) {
-      const $result: number = $finite(10, "line 63, offset 1679 (peakIntensity#3)")
+      const $result: number = $finite(10, "line 70, offset 1890 (peakIntensity#3)")
       if (!$matched.length || $result > $aggregate) $aggregate = $result
       $matched.push({
         armIndex: 3,
@@ -774,7 +798,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
                 ruleId: "evaluateTrigger#0",
                 wildcard: false,
                 bindings: {
-                  sev: $numericResult($binding$sev, "line 77, offset 2068 (evaluateTrigger#0)"),
+                  sev: $numericResult($binding$sev, "line 84, offset 2279 (evaluateTrigger#0)"),
                 },
                 result: $result,
               },
@@ -805,7 +829,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
         "high_intensity",
         $numericResult(
           $required($field(event, "intensity"), "evaluateTrigger#2 event.intensity"),
-          "line 79, offset 2281 (evaluateTrigger#2)",
+          "line 86, offset 2492 (evaluateTrigger#2)",
         ),
       )
       return {
@@ -841,7 +865,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
     {
       const $result: EmotionTrigger = $numericResult(
         $new$EmotionTrigger.Calm,
-        "line 81, offset 2508 (evaluateTrigger#4)",
+        "line 88, offset 2719 (evaluateTrigger#4)",
       )
       return {
         ...$base,
@@ -913,7 +937,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
   function $prepare(input: $Input, single?: string, onlyFacts = false) {
     const { context, tag, event, consumer, active, skipped } = $dispatch(
       input,
-      ["STIMULUS", "COOL_DOWN"],
+      ["SET_PROFILE", "STIMULUS", "COOL_DOWN"],
       onlyFacts ? [] : $domains,
       single,
     )
@@ -924,7 +948,7 @@ const $rulesEmotionIntakeEngine = /*#__PURE__*/ (() => {
             tag,
             $shapes,
             consumer ?? null,
-            $domains.find(([n]) => n === consumer)?.[1] ?? ["STIMULUS", "COOL_DOWN"],
+            $domains.find(([n]) => n === consumer)?.[1] ?? ["SET_PROFILE", "STIMULUS", "COOL_DOWN"],
           )
         : undefined
     ) as $PublicEvent | undefined
@@ -1127,9 +1151,38 @@ type $EmotionIntakeEngineImplementations<$R0, $R1> = {
       },
     ) => $R1 & ([$R1] extends [void] ? void : never)
   }
+  guards?: {
+    validProfile?: (
+      arg0: number,
+      arg1: number,
+      scope: {
+        context: {
+          readonly [K in keyof $EmotionIntakeEngineContext]: $EmotionIntakeEngineContext[K]
+        }
+        event: { type: string }
+      },
+    ) => boolean
+  }
 }
 
 function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplementations<$R0, $R1>) {
+  const $guards = impl.guards
+  if (
+    $guards !== undefined &&
+    ($guards === null || typeof $guards !== "object" || globalThis.Array.isArray($guards))
+  )
+    throw new globalThis.TypeError("EmotionIntakeEngine expects a guards object")
+  const { validProfile: $guard$validProfile = $default$EmotionIntakeEngine$validProfile } =
+    $guards ?? {}
+  if (typeof $guard$validProfile !== "function")
+    throw new globalThis.TypeError(
+      "EmotionIntakeEngine expects guards.validProfile to be a function",
+    )
+  function $boolean(value: unknown, source: string): boolean {
+    if (typeof value !== "boolean")
+      throw new globalThis.TypeError("Expected boolean from " + source)
+    return value
+  }
   return {
     id: "EmotionIntakeEngine",
     context: (): $EmotionIntakeEngineContext => ({
@@ -1142,6 +1195,35 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
     states: {
       baseline: {
         on: {
+          SET_PROFILE: (
+            {
+              context,
+              event,
+            }: {
+              context: $EmotionIntakeEngineContext
+              event: { type: "SET_PROFILE" } & {
+                trust: number
+                fatigue: number
+                tone: StimulusTone
+              }
+            },
+            enqueue: $Enqueue,
+          ) => {
+            if (
+              $boolean(
+                $guard$validProfile.call($guards, event.trust, event.fatigue, { context, event }),
+                "guard 'validProfile'",
+              )
+            ) {
+              return {
+                context: {
+                  trust: event.trust,
+                  fatigue: event.fatigue,
+                  tone: event.tone,
+                } satisfies globalThis.Partial<$EmotionIntakeEngineContext>,
+              }
+            }
+          },
           STIMULUS: (
             {
               context,
@@ -1191,6 +1273,35 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
       },
       calm: {
         on: {
+          SET_PROFILE: (
+            {
+              context,
+              event,
+            }: {
+              context: $EmotionIntakeEngineContext
+              event: { type: "SET_PROFILE" } & {
+                trust: number
+                fatigue: number
+                tone: StimulusTone
+              }
+            },
+            enqueue: $Enqueue,
+          ) => {
+            if (
+              $boolean(
+                $guard$validProfile.call($guards, event.trust, event.fatigue, { context, event }),
+                "guard 'validProfile'",
+              )
+            ) {
+              return {
+                context: {
+                  trust: event.trust,
+                  fatigue: event.fatigue,
+                  tone: event.tone,
+                } satisfies globalThis.Partial<$EmotionIntakeEngineContext>,
+              }
+            }
+          },
           STIMULUS: (
             {
               context,
@@ -1249,6 +1360,35 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
       },
       warm: {
         on: {
+          SET_PROFILE: (
+            {
+              context,
+              event,
+            }: {
+              context: $EmotionIntakeEngineContext
+              event: { type: "SET_PROFILE" } & {
+                trust: number
+                fatigue: number
+                tone: StimulusTone
+              }
+            },
+            enqueue: $Enqueue,
+          ) => {
+            if (
+              $boolean(
+                $guard$validProfile.call($guards, event.trust, event.fatigue, { context, event }),
+                "guard 'validProfile'",
+              )
+            ) {
+              return {
+                context: {
+                  trust: event.trust,
+                  fatigue: event.fatigue,
+                  tone: event.tone,
+                } satisfies globalThis.Partial<$EmotionIntakeEngineContext>,
+              }
+            }
+          },
           STIMULUS: (
             {
               context,
@@ -1316,6 +1456,35 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
           ) => {
             return { target: "#EmotionIntakeEngine.baseline" }
           },
+          SET_PROFILE: (
+            {
+              context,
+              event,
+            }: {
+              context: $EmotionIntakeEngineContext
+              event: { type: "SET_PROFILE" } & {
+                trust: number
+                fatigue: number
+                tone: StimulusTone
+              }
+            },
+            enqueue: $Enqueue,
+          ) => {
+            if (
+              $boolean(
+                $guard$validProfile.call($guards, event.trust, event.fatigue, { context, event }),
+                "guard 'validProfile'",
+              )
+            ) {
+              return {
+                context: {
+                  trust: event.trust,
+                  fatigue: event.fatigue,
+                  tone: event.tone,
+                } satisfies globalThis.Partial<$EmotionIntakeEngineContext>,
+              }
+            }
+          },
           STIMULUS: (
             {
               context,
@@ -1373,6 +1542,35 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
             enqueue: $Enqueue,
           ) => {
             return { target: "#EmotionIntakeEngine.baseline" }
+          },
+          SET_PROFILE: (
+            {
+              context,
+              event,
+            }: {
+              context: $EmotionIntakeEngineContext
+              event: { type: "SET_PROFILE" } & {
+                trust: number
+                fatigue: number
+                tone: StimulusTone
+              }
+            },
+            enqueue: $Enqueue,
+          ) => {
+            if (
+              $boolean(
+                $guard$validProfile.call($guards, event.trust, event.fatigue, { context, event }),
+                "guard 'validProfile'",
+              )
+            ) {
+              return {
+                context: {
+                  trust: event.trust,
+                  fatigue: event.fatigue,
+                  tone: event.tone,
+                } satisfies globalThis.Partial<$EmotionIntakeEngineContext>,
+              }
+            }
           },
           STIMULUS: (
             {
@@ -1436,10 +1634,11 @@ export function implementEmotionIntakeEngine<$R0, $R1>(
     schemas: {
       context: /*#__PURE__*/ $types<$EmotionIntakeEngineContext>(),
       events: {
+        SET_PROFILE: /*#__PURE__*/ $types<{ trust: number; fatigue: number; tone: StimulusTone }>(),
         STIMULUS: /*#__PURE__*/ $types<{ kind: string; intensity: number }>(),
         COOL_DOWN: /*#__PURE__*/ $types<{}>(),
       },
     },
   })
-  return /*#__PURE__*/ $builder.createMachine(/*#__PURE__*/ $configEmotionIntakeEngine(impl))
+  return /*#__PURE__*/ $builder.createMachine($configEmotionIntakeEngine(impl))
 }

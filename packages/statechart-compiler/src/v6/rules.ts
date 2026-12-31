@@ -1,3 +1,4 @@
+import { factKeys } from "../ir/fact-keys.js"
 import {
   ruleFrame,
   usesIdentity,
@@ -6,7 +7,6 @@ import {
   selectRule,
   traceFacts,
   eventView,
-  factKeys,
   packageErrorExport,
 } from "./rule-api.js"
 import { checkedScalar, machineNumeric, numericHelpers, type NumericHelper } from "./numeric.js"

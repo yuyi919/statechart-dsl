@@ -9,7 +9,8 @@ import { ValueTypes, type ValueType } from "./value-types.js"
 import {
   isCallOrPathValue,
   isGroup,
-  type LifecycleHook,
+  type ActionCall,
+  type Invoke,
   type Machine,
   type RuleExpr,
   type TopLevelDecl,
@@ -27,7 +28,7 @@ export interface TypeRegistry {
 export function buildTypeRegistry(
   machine: Machine,
   decls: TopLevelDecl[],
-  hooks: readonly LifecycleHook[] = [],
+  typedCalls: readonly (ActionCall | Invoke)[] = [],
 ): TypeRegistry {
   const types = new ValueTypes(new Map(decls.map((d) => [d.name, d])))
   const index = new Map(decls.flatMap(constructors).map((c) => [c.name, c]))
@@ -87,18 +88,15 @@ export function buildTypeRegistry(
       if (arm.result) visit(arm.result, ruleId, expected)
     })
   }
-  // Only whole-machine replay executes hooks. Mirror the emitter's typedValue
-  // checks, including constructor arguments, without changing rule-only scopes.
-  for (const hook of hooks) {
-    for (const call of hook.actions) {
-      if (call.kind) continue
-      const slot = call.action.ref
-      if (!slot) continue
-      call.args.forEach((arg, i) => {
-        const expected = slot.params[i]?.type
-        visit(arg, `${machine.name}.${slot.name}`, expected && types.resolve(expected))
-      })
-    }
+  // Entry, exit and invocation can receive different triggering events.
+  // Mirror typedValue for their arguments without changing rule-only scopes.
+  for (const call of typedCalls) {
+    const slot = call.$type === "Invoke" ? call.actor?.ref : !call.kind && call.action.ref
+    if (!slot) continue
+    call.args.forEach((arg, i) => {
+      const expected = slot.params[i]?.type
+      visit(arg, `${machine.name}.${slot.name}`, expected && types.resolve(expected))
+    })
   }
   return { constructors: runtime, requiredPaths, expectedPaths }
 }

@@ -22,18 +22,20 @@ build:workspace → check:workspace、test:workspace、smoke:packages
 
 库名均代表其 build:unit。全量构建展开十八个任务，单独 Web 展开十一个，跳过 Server、VS Code、reasoner、门控、巡检和狼人杀。任务数与实际执行命令数不同。有些任务包含多个命令。Linux 和 Windows CI 在验收后运行 `node scripts/check-generated.mjs`，检查 `packages`、`apps/web/src/generated` 和 `examples/packages/{npm-example,effect-example}` 下的修改、删除与未忽略的新增文件。
 
-| 需要什么                 | 命令                                                                               |
-| ------------------------ | ---------------------------------------------------------------------------------- |
-| 完整生产验收             | `pnpm run verify`                                                                  |
-| 回放 Agent 工具门控      | `pnpm run example:gate`                                                            |
-| 构建并回放双点巡检       | `pnpm run example:patrol`                                                          |
-| 构建并回放七人狼人杀     | `pnpm run example:werewolf`                                                        |
-| 回放配置版狼人杀         | `pnpm run example:werewolf-configurable`                                           |
-| 只构建 Web 和它需要的库  | `pnpm exec vp run '@stateclause/web#build:unit'`                                   |
-| 构建 shared 和它的使用方 | `pnpm exec vp run --filter '...{./packages/shared}' --fail-if-no-match build:unit` |
-| 查看完整验证计划         | `pnpm exec vp run --dry-run --json verify:workspace`                               |
-| 查看开发启动计划         | `pnpm exec vp run --dry-run --json dev:stack`                                      |
-| 查看单次缓存细节         | `pnpm exec vp run --last-details`                                                  |
+| 需要什么                 | 命令                                                                                         |
+| ------------------------ | -------------------------------------------------------------------------------------------- |
+| 完整生产验收             | `pnpm run verify`                                                                            |
+| 运行动态机器演练         | `pnpm run dev` 后打开 [EmotionIntake](http://127.0.0.1:5173/#emotion)                        |
+| 对照 AOT 与动态机器      | `pnpm exec vp test run packages/statechart-compiler/tests/live-machine-differential.test.ts` |
+| 回放 Agent 工具门控      | `pnpm run example:gate`                                                                      |
+| 构建并回放双点巡检       | `pnpm run example:patrol`                                                                    |
+| 构建并回放七人狼人杀     | `pnpm run example:werewolf`                                                                  |
+| 回放配置版狼人杀         | `pnpm run example:werewolf-configurable`                                                     |
+| 只构建 Web 和它需要的库  | `pnpm exec vp run '@stateclause/web#build:unit'`                                             |
+| 构建 shared 和它的使用方 | `pnpm exec vp run --filter '...{./packages/shared}' --fail-if-no-match build:unit`           |
+| 查看完整验证计划         | `pnpm exec vp run --dry-run --json verify:workspace`                                         |
+| 查看开发启动计划         | `pnpm exec vp run --dry-run --json dev:stack`                                                |
+| 查看单次缓存细节         | `pnpm exec vp run --last-details`                                                            |
 
 `vp run --json` 列静态任务，`--dry-run --json` 列具体计划和依赖边。[任务图测试](../tests/task-plan.test.ts)核对 Web 构建、开发准备和全量验收的依赖。固定版本 Vite+ 1.10.0 没有 Turbo 的 `--affected` / `[ref]` Git 选择；CI 不因本地可以指定包而减少覆盖。
 

@@ -3,18 +3,27 @@ import type { GuardIR, MachineIR, MatchArmIR, RuleInputIR, ValueIR } from "../ir
 import { collectMachineFacts } from "../language/facts-utils.js"
 import { isGuardsSection, type Machine } from "../language/generated/ast.js"
 import {
+  checkedScalar,
   evaluateFactExpr,
   evaluatePredicate,
   evaluateRuleExpr,
   evaluateValueExpr,
   evaluateWithFacts,
-  liveBindings,
   matchPattern,
   readPath,
   type EvaluationScope,
-} from "../runtime/rule-evaluator.js"
-import { factKeys } from "../v6/rule-api.js"
-import { maxWork, type SimulationRequest } from "./simulation-input.js"
+} from "./rule-evaluator.js"
+import { factKeys } from "../ir/fact-keys.js"
+import type { LiveRuleEvaluation } from "./live-types.js"
+
+export interface ControlOptions {
+  readonly guards: Readonly<Record<string, (...args: any[]) => boolean>>
+  readonly maxSteps: number
+  /** Offline replay also bounds the total work across all callbacks. */
+  readonly budget?: EvaluationScope["budget"]
+  readonly onGuard?: (name: string, result: boolean) => void
+  readonly onRule?: (result: LiveRuleEvaluation) => void
+}
 
 export type Frame = {
   context: Record<string, unknown>
@@ -28,10 +37,9 @@ export function controlExpressions(
   machine: Machine,
   ir: MachineIR,
   sources: ControlSources,
-  request: SimulationRequest,
-  record: (name: string) => void,
+  types: EvaluationScope["types"],
+  options: ControlOptions,
 ) {
-  const { types } = liveBindings(machine.$container, machine, sources.hooks)
   const defaults = new Map(
     machine.sections
       .filter(isGuardsSection)
@@ -39,7 +47,6 @@ export function controlExpressions(
   )
   const factsByName = new Map(collectMachineFacts(machine).map((f) => [f.name, f]))
   const rules = new Map(machine.rulesets.map((r) => [r.name, r]))
-  const budget = { count: 0, maxSteps: maxWork }
 
   function scope({ context, event, input }: Frame): EvaluationScope {
     // Same public timer spelling as the v6 entry/exit and after callbacks.
@@ -51,18 +58,23 @@ export function controlExpressions(
       input: { context, event: trigger },
       types,
       owner: machine,
-      budget,
+      budget: options.budget ?? { count: 0, maxSteps: options.maxSteps },
       locals: input === undefined ? {} : { input },
       facts: {},
     }
   }
   function value(expr: ValueIR, view: EvaluationScope) {
     const ast = sources.values.get(expr)
-    if (!ast) throw new Error("Missing source expression for simulated machine.")
+    if (!ast) throw new Error("Missing source expression for dynamic machine.")
+    if (ast.$container.$type === "FinalState") {
+      const output = { ...view, owner: ast.$container }
+      return checkedScalar(evaluateValueExpr(ast, output), output)
+    }
     return evaluateValueExpr(ast, view)
   }
 
   function select(name: string, call: RuleInputIR, view: EvaluationScope, branchDomain?: string[]) {
+    const { budget } = view
     const rule = rules.get(name)!
     const domain = ir.rulesets.find((r) => r.name === name)!.eventDomain
     const argument = call.argument ? value(call.argument, view) : undefined
@@ -92,7 +104,13 @@ export function controlExpressions(
     }
     const result = evaluateWithFacts(rule, { input, argument, facts, types, budget })
     budget.count = result.steps
+    options.onRule?.(result)
     return result
+  }
+
+  function hostArgs(args: unknown[], view: EvaluationScope) {
+    if (ir.context.length) args.push({ context: view.input.context, event: view.input.event })
+    return args
   }
 
   function accepts(guard: GuardIR, view: EvaluationScope): boolean {
@@ -122,14 +140,17 @@ export function controlExpressions(
       default: {
         const args = guard.args.map((a) => value(a, view))
         const owner = defaults.get(guard.name)!
-        const result =
-          request.guards.get(guard.name) ??
-          evaluateRuleExpr(owner.body!, {
-            ...view,
-            owner,
-            locals: Object.fromEntries(owner.params.map((p, i) => [p.name, args[i]])),
-          })
-        record(`${guard.name}:${result}`)
+        const override = options.guards[guard.name]
+        const result = override
+          ? override(...hostArgs(args, view))
+          : evaluateRuleExpr(owner.body!, {
+              ...view,
+              owner,
+              locals: Object.fromEntries(owner.params.map((p, i) => [p.name, args[i]])),
+            })
+        if (typeof result !== "boolean")
+          throw new TypeError(`Expected boolean from guard '${guard.name}'`)
+        options.onGuard?.(guard.name, result)
         return result
       }
     }
@@ -141,18 +162,21 @@ export function controlExpressions(
     view: EvaluationScope,
     domain?: string[],
   ) {
-    const decision = name.startsWith("ctx.")
-      ? { value: readPath(view.input.context, name.split(".").slice(1)), facts: view.facts }
-      : select(name, call, view, domain)
+    const decision =
+      name === "event.output"
+        ? { value: view.input.event?.output, facts: view.facts }
+        : name.startsWith("ctx.")
+          ? { value: readPath(view.input.context, name.split(".").slice(1)), facts: view.facts }
+          : select(name, call, view, domain)
     for (const arm of call.arms) {
       const node = sources.arms.get(arm)!
       const locals = { ...view.locals }
-      if (!matchPattern(decision.value, node.pattern, locals, types, budget)) continue
+      if (!matchPattern(decision.value, node.pattern, locals, types, view.budget)) continue
       const matched = { ...view, facts: decision.facts, locals }
       if (!node.whereClause || evaluateRuleExpr(node.whereClause, matched))
         return { arm, view: matched }
     }
   }
 
-  return { scope, value, accepts, match }
+  return { scope, value, accepts, match, hostArgs }
 }

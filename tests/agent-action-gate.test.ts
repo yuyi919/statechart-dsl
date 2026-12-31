@@ -10,7 +10,7 @@ type Row = {
   ids: string[]
 }
 
-test("Agent Action Gate checks both MCP tools against the generated actor without tool I/O", () => {
+test("Agent Action Gate checks in-process simulation and rule assertions against the generated actor without tool I/O", () => {
   const output = execFileSync(
     process.execPath,
     [
@@ -20,7 +20,16 @@ test("Agent Action Gate checks both MCP tools against the generated actor withou
     ],
     { encoding: "utf8", timeout: 40_000 },
   )
-  const { audit, divergence } = JSON.parse(output) as { audit: Row[]; divergence: unknown }
+  const { audit, divergence, ruleDivergence } = JSON.parse(output) as {
+    audit: Row[]
+    divergence: unknown
+    ruleDivergence: unknown
+  }
+  expect(ruleDivergence).toMatchObject({
+    step: 1,
+    expected: { state: "Pending", rules: [{ ruleset: "route", value: "allow" }] },
+    actual: { state: "Pending", rules: [{ ruleset: "route", value: "review" }] },
+  })
   expect(divergence).toEqual({
     step: 2,
     expected: { state: "Running", calls: ["applyChange"] },

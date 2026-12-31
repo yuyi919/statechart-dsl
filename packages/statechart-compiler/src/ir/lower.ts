@@ -68,7 +68,7 @@ export function compileModuleIR(model: AST.Model): ModuleIR {
 export interface ControlSources {
   values: Map<ValueIR, AST.ValueExpr>
   arms: Map<MatchArmIR, AST.MatchArm | AST.ChoiceArm>
-  hooks: AST.LifecycleHook[]
+  typedCalls: (AST.ActionCall | AST.Invoke)[]
 }
 
 // A single-file output has one public namespace, including its local ADTs.
@@ -646,9 +646,11 @@ function states(machine: AST.Machine, lower: typeof value, sources?: ControlSour
         }
         const concrete = state.children.filter((child) => child.kind !== "history")
         if (!state.initial && concrete.length === 1) state.initial = concrete[0]!.name
-        sources?.hooks.push(...node.entryExit)
-        for (const hook of node.entryExit)
+        sources?.typedCalls.push(...node.invokes)
+        for (const hook of node.entryExit) {
+          sources?.typedCalls.push(...hook.actions)
           state[hook.kind].push(...hook.actions.map((a) => call(a, lower)))
+        }
         return state
       }
     }

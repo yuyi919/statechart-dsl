@@ -20,3 +20,22 @@ export function normalizeDiagnostics(
     ),
   )
 }
+
+export interface SourceDiagnostics {
+  readonly machineName: string | null
+  readonly diagnostics: readonly LiveDiagnostic[]
+  readonly errorCount: number
+  readonly warningCount: number
+}
+
+export function sourceDiagnostics(
+  machineName: string | null,
+  diagnostics: readonly LiveDiagnostic[],
+): SourceDiagnostics {
+  return {
+    machineName,
+    diagnostics,
+    errorCount: diagnostics.filter((d) => d.severity === "error").length,
+    warningCount: diagnostics.filter((d) => d.severity === "warning").length,
+  }
+}
