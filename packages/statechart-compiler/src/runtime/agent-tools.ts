@@ -1,7 +1,9 @@
+import type { AstNode } from "langium"
 import { domainNames } from "../language/event-domains.js"
 import { $failedReport } from "./rule-dispatch.js"
 import { withSourceDocument } from "../language/workspace/temporary-document.js"
-import { checkHostContract, type SourceOptions } from "./contracts/host.js"
+import { IncompleteViewError, statechartView, type StatechartView } from "../ir/view.js"
+import { checkHostContract, sourceError, type SourceOptions } from "./contracts/host.js"
 export type { RulesetOutline } from "./contracts/outline.js"
 import {
   outlineContracts,
@@ -50,6 +52,21 @@ export interface ValidateSourceReport extends SourceDiagnostics {
   readonly ok: boolean
   readonly error?: { readonly code: "invalid-source"; readonly message: string }
 }
+
+export type AnalysisSourceReport = SourceDiagnostics & {
+  readonly schemaVersion: 1
+  readonly effectsExecuted: false
+} & (
+    | { readonly ok: true; readonly view: StatechartView }
+    | {
+        readonly ok: false
+        readonly view: null
+        readonly error: {
+          readonly code: "invalid-source" | "no-machine" | "unsupported-structure"
+          readonly message: string
+        }
+      }
+  )
 
 export interface TypeDeclOutline {
   readonly kind: "data" | "error" | "newtype" | "type"
@@ -260,6 +277,46 @@ export function validationReport(
         message: "Fix the source diagnostics before continuing.",
       },
     }),
+  })
+}
+
+/** Inspect all machines in one self-contained source without binding or executing them. */
+export function analyzeStatechartSource(source: string): Promise<AnalysisSourceReport> {
+  return withSourceDocument<AnalysisSourceReport>(source, (document) => {
+    const model = document.parseResult.value
+    const name = model.machines[0]?.name ?? null
+    const diagnostics = normalizeDiagnostics(document)
+    const base = { schemaVersion: 1, effectsExecuted: false } as const
+    function failure(
+      code: Extract<AnalysisSourceReport, { ok: false }>["error"]["code"],
+      message: string,
+      owner: AstNode = model,
+    ): AnalysisSourceReport {
+      const all =
+        code === "invalid-source"
+          ? diagnostics
+          : Object.freeze([...diagnostics, sourceError(owner, code, message)])
+      return Object.freeze({
+        ...base,
+        ...sourceDiagnostics(name, all),
+        ok: false,
+        view: null,
+        error: Object.freeze({ code, message }),
+      })
+    }
+    if (diagnostics.some((d) => d.severity === "error"))
+      return failure("invalid-source", "Fix the source diagnostics before continuing.")
+    if (!model.machines.length)
+      return failure("no-machine", "No machine declaration found in source.")
+    try {
+      const view = statechartView(model)
+      return Object.freeze({ ...base, ...sourceDiagnostics(name, diagnostics), ok: true, view })
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error)
+      const message = `Cannot represent the complete source: ${reason}`
+      const location = error instanceof IncompleteViewError ? error.node : model
+      return failure("unsupported-structure", message, location)
+    }
   })
 }
 

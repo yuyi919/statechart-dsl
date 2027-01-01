@@ -28,11 +28,21 @@ export type {
   SignatureOutline,
   SlotOutline,
 } from "./runtime/contracts/outline.js"
+export type {
+  MachineView,
+  RuleArmView,
+  RuleConditionView,
+  RulesetView,
+  StatechartView,
+  StateView,
+} from "./ir/view.js"
 export {
+  analyzeStatechartSource,
   compileStatechartSourceToMermaid,
   evalStatechartSource,
   outlineStatechartSource,
   validateStatechartSource,
+  type AnalysisSourceReport,
   type EvalSourceReport,
   type MachineOutline,
   type MermaidMachineDiagram,

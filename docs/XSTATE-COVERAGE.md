@@ -119,6 +119,53 @@ try {
 | 将 `Demo` 目标改成未声明的 `missing`                                | `false`   | `false`，`null`，`INVALID_SOURCE`        | 校验失败，生成命令退出 1                                                       |
 | 给 `Demo` 增加 `context { values: number[] }`                       | `true`    | `false`，`null`，`UNSUPPORTED_STRUCTURE` | 生成命令退出 1，数组上下文字段缺少初值                                         |
 
+## 只读状态图和规则视图
+
+从单段源码找出可能的转移、守卫或规则分支时，在 Node 中从 `@stateclause/compiler` 导入 `analyzeStatechartSource`，在浏览器打包时从 `@stateclause/compiler/browser` 导入同名函数。两端都接收包含完整声明的字符串，返回 `Promise<AnalysisSourceReport>`。同一字符串中的多台机器按声明顺序保留，外部文件不会自动加入分析。
+
+```js
+import { analyzeStatechartSource } from "@stateclause/compiler"
+
+const source = `machine Retry {
+  context { failures: number = 0 }
+  ruleset route {
+    | ctx.failures == 4 => "inspect"
+    | ctx.failures >= 2 and ctx.failures <= 6 => "cool"
+    | _ => "retry"
+  }
+}`
+const report = await analyzeStatechartSource(source)
+if (report.schemaVersion !== 1) throw new Error("Unknown view version")
+if (!report.ok) throw new Error(JSON.stringify(report.diagnostics))
+for (const machine of report.view.machines) {
+  for (const rule of machine.rulesets) {
+    for (const arm of rule.arms) {
+      const { start, end, line } = arm.source
+      console.log(machine.name, rule.name, line, arm.wildcard, source.slice(start, end))
+    }
+  }
+}
+```
+
+### 第 1 版契约
+
+`schemaVersion: 1` 标识整个报告的结构，与包版本、模型版本及运行快照无关。保持现有字段和含义时可以增加字段。移除字段、改变含义或新增必须特别处理的分支种类时要升级结构版本。消费端遇到未知版本应停止解读。报告是递归冻结的普通数据，可以整份经过 JSON 往返。反序列化后由调用方决定是否重新冻结。
+
+- 成功时 `ok: true`，`view.machines` 含所有机器。顶层 `machineName` 只标记首台机器。只含规则的机器可以没有初态和状态。警告保留在 `diagnostics` 中。
+- 失败时 `ok: false`，`view: null`。先查 `error.code` 和 `diagnostics`。源码有静态错误时返回 `invalid-source`，合法片段没有机器时返回 `no-machine`，无法完整表示声明时返回 `unsupported-structure`。同一源码中的任一机器出错都不会发布局部结果。
+- `effectsExecuted: false` 表示没有绑定或执行宿主代码。静态视图保留守卫引用和声明，无法断言宿主实际允许哪条边。即使原投影的 `structure.dataOnly` 为 `false`，仍可读取这份视图。要取得纯数据 XState 定义，仍需单独检查原投影。
+- `source` 的 `uri` 固定为 `memory:///source.sc`，`start` 和 `end` 是相对原字符串、从零开始的 UTF-16 偏移，左闭右开，`line` 从 1 开始。显式初态引用另有 `initialSource`。诊断的行列均从 1 开始，结束位置不计入范围。
+
+### 怎样追踪一条边
+
+1. 从机器的 `states` 递归访问 `children`。`initial` 指向直接子节点的名称，复合态仅有一个实际子态时可能由编译器补齐，此时没有 `initialSource`。`path` 和 `target` 使用机器内的点分路径，包含并行区域名，如 `Fork.A.Open`。
+2. 按源码顺序查 `transitions`。`event` 和 `match` 用 `event` 给出触发名，共享事件逐项展开。`after` 和 `timeout` 保留 `delayMs` 或命名 `delay`。普通边可有 `guard`、`targetArgs`、`reenter`、`assignments` 和有序 `actions`。省略 `target` 的无目标边仍会执行声明的效果。
+3. 另查 `choice.arms`、`history.target`、容器完成的 `onDone` 和 `invokes[].branches` 中的 `onDone`、`onError`。调用成功的分流位于 `match.arms`。只看 `transitions` 不能判断状态有无出边。
+4. 守卫树保留 `and`、`or`、`not`、`group`、`predicate`、`literalEq` 与 `ruleset`。没有 `kind` 的守卫以 `name` 和 `args` 引用宿主槽位，默认体见 `slots[].defaultBody`。同一触发的多个分支按声明顺序尝试，保留无守卫的兜底分支。
+5. 事件 `match` 用 `ruleset` 查同机的 `rulesets`。按 `strategy` 解释有序 `arms`，其中显式 `_` 臂有 `wildcard: true`，其他臂有 `condition` 和 `conditionSource`。比较节点保留 `subject`、`op`、`right`，逻辑节点保留子树。可选事件的 `Some` 和 `None` 都保留条件。规则结果和转移目标之间还隔着匹配分支，需按序检查 `pattern` 与可选 `where`。只有不带 `where` 的 `wildcard` 模式才无条件兜底。
+
+[消费方示例](../packages/statechart-compiler/tests/runtime/analysis-consumer.test.ts)逐个检查失败计数 1 到 7。计数 2 到 6 通常进入冷却，唯独 4 先命中人工复核。把等式改到 5，例外随之移动。把范围分支提到等式前面，例外消失。示例只解释自己支持的数值比较与交集，遇到其他条件会停止。业务范围和单点判断均由下游决定。
+
 ## StateClause 扩展与验证边界
 
 - [订单风控](../examples/models/basics/risk-order.sc)使用机器输入和 `ruleset` 模式分流。[情绪输入](../examples/models/basics/emotion-intake.sc)还用 `facts` 派生事实。[规则生成器](../packages/statechart-compiler/src/v6/rules.ts)支持 first、collect、sum、max 和 [count](../examples/models/fog-harbor/fog-harbor.sc)。每次进入 `match` 决策只求值一次，分支判断和动作绑定复用同一结果。不同决策各自求值。

@@ -191,7 +191,7 @@ export async function checkBrowser(stage) {
     `
     import {createActor} from "xstate"
     import {
-      evalStatechartSource, outlineStatechartSource, validateStatechartSource,
+      analyzeStatechartSource, evalStatechartSource, outlineStatechartSource, validateStatechartSource,
       loadLiveMachine, createLiveMachineStore, simulateStatechartSource, testStatechartSource,
     } from "@stateclause/compiler/browser"
     export async function runMachine() {
@@ -212,6 +212,7 @@ export async function checkBrowser(stage) {
       const test = await testStatechartSource(source, { initial: trace.trace[0], steps: [{ event, expected }] })
       return { state, invalid: invalid.ok, version: store.getCurrent().version, test: test.ok, rule: expected.rules[0].value, limit: limited.error.limit }
     }
+    export const analysis = analyzeStatechartSource(${JSON.stringify(order)})
     export const declarations = validateStatechartSource(${JSON.stringify(sharedTypes)})
     export const wrapped = outlineStatechartSource(${JSON.stringify(wrappedQuery)})
     export const migration = validateStatechartSource(${JSON.stringify(legacyOrder)})
@@ -230,21 +231,31 @@ export async function checkBrowser(stage) {
     build: { write: false, minify: false, lib: { entry, formats: ["iife"], name: "Smoke" } },
   })
   const [{ output }] = bundle
-  const { result, migration, binding, route, resume, triage, wrapped, declarations, runMachine } =
-    runInNewContext(
-      output[0].code + "\nSmoke",
-      {
-        TextEncoder,
-        TextDecoder,
-        AbortController,
-        URL,
-        setTimeout,
-        clearTimeout,
-        queueMicrotask,
-        console,
-      },
-      { codeGeneration: { strings: false, wasm: false } },
-    )
+  const {
+    result,
+    analysis,
+    migration,
+    binding,
+    route,
+    resume,
+    triage,
+    wrapped,
+    declarations,
+    runMachine,
+  } = runInNewContext(
+    output[0].code + "\nSmoke",
+    {
+      TextEncoder,
+      TextDecoder,
+      AbortController,
+      URL,
+      setTimeout,
+      clearTimeout,
+      queueMicrotask,
+      console,
+    },
+    { codeGeneration: { strings: false, wasm: false } },
+  )
   assert.deepEqual(structuredClone(await runMachine()), {
     state: "Denied",
     limit: { kind: "expression-steps", used: 2, max: 1 },
@@ -253,6 +264,12 @@ export async function checkBrowser(stage) {
     test: true,
     rule: { _adt: "Result", _tag: "Err", error: { _tag: "PaymentDeclined", reason: "negative" } },
   })
+  const report = await analysis
+  assert.equal(report.schemaVersion, 1)
+  assert.equal(report.ok, true)
+  const [machine] = report.view.machines
+  assert.equal(machine.states[0].transitions[0].arms[0].target, "Denied")
+  assert.equal(machine.rulesets[0].arms[0].condition.op, "<")
   assert.equal((await result).results.score.value, 7)
   assert.equal(
     (await wrapped).machines[0].contracts.slots[0].success,
