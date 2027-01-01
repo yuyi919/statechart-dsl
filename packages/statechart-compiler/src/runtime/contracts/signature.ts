@@ -50,41 +50,54 @@ function decimal(token: string) {
   return point <= 0 ? "0." + "0".repeat(-point) + digits : digits.padEnd(point, "0")
 }
 
-// Adapt only the outline's lexical differences. Leave validation and
-// construction of the type tree to the same parser used for source.
+// Adapt host and outline spelling before using the same parser as .sc.
 function signatureSource(text: string) {
   const tokens =
     /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\/\/[^\r\n]*|\/\*[\s\S]*?\*\/|\b\d(?:\.\d+)?e[+-]\d+\b|[<>{}();]/g
   const stack: string[] = []
-  return text.replace(tokens, (token) => {
-    if (token.startsWith('"')) {
-      // JSON.stringify uses Unicode escapes for control characters. The
-      // DSL accepts them literally. Leave escaped backslashes intact.
-      return token.replace(/\\(?:u(00[01][\da-f])|.)/g, (escape, hex) =>
-        hex ? String.fromCharCode(Number.parseInt(hex, 16)) : escape,
-      )
+  let malformed = false
+  const source = text.replace(tokens, (token) => {
+    if (token.startsWith('"') || token.startsWith("'")) {
+      // Consume escape pairs once. An escaped backslash stays literal, and a
+      // decoded quote or backslash must not change the surrounding token.
+      return token.replace(/\\(?:u([\da-fA-F]{4})|.)/g, (escape, hex: string | undefined) => {
+        if (escape === "\\u") malformed = true
+        if (!hex) return escape
+        const char = String.fromCharCode(Number.parseInt(hex, 16))
+        return char === token[0] || char === "\\" ? "\\" + char : char
+      })
     }
     if (/^\d/.test(token)) return decimal(token)
     if ("<{(".includes(token)) stack.push(token)
     if (">})".includes(token)) stack.pop()
     return token === ";" && stack.at(-1) === "{" ? "," : token
   })
+  return malformed ? undefined : source
 }
 
-function parseSignature(parser: LangiumParser, text: string) {
+type ParsedSignature = { key: string } | { error: string }
+
+function parseSignature(parser: LangiumParser, text: string): ParsedSignature {
+  if (typeof text !== "string") return { error: "Expected a type signature string." }
   const normalized = signatureSource(text)
+  if (normalized === undefined) return { error: "Expected four hex digits after \\u." }
   const { value, lexerErrors, parserErrors } = parser.parse<TypeExpr>(normalized, {
     rule: "TypeExpr",
     buildCst: false,
   })
-  return lexerErrors.length || parserErrors.length ? undefined : signature(value)
+  const issue = lexerErrors[0] ?? parserErrors[0]
+  return issue ? { error: issue.message } : { key: signature(value) }
 }
 
 export function signatureMatcher(parser: LangiumParser) {
-  const expected = new Map<string, string | undefined>()
-  return (actual: TypeExpr, text: string): boolean => {
-    if (typeof text !== "string") return false
-    if (!expected.has(text)) expected.set(text, parseSignature(parser, text))
-    return signature(actual) === expected.get(text)
+  const expected = new Map<string, ParsedSignature>()
+  return (actual: TypeExpr | undefined, text: string) => {
+    let parsed = expected.get(text)
+    if (!parsed) {
+      parsed = parseSignature(parser, text)
+      expected.set(text, parsed)
+    }
+    if ("error" in parsed) return { matches: false, error: parsed.error }
+    return { matches: !!actual && signature(actual) === parsed.key }
   }
 }

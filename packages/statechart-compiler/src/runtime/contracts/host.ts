@@ -4,6 +4,7 @@ import {
   isInputSection,
   type Model,
   type Param,
+  type TypeExpr,
 } from "../../language/generated/ast.js"
 import { rulesetReturnType } from "../../language/ruleset-result.js"
 import { signatureMatcher } from "./signature.js"
@@ -57,19 +58,6 @@ export function sourceError(
   })
 }
 
-function fieldsMatch(
-  actual: readonly Param[],
-  expected: Fields,
-  matches: ReturnType<typeof signatureMatcher>,
-) {
-  return (
-    actual.length === Object.keys(expected).length &&
-    actual.every(
-      (field) => Object.hasOwn(expected, field.name) && matches(field.type, expected[field.name]!),
-    )
-  )
-}
-
 function sameDomain(actual: readonly string[] | undefined, expected: readonly string[] | null) {
   if (expected === null) return actual === undefined
   if (actual?.length !== expected.length) return false
@@ -82,7 +70,6 @@ export function checkHostContract(
   contract: HostContract,
   parser: LangiumParser,
 ): LiveDiagnostic[] {
-  const matches = signatureMatcher(parser)
   const [machine, extra] = model.machines
   if (!machine || extra)
     return [
@@ -94,6 +81,28 @@ export function checkHostContract(
     ]
 
   const errors: LiveDiagnostic[] = []
+  const compare = signatureMatcher(parser)
+  function matches(owner: AstNode, path: string, actual: TypeExpr | undefined, text: string) {
+    const result = compare(actual, text)
+    if (result.error)
+      errors.push(
+        sourceError(owner, "host-signature", `Invalid type signature at ${path}. ${result.error}`),
+      )
+    return result.matches
+  }
+
+  // Check every host signature even when another field is missing or invalid.
+  // Keep the group diagnostics for consumers that handle them by code.
+  function fieldsMatch(owner: AstNode, path: string, actual: readonly Param[], expected: Fields) {
+    const fields = new Map(actual.map((field) => [field.name, field]))
+    let valid = actual.length === Object.keys(expected).length
+    for (const [name, text] of Object.entries(expected)) {
+      const field = fields.get(name)
+      if (!matches(field ?? owner, `${path}.${name}`, field?.type, text)) valid = false
+    }
+    return valid
+  }
+
   if (contract.machineName !== undefined && machine.name !== contract.machineName)
     errors.push(
       sourceError(
@@ -103,7 +112,10 @@ export function checkHostContract(
       ),
     )
   const input = machine.sections.find(isInputSection)
-  if (contract.input && !fieldsMatch(input?.fields ?? [], contract.input, matches))
+  if (
+    contract.input &&
+    !fieldsMatch(input ?? machine, "input", input?.fields ?? [], contract.input)
+  )
     errors.push(
       sourceError(
         input ?? machine,
@@ -115,7 +127,7 @@ export function checkHostContract(
   const events = machine.sections.filter(isEventsSection).flatMap((section) => section.events)
   for (const [name, fields] of Object.entries(contract.events ?? {})) {
     const event = events.find((e) => e.name === name)
-    if (!event || !fieldsMatch(event.params, fields, matches))
+    if (!fieldsMatch(event ?? machine, `events.${name}`, event?.params ?? [], fields) || !event)
       errors.push(
         sourceError(
           event ?? machine,
@@ -127,6 +139,22 @@ export function checkHostContract(
 
   for (const [name, expected] of Object.entries(contract.rulesets ?? {})) {
     const rule = machine.rulesets.find((r) => r.name === name)
+    const returns = matches(
+      rule ?? machine,
+      `rulesets.${name}.returnType`,
+      rule && rulesetReturnType(rule),
+      expected.returnType,
+    )
+    const parameter =
+      expected.parameterType === undefined ||
+      (expected.parameterType === null
+        ? !rule?.parameter
+        : matches(
+            rule?.parameter ?? rule ?? machine,
+            `rulesets.${name}.parameterType`,
+            rule?.parameter?.type,
+            expected.parameterType,
+          ))
     if (!rule) {
       errors.push(sourceError(machine, "host-ruleset", `Missing required ruleset '${name}'.`))
       continue
@@ -147,15 +175,12 @@ export function checkHostContract(
       continue
     }
     if (
-      !matches(rulesetReturnType(rule), expected.returnType) ||
+      !returns ||
+      !parameter ||
       (expected.strategy !== undefined && actual.strategy !== expected.strategy) ||
       (domain !== undefined && !sameDomain(actual.eventDomain, domain)) ||
       ((domain !== undefined || expected.optionalEvent !== undefined) &&
         !!actual.optionalEvent !== !!expected.optionalEvent) ||
-      (expected.parameterType !== undefined &&
-        (expected.parameterType === null
-          ? !!rule.parameter
-          : !rule.parameter || !matches(rule.parameter.type, expected.parameterType))) ||
       (expected.hasWildcard === false && actual.hasWildcard)
     )
       errors.push(

@@ -57,7 +57,10 @@ export class ModuleDocumentBuilder extends DefaultDocumentBuilder {
   // Langium 4.5 snapshots onBuildPhase listeners before awaiting them, then
   // publishes currentState. A wait registered in that gap misses this build.
   // Signal workspace requests only after publication, including empty batches.
-  private readonly phaseComplete = new Emitter<DocumentState | { error: unknown }>()
+  private readonly phaseComplete = new Emitter<
+    DocumentState | { error: unknown; through: number }
+  >()
+  private lastRequest = 0
   private failure: { error: unknown } | undefined
 
   // Both build and update can fail before runCancelable, including in onUpdate.
@@ -68,15 +71,19 @@ export class ModuleDocumentBuilder extends DefaultDocumentBuilder {
     try {
       await run()
     } catch (error) {
+      // A cancellation belongs only to requests already waiting when the
+      // build stopped. New requests can arrive before the lock drains.
+      const cancelled = isOperationCancelled(error)
+      const through = this.lastRequest
       const failUnfinished = () => {
         if (this.buildNumber !== build) return
-        this.failure = { error }
-        this.phaseComplete.fire(this.failure)
+        if (!cancelled) this.failure = { error }
+        this.phaseComplete.fire({ error, through })
       }
       // Enqueuing a second write cancels the first. A normal read runs
       // after queued writes, so only an interruption without a successor
       // rejects independent waiters. Never await this read inside a write.
-      if (isOperationCancelled(error)) void this.workspaceLock.read(failUnfinished)
+      if (cancelled) void this.workspaceLock.read(failUnfinished)
       else failUnfinished()
       throw error
     }
@@ -100,8 +107,9 @@ export class ModuleDocumentBuilder extends DefaultDocumentBuilder {
       return super.awaitBuilderState(state, token)
     if (this.failure) return Promise.reject(this.failure.error)
     return new Promise((resolve, reject) => {
+      const request = ++this.lastRequest
       const ready = this.phaseComplete.event((completed) => {
-        if (typeof completed === "number" && completed < state) return
+        if (typeof completed === "number" ? completed < state : request > completed.through) return
         ready.dispose()
         cancelled.dispose()
         if (typeof completed === "number") resolve()

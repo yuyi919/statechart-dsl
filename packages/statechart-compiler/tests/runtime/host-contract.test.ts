@@ -101,3 +101,59 @@ test("quoted outline control characters and literal backslashes stay distinct", 
     ).ok,
   ).toBe(false)
 })
+
+test("host signatures decode four-digit Unicode escapes in either quote style exactly once", async () => {
+  const model = String.raw`machine Quoted {
+    input { mark: "\n" | "\\u000A" | "中" | "'" | '"' | "\\" }
+    initial A final A
+  }`
+  for (const mark of [
+    String.raw`"\u000A" | "\\u000A" | "\u4e2D" | "\u0027" | "\u0022" | "\u005C"`,
+    String.raw`'\u000a' | '\\u000A' | '\u4E2D' | '\u0027' | '\u0022' | '\u005c'`,
+  ]) {
+    const loaded = await loadLiveMachine(model, { contract: { input: { mark } } })
+    expect(loaded.ok, JSON.stringify(loaded.diagnostics)).toBe(true)
+  }
+})
+
+test("signature parse failures identify each contract path separately from valid type drift", async () => {
+  const contract = {
+    input: { names: "Array<string" },
+    events: { SET: { item: "number @", owner: "Name |" } },
+    rulesets: { echo: { parameterType: "Array<string", returnType: "string |" } },
+  }
+  const result = await validateStatechartSource(source, { contract })
+  const failures = result.diagnostics.filter(({ code }) => code === "host-signature")
+  expect(failures).toHaveLength(5)
+  for (const path of [
+    "input.names",
+    "events.SET.item",
+    "events.SET.owner",
+    "rulesets.echo.parameterType",
+    "rulesets.echo.returnType",
+  ]) {
+    expect(failures).toContainEqual(
+      expect.objectContaining({
+        severity: "error",
+        message: expect.stringContaining(path),
+      }),
+    )
+  }
+  const mismatch = await validateStatechartSource(source, {
+    contract: { input: { names: "number" } },
+  })
+  expect(mismatch.diagnostics.map((d) => d.code)).toEqual(["host-input"])
+})
+
+test("a malformed Unicode escape cannot silently match a literal without its backslash", async () => {
+  const model = `machine M { input { mark: "u12ZZ" } initial A final A }`
+  const invalid = await loadLiveMachine(model, {
+    contract: { input: { mark: String.raw`'\u12ZZ'` } },
+  })
+  assert(!invalid.ok)
+  expect(invalid.errors[0]).toMatchObject({
+    code: "host-signature",
+    message: expect.stringContaining("input.mark"),
+  })
+  expect(invalid.errors.map((d) => d.code)).toContain("host-input")
+})

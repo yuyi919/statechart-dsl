@@ -408,18 +408,20 @@ test("actions and both named timers keep their original instance and bind once",
         log.push(this.#sum)
       }
     }
-    const actions: { note(n: number): void } = new Actions()
-    const delays = {
+    class Delays {
+      #deadline = 3
       get soft() {
         log.push("bind")
         return function (this: unknown) {
           return this === delays ? 2 : 20
         }
-      },
+      }
       hard() {
-        return this === delays ? 3 : 30
-      },
+        return this.#deadline
+      }
     }
+    const actions: { note(n: number): void } = new Actions()
+    const delays: { soft(): number; hard(): number } = new Delays()
     const guards = {
       get ready() {
         log.push("guard")
@@ -458,13 +460,10 @@ test("control expressions see own protocol fields and never inherited values", a
 
 test("a live rule budget preserves the AOT decision or fails before taking the edge", async () => {
   const source = `machine Bounded {
-    events { GO(n: number) }
-    ruleset allowed(event: GO) -> boolean {
-      | event.n > 0 and event.n < 10 => true
-      _ => false
-    }
+    events { GO(n: number) SKIP }
+    ruleset allowed(event: GO) -> boolean { event.n > 0 and event.n < 10 => true | _ => false }
     initial Ready
-    state Ready { on GO [ruleset allowed(event)] -> Done }
+    state Ready { on GO [ruleset allowed(event)] -> Done on SKIP -> Done }
     final Done
   }`
   const event = { type: "GO", n: 1 }
@@ -480,6 +479,8 @@ test("a live rule budget preserves the AOT decision or fails before taking the e
   const limited = await loadLiveMachine(source, { maxSteps })
   assert(limited.ok)
   expect(() => limited.rules.evaluateRuleset("allowed", input)).toThrow(RuleStepLimitError)
+  const short = { context: {}, event: { type: "GO", n: 0 } }
+  expect(limited.rules.evaluateRuleset("allowed", short).value).toBe(false)
   const actor = createActor(limited.machine)
   const errors: unknown[] = []
   actor.subscribe({ error: (error) => errors.push(error) })
@@ -489,6 +490,8 @@ test("a live rule budget preserves the AOT decision or fails before taking the e
     expect(errors).toHaveLength(1)
     expect(errors[0]).toBeInstanceOf(RuleStepLimitError)
     expect(errors[0]).toMatchObject({ maxSteps })
+    expect(actor.getSnapshot()).toMatchObject({ status: "error", error: errors[0] })
+    actor.send({ type: "SKIP" })
     expect(actor.getSnapshot()).toMatchObject({ status: "error", error: errors[0] })
   } finally {
     actor.stop()

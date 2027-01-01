@@ -83,7 +83,14 @@ actor.stop()
 - `actors` 绑定 `(...args, signal: AbortSignal) => Promise<结果>`。返回和拒绝分别进入 `onDone` 和 `onError`，离开调用状态时 XState 会取消调用。
 - 加载时会核对绑定名、必填项和函数类型。加载本身不启动 Actor。传入 `bindings.input` 可在安装前校验默认启动参数。`createActor(machine, { input })` 能为每个实例覆盖完整输入。省略默认值时，必填字段可以留到创建 Actor 时提供。
 - `bundle.validateInput(value)`、`bundle.validateEvent(value)` 校验失败时抛出带 `code` 的异常。启动输入错误会使 Actor 进入错误状态。无效公开事件被 XState 退回为死信，状态保持原值。内部事件由 `raise` 触发。运行时异常通过 Actor 的 `error` 订阅处理。
-- 动态文本的类型要到运行时才能确定。`maxSteps` 默认为 10000，限制一次表达式求值的工作量和 XState 内部迭代次数。规则解释超限时抛出 `RuleStepLimitError`。从根入口或 `/browser` 导入该类，用 `error instanceof RuleStepLimitError` 判断后可读取 `error.maxSteps`。转移中发生的错误会通知 Actor 的 `error` 订阅。后续事件有新的预算。AOT 生成的规则不按解释器步数计费。含多台机器的文档用 `bindings.machine` 指名选取，选中的机器需要初态。
+- 含多台机器的文档用 `bindings.machine` 指名选取，选中的机器需要初态。
+
+### 规则求值超限后如何恢复
+
+`maxSteps` 默认为 10,000，限制一次表达式求值的工作量和 XState 内部迭代次数。规则解释超限会抛出 `RuleStepLimitError`。从根入口或 `/browser` 导入该类，用 `error instanceof RuleStepLimitError` 判断后可读取 `error.maxSteps`。AOT 生成的规则不按解释器步数计费。
+
+- 单独调用 `loaded.rules.evaluateRuleset(...)` 时，调用方可以捕获异常。下一次调用会重新分配预算。
+- 在转移中抛出该异常时，Actor 会通知 `error` 订阅者，快照变为 `status: "error"`。该实例不再处理后续事件。修正规则或调整预算后，重新加载机器并创建新的 Actor。
 
 ### 动态运行时的边界
 
@@ -105,7 +112,9 @@ console.log(admission.diagnostics[0]?.code) // host-machine-count
 
 `contract` 是可选的。传入后，文档必须自包含，且恰有一台机器。可以要求机器名、启动字段、公开事件和特定规则表。每个列出的事件都要匹配完整载荷字段，空载荷写 `{}`。类型可按 `outlineStatechartSource` 返回的签名填写。`exact: true` 还会拒绝指定组中额外的事件或规则表。
 
-契约按类型结构比较输入、事件字段、规则参数和返回值。联合成员可换序、去重或加括号，记录字段可换序，`Array<T>` 与 `T[]` 等价。例如 `(string | number)[]` 可匹配 `Array<number | string>`。字段是否可选、字面量内容、数组层数和泛型实参顺序仍须一致。具名类型按声明名匹配，不展开候选源码中的别名。非法签名会产生对应的契约诊断。
+契约按类型结构比较输入、事件字段、规则参数和返回值。联合成员可换序、去重或加括号，记录字段可换序，`Array<T>` 与 `T[]` 等价。例如 `(string | number)[]` 可匹配 `Array<number | string>`。字段是否可选、字面量内容、数组层数和泛型实参顺序仍须一致。具名类型按声明名匹配，不展开候选源码中的别名。
+
+宿主签名的单引号和双引号字面量均支持四位 Unicode 转义。例如 `'\u000A'` 与 `"\u000a"` 都表示换行，`"\\u000A"` 保留字面的反斜杠。签名语法错误会额外返回 `host-signature`，消息包含 `events.SUBMIT.amount` 或 `rulesets.allowed.returnType` 等契约路径和解析原因。类型合法但与声明不符时只返回对应的分组诊断。
 
 每个规则表都指定 `returnType`，可进一步约束 `strategy`、`hasWildcard`、`parameterType`、`eventDomain` 和 `optionalEvent`。`eventDomain: null` 表示无事件，`parameterType: null` 表示无业务参数。指定事件集合时忽略顺序，`Option<…>` 事件域要加 `optionalEvent: true`。`hasWildcard: true` 要求末尾有唯一的 `_` 兜底臂。契约失败返回 `host-machine-count`、`host-machine-name`、`host-input`、`host-event` 或 `host-ruleset` 诊断。
 

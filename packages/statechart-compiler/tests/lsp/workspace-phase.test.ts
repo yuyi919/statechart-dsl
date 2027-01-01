@@ -71,7 +71,7 @@ test.each([OperationCancelled, new Error("index failed")])(
     await expect(builder.build([doc])).rejects.toBe(reason)
     expect(received).toEqual([reason, reason])
     await builder.waitUntil(DocumentState.Parsed)
-    await expect(builder.waitUntil(phase)).rejects.toBe(reason)
+    if (reason !== OperationCancelled) await expect(builder.waitUntil(phase)).rejects.toBe(reason)
     interrupted.dispose()
     const next = builder.build([doc])
     wait()
@@ -128,14 +128,37 @@ test("cancelling the build token releases independent waiters even without a sec
     )
     expect(request.token.isCancellationRequested).toBe(false)
     expect(errors).toEqual([OperationCancelled])
-    await expect(builder.waitUntil(DocumentState.Validated)).rejects.toBe(OperationCancelled)
   } finally {
     listener.dispose()
     build.dispose()
     request.dispose()
   }
-  await builder.build([doc], { validation: true })
-  await builder.waitUntil(DocumentState.Validated)
+  const next = builder.waitUntil(DocumentState.Validated)
+  await Promise.all([next, builder.build([doc], { validation: true })])
+})
+
+test("requests arriving after a cancelled write never inherit its deferred cancellation", async () => {
+  const { builder, doc, lock } = workspace()
+  const received: unknown[] = []
+  const wait = (name: string) =>
+    builder.waitUntil(DocumentState.Parsed).then(
+      () => received.push(name),
+      (error) => received.push(error),
+    )
+  const first = wait("first")
+  const edit = builder.onUpdate(() => lock.cancelWrite())
+  await lock.write((token) => builder.update([], [], token))
+  edit.dispose()
+  // The previous write has settled but its normal-priority read is still queued.
+  const early = wait("before drain")
+  await lock.read(() => {})
+  await first
+  const late = wait("after drain")
+  await lock.read(() => {})
+  expect(received).toEqual([OperationCancelled])
+  await lock.write((token) => builder.build([doc], {}, token))
+  await Promise.all([early, late])
+  expect(received).toEqual([OperationCancelled, "before drain", "after drain"])
 })
 
 test.each([true, false])(
