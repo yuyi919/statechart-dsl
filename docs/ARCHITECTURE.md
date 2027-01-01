@@ -34,6 +34,8 @@ Web 当前只展示事实种子，并未写入推理库。种子转 Term、版�
 - [依赖检查](../tests/architecture/compiler/dependencies.ts)保留几处明确复用。`language/numeric` 和 `ir/error-guards` 只借用类型。[机器入口](../packages/statechart-compiler/src/runtime/machine/index.ts)转出公开的 Live 和回放契约，执行器内部不得回引这个入口。MCP 和离线评测通过 [replay 入口](../packages/statechart-compiler/src/runtime/machine/replay/index.ts)接入。机器核心复用 `v6/state` 的转移逻辑，`v6/rule-api` 按 `?raw` 读取规则模板。拆分时把共享语义归还给共同的内层模块，同步移除失效例外，保留公开入口。
 - 运行[结构检查](../CONTRIBUTING.md#开发与验证)核对源码路径与静态可见的依赖。评审仍要追踪同层调用、别名、闭包写入和规则语义。例如判断版本保留策略是否在 MCP 处理器里又实现了一遍。测试无法替代这项判断。
 
+[LSP 适配器](../packages/statechart-compiler/src/lsp/host-contracts.ts)位于宿主层，按连接和工作区文件夹管理[契约配置](VSCODE.md#按文件检查宿主契约)。它在发布时合并单机静态检查结果，保留模块诊断供快速修复使用。读取客户端设置和校验独立文本都在工作区写锁之外进行。编辑、关闭或切换配置后，先前请求的结果不能覆盖新版本。
+
 ## 动态机器与离线回放
 
 编译器的根入口与 `./browser` 共享[动态机器 API](LIVE-MACHINE.md)。[机器核心](../packages/statechart-compiler/src/runtime/machine/lower.ts)对校验过的单机执行 `compileMachineIR`，复用 AOT 的目标解析和转移分组。表达式、匹配和规则执行复用 Live 求值器。宿主提供回调，XState v6 负责状态、事件队列、定时器和调用生命周期。浏览器包不引入 stdio 或 Node 内置模块。

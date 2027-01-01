@@ -112,6 +112,7 @@ try {
     }),
   )
   cpSync("scripts/vscode-host.cjs", runner)
+  cpSync("scripts/vscode-host-contracts.cjs", join(probe, "host-contracts.cjs"))
   // Keep directory modules intact and never open the repository's originals for editing.
   const samples = globSync([
     "examples/models/**/*.sc",

@@ -25,12 +25,13 @@ const capabilities = {
   HistoryState: "history",
 } as const satisfies Partial<Record<keyof StatechartAstType, string>>
 
-export type HostCapability =
-  | (typeof capabilities)[keyof typeof capabilities]
-  | "entry"
-  | "exit"
-  | "raise"
-  | "emit"
+const names = [...Object.values(capabilities), "entry", "exit", "raise", "emit"] as const
+
+export type HostCapability = (typeof names)[number]
+
+export function isHostCapability(value: unknown): value is HostCapability {
+  return names.some((name) => name === value)
+}
 
 function capabilityOf(node: AstNode): HostCapability | undefined {
   if (isActionCall(node) || isLifecycleHook(node)) return node.kind

@@ -7,6 +7,7 @@ import { StatechartCompletionProvider } from "./statechart-completion.js"
 import { StatechartDefinitionProvider, StatechartReferences } from "./editor-symbols.js"
 import { StatechartRenameProvider } from "./symbol-rename.js"
 import { ModuleDocumentBuilder } from "./workspace/document-builder.js"
+import { ModuleConfigurationProvider, ModuleLanguageServer } from "./workspace/configuration.js"
 import {
   type Module,
   inject,
@@ -81,7 +82,12 @@ export function createStatechartServices(context: DefaultSharedModuleContext): {
   Statechart: StatechartServices
 } {
   const shared = inject(createDefaultSharedModule(context), StatechartGeneratedSharedModule, {
+    lsp: {
+      LanguageServer: (services: LangiumSharedServices) => new ModuleLanguageServer(services),
+    },
     workspace: {
+      ConfigurationProvider: (services: LangiumSharedServices) =>
+        new ModuleConfigurationProvider(services),
       WorkspaceManager: (services: LangiumSharedServices) => new ModuleWorkspaceManager(services),
       DocumentBuilder: (services: LangiumSharedServices) => new ModuleDocumentBuilder(services),
     },

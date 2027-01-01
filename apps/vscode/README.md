@@ -15,6 +15,7 @@
 - 用 F12 跳转、Shift+F12 查找引用、F2 重命名。引用有歧义或改名会改变绑定时，扩展会拒绝编辑。
 - 运行“格式化文档”或“格式化选定内容”整理缩进和间距。保留注释和规则臂分隔符。若模型还没写完或存在语法错误，请先修复后再格式化。
 - 颜色跟随主题。使用 Atom One 等主题时，可在 `[statechart]` 下把 `editor.semanticHighlighting.enabled` 设为 `true`，区分路径根、参数、只读字段和变体。
+- 需要对照宿主检查独立单机时，在文件夹设置中配置 `"statechart.hostContracts": [{ "file": "models/policy.sc", "contract": { "initial": "Ready" } }]`。未保存的改动同样参与检查。见[按文件检查宿主契约](https://github.com/yuyi919/stateclause/blob/master/docs/VSCODE.md#按文件检查宿主契约)。
 - 若没有诊断，请确认语言模式，并在“输出”面板选择 **StateClause** 查看连接日志。
 
 [高亮、调试和桌面验收](https://github.com/yuyi919/stateclause/blob/master/docs/VSCODE.md) · [语言手册](https://github.com/yuyi919/stateclause/blob/master/docs/DSL-SYNTAX.md)
