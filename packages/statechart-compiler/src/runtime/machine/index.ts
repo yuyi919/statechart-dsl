@@ -1,3 +1,4 @@
+export type { HostCapability } from "../contracts/capabilities.js"
 export type { HostContract, SourceOptions } from "../contracts/host.js"
 export {
   loadLiveMachine,

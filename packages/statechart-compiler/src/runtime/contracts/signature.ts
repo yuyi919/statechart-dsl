@@ -90,14 +90,22 @@ function parseSignature(parser: LangiumParser, text: string): ParsedSignature {
 }
 
 export function signatureMatcher(parser: LangiumParser) {
-  const expected = new Map<string, ParsedSignature>()
-  return (actual: TypeExpr | undefined, text: string) => {
-    let parsed = expected.get(text)
+  const signatures = new Map<string, ParsedSignature>()
+  function parse(text: string) {
+    let parsed = signatures.get(text)
     if (!parsed) {
       parsed = parseSignature(parser, text)
-      expected.set(text, parsed)
+      signatures.set(text, parsed)
     }
+    return parsed
+  }
+  // A slot's effective success and default failure may have no TypeExpr of
+  // their own. Compare the outline projection with the same canonical keys.
+  return (actual: TypeExpr | string | undefined, text: string) => {
+    const parsed = parse(text)
     if ("error" in parsed) return { matches: false, error: parsed.error }
-    return { matches: !!actual && signature(actual) === parsed.key }
+    if (typeof actual !== "string") return { matches: !!actual && signature(actual) === parsed.key }
+    const projected = parse(actual)
+    return { matches: "key" in projected && projected.key === parsed.key }
   }
 }

@@ -6,6 +6,10 @@ import {
   isOutputSection,
   isParenType,
   isTypeAliasDecl,
+  type ActionDecl,
+  type ActorDecl,
+  type GuardDecl,
+  type DelayDecl,
   type Machine,
   type Param,
   type StateNode,
@@ -135,11 +139,76 @@ function actorSuccess(type: TypeExpr): string {
   return `Awaited<${renderTypeExpr(type)}>`
 }
 
+type Operation = ActionDecl | GuardDecl | ActorDecl | DelayDecl
+export type OperationSlot = Exclude<SlotOutline, { kind: "child" }>
+
+// Keep the declaring node for admission diagnostics. Only the data projection
+// escapes in the public outline and Live bundle.
+export function operationSlots(machine: Machine) {
+  const slots: { node: Operation; slot: OperationSlot }[] = []
+  for (const section of machine.sections) {
+    switch (section.$type) {
+      case "ActionsSection":
+        for (const action of section.actions)
+          slots.push({
+            node: action,
+            slot: {
+              ...signature(action),
+              kind: "action",
+              success: "void",
+              requirements: Object.freeze([...action.requirements]),
+            },
+          })
+        break
+      case "GuardsSection":
+        for (const guard of section.guards)
+          slots.push({
+            node: guard,
+            slot: {
+              ...signature(guard),
+              kind: "guard",
+              success: "boolean",
+              ...(guard.body && { optional: true as const }),
+            },
+          })
+        break
+      case "DelaysSection":
+        for (const delay of section.delays)
+          slots.push({
+            node: delay,
+            slot: {
+              kind: "delay",
+              name: delay.name,
+              input: Object.freeze([]),
+              success: "number",
+            },
+          })
+        break
+      case "ActorsSection":
+        for (const actor of section.actors)
+          slots.push({
+            node: actor,
+            slot: {
+              ...signature(actor),
+              kind: "actor",
+              returnType: renderTypeExpr(actor.returnType),
+              success: actorSuccess(actor.returnType),
+              failure: actor.failure ? renderTypeExpr(actor.failure) : "never",
+              requirements: Object.freeze([...actor.requirements]),
+            },
+          })
+        break
+    }
+  }
+
+  return slots
+}
+
 export function outlineContracts(
   machine: Machine,
   states: readonly [string, StateNode][],
 ): MachineContracts {
-  const slots: SlotOutline[] = []
+  const slots: SlotOutline[] = operationSlots(machine).map(({ slot }) => slot)
   const events: SignatureOutline[] = []
   const internalEvents: SignatureOutline[] = []
   const emitted: SignatureOutline[] = []
@@ -153,44 +222,6 @@ export function outlineContracts(
         break
       case "EmittedSection":
         emitted.push(...section.events.map(signature))
-        break
-      case "ActionsSection":
-        for (const action of section.actions)
-          slots.push({
-            ...signature(action),
-            kind: "action",
-            success: "void",
-            requirements: Object.freeze([...action.requirements]),
-          })
-        break
-      case "GuardsSection":
-        for (const guard of section.guards)
-          slots.push({
-            ...signature(guard),
-            kind: "guard",
-            success: "boolean",
-            ...(guard.body && { optional: true as const }),
-          })
-        break
-      case "DelaysSection":
-        for (const delay of section.delays)
-          slots.push({
-            kind: "delay",
-            name: delay.name,
-            input: Object.freeze([]),
-            success: "number",
-          })
-        break
-      case "ActorsSection":
-        for (const actor of section.actors)
-          slots.push({
-            ...signature(actor),
-            kind: "actor",
-            returnType: renderTypeExpr(actor.returnType),
-            success: actorSuccess(actor.returnType),
-            failure: actor.failure ? renderTypeExpr(actor.failure) : "never",
-            requirements: Object.freeze([...actor.requirements]),
-          })
         break
     }
   }

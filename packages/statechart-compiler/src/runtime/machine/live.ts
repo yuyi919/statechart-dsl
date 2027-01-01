@@ -101,7 +101,7 @@ export function createLiveMachineStore<T extends Host>(
 export function createLiveMachineStore(options?: LiveMachineStoreOptions): LiveMachineStore
 export function createLiveMachineStore(options: LiveMachineStoreOptions = {}): LiveMachineStore {
   return createVersionStore<LiveMachineBundle, LoadLiveMachineResult>(
-    (source, version) => loadLiveMachine(source, { ...options, version }),
+    (source, version) => loadCandidate(source, options, version),
     options.maxHistory,
   )
 }
@@ -115,9 +115,19 @@ export function loadLiveMachine(
   source: string,
   options?: LiveMachineBindings,
 ): Promise<LoadLiveMachineResult>
-export async function loadLiveMachine(
+export function loadLiveMachine(
   source: string,
   options: LiveMachineBindings = {},
+): Promise<LoadLiveMachineResult> {
+  return loadCandidate(source, options)
+}
+
+// Pass the store version separately. Spreading bindings before admission would
+// read user-defined getters even for a rejected candidate.
+async function loadCandidate(
+  source: string,
+  options: LiveMachineBindings,
+  storeVersion?: number,
 ): Promise<LoadLiveMachineResult> {
   const { model, diagnostics, hasErrors } = await parseAndValidateDocument(source, options)
   const warnings = Object.freeze(diagnostics.filter((d) => d.severity === "warning"))
@@ -135,7 +145,8 @@ export async function loadLiveMachine(
   try {
     selected = selectMachine(model, options.machine)
     const runtime = lowerMachine(selected)
-    const { maxSteps = DEFAULT_MAX_STEPS, version = 1 } = options
+    const { maxSteps = DEFAULT_MAX_STEPS } = options
+    const version = storeVersion ?? options.version ?? 1
     if (!Number.isSafeInteger(maxSteps) || maxSteps < 1)
       throw new MachineError("invalid-arguments", "maxSteps must be a positive safe integer.")
     const { ir } = runtime
