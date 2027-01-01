@@ -189,17 +189,22 @@ export async function checkBrowser(stage) {
   writeFileSync(
     entry,
     `
-    import {createActor} from "xstate"
+    import {createActor, initialTransition, transition} from "xstate"
     import {
-      evalStatechartSource, outlineStatechartSource, validateStatechartSource,
+      analyzeStatechartSource, evalStatechartSource, outlineStatechartSource, validateStatechartSource,
       loadLiveMachine, createLiveMachineStore, simulateStatechartSource, testStatechartSource,
     } from "@stateclause/compiler/browser"
     export async function runMachine() {
       const source = ${JSON.stringify(order)}
       const { event } = ${JSON.stringify(rejected)}
       const store = createLiveMachineStore({ contract: { events: { CHECK: { amount: "number" } } } })
-      const loaded = await loadLiveMachine(source)
+      const observations = []
+      const loaded = await loadLiveMachine(source, { onRuleTrace({ outcome, rules }) {
+        observations.push([outcome, rules.map(r => [r.ruleset, r.matchedArms.map(a => a.ruleId)])])
+      } })
       if (!loaded.ok) throw new Error(JSON.stringify(loaded.errors))
+      const [initial] = initialTransition(loaded.machine)
+      const [next] = transition(loaded.machine, initial, event)
       const actor = createActor(loaded.machine).start()
       actor.send(event)
       const state = actor.getSnapshot().value
@@ -210,8 +215,9 @@ export async function checkBrowser(stage) {
       const trace = await simulateStatechartSource({ ...limited.replay, maxExpressionSteps: 20_000, traceRules: true })
       const expected = { state, calls: [], rules: [{ ruleset: "lookup", value: trace.trace[1].rules[0].value }] }
       const test = await testStatechartSource(source, { initial: trace.trace[0], steps: [{ event, expected }] })
-      return { state, invalid: invalid.ok, version: store.getCurrent().version, test: test.ok, rule: expected.rules[0].value, limit: limited.error.limit }
+      return { state, computed: next.value, observations, invalid: invalid.ok, version: store.getCurrent().version, test: test.ok, rule: expected.rules[0].value, limit: limited.error.limit }
     }
+    export const analysis = analyzeStatechartSource(${JSON.stringify(order)})
     export const declarations = validateStatechartSource(${JSON.stringify(sharedTypes)})
     export const wrapped = outlineStatechartSource(${JSON.stringify(wrappedQuery)})
     export const migration = validateStatechartSource(${JSON.stringify(legacyOrder)})
@@ -230,29 +236,52 @@ export async function checkBrowser(stage) {
     build: { write: false, minify: false, lib: { entry, formats: ["iife"], name: "Smoke" } },
   })
   const [{ output }] = bundle
-  const { result, migration, binding, route, resume, triage, wrapped, declarations, runMachine } =
-    runInNewContext(
-      output[0].code + "\nSmoke",
-      {
-        TextEncoder,
-        TextDecoder,
-        AbortController,
-        URL,
-        setTimeout,
-        clearTimeout,
-        queueMicrotask,
-        console,
-      },
-      { codeGeneration: { strings: false, wasm: false } },
-    )
+  const {
+    result,
+    analysis,
+    migration,
+    binding,
+    route,
+    resume,
+    triage,
+    wrapped,
+    declarations,
+    runMachine,
+  } = runInNewContext(
+    output[0].code + "\nSmoke",
+    {
+      TextEncoder,
+      TextDecoder,
+      AbortController,
+      URL,
+      setTimeout,
+      clearTimeout,
+      queueMicrotask,
+      console,
+    },
+    { codeGeneration: { strings: false, wasm: false } },
+  )
   assert.deepEqual(structuredClone(await runMachine()), {
     state: "Denied",
+    computed: "Denied",
+    observations: [
+      ["computed", []],
+      ["computed", [["lookup", ["lookup#0"]]]],
+      ["committed", []],
+      ["committed", [["lookup", ["lookup#0"]]]],
+    ],
     limit: { kind: "expression-steps", used: 2, max: 1 },
     invalid: false,
     version: 1,
     test: true,
     rule: { _adt: "Result", _tag: "Err", error: { _tag: "PaymentDeclined", reason: "negative" } },
   })
+  const report = await analysis
+  assert.equal(report.schemaVersion, 1)
+  assert.equal(report.ok, true)
+  const [machine] = report.view.machines
+  assert.equal(machine.states[0].transitions[0].arms[0].target, "Denied")
+  assert.equal(machine.rulesets[0].arms[0].condition.op, "<")
   assert.equal((await result).results.score.value, 7)
   assert.equal(
     (await wrapped).machines[0].contracts.slots[0].success,
