@@ -86,3 +86,70 @@ GOMAXPROCS=2 pnpm exec vp test run --maxWorkers 1 packages/statechart-compiler/t
 - 查阅了 `e34df34` 的并发门禁失败输出。原来 9 个失败中，文档链接问题来自 TASK-130 开发交接的函数调用写法。核对该文件修订后，本轮文档检查通过。其余 8 个为超时，分别为 symbol-editor 两项、emit-pkg 两项、guides 两项、live-machine-differential 和 numeric-live 各一项。上述专项以及 129.2 的 455 项、129.4 与 129.5 的 48 项包括全部失败文件，均以原阈值通过。
 - DRAFT-34 已记录三次 CLI 启动在高负载下超时，DRAFT-36 已记录双目标守卫编译与消费的耗时。前者可单 worker 复跑，后者可独立运行原文件或上述 117 项组合。本轮均通过。是否拆分用例或独立设定时限仍待维护者裁定。
 - 核查协调者在 `c53e855` 上排队执行的 `VP_RUN_CONCURRENCY_LIMIT=1 VITEST_MAX_WORKERS=1 pnpm run verify` 结果，38/38 任务成功，151 文件 1913/1913，静态检查、隔离包和生产冒烟均通过。用 `git diff --name-only c53e855..68ce554` 确认只有父任务记录、父项两份交接及 TASK-130 初审记录不同。本轮在候选上另外独立执行了上述专项与生成物检查。整仓通过对应未撤回的工作树，不能消除前述单项撤回与版本消费后的失败。
+
+## 第二轮隔离终审 · PASS
+
+**本轮取代首轮退回。父项允许核销 AC 1、2，无 DoD 条目。** 我在新的隔离工作树完整通读父项 [development.md](development.md)、[review.md](review.md) 和本页首轮裁决，也逐项读完 TASK-129.1 至 TASK-129.5 各自的开发、初审和终审记录。共同基线 `e67a713`，首审整合版 `68ce554`，退回后起点 `fd04d96`，开发补验退回 `01804ba`，修订汇合 `05e1ca1`，父项补证 `1937e89`。本轮起点及复验候选为 `36877c3a477ee4dc8b9670644b1cb5377d96e7e8`。回读六项均为 In Progress，未改 Backlog。
+
+### AC 1 通过 · 在恢复前验收
+
+**旧反例。** 用父开发第一段脚本对 `a253edb`、`025c99f`、`68ce554` 复核往返，五项重放均得 `d2804f4`。另从 `fd04d96` 取本页第一轮脚本，逐一展开 `68ce554` 的撤回副本。整提交撤回五次都使父开发记录断链。保留历史再撤回，只有 129.1 和 129.2 失败。复验了消费 Changeset、撤回新增源码及测试、单独交付缺少后续终审记录三个问题。修订 `55510c3`、`0e203ef`、`05e1ca1` 均只改记录，前两项各自的四种状态检查均已通过，具体步骤见两项本轮终审。
+
+**候选。** 核对父开发表列五处手册标题、历史行号和实际反向补丁。单项交付从共同基线分别应用原提交和对应的记录修订。单项撤回从本轮整合版出发，保留 Backlog 和全部交接，仅撤销交付文件，各自恰为 4、8、2、1、2 个。逐一在恢复之前调用仓库链接测试，单独交付 5/5，保留历史撤回 5/5。十次恢复均与对应起始树相同，分别为 `58e2ec0`、`f582dc0`。链接检查只核对目标文件，撤回后章节按开发表中的原提交定位。已消费版本记录时需重新核对补丁范围。
+
+另展开四份独立副本，全部冻结安装并重新构建 7/7。测试包含对应版本的文档用例，各行计数有重叠。
+
+| 副本状态            | 运行的编译器测试     | 结果  |
+| ------------------- | -------------------- | ----- |
+| 只交付 129.1 和修订 | diagnostic-codes     | 19/19 |
+| 从整合版撤回 129.1  | lsp/guard-comparison | 53/53 |
+| 只交付 129.2 和修订 | lsp/guard-comparison | 52/52 |
+| 从整合版撤回 129.2  | diagnostic-codes     | 20/20 |
+
+仓库根用 Bash、Python 3 和已有离线缓存执行。前两段按固定提交复现旧反例与候选。重建上表时，沿用开发记录 `CHECK129` 的 `cases` 前两行和导出步骤，在每次恢复前进入对应的 `copy` 根目录，依表设置 `casefile` 并执行第二组命令。
+
+```bash
+set -eo pipefail
+git show fd04d96:docs/discussions/handoffs/TASK-129/final.md | sed -n '/^python3 - /,/^PY$/p' | bash -e
+export INTEGRATION=36877c3
+doc=docs/discussions/handoffs/TASK-129/development.md
+sed -n '/^python3 <<.CHECK129./,/^CHECK129$/p' "$doc" | bash -e
+unset INTEGRATION
+```
+
+```bash
+pnpm install --offline --frozen-lockfile
+VP_RUN_CONCURRENCY_LIMIT=1 pnpm run build:packages
+pnpm exec vp test run --maxWorkers 1 "packages/statechart-compiler/tests/$casefile.test.ts" tests/docs-drift.test.ts
+```
+
+### AC 2 通过 · 同一模型经过编辑器、Live 和 MCP
+
+- **129.1 与 129.2 本轮均通过。** CLI 和离线 Chromium 对 21 个模型的诊断逐项一致。再用相等、反序大于等于、正序小于等于三种比较分别运行父开发混合错误探针。漏逗号时均定位两处且拒绝提取，补逗号后仅一次操作，实际应用后零诊断。连续输入 2、1，Live 从 Locked 保持原值，再进入 Open 且 a、b 为 1、2。三组各 10 次 MCP 调用核对了四个工具的共同诊断、静态与回放的 `isError` 差别、事件、预算、预期和参数错误分类，以及同进程成功恢复。TASK-130、132 合并后该路径仍兼容。
+- **129.3、129.4、129.5 首轮通过结论维持。** 重跑手册 Gate，静态校验通过，结构层三条 `UNSUPPORTED_STRUCTURE` 且定义为空，生成后实际观察到 waiting、waiting、ok。结构专项另验简单模型、错误目标和缺少初值。重跑 Live 手册的正常、两种漏释放、忽略信号和重复释放对照，正常取消与异常分别为 `Cancelled done`、`Loading error`，两次漏清理均在收尾前断言失败，忽略信号的任务仍打印两次迟到数据。复核默认独立包的手册、同一归档两次安装及类型正反例记录并重跑 emit-pkg 专项。两个包管理器的仓外安装和 Linux VS Code 桌面沿用首轮实测。本轮未重新安装桌面或双宿主，未发布。
+
+Linux、Node 26.15.0、pnpm 12.29.0、Vite+ 1.10.0。包构建 7/7，目录审计 330 文件、875 条边，新增和过期均为 0。定向检查 17 文件通过，受管生成物无差异。下列两组专项分别为 15 文件 315/315 和 4 文件 84/84，未放宽时限。
+
+```bash
+set -eo pipefail
+pnpm run build:packages
+pnpm exec vp run audit:boundaries
+node scripts/check-generated.mjs
+doc=docs/discussions/handoffs/TASK-129/development.md
+sed -n '/^($/,/^)$/p' "$doc" | bash -e
+sed -n '/^($/,/^)$/p' "$doc" | sed 's/event.generation == ctx.generation/ctx.generation >= event.generation/g;s/"=="/">="/g' | bash -e
+sed -n '/^($/,/^)$/p' "$doc" | sed 's/event.generation == ctx.generation/event.generation <= ctx.generation/g;s/"=="/"<="/g' | bash -e
+sed -n '/^node --input-type=module/,/^JS$/p' docs/discussions/handoffs/TASK-129.3/development.md | bash -e
+sed -n '/^set -eo pipefail$/,/^)$/p' docs/discussions/handoffs/TASK-129.5/final.md | bash -e
+pnpm exec vp test run --maxWorkers 1 packages/statechart-compiler/tests/{diagnostic-codes,diagnostic-targets,lsp/guard-comparison,structure,live-machine,outline-contracts,guard-editor,code-actions,symbol-editor,editor-feedback,mcp-server,mcp-simulation,source-replay,validation-boundaries}.test.ts tests/docs-drift.test.ts
+pnpm exec vp test run --maxWorkers 1 packages/statechart-compiler/tests/{emit-pkg,live-machine-differential,builtin-guard,numeric-live}.test.ts
+git diff --exit-code c53e855 36877c3 -- . ':(exclude)backlog/**' ':(exclude)docs/discussions/handoffs/**'
+```
+
+### 门禁与范围外记录
+
+已核对协调者在 `c53e855` 的低并发整仓日志，38/38 任务、151 文件 1913/1913，静态、隔离包和生产烟测通过。此提交和首轮 `68ce554` 相对本轮候选均仅有 Backlog 与交接差异。整仓结果归属该次执行，本轮另跑上述专项，未对十种中间态逐一执行整仓门禁。
+
+- 已回读 DRAFT-34、DRAFT-36。多次 CLI 启动和双目标守卫编译在高负载下可能超时，本轮单 worker 原时限复测通过，仍待裁定是否拆分或独立计时。
+- 首轮 129.3 的待登记项已回读为 DRAFT-37。默认守卫的结构提示仍可能让宿主误要求回调。本轮重跑 129.3 终审中的退款 Live 探针，按 `contracts.slots.optional` 省略绑定得到 Approved，覆盖 fast 为 false 得到 Review。改码或澄清提示仍待裁定。
+- 本轮 129.1 另有一项既存事件发送诊断待原开发棒查重登记。详见 [129.1 终审](../TASK-129.1/final.md) 的基线与候选对照。无参发送可保留前缀并省略空括号。此项与宿主声明及 invoke 的验收范围分开跟踪，登记后请回链编号。
