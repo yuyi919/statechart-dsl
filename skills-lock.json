@@ -57,10 +57,10 @@
       "sourceType": "github"
     },
     "module-boundaries": {
-      "commit": "318491cc494101ba1aba5bd6bb7c2e82c99f6942",
-      "computedHash": "e1970b2790a801deb1baf62eef07a04b9767e8d8cee8a7144d5fe633769e7d1f",
+      "commit": "195ccea9a372769385d211332d4d234cdf40bd45",
+      "computedHash": "dde608c4acf378f38473d6adcff6cf3e049f958f763b8c235b651929db748779",
       "installMode": "copy",
-      "ref": "318491cc494101ba1aba5bd6bb7c2e82c99f6942",
+      "ref": "195ccea9a372769385d211332d4d234cdf40bd45",
       "skillPath": "skills/module-boundaries/SKILL.md",
       "source": "yuyi919/workflow-skills",
       "sourceType": "github"

@@ -40,7 +40,7 @@
 
 ## 检查与更新 workflow-skills
 
-先在独立临时副本核对名称、来源、`ref`（如有）、本地差异和许可。除下文单独锁定的 `module-boundaries` 外，只选已进上游默认分支清单的技能。检查结果为空时复核查询范围，不能据此判断已是最新。
+先在独立临时副本核对名称、来源、`ref`（如有）、本地差异和许可。只选已进上游默认分支清单的技能。检查结果为空时复核查询范围，不能据此判断已是最新。
 
 ```sh
 npx skills list -p --json
@@ -49,13 +49,16 @@ npx skills check backlog-workflow -p --source yuyi919/workflow-skills
 npx skills check -p --source yuyi919/workflow-skills
 ```
 
-`module-boundaries` 首次跨仓验证锁定上游 `work` 的完整提交。后续升级先选定已审阅的提交，将 `SHA` 设为其完整哈希，再执行下列命令。比较 [profile、配置和基线](../module-boundaries/profile.md)的内容，确保三份本地文件都没被改写。安装目录只保留上游内容。
+[`module-boundaries`](https://github.com/yuyi919/workflow-skills/tree/main/skills/module-boundaries) 已随上游 `main` 正式发布，本仓固定到已审阅的完整提交。`skills check` 只检查锁定的 `ref`。升级时先审阅候选提交的脚本和许可差异，将 `SHA` 设为该提交的完整哈希，再执行下列命令。
 
 ```sh
 npx skills add "https://github.com/yuyi919/workflow-skills/tree/$SHA/skills/module-boundaries" -p -a codex --skill module-boundaries --copy --no-gitignore -y
+npx skills check module-boundaries -p --source yuyi919/workflow-skills --json
 ```
 
-需要机器核对时，将 `check --json` 结果交给[只读检查脚本](project-skills-update/scripts/check.mjs)，两端指定相同的来源和技能名。见[命令与返回值](project-skills-update/references/cli.md)。
+核对锁中的 `ref` 和 `commit` 均等于 `SHA`，`computedHash` 与检查返回的 `hash` 一致。技能目录原样保留[上游 MIT 许可](module-boundaries/LICENSE)，原有 StateClause 贡献者署名见[本仓 MIT 许可](../../LICENSE)。保留[本仓调优](../module-boundaries/profile.md)、[配置](../module-boundaries/boundaries.config.json)和[基线](../module-boundaries/baseline.json)，运行 `pnpm exec vp run audit:boundaries` 复核新增和过期项。
+
+需要机器核对时，将 `check --json` 结果交给[只读检查脚本](project-skills-update/scripts/check.mjs)，两端指定相同的来源和技能名。即使 `module-boundaries` 显示 `up_to_date`，脚本仍会因固定版本报告 `explicitRef: true` 并以 1 退出。按上文人工核对提交和摘要，同时确认 `modified: false`。详见[命令与返回值](project-skills-update/references/cli.md)。
 
 确认临时副本的差异后再在工作分支执行对应命令。以单项操作为例，二选一。
 
