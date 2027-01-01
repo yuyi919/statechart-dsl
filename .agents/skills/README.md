@@ -1,6 +1,6 @@
 # Skill 路由
 
-检出即可使用，无需重装。Git 保存全部副本，`npx skills` 只将 workflow-skills 十项写入 [skills-lock.json](../../skills-lock.json)。七项 Langium AI 本地副本和三项项目技能在 CLI 中显示为 `untracked`。本仓流程以 [AGENTS.md](../../AGENTS.md) 和[审查规则](../../docs/REVIEW.md)为准。
+检出即可使用，无需重装。Git 保存全部副本，`npx skills` 只将 workflow-skills 十项写入 [skills-lock.json](../../skills-lock.json)。七项 Langium AI 本地副本和四项项目技能在 CLI 中显示为 `untracked`。本仓流程以 [AGENTS.md](../../AGENTS.md) 和[审查规则](../../docs/REVIEW.md)为准。
 
 ## 通用工作流 · [yuyi919/workflow-skills](https://github.com/yuyi919/workflow-skills)
 
@@ -17,8 +17,9 @@
 
 ## 项目专用 Skill
 
-以下三项由本仓维护。独立发行的 `skills/stateclause/` 另按[导出与验收约定](../../CONTRIBUTING.md#独立语言-skill)维护。
+以下四项由本仓维护。独立发行的 `skills/stateclause/` 另按[导出与验收约定](../../CONTRIBUTING.md#独立语言-skill)维护。
 
+- **设计或评审结构、新增或拆分源码模块、提取复用逻辑、调整依赖**时先用 [module-boundaries](module-boundaries/SKILL.md)。按[源码分层](../../docs/ARCHITECTURE.md#源码分层)核对仓内归属和检查范围。复制整个 `module-boundaries/` 目录即可在其他项目使用通用规则和[示例](module-boundaries/references/examples.md)。
 - **提议、评审或实施 `.sc` 语法、保留字、上下文关键字、类型或运行时语义变更**时，先用 [dsl-syntax-evolution](dsl-syntax-evolution/SKILL.md) 核对提案、影响和验收范围。
 - **StateClause 的 Langium 工程约定**涵盖文法、作用域、校验、跨文件符号、LSP 与 VS Code 验收，先读 [langium-dsl-engineering](langium-dsl-engineering/SKILL.md)。
 - **编写 `.sc` 模型**时使用可独立复制的 [StateClause 语言 Skill](../../skills/stateclause/SKILL.md)。修改仓内示例或测试语料时，另读 [write-statechart](write-statechart/SKILL.md) 的工作区约定。

@@ -1,10 +1,12 @@
 import { execFileSync } from "node:child_process"
 import { existsSync, globSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
-import { dirname, resolve } from "node:path"
+import { dirname, relative, resolve } from "node:path"
 import { expect, test } from "vite-plus/test"
+import { parse } from "yaml"
 
 const ROOT = resolve(import.meta.dirname, "..")
 const laiGuide = "langium-dsl-engineering/references/lai-statechart.md"
+const boundaries = ".agents/skills/module-boundaries"
 const DOC_FILES = [
   "AGENTS.md",
   "README.md",
@@ -18,6 +20,7 @@ const DOC_FILES = [
   ...globSync("docs/**/*.md", { cwd: ROOT }),
   ".agents/skills/backlog-workflow/SKILL.md",
   ".agents/skills/README.md",
+  ...globSync(`${boundaries}/**/*.md`, { cwd: ROOT }).map((file) => file.replaceAll("\\", "/")),
   ".agents/skills/write-statechart/SKILL.md",
   ".agents/skills/dsl-syntax-evolution/SKILL.md",
   ".agents/skills/langium-dsl-engineering/SKILL.md",
@@ -43,9 +46,28 @@ test("repository docs contain no broken relative Markdown links", () => {
       const target = match[1]?.split("#")[0]?.trim()
       if (!target || /^(https?:|mailto:)/.test(target)) continue
       const resolved = resolve(dirname(abs), target)
+      if (rel.startsWith(boundaries + "/")) {
+        expect(
+          relative(resolve(ROOT, boundaries), resolved),
+          `${rel} must remain portable`,
+        ).not.toMatch(/^\.\.(?:[\\/]|$)/)
+      }
       expect(existsSync(resolved), `${rel} has broken link -> ${match[1]}`).toBe(true)
     }
   }
+})
+
+test("module-boundaries is discoverable from the project and links its portable example", () => {
+  const read = (path: string) => readFileSync(resolve(ROOT, path), "utf8")
+  expect(read("AGENTS.md")).toContain(`](${boundaries}/SKILL.md)`)
+  expect(read(".agents/skills/README.md")).toContain("](module-boundaries/SKILL.md)")
+  const skill = read(`${boundaries}/SKILL.md`)
+  const frontmatter = skill.match(/^---\r?\n([\s\S]*?)^---\r?$/m)?.[1]
+  expect(parse(frontmatter ?? "")).toMatchObject({
+    name: "module-boundaries",
+    description: expect.stringMatching(/\S/),
+  })
+  expect(skill).toContain("](references/examples.md)")
 })
 
 test("refreshing LAI skills preserves the four local guide links and descriptor spelling", () => {

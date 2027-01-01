@@ -1,8 +1,8 @@
 import { existsSync, globSync, readFileSync, realpathSync } from "node:fs"
-import { dirname, extname, relative, resolve } from "node:path"
+import { dirname, relative, resolve } from "node:path"
 import { isBuiltin } from "node:module"
 import { expect, test } from "vite-plus/test"
-import ts from "ts-compiler"
+import { imports, sourcePattern } from "./architecture/source-imports.ts"
 
 type Manifest = {
   name: string
@@ -11,37 +11,6 @@ type Manifest = {
   dependencies?: Record<string, string>
   peerDependencies?: Record<string, string>
   exports?: Record<string, string>
-}
-
-type SourceImport = { readonly id: string } | { readonly computed: true }
-
-function imports(source: string, path: string): SourceImport[] {
-  const ast = ts.createSourceFile(path, source, ts.ScriptTarget.Latest)
-  const result: SourceImport[] = []
-
-  function visit(node: ts.Node): void {
-    let declaration: ts.Node | undefined
-    if (ts.isImportDeclaration(node) || ts.isExportDeclaration(node))
-      declaration = node.moduleSpecifier
-    else if (ts.isImportTypeNode(node) && ts.isLiteralTypeNode(node.argument)) {
-      declaration = node.argument.literal
-    } else if (ts.isExternalModuleReference(node)) {
-      declaration = node.expression
-    } else if (
-      ts.isCallExpression(node) &&
-      (node.expression.kind === ts.SyntaxKind.ImportKeyword ||
-        (ts.isIdentifier(node.expression) && node.expression.text === "require"))
-    ) {
-      const input = node.arguments[0]
-      if (input && ts.isStringLiteralLike(input)) result.push({ id: input.text })
-      else result.push({ computed: true })
-    }
-    if (declaration && ts.isStringLiteralLike(declaration)) result.push({ id: declaration.text })
-    ts.forEachChild(node, visit)
-  }
-
-  visit(ast)
-  return result
 }
 
 const packages = globSync([
@@ -99,6 +68,9 @@ function verifyImport(pkg: (typeof packages)[number], file: string, id: string):
   if (!spec) throw fail("undeclared direct dependency")
   const workspace = byName.get(name)
   if (!workspace) return
+  if (pkg.manifest.name === "@stateclause/shared") {
+    throw fail("shared cannot import a workspace domain, even for types")
+  }
   const target = workspace.root.replaceAll("\\", "/")
   if (target.startsWith("apps/")) throw fail("apps cannot be imported by other workspaces")
   const entry = "." + id.slice(name.length)
@@ -161,9 +133,7 @@ test("only the compiler and the private VS Code extension participate in Changes
 
 test("production imports respect declared dependencies, public entries and host boundaries", () => {
   for (const pkg of packages) {
-    const files = globSync("src/**/*", { cwd: pkg.root }).filter((p) =>
-      [".ts", ".tsx", ".mts"].includes(extname(p)),
-    )
+    const files = globSync("src/" + sourcePattern, { cwd: pkg.root })
     for (const name of files) {
       const file = resolve(pkg.root, name)
       for (const item of imports(readFileSync(file, "utf8"), file)) {
@@ -188,6 +158,13 @@ test("policy rejects app imports, undeclared packages, private paths and Node in
   }
   const contract = packages.find((pkg) => pkg.root.replaceAll("\\", "/") === "packages/contract")
   if (!contract) throw new Error("Expected the contract fixture")
+  const coupled = {
+    ...shared,
+    manifest: { ...shared.manifest, dependencies: { [contract.manifest.name]: "workspace:*" } },
+  }
+  expect(() =>
+    verifyImport(coupled, resolve(shared.root, "src/fixture.ts"), contract.manifest.name),
+  ).toThrow(/shared cannot import/)
   const file = resolve(web.root, "src", "fixture.ts")
   expect(() => verifyImport(app, file, server.manifest.name)).toThrow(/apps cannot/)
   expect(byName.get("@stateclause/npm-example")?.manifest.exports?.["."]).toBe("./dist/index.mjs")
@@ -213,9 +190,12 @@ test("policy rejects app imports, undeclared packages, private paths and Node in
     /relative import/,
   )
   expect(() => verifyImport(web, file, contract.manifest.name)).not.toThrow()
+})
+
+test("import analysis distinguishes public re-exports, type references and computed imports", () => {
   expect(imports('export * from "x"; type T = import("y").T; import(name)', "fixture.ts")).toEqual([
-    { id: "x" },
-    { id: "y" },
+    { id: "x", reExport: true, typeOnly: false },
+    { id: "y", reExport: false, typeOnly: true },
     { computed: true },
   ])
 })

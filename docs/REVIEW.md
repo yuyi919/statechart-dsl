@@ -12,6 +12,7 @@ GitHub Issues 收集缺陷、提案和外部反馈；Backlog.md 是内部执行�
 
 涉及 `.sc` 语法、关键字、类型或运行时语义时，按[语言变更 Skill](../.agents/skills/dsl-syntax-evolution/SKILL.md) 核对实施前的 [ADR 提案](adr/0000-template.md)、迁移诊断和跨目标证据。只读审查者报告缺口，由主代理更新记录。
 
+- **模块边界**。涉及模块或依赖变化时，按 [module-boundaries](../.agents/skills/module-boundaries/SKILL.md) 和[源码分层](ARCHITECTURE.md#源码分层)核对一次正常调用和一次失败路径。新增跨能力平铺、重复裁决、领域逻辑混入通用工具或核心反向依赖宿主时，指出文件与符号、受影响的行为、最小整改和验证方式。目录大小、个人偏好和未扩大的存量结构不单独构成阻断。
 - **示例验收**。语法或语义变更须核对存量示例迁移、新语法或内建能力的可运行正例、手册链接与实测记录。缺项不得按已解决交付，无需新增示例时须说明理由。
 
 以当前 PR 提交的 `Verify` 为先。参考 [工程协作约定](../AGENTS.md)、[架构](ARCHITECTURE.md) 和相关 ADR；引用具体差异、失败路径或缺失的验收证据。只有可复现回归或违反明确约定才标 `Blocking`；非必需建议标 `Optional`，无问题不凑意见。
