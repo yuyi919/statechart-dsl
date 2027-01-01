@@ -8,7 +8,33 @@ pnpm install --frozen-lockfile
 pnpm run check:probes
 ```
 
-九项测试固定本版行为，升级时结果有变就复查。类型检查独立运行，Node 直接运行 TypeScript 会跳过类型断言。
+测试固定当前依赖的行为，包括已经观察到的限制。升级 XState 或 Effect 后若断言失败，先复查实际行为及受影响的宿主契约，再决定是否更新基线。直接用 Node 跑 TypeScript 会跳过类型检查。
+
+## 异步编排与恢复（TASK-128）
+
+在 `experiments/xstate-v6` 单独复查 [#10 的上游假设](https://github.com/yuyi919/stateclause/issues/10#issuecomment-8288494299)。
+
+```sh
+pnpm exec tsc --noEmit -p probes
+node --test --test-timeout=15000 probes/orchestration.test.ts probes/restore.test.ts
+```
+
+[编排探针](./orchestration.test.ts)直接使用原生机器配置。表中的 state 和 root 级 `onError` 仅用于验证上游，当前 `.sc` 只支持 `invoke` 内的 `onError`。
+
+| 触发条件                                        | 当前版本的观察                                                                                                                                                                     |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 同步转移抛出 `RangeError`                       | `createActor` 优先转到本地恢复态，没有本地处理器时转到根级指定的恢复态。纯 `transition()` 抛出原异常。`createEffectActor` 的 `sendAndAwait` 返回后快照为 `error`，仍保留原状态名。 |
+| 转移提交后，排队的动作抛错                      | 两种 Actor 都由目标状态的处理器恢复。                                                                                                                                              |
+| 只有左侧并行区抛错                              | 仅右侧声明处理器时右侧恢复，左侧停在原状态。两侧都有处理器时两侧都恢复。不能用处理器的位置推断错误来源。                                                                           |
+| 子任务拒绝或处理完成值时抛错                    | 两种 Actor 都用调用级 `onError` 处理拒绝。`onDone` 中的异常由 `createActor` 的状态级处理器接住，Effect Actor 终止。                                                                |
+| 有任务在途时发生未捕获异常                      | `createActor` 发出取消信号，未运行 `exit`，后续 `CANCEL` 无效。正常取消时先运行退出动作，再发出取消信号。实际工作能否停止取决于宿主是否响应信号。                                  |
+| 取消后重入，再用旧 ID 调用 `simulate.childDone` | ID 相同、会话不同，旧结果仍能完成新任务。回放需按调用实例核对结果。模拟模式也会启动真实调用，探针只绑定本地替身。                                                                  |
+| 调用在 10 ms 超时，状态在 20 ms 超时            | 离开状态会清理子任务并取消状态计时器。无目标的调用超时分支保留子任务，直到状态超时才清理。                                                                                         |
+
+[快照探针](./restore.test.ts)对 `getPersistedSnapshot()` 做 JSON 往返后调用 `restoreActor`。
+
+- 同名同状态且无版本和上下文校验时，新初始化器将 `n` 改为字符串，恢复仍接受旧数字。显式版本不符得到 E36，缺少原状态得到 `InvalidSnapshotError`。显式迁移可转换上下文并重新写入模型版本。
+- 嵌入快照的注册子机可按来源名称恢复，静态内联子机也可按活跃状态中唯一的调用 ID 恢复。两者恢复后都能完成并推动父机转移。这里没有验证远程引用或动态选择的匿名逻辑。
 
 ## CLI 和服务推导
 
@@ -17,7 +43,7 @@ pnpm run check:probes
 
 ## Effect 运行结果
 
-- [#5890](https://github.com/statelyai/xstate/issues/5890) 在[两次独立运行](./runtime.test.ts)中，自发 TICK 上限均为 1501。5 ms 的 after 和 Effect.timeout 均在流量结束前触发，一次实测分别为第 11 和 89 次。具体计数随调度变化，测试只断言区间。
+- [#5890](https://github.com/statelyai/xstate/issues/5890) 在[两次独立运行](./runtime.test.ts)中，自发 TICK 上限均为 1501。首个 TICK 进入运行态并启动 `after`，外部 `Effect.timeout` 在收到首个 TICK 的回执后开始计时，避免把启动延迟算进事件流。两种 5 ms 计时器都应在流量结束前触发，只断言 `0 < count < 1501`。
 - [#5867](https://github.com/statelyai/xstate/issues/5867) 的[三级停止测试](./stop.test.ts)借助 Node 实验性模块模拟，按[上游用例](https://github.com/statelyai/xstate/blob/next/packages/xstate-effect/src/stop.test.ts)仅延迟同级 slow 的 durable startActor，保留真实执行队列。外部 stop 返回时根机与中间机均已停止，孙级回调已清理一次，随后才放行。此项取消能力是本轮必要条件。
 
 ## 恢复边界（TASK-37）

@@ -9,8 +9,17 @@ for (const timer of ["after", "Effect.timeout"]) {
   await test(`#5890 ${timer} fires during a bounded stream of self-sends`, async (t) => {
     const traffic = createMachine({
       context: { count: 0 },
-      initial: "running",
+      initial: "ready",
       states: {
+        // Arm the state deadline on the first tick, not during actor startup.
+        ready: {
+          on: {
+            TICK: ({ self }, enq) => {
+              enq.sendTo(self, { type: "TICK" })
+              return { target: "running", context: { count: 1 } }
+            },
+          },
+        },
         running: {
           after: timer === "after" ? { 5: { target: "expired" } } : undefined,
           on: {
@@ -27,7 +36,8 @@ for (const timer of ["after", "Effect.timeout"]) {
       Effect.scoped(
         Effect.gen(function* () {
           const actor = yield* createEffectActor(traffic)
-          actor.send({ type: "TICK" })
+          // The external Effect timer must also start after traffic has begun.
+          yield* sendAndAwait(actor, { type: "TICK" })
           if (timer === "after") {
             yield* waitFor(actor, (s) => s.matches("expired"), { timeout: "2 seconds" })
           } else {

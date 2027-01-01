@@ -59,7 +59,9 @@
 | 子机复用与其他逻辑       | 部分 | 仅 emit-pkg 支持同目录子机。具名传参，按别名绑定，退出调用态取消。无跨目录或任意外部逻辑来源                   | [子机消费者](../packages/statechart-compiler/tests/child-consumer.mts.txt)                                                                |
 | 启动、订阅、持久化与检查 | 宿主 | 工厂返回绑定逻辑。宿主创建和停止实例、订阅并管理快照。尚无异步子机跨重启恢复保证                               | [模拟时钟](../packages/statechart-compiler/tests/simulate.test.ts)、[恢复探针](../experiments/xstate-v6/probes/README.md)                 |
 
-[恢复实验](../experiments/xstate-v6/probes/README.md)仅验证同一进程内的 JSON 往返。在父子机完成竞态中，完整 Durable 检查点能保留排队的完成事件，单独保存快照可能丢失该事件。中断并恢复挂起的调用可能重复外部写入。版本不匹配的快照会被拒绝，直接重放旧事件仍可能产生不同结果。
+[上游编排探针](../experiments/xstate-v6/probes/README.md#异步编排与恢复task-128)对照原生 Actor、Effect Actor 与纯转移的异常处理。当前 `.sc` 的 `onError` 只处理调用失败。`onDone` 中的求值异常不会回到同一调用的 `onError`。普通状态支持 `timeout`，独立的调用超时仍未开放。
+
+[恢复实验](../experiments/xstate-v6/probes/README.md#恢复边界task-37)仅验证同一进程内的 JSON 往返。在父子机完成竞态中，完整 Durable 检查点能保留排队的完成事件，单独保存快照可能丢失该事件。中断并恢复挂起的调用可能重复外部写入。显式模型版本不符且未提供迁移时，恢复会失败。没有版本和上下文校验时，恢复成功也可能保留旧类型的字段。Store 的发布序号不能证明模型兼容。
 
 `fails unknown` 允许任意业务失败。省略 `fails` 仍可使用 `onError`。Effect 的缺陷和自中断也会经 `EffectFailure` 传入原始 Cause。父机取消时执行清理，不补发完成或错误事件。
 
