@@ -3,6 +3,7 @@ export const maxSourceLength = 131_072
 export const maxStateDepth = 64
 export const maxReplaySteps = 10_000
 export const maxRuleAssertions = 10_000
+export const maxInternalIterations = 10_000
 export const defaultWork = 10_000
 export const maxWork = 100_000
 
@@ -12,6 +13,7 @@ export interface SimulationLimit {
     | "commands"
     | "timer-callbacks"
     | "machine-steps"
+    | "xstate-iterations"
     | "expression-steps"
   /** Total size for rejected input, or the first attempted count over the limit. */
   readonly used: number

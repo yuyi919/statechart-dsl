@@ -94,8 +94,10 @@ for (const [name, api, scenario] of cases) {
       ["--disallow-code-generation-from-strings", "packages/statechart-compiler/dist/mcp/main.mjs"],
       { input, encoding: "utf8", timeout: 60000 })
     const { result } = JSON.parse(out)
-    const report = await node[api](args)
-    assert.deepEqual(report, await browser[api](args))
+    const runNode = node[api]
+    const runBrowser = browser[api]
+    const report = await runNode(args)
+    assert.deepEqual(report, await runBrowser(args))
     assert.deepEqual(report, result.structuredContent)
     assert.deepEqual(report, JSON.parse(result.content[0].text))
     assert.equal(Boolean(result.isError), !report.ok)
@@ -121,3 +123,36 @@ JS
 - `pnpm run test:packages` 通过，包括 `scripts/smoke-packages.mjs` 的独立类型消费者、`scripts/smoke-compiler.mjs` 禁止动态代码生成的浏览器包和 `scripts/smoke-protocols.mjs` 的 MCP 标准输入输出超限与后续恢复。浏览器验证覆盖公开子路径和隔离打包执行，未启动浏览器界面。完整工作区门禁由协调者另行安排。
 - `docs/MCP.md` 和 `docs/LIVE-MACHINE.md` 已说明范围、诊断和重试。Changesets 初次运行状态检查时尚未跟踪新记录，暂存后已识别 `.changeset/cozy-radios-fetch.md` 的编译器 minor 与扩展随依赖 patch。未执行升版或发布。构建未改变受控生成文件。
 - 独立复核时先看默认与显式预算的差异，再核对失败步前缀、预检不回显、失败后下一请求隔离和其他错误分类。初审、终审各自记录结论，终审通过后再由协调者核销。
+
+## 第二轮开发返工
+
+本轮从 `81b2551` 开始。已阅读初审第一轮记录，原结论为 2/3，AC 1 因误报内部迭代计数退回，同时开发记录中的复核脚本触发了文档相对链接门禁。AC 2、AC 3 初审已通过，本轮继续回归。保留上一轮实测与当时结论，以上复核脚本仅调整两处调用写法。
+
+- 重放 `review.md` 中的并行区域完成重入模型。修复前，机器预算为 1 时正确返回机器计数 2/1。预算改为 5,000 或 10,000 都返回机器计数 10,001/10,000。检查锁定的 XState 6.0.0-beta.14 可见，`InfiniteTransitionError` 来自单次宏步的内部循环。处理区域完成事件和稳定检查也会迭代，不能用该循环次数代替累计转移、动作及宿主守卫数量。
+- 单独运行 `pnpm exec vp test run tests/docs-drift.test.ts --maxWorkers=1 --testTimeout=30000`，修复前 7/8，开发记录中的动态索引紧接函数调用，被链接检查识别成指向 `args` 的相对链接。第一轮 180/180 是写入完整交接脚本之前的结果，未覆盖提交后的这份文档。现先取出函数再调用，保持脚本可执行，未修改文档检查器。
+
+### 第二轮补正与定位
+
+先在 `packages/statechart-compiler/tests/runtime/replay-limits.test.ts` 增加五个并行重入回归用例。用 `pnpm exec vp test run packages/statechart-compiler/tests/runtime/replay-limits.test.ts -t iteration --maxWorkers=1` 在旧实现上运行，只有预算 1 的对照通过。其余四项都误报为 `machine-steps`，增额至 20,000 时内部迭代上限也随之升至 20,000。
+
+相对 `packages/statechart-compiler/src/runtime/machine/replay/` 的补正如下。
+
+- `limits.ts` 为一次宏步的内部迭代单列 `maxInternalIterations`，保留既有 10,000 次防循环保护。`fixture.ts` 将此值固定传给 XState，累计机器工作量继续单独受 `maxMachineSteps` 控制。一个定时转移的机器预算低至 1 仍能完成。
+- `index.ts` 将 `InfiniteTransitionError` 单列为 `xstate-iterations`。锁定版本先递增迭代计数，再在大于 `maxIterations` 时抛错，所以 `used` 是首次越界的 `maxIterations + 1`。只有实际的转移、动作、守卫计数耗尽才报告 `machine-steps`。两者仍用 `step-limit`，保留步号和成功轨迹前缀。
+- `request.ts` 中的工具参数说明、公开 `SimulationLimit` 类型及 `docs/MCP.md`、`docs/LIVE-MACHINE.md` 已同步区分这两种计量。所有请求参数的默认值及允许范围不变。
+
+复核时先构建，再跑初审第一轮中并行区模型的命令和本文上方的 41 臂脚本。初审反例实测启动步 0，机器预算 1 时报 `machine-steps` 2/1，5,000 和 10,000 均报 `xstate-iterations` 10,001/10,000，三次均无模型诊断。省略预算和从 `Idle` 通过 `GO` 进入并行区的增额路径由新测试覆盖。41 臂两组工具均返回预期的 61 和 121 个快照。
+
+### 第二轮验证与交接
+
+- 上方构建 7/7，边界粗筛新增 0 项、过期 0 项，定向 `vp check` 和完整编译器 `tsc --noEmit` 通过。上方 13 文件定向命令追加 `--maxWorkers=2 --testTimeout=30000` 后 185/185 通过，包含本任务 16 个回归用例。未改变仓库默认测试配置。
+- 另外将初审的并行模型改为 `events { GO } initial Idle state Idle { on GO -> A }` 再进入原来的 `parallel A`。令模拟工具的机器预算为 5,000、断言工具为 100,000，断言期望初态和第一步均为 `Idle` 且调用为空。对照 dist 的根入口、browser 与真实 MCP stdio，两个工具都在第 1 步报告 `xstate-iterations` 10,001/10,000，仅保留初始 `Idle`，没有让断言差异覆盖资源错误。
+- 复审请核对以上两项退回原因分别消除，检查极小预算的定时转移仍成功，并在写完所有交接材料后单独执行下列文档及边界门禁。完整工作区门禁仍由协调者安排，本轮没有新增待裁定问题。
+
+```bash
+pnpm exec vp test run tests/architecture/compiler/boundaries.test.ts tests/docs-drift.test.ts --maxWorkers=1 --testTimeout=30000
+pnpm exec vp fmt --check docs/discussions/handoffs/TASK-130/development.md
+git diff --check 81b2551 HEAD
+```
+
+第二轮开发复核结果为两项退回原因均已处理，三条 AC 的开发证据齐备。上面的串行门禁为 51/51，单跑 `pnpm exec vp test run packages/statechart-compiler/tests/runtime/replay-limits.test.ts --reporter=verbose` 为 16/16，`pnpm run test:packages` 的隔离消费、浏览器包和 MCP 进程等检查通过。请初审独立复审，不在开发棒核销。

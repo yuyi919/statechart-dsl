@@ -21,7 +21,7 @@ interface ReplayOptions {
   readonly delays?: Readonly<Record<string, number>>
   /** Maximum commands and timer callbacks, counted separately (1–10,000). */
   readonly maxSteps?: number
-  /** Cumulative machine work, 1–100,000. Defaults to 10,000. */
+  /** Cumulative machine work, 1–100,000. Defaults to 10,000. Independent of XState's per-macrostep iteration limit. */
   readonly maxMachineSteps?: number
   /** Cumulative expression work, 1–100,000. Defaults to 10,000. */
   readonly maxExpressionSteps?: number
@@ -152,7 +152,7 @@ export async function runSimulation<Args extends Record<string, unknown>>(
       error instanceof SimulationLimitError
         ? error.limit
         : error instanceof InfiniteTransitionError
-          ? { kind: "machine-steps", used: error.maxIterations + 1, max: error.maxIterations }
+          ? { kind: "xstate-iterations", used: error.maxIterations + 1, max: error.maxIterations }
           : undefined
     const code =
       error instanceof SimulationError || error instanceof MachineError
