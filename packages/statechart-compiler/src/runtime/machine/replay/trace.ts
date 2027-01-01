@@ -5,7 +5,7 @@ import {
   type StateValue,
   type AnyEventObject,
 } from "xstate"
-import { maxWork } from "./limits.js"
+import { maxReplaySteps, SimulationLimitError } from "./limits.js"
 
 export interface RuleObservation {
   readonly ruleset: string
@@ -61,8 +61,6 @@ export type ReplayStep = SimulationCommand & {
 
 export type SimulationStep = ReplayStep & { readonly expected: Observation }
 
-export class SimulationLimit extends RangeError {}
-
 // Observations are JSON data. Compare record keys independently of insertion
 // order, including across realms. Ordered arrays remain significant.
 function equalData(a: unknown, b: unknown): boolean {
@@ -87,12 +85,13 @@ export function simulate(
   options: {
     trace?: Observation[]
     maxTimers?: number
+    checkWork?: () => void
     validateEvent?: (event: AnyEventObject) => void
     traceRules?: boolean
     takeRules?: () => RuleObservation[]
   } = {},
 ) {
-  const clock = replayClock(options.maxTimers)
+  const clock = replayClock(options.maxTimers, options.checkWork)
   const calls: string[] = []
   const actor = createActor(
     fixture((call) => {
@@ -102,6 +101,7 @@ export function simulate(
   )
   const trace: Observation[] = options.trace ?? []
   const observe = (expected?: Observation) => {
+    options.checkWork?.()
     const snapshot = actor.getSnapshot()
     if (snapshot.status === "error") throw snapshot.error
     const decisions = options.takeRules?.() ?? []
@@ -145,10 +145,10 @@ export function simulate(
 
 // SimulatedClock jumps to its target before dispatch. Stop at each deadline
 // so timers created by a transition start at that transition's virtual time.
-function replayClock(maxTimers = maxWork) {
+function replayClock(maxTimers = maxReplaySteps, checkWork?: () => void) {
   if (!Number.isSafeInteger(maxTimers) || maxTimers < 0)
     throw new RangeError("maxTimers must be a non-negative safe integer.")
-  let remaining = maxTimers
+  let callbacks = 0
   const clock = new SimulatedClock()
   const timers = new Map<number, { deadline: number; run: () => void }>()
   const ready: number[] = []
@@ -181,9 +181,15 @@ function replayClock(maxTimers = maxWork) {
         for (const id of ready) {
           const timer = timers.get(id)
           if (!timer) continue // cancelled by an earlier callback at the same deadline
-          if (--remaining < 0) throw new SimulationLimit("Timer limit exceeded")
+          if (++callbacks > maxTimers)
+            throw new SimulationLimitError("Timer limit exceeded", {
+              kind: "timer-callbacks",
+              used: callbacks,
+              max: maxTimers,
+            })
           timers.delete(id)
           timer.run()
+          checkWork?.()
         }
         ready.length = 0
       }

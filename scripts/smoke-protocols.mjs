@@ -106,6 +106,11 @@ export function checkMcp(run, bin, guides, missing, scenario, version) {
               { name: "simulate_sc", arguments: { source: lamp, steps } },
               "simulate",
             ),
+            message(
+              "tools/call",
+              { name: "test_sc", arguments: { ...replay, maxMachineSteps: 1 } },
+              "limited",
+            ),
             message("tools/call", { name: "test_sc", arguments: replay }, "test"),
           ]),
     ].join("\n") + "\n"
@@ -149,6 +154,17 @@ export function checkMcp(run, bin, guides, missing, scenario, version) {
   assert.equal(report("diagram").mermaid, mermaid)
   const tools = responses.find((r) => r.id === "tools").result.tools.map((t) => t.name)
   assert.ok(tools.includes("simulate_sc") && tools.includes("test_sc"))
+  const limited = responses.find((r) => r.id === "limited").result
+  assert.equal(limited.isError, true)
+  assert.deepEqual(limited.structuredContent, JSON.parse(limited.content[0].text))
+  assert.equal(limited.structuredContent.error.code, "step-limit")
+  assert.equal(limited.structuredContent.error.step, 1)
+  assert.deepEqual(limited.structuredContent.error.limit, {
+    kind: "machine-steps",
+    used: 2,
+    max: 1,
+  })
+  assert.deepEqual(limited.structuredContent.trace, [idle])
   const conflict = responses.find((r) => r.id === "conflict").result
   assert.equal(conflict.isError, true)
   assert.match(conflict.content[0].text, /both 'arg' and 'args'/)
