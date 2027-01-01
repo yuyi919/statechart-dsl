@@ -1,15 +1,15 @@
 import * as fs from "node:fs"
 import * as path from "node:path"
-import {
-  compileStatechartSourceToMermaid,
-  evalStatechartSource,
-  outlineStatechartSource,
-  validateStatechartSource,
-} from "../runtime/agent-tools.js"
+import { compileStatechartSourceToMermaid, evalStatechartSource } from "../runtime/agent-tools.js"
 import { sourceDiagnostics } from "../runtime/diagnostics.js"
 import { isRecord, parseEvalInput } from "../runtime/eval-input.js"
 import { version } from "../version.js"
-import { runSimulation, simulationSchema } from "../runtime/machine/replay/index.js"
+import {
+  runSimulation,
+  simulationSchema,
+  outlineStatechartSource,
+  validateStatechartSource,
+} from "../runtime/machine/replay/index.js"
 
 function simulationTool(check: boolean) {
   return {

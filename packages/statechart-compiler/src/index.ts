@@ -40,8 +40,6 @@ export {
   analyzeStatechartSource,
   compileStatechartSourceToMermaid,
   evalStatechartSource,
-  outlineStatechartSource,
-  validateStatechartSource,
   type AnalysisSourceReport,
   type EvalSourceReport,
   type MachineOutline,

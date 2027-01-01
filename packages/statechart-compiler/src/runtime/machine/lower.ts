@@ -28,10 +28,10 @@ export interface MachineScope {
 
 export interface MachineHost extends ControlOptions {
   readonly input?: unknown
-  readonly actions: Readonly<Record<string, (...args: any[]) => void>>
+  /** Offline replay substitutes a recorder for host actions, including signals. */
+  readonly actions: Readonly<Record<string, (...args: any[]) => void>> | ((call: CallIR) => void)
   readonly actors: Record<string, AnyActorLogic>
   readonly delays: Record<string, (scope: MachineScope) => number>
-  readonly onSignal?: (name: string) => void
   readonly tick?: () => void
 }
 
@@ -119,17 +119,16 @@ export function lowerMachine(machine: Machine) {
       for (const call of calls) {
         host.tick?.()
         const args = call.args.map((a) => value(a, view))
-        if (!call.kind) {
-          enqueue(host.actions[call.name]!, ...hostArgs(args, view))
-          continue
-        }
+        const binding = host.actions
+        if (typeof binding === "function") enqueue(() => binding(call))
+        else if (!call.kind) enqueue(binding[call.name]!, ...hostArgs(args, view))
+        if (!call.kind) continue
         const declarations = call.kind === "raise" ? ir.internalEvents : ir.emitted
         const { params } = declarations!.find((e) => e.name === call.name)!
         const event = {
           type: call.name,
           ...Object.fromEntries(params.map((p, i) => [p.name, args[i]])),
         }
-        if (host.onSignal) enqueue(() => host.onSignal!(`${call.kind}:${call.name}`))
         enqueue[call.kind](event)
       }
     }
