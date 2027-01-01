@@ -1,11 +1,11 @@
 ---
 id: TASK-140
 title: 评估模型版本、快照兼容性和在途任务恢复
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2027-01-01T19:14:43Z'
-updated_date: '2027-01-01T21:43:17Z'
+updated_date: '2027-01-01T21:56:21Z'
 labels:
   - runtime
   - xstate-v6
@@ -22,6 +22,8 @@ documentation:
   - docs/LIVE-MACHINE.md
   - docs/discussions/handoffs/TASK-140/development.md
   - experiments/xstate-v6/probes/recovery.md
+  - docs/discussions/handoffs/TASK-140/review.md
+  - docs/discussions/handoffs/TASK-140/final.md
 priority: medium
 type: spike
 ordinal: 146000
@@ -35,9 +37,9 @@ ordinal: 146000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 对照无版本、显式版本、迁移、非法状态路径与上下文漂移，区分发布序号、模型身份及执行身份，说明迁移后的校验责任。
-- [ ] #2 复核裸快照与完整 Durable 检查点的收件箱差异和在途任务重启，给出幂等键、检查点与重启边界，注明尚未验证的崩溃场景。
-- [ ] #3 形成可审查的支持矩阵和裁定条件。维持 Store 只负责安装编译结果，不隐式迁移运行中 Actor 或承诺恰好一次执行。
+- [x] #1 对照无版本、显式版本、迁移、非法状态路径与上下文漂移，区分发布序号、模型身份及执行身份，说明迁移后的校验责任。
+- [x] #2 复核裸快照与完整 Durable 检查点的收件箱差异和在途任务重启，给出幂等键、检查点与重启边界，注明尚未验证的崩溃场景。
+- [x] #3 形成可审查的支持矩阵和裁定条件。维持 Store 只负责安装编译结果，不隐式迁移运行中 Actor 或承诺恰好一次执行。
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -58,4 +60,12 @@ ordinal: 146000
 Node 26.15.0、pnpm 12.29.0。实验 pnpm run check 通过 3 个 IR、22 个轨迹、27 个探针，两套方案类型与隔离安装通过。恢复专项 14 项、development 条件下新增 7 项通过。编译器构建 4/4，根仓关联测试 6 文件 87 项通过，结构 0 新增 0 过期，格式及生成物检查通过。真实 Live 复现命令见 docs/discussions/handoffs/TASK-140/development.md。保留 In Progress 等待独立复核。
 
 组合复验。fc6e9c5 解决 TASK-137 和 TASK-140 同名新增探针的合并冲突。首轮本项 recovery.test.ts 已移至 experiments/xstate-v6/probes/snapshot-recovery.test.ts，原路径由 TASK-137 保留。两份探针均与各自原提交逐字节相同。本项 14/14、TASK-137 排队动作单例 1/1、开发条件组合 32/32。完整实验 3 个 IR、22 个轨迹、44 个探针全通过，类型和双方案隔离安装通过。根仓 9 文件 119 项、格式、生成物和差异检查通过。复验命令见开发记录第二轮，仍等待独立审查。
+
+独立终审 b89f485 核准 AC 1–3。开发、初审和隔离终审各自的复现记录见 docs/discussions/handoffs/TASK-140/。fa65ea2 整仓测试 2001/2001，类型、构建、独立打包、Web 与生成物校验通过。研究验收不代表后续语言提案获准实施。
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+TASK-140 已按开发交接、独立初审、隔离终审三阶段核验。验收与边界见 docs/discussions/handoffs/TASK-140/final.md（b89f485）。fa65ea2 整仓测试 2001/2001，类型、构建、独立打包、Web 与生成物校验通过。研究验收不代表后续语言提案获准实施。
+<!-- SECTION:FINAL_SUMMARY:END -->
