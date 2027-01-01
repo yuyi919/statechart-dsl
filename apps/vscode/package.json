@@ -57,7 +57,12 @@
               },
               "contract": {
                 "type": "object",
-                "description": "与 validateStatechartSource 相同的 HostContract 纯数据。"
+                "description": "HostContract 的静态字段。离线场景 scenarios 请交给 validateStatechartSource 在进程内检查。",
+                "not": {
+                  "required": [
+                    "scenarios"
+                  ]
+                }
               }
             }
           }

@@ -447,3 +447,49 @@ test("clients without workspace configuration retain ordinary language diagnosti
     await s.stop()
   }
 }, 30000)
+
+test("offline scenarios stay out of the editor across roots, edits and late replies", async () => {
+  const s = start()
+  try {
+    const one = s.file("root/policy.sc")
+    const two = s.file("root 邻/policy.sc")
+    const runtime = { scenarios: [{ initial: { allowedTargets: ["Other"] }, steps: [] }] }
+    const model = "machine Gate { initial Idle state Idle {} }"
+    expect((await expected(model, runtime)).map((d) => d.code)).toContain("host-protocol-target")
+    let finish!: (value: unknown) => void
+    s.configurations.set(
+      s.left.uri,
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+    )
+    s.configurations.set(s.right.uri, [{ file: "policy.sc", contract: matching }])
+    await s.initialize()
+    await s.open(one, model)
+    await eventually(() => expect(s.scopes).toContain(s.left.uri))
+    await s.open(two)
+    expect(await s.report(two, 1)).toEqual([])
+    s.configurations.set(s.left.uri, [{ file: "policy.sc", contract: runtime }])
+    await s.refresh()
+    expect(await s.report(one, 1)).toMatchObject([
+      { code: "dead-end-state", severity: 2 },
+      {
+        code: "host-contract-config",
+        message: expect.stringContaining("statechart.hostContracts[0].contract.scenarios"),
+      },
+    ])
+    expect(await s.report(two, 1)).toEqual([])
+    finish([{ file: "policy.sc", contract: { machineName: "Stale" } }])
+    const changed = source.replace("(number | string)[]", "boolean")
+    await s.change(two, 2, changed)
+    expect(compact(await s.report(two, 2))).toEqual(await expected(changed, matching))
+    await s.change(two, 3, source)
+    expect(await s.report(two, 3)).toEqual([])
+    s.configurations.set(s.left.uri, [{ file: "policy.sc", contract: { initial: "Idle" } }])
+    await s.refresh()
+    expect(compact(await s.report(one, 1))).toEqual(await expected(model, { initial: "Idle" }))
+    expect(await s.report(two, 3)).toEqual([])
+  } finally {
+    await s.stop()
+  }
+}, 30000)

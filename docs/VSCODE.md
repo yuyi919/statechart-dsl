@@ -98,7 +98,7 @@ F2 会先在内存中重新校验模块并核对引用目标。若字段可能�
 
 ## 按文件检查宿主契约
 
-要在保存前检查单机与宿主约定是否一致，在工作区文件夹的 `.vscode/settings.json` 中设置 `statechart.hostContracts`。默认值是 `[]`，只做原有的语言检查。每项写一个文件和一份 [HostContract](LIVE-MACHINE.md#在安装前检查应用契约) 纯数据。语言服务不加载配置指定的模块，不调用业务回调。
+要在保存前检查单机与宿主约定是否一致，在工作区文件夹的 `.vscode/settings.json` 中设置 `statechart.hostContracts`。默认值是 `[]`，只做原有的语言检查。每项写一个文件和一份 [HostContract](LIVE-MACHINE.md#在安装前检查应用契约) 的静态字段。语言服务不加载配置指定的模块，不调用业务回调。
 
 例如，在 `models/policy.sc` 中定义动作。
 
@@ -133,7 +133,8 @@ machine Policy {
 把 `value` 的类型改为 `string`，未保存时即可在该类型处看到 `host-slot`。撤销后诊断消失。修改设置也会重新检查已打开的模型。删除对应项即可停用。空对象 `"contract": {}` 仍要求文件自包含且恰好有一台机器。
 
 - `file` 用文件夹内的相对路径，按大小写精确匹配，目录用 `/` 分隔。不能写绝对路径、`.`、`..`、通配符或反斜杠。同一文件只能列一次。多根工作区分别读取文件夹设置，嵌套时选最内层。只打开单个文件、文件位于所有根目录之外或未列入设置时，保留原有的语言检查。
-- 先检查同目录模块。没有语言错误时，再对选中的当前文本运行 `validateStatechartSource(text, { contract })`，沿用进程内的错误码、消息和位置。若依赖其他文件提供类型，模块检查可能通过，单机校验仍会报告 `unknown-type`。跨文件模型应保留模块检查，避免把它当作独立单机配置。
+- 编辑器只做静态检查。若条目含 `scenarios`（包括空数组），该条目整份停用，模型开头的 `host-contract-config` 会标出 `statechart.hostContracts[0].contract.scenarios` 等设置路径。其他条目和普通语言诊断不受影响。移除该字段即可恢复静态检查。请在进程内把完整契约传给 `validateStatechartSource` 检查[离线场景](LIVE-MACHINE.md#在绑定前检查启动决策与复位)。
+- 先检查同目录模块。没有语言错误时，再对选中的当前文本执行与 `validateStatechartSource(text, { contract })` 相同的静态校验，沿用进程内的错误码、消息和位置。若依赖其他文件提供类型，模块检查可能通过，单机校验仍会报告 `unknown-type`。跨文件模型应保留模块检查，避免把它当作独立单机配置。
 - `host-contract-config` 在模型开头报告配置结构错误，消息中的 `statechart.hostContracts[0].contract.actions.save.input[0].type` 等路径指向设置项，数组从 0 计数。无法识别文件路径的条目会在该文件夹打开的模型中提示，其他可用项仍生效。类型表达式语法错误沿用 `host-signature`，定位到模型中的对应声明。
 - 其他 LSP 客户端应在初始化中提供 `workspaceFolders` 或单根 `rootUri`，声明 `workspace.configuration`，并为 `workspace/configuration` 请求返回与 `items` 顺序一致的值。服务用工作区文件夹 URI 作 `scopeUri` 读取 `statechart.hostContracts`。配置变更发送 `workspace/didChangeConfiguration`，允许 `settings` 为 `null`。文件夹增删发送 `workspace/didChangeWorkspaceFolders`。不支持按作用域取配置的客户端继续使用普通语言诊断。
 

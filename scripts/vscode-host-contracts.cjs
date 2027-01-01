@@ -52,6 +52,18 @@ module.exports = async function checkHostContracts(until, errors) {
     errors(left).map((d) => d.code),
     ["host-initial"],
   )
+  await set(right, { initial: null, scenarios: [{ steps: [] }] })
+  await until(
+    () =>
+      errors(right).some(
+        (d) => d.code === "host-contract-config" && d.message.includes(".scenarios"),
+      ),
+    "offline scenario setting",
+  )
+  assert.deepEqual(
+    errors(right).map((d) => d.code),
+    ["host-contract-config"],
+  )
   await set(right, undefined)
   await set(left, undefined)
   await clear(right)
