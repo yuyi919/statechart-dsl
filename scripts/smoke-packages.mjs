@@ -70,8 +70,14 @@ try {
     const store: compiler.LiveMachineStore = createLiveMachineStore(bindings)
     const live: compiler.LoadLiveMachineResult = await loadLiveMachine("", bindings)
     if (live.ok) createActor(live.machine).start().stop()
-    const replay: SimulationSourceReport = await simulateStatechartSource("", { steps: [] })
+    const budgets = { maxMachineSteps: 10_001, maxExpressionSteps: 20_000 }
+    const replay: SimulationSourceReport = await simulateStatechartSource("", { ...budgets, steps: [] })
+    if (replay.error?.limit) {
+      const limit: compiler.SimulationLimit = replay.error.limit
+      const used: number = limit.used
+    }
     const scenario = await testStatechartSource("", {
+      ...budgets,
       initial: { state: "idle", calls: [], rules: [{ ruleset: "score", value: 7 }] }, steps: [],
     })
     const query:QueryResult=createReasonerEngine([]).query(pred("active"))

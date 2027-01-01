@@ -206,10 +206,11 @@ export async function checkBrowser(stage) {
       actor.stop()
       await store.apply(source)
       const invalid = await store.apply("// empty")
-      const trace = await simulateStatechartSource(source, { steps: [{ event }], traceRules: true })
+      const limited = await simulateStatechartSource(source, { steps: [{ event }], maxExpressionSteps: 1 })
+      const trace = await simulateStatechartSource({ ...limited.replay, maxExpressionSteps: 20_000, traceRules: true })
       const expected = { state, calls: [], rules: [{ ruleset: "lookup", value: trace.trace[1].rules[0].value }] }
       const test = await testStatechartSource(source, { initial: trace.trace[0], steps: [{ event, expected }] })
-      return { state, invalid: invalid.ok, version: store.getCurrent().version, test: test.ok, rule: expected.rules[0].value }
+      return { state, invalid: invalid.ok, version: store.getCurrent().version, test: test.ok, rule: expected.rules[0].value, limit: limited.error.limit }
     }
     export const declarations = validateStatechartSource(${JSON.stringify(sharedTypes)})
     export const wrapped = outlineStatechartSource(${JSON.stringify(wrappedQuery)})
@@ -246,6 +247,7 @@ export async function checkBrowser(stage) {
     )
   assert.deepEqual(structuredClone(await runMachine()), {
     state: "Denied",
+    limit: { kind: "expression-steps", used: 2, max: 1 },
     invalid: false,
     version: 1,
     test: true,

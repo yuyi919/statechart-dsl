@@ -2,8 +2,8 @@ import { createCallbackLogic } from "xstate"
 import type { Machine } from "../../../language/generated/ast.js"
 import { checkSlotNames } from "../protocol.js"
 import { lowerMachine } from "../lower.js"
-import { SimulationLimit, type RuleObservation } from "./trace.js"
-import { maxWork } from "./limits.js"
+import type { RuleObservation } from "./trace.js"
+import { defaultWork, SimulationLimitError, type SimulationLimit } from "./limits.js"
 import type { SimulationRequest } from "./request.js"
 
 // Only data and recorder callbacks cross this boundary. A pending actor double
@@ -14,10 +14,26 @@ export function simulationMachine(machine: Machine, req: SimulationRequest) {
     checkSlotNames(ir, kind, req[`${kind}s`].keys())
   validateInput(req.input)
   const rules: RuleObservation[] = []
+  // Retain the first failure outside XState. Even a recovery transition must
+  // not turn exhausted work into a successful observation or a new allowance.
+  let exhausted: SimulationLimitError | undefined
+  function stop(message: string, limit: SimulationLimit): never {
+    exhausted ??= new SimulationLimitError(message, limit)
+    throw exhausted
+  }
+  function checkWork() {
+    if (exhausted) throw exhausted
+  }
   function fixture(record: (name: string) => void) {
-    let remaining = maxWork
+    let work = 0
     function tick() {
-      if (--remaining < 0) throw new SimulationLimit("Machine work limit exceeded.")
+      checkWork()
+      if (++work > req.maxMachineSteps)
+        stop("Machine work limit exceeded.", {
+          kind: "machine-steps",
+          used: work,
+          max: req.maxMachineSteps,
+        })
     }
     const actors = Object.fromEntries(
       Array.from(req.actors.keys(), (name) => [
@@ -48,9 +64,17 @@ export function simulationMachine(machine: Machine, req: SimulationRequest) {
         rules.push({ ruleset, value })
       },
       tick,
-      maxSteps: maxWork,
-      budget: { count: 0, maxSteps: maxWork },
+      // XState counts internal iterations, including timer delivery and
+      // stabilization. Keep its existing guard even for a one-transition budget.
+      maxSteps: Math.max(defaultWork, req.maxMachineSteps),
+      budget: {
+        count: 0,
+        maxSteps: req.maxExpressionSteps,
+        onLimit(used, error) {
+          return stop(error.message, { kind: "expression-steps", used, max: error.maxSteps })
+        },
+      },
     })
   }
-  return { fixture, validateEvent, takeRules: () => rules.splice(0) }
+  return { fixture, validateEvent, checkWork, takeRules: () => rules.splice(0) }
 }

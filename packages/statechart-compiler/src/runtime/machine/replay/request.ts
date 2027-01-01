@@ -1,5 +1,13 @@
 import type { StateValue } from "xstate"
-import { maxWork, maxSourceLength, maxStateDepth } from "./limits.js"
+import {
+  defaultWork,
+  maxReplaySteps,
+  maxRuleAssertions,
+  maxSourceLength,
+  maxStateDepth,
+  maxWork,
+  SimulationLimitError,
+} from "./limits.js"
 import { isRecord } from "../../eval-input.js"
 import {
   ruleObservation,
@@ -9,6 +17,7 @@ import {
 } from "./trace.js"
 
 const time = { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER }
+const workBudget = { type: "integer", minimum: 1, maximum: maxWork, default: defaultWork }
 const observation = {
   type: "object",
   additionalProperties: false,
@@ -23,7 +32,7 @@ const observation = {
     },
     rules: {
       type: "array",
-      maxItems: maxWork,
+      maxItems: maxRuleAssertions,
       description:
         "Optional ordered results actually used by guards, match and choice during this step.",
       items: {
@@ -57,7 +66,7 @@ export function simulationSchema(check: boolean) {
     source: {
       type: "string",
       maxLength: maxSourceLength,
-      description: "Self-contained .sc source.",
+      description: `Self-contained .sc source, up to ${maxSourceLength} UTF-16 code units.`,
     },
     machine: {
       type: "string",
@@ -90,14 +99,23 @@ export function simulationSchema(check: boolean) {
     maxSteps: {
       type: "integer",
       minimum: 1,
-      maximum: maxWork,
-      default: maxWork,
+      maximum: maxReplaySteps,
+      default: maxReplaySteps,
       description: "Maximum input steps and maximum total timer callbacks, counted separately.",
+    },
+    maxMachineSteps: {
+      ...workBudget,
+      description: "Cumulative work for transitions, actions and host guards across this replay.",
+    },
+    maxExpressionSteps: {
+      ...workBudget,
+      description:
+        "Cumulative expression evaluation steps, including facts, patterns and rule arms.",
     },
     ...(check && { initial: observation }),
     steps: {
       type: "array",
-      maxItems: maxWork,
+      maxItems: maxReplaySteps,
       items: {
         type: "object",
         additionalProperties: false,
@@ -128,7 +146,6 @@ export class SimulationError extends Error {
       | "invalid-arguments"
       | "invalid-input"
       | "invalid-event"
-      | "step-limit"
       | "machine-required"
       | "unknown-machine"
       | "unsupported-feature"
@@ -170,7 +187,7 @@ function readObservation(value: unknown, step: number): Observation {
   exact(value, ["state", "calls", "rules"], "observation", step)
   const snapshot = { state: value.state, calls: value.calls }
   if (!Object.hasOwn(value, "rules")) return snapshot
-  if (!Array.isArray(value.rules) || value.rules.length > maxWork)
+  if (!Array.isArray(value.rules) || value.rules.length > maxRuleAssertions)
     invalid("Expected rules to be an array of ruleset decisions.", step)
   const rules = value.rules.map((item: unknown): RuleObservation => {
     if (
@@ -230,28 +247,43 @@ function readEvent(value: unknown, step: number) {
 }
 
 export function readSimulation(raw: Record<string, unknown>, check: boolean) {
-  exact(raw, Object.keys(simulationSchema(check).properties), "tool arguments")
-  const {
-    source,
-    machine,
-    input = {},
-    initial,
-    steps,
-    maxSteps = maxWork,
-    traceRules = false,
-  } = raw
+  const { properties } = simulationSchema(check)
+  exact(raw, Object.keys(properties), "tool arguments")
+  const { source, machine, input = {}, initial, steps, traceRules = false } = raw
   if (typeof traceRules !== "boolean") invalid("'traceRules' must be a boolean.")
   if (typeof source !== "string" || !Array.isArray(steps))
     invalid("Provide source (string) and steps (array).")
   if (source.length > maxSourceLength)
-    throw new SimulationError("step-limit", `Source exceeds ${maxSourceLength} characters.`)
+    throw new SimulationLimitError(`Source exceeds ${maxSourceLength} UTF-16 code units.`, {
+      kind: "source-length",
+      used: source.length,
+      max: maxSourceLength,
+    })
   if (machine !== undefined && (typeof machine !== "string" || !machine.trim()))
     invalid("'machine' must be a non-empty name.")
   if (!isRecord(input)) invalid("'input' must be an object of machine input fields.")
-  if (!isTime(maxSteps) || maxSteps === 0 || maxSteps > maxWork)
-    invalid(`Use an integer maxSteps from 1 to ${maxWork}.`)
+  function readBudget(name: "maxSteps" | "maxMachineSteps" | "maxExpressionSteps") {
+    const { minimum, maximum, default: fallback } = properties[name]
+    const value = raw[name]
+    if (value === undefined) return fallback
+    if (
+      typeof value !== "number" ||
+      !Number.isSafeInteger(value) ||
+      value < minimum ||
+      value > maximum
+    )
+      invalid(`Use an integer ${name} from ${minimum} to ${maximum}.`)
+    return value
+  }
+  const maxSteps = readBudget("maxSteps")
+  const maxMachineSteps = readBudget("maxMachineSteps")
+  const maxExpressionSteps = readBudget("maxExpressionSteps")
   if (steps.length > maxSteps)
-    throw new SimulationError("step-limit", `Too many steps (limit ${maxSteps}).`, maxSteps + 1)
+    throw new SimulationLimitError(
+      `Too many steps (limit ${maxSteps}).`,
+      { kind: "commands", used: steps.length, max: maxSteps },
+      maxSteps + 1,
+    )
   let elapsed = 0
   const commands = steps.map((item: unknown, i): ReplayStep => {
     const step = i + 1
@@ -272,6 +304,8 @@ export function readSimulation(raw: Record<string, unknown>, check: boolean) {
     machine,
     input,
     maxSteps,
+    maxMachineSteps,
+    maxExpressionSteps,
     traceRules,
     initial: check ? readObservation(initial, 0) : undefined,
     steps: commands,
