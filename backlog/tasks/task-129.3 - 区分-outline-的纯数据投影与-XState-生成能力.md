@@ -1,9 +1,11 @@
 ---
 id: TASK-129.3
 title: 区分 outline 的纯数据投影与 XState 生成能力
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2027-01-01T19:13:27Z'
+updated_date: '2027-01-01T20:04:20Z'
 labels:
   - dx
   - outline
@@ -15,6 +17,7 @@ references:
   - packages/statechart-compiler/src/runtime/agent-tools.ts
 documentation:
   - docs/XSTATE-COVERAGE.md
+  - docs/discussions/handoffs/TASK-129.3/development.md
 parent_task_id: TASK-129
 priority: medium
 type: docs
@@ -32,3 +35,15 @@ ordinal: 133000
 - [ ] #1 同一份带 context 和守卫的模型可通过静态校验、生成并执行，同时能观察到 UNSUPPORTED_STRUCTURE 与空 definition。
 - [ ] #2 用简单模型和不合法模型作对照，说明如何分别判断静态有效性、数据投影与代码生成，避免用 dataOnly 推断可执行性。
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. 核对 outline 返回字段、生成器和已有真实 Actor 对照，准备简单、含上下文和守卫、错误目标三种同源模型。2. 在 XSTATE-COVERAGE 说明各层判据和复验命令，补充从静态校验到生成并运行的回归。3. 执行专项、文档与实际 CLI 验证，记录差异和边界并移交审查。
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+能力手册和结构回归共用 Gate 模型。实测 validate、outline 和 generate 都退出 0，结构报告有三条 UNSUPPORTED_STRUCTURE 且 definition 为 null。实际运行手册中的生成物，第一次 GO 保持 waiting，ENABLE 置 ready 为 true，第二次 GO 到 ok / done。简单 Demo 可投影并运行，错误目标被静态校验拒绝。另加数组缺初值对照，静态通过而生成失败。8 个文件 96 项测试、格式、类型、lint 和手册原样运行通过。无运行时或契约变动。开发文档载明复现命令，保留 In Progress 和两项 AC 待最终隔离审查。
+<!-- SECTION:NOTES:END -->
