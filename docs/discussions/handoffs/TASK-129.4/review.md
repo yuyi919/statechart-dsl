@@ -27,3 +27,7 @@ node --input-type=module -e 'for(const name of ["@example/gate","xstate","typesc
 ```
 
 与 129.5 共跑 `pnpm exec vp test run tests/docs-drift.test.ts packages/statechart-compiler/tests/{emit-pkg,live-machine,live-machine-differential}.test.ts`，4 文件 48/48。两份手册与 docs-drift、emit-pkg 测试的定向 `pnpm exec vp check` 通过。无阻塞。仅验证默认 Pure 本地归档，未发布，未覆盖 Effect。请终审用新目录复跑原文并核对相同归档及两份锁文件。
+
+## 五项合并补验 · PASS
+
+独立初审在 `0d3b48b` 重跑同目录开发交接中的手册提取命令及完整脚本。新编译器在单次发射、构建和打包后仍仅列出三项归档内容。npm 和 pnpm 各自安装、严格检查、触发 `OPEN`，均打印 `Open done Ada`。诊断与编辑器变更没有改变本例的宿主接口。范围同第一轮，终审可按原命令复核。
