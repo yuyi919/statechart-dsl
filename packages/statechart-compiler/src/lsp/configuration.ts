@@ -1,6 +1,5 @@
 import { URI } from "langium"
-import { readHostContract } from "../runtime/contracts/data.js"
-import type { HostContract } from "../runtime/contracts/host.js"
+import { readStaticHostContract, type StaticHostContract } from "../runtime/contracts/data.js"
 
 export const section = "statechart.hostContracts"
 
@@ -18,7 +17,7 @@ export function folderFor(uri: URI, roots: Iterable<URI>) {
 }
 
 export interface FolderContracts {
-  files: Map<string, HostContract | string>
+  files: Map<string, StaticHostContract | string>
   errors: string[]
 }
 
@@ -45,7 +44,7 @@ export function readFolderContracts(value: unknown): FolderContracts {
     const unknown = Object.keys(entry).find((key) => key !== "file" && key !== "contract")
     if (files.has(entry.file)) files.set(entry.file, `Duplicate file at ${path}.file.`)
     else if (unknown !== undefined) files.set(entry.file, `Unknown field ${path}.${unknown}.`)
-    else files.set(entry.file, readHostContract(entry.contract, `${path}.contract`))
+    else files.set(entry.file, readStaticHostContract(entry.contract, `${path}.contract`))
   }
   return { files, errors }
 }

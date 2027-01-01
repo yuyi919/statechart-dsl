@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2027-01-01T19:15:01Z'
-updated_date: '2027-01-01T21:23:36Z'
+updated_date: '2027-01-01T21:31:40Z'
 labels:
   - lsp
   - host-contract
@@ -42,6 +42,8 @@ ordinal: 148000
 1. 先用协议级回归和进程内校验对照，重现缺少可选宿主诊断的情况。
 2. 实施工作区与文件级纯数据契约配置、错误定位及生命周期更新，保持既有校验，复用 TASK-132 准入规则。
 3. 更新编辑器文档，验证未保存编辑、撤销、多根切换、并发或取消、错误码与位置一致性，再跑构建、类型和专项回归。交接见 docs/discussions/handoffs/TASK-142/development.md。
+
+4. 第二轮针对含 TASK-134 的组合基线 c0239bf，先复现构建与 scenarios 识别问题，明确静态契约边界，复用共享静态准入。补双根和过期配置回归，重新构建、核对类型、协议、VSIX 与桌面。
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes
@@ -52,4 +54,6 @@ ordinal: 148000
 开发完成，交独立初审。按工作区文件夹读取 statechart.hostContracts，仅对指定的已打开文件追加原进程内静态准入错误，保留语言诊断。设置与文件夹变更会重新读取，旧响应在编辑、撤销、关闭重开和切换后失效。已补正仅读客户端多余的动态注册及读取失败后缓存无法恢复的问题。
 
 复现命令与边界见 docs/discussions/handoffs/TASK-142/development.md。共享包构建 7/7、VSIX 构建 5/5 共 9 项，两处 tsc、定向 vp check、audit:boundaries 和 git diff --check 通过。26 文件 466/466，另跑浏览器等 3 文件 48/48（有重叠）。新增配置 29 项、真实 stdio 8 项。增强关停和警告断言后，编译器入口、单独复制的编译器制品和解出的 VSIX 服务各通过协议 8/8。Linux VS Code 1.151.1 未信任双根开发宿主、独立安装、窗口重载通过。Windows 和 macOS 桌面未测，整仓门禁另行安排。验收项保留给独立审查和隔离终审。
+
+第二轮在包含 TASK-134 的 c0239bf 先复现初审两项阻塞，类型检查退出 2，共享包构建 6/7，合法离线场景字段被误报未知。LSP 现复用进程内 parseAndValidateDocument 的静态阶段，含 scenarios 的条目报带字段路径的 host-contract-config，其他绑定独立生效。已更新清单、两包说明、设置文档和测试。组合基线重验共享包 7/7，扩展构建 5/5 和 VSIX 9 项，两处 tsc、定向 vp check、模块边界和差异检查通过。配置及进程内 46/46、完整 LSP 95/95（重叠 30 项）、文档架构及工作区 61/61。真实协议在编译目录、独立编译器制品、VSIX 服务各 9/9，含双根场景、过期响应和未保存编辑撤销。Linux VS Code 1.151.1 双根开发宿主、独立安装和窗口重载通过。复验及限制见 docs/discussions/handoffs/TASK-142/development.md 第二轮，交回初审，整仓门禁另行安排。
 <!-- SECTION:NOTES:END -->

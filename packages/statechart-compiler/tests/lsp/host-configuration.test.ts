@@ -145,3 +145,16 @@ test("folder matching uses decoded path boundaries and authority, never a URI pr
   expect(select("untitled:///a%20b/policy.sc")).toBeUndefined()
   expect(select("file:///a%20b/policy.sc?version=1")).toBeUndefined()
 })
+
+test("offline scenarios are explicitly excluded from static bindings, including empty arrays", () => {
+  for (const scenarios of [[], [{ steps: [] }]]) {
+    const { files, errors } = readFolderContracts([
+      { file, contract: { ...contract, scenarios } },
+      { file: "ok.sc", contract },
+    ])
+    expect(errors).toEqual([])
+    expect(files.get(file)).toContain("statechart.hostContracts[0].contract.scenarios")
+    expect(files.get(file)).toContain("validateStatechartSource")
+    expect(files.get("ok.sc")).toBe(contract)
+  }
+})
