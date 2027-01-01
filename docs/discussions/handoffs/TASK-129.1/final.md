@@ -75,3 +75,46 @@ git archive "$candidate" | tar -x -C "$copy"
 实际副本经临时索引 `read-tree`、`checkout-index` 展开，以上用相同候选的归档即可复核。父项另用反向补丁撤回 `278eabe` 的产品、测试、指南和 Changeset，保留历史交接与 Backlog，同样触发此断链。
 
 **整改及复验范围**　请保留文件名与开发提交作为历史定位，把会被工具消费的文件改为可移植的代码格式路径。无需改变 Changeset、版本脚本、校验器或链接检查。用修正后的候选替换上方版本号，复验消费前后均通过，并与父项共同验证仅撤回本项交付内容时的链接检查。仅改交接记录时沿用第一轮功能证据。
+
+## 第二轮隔离终审 · PASS
+
+**本轮取代上次集成退回。允许核销 AC 1、2、3，无 DoD 条目。** 我在新的隔离工作树完整阅读了本项的 [development.md](development.md)、[review.md](review.md) 和本页首轮两次裁决。共同基线 `e67a713`，开发 `278eabe`，退回起点 `fd04d96`，修订 `55510c3`，复审 `676a3ac`。本轮检出并独立复验的候选为 `36877c3a477ee4dc8b9670644b1cb5377d96e7e8`。Backlog 仅回读。
+
+### 退回原因与复验
+
+旧版单独交付与升版前都通过。执行版本命令消费 Changeset 后，或仅撤回四项交付文件而保留全部历史后，旧版都在开发记录中报同一断链。修订仅改交接，按原提交可查到两个包的 patch。候选四态链接检查 4/4，消费后的文件确实已移除，撤回再应用得到原树 `f582dc0`。版本操作限于临时副本，未发布。以下命令从仓库根运行，需本地提交历史、冻结安装缓存、Chromium 和 Playwright。
+
+````bash
+set -eo pipefail
+d=docs/discussions/handoffs/TASK-129.1
+for CHECK_REF in fd04d96 36877c3; do
+  export CHECK_REF
+  sed -n '/^python3 - /,/^PY$/p' "$d/development.md" | bash -e
+done
+unset CHECK_REF
+git show 278eabe:.changeset/smart-grapes-occur.md
+pnpm run build:packages
+sed -n '/^node --input-type=module/,/^JS$/p' "$d/development.md" | bash -e
+git show fd04d96:"$d/final.md" | sed -n '/^```js$/,/^```$/p' | sed '1d;$d' | node --input-type=module
+````
+
+- **AC 1 通过。** `statechart-document-validator.ts` 的 `transitionHint` 检查已消费叶节点的所属声明或调用。另在七类声明及 `invoke fetch`、`/ log`、`guard ready` 后分别插入含表情注释和 CRLF 的括号，均选中整对括号并提示裸名。合法裸名通过。
+- **AC 2 通过。** 复跑首轮十例，并把状态换成复合态 Out，在内部 From 依次指向同级 To、限定名 Out.To 和不存在的 Out.Gone。三种目标各测 `a = { n: 1 }`、`a = 1 /* 🛴 */ b = 2`、`a /* x */ . b = 1` 和合法的 `a = 1, b = 2`。前两组目标没有虚假引用错误，第三组四例均保留真实缺失目标。与 `recordDiagnostics` 在副本上按偏移、名称和原作用域核对的实现一致。构造器、子机调用和比较诊断通过原测试。多处独立语法错误仍可能有级联，先修首处再校验。
+- **AC 3 通过。** Linux、Node 26.15.0、pnpm 12.29.0，包构建 7/7。离线 Chromium 156.0.8078.79 与 CLI 的 21 份完整诊断一致。单项重建后 `diagnostic-codes` 与文档测试 19/19，撤回守卫提取后同组 20/20。整合版 15 文件 315/315，含 Langium 的 UTF-16 范围及候选列表断言。命令和组合范围见父项本轮终审。
+
+### 另项待登记 · 事件发送的空括号
+
+**转原开发棒独立查重并用 CLI 登记或复用草稿，回读后回链。** 本轮查过 `空括号`、`raise`、`emit OK` 和草稿列表，未见直接对应项。TASK-33 区分内部派发与对外通知。下方对照在 `e67a713` 与 `36877c3` 的两个冻结安装副本中各运行一次，均先执行 `pnpm run build:packages`。
+
+```bash
+node --input-type=module <<'JS'
+import { validateStatechartSource as check } from "./packages/statechart-compiler/dist/browser.mjs"
+for (const op of ["emit OK", "emit OK()", "raise D", "raise D()", "log", "log()"]) {
+  const src = "machine H { events { GO } internalEvents { D } emitted { OK } actions { log } initial A state A { on GO -> B / " + op + " } final B }"
+  const result = await check(src)
+  console.log(op, result.ok, result.diagnostics.map(d => [d.code, d.message.slice(0, 90)]))
+}
+JS
+```
+
+两个版本的 `emit OK()` 与 `raise D()` 均先在事件名处误报缺右花括号，再报告找不到名为 emit 或 raise 的动作，两条均无专有码。去掉空括号并保留前缀的 `emit OK`、`raise D` 全部零诊断。普通动作 `log()` 的旧长列表在候选中已变为 `empty-host-arguments`。前两种是事件发送，超出 AC 1 指定的宿主声明与 invoke，未改变任何合法输入。请评估是否在 `statechart.langium` 的 ActionCall 对应恢复路径增加专项提示或复用现有码，同时保持同名宿主动作可用。此项在登记前保持未决。
