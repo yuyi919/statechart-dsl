@@ -1,13 +1,177 @@
 # TASK-129 开发交接 · 动态策略接入
 
-共同基线为 `e67a713`。父项负责合并五项开发成果，确认每项可以单独验收、单独回退，并检查合并后的用户手册、示例、诊断、工具错误分类和宿主接口是否一致。子项按以下范围各自记录开发、审查和隔离复核结果。
+合并候选为 `a253edb0915c257a3c55f468a51cc0fb41211b25`，共同基线为 `e67a713f93bca096300f518cd2f5b821c402838b`。父项的首次分工记录在 `f2763ec`，本次只补父项记录和验收证据。两项 AC 均留给独立审查，父项保持 `In Progress`。
 
-| 开发分工 | 子项       | 核对重点                                                               |
-| -------- | ---------- | ---------------------------------------------------------------------- |
-| A        | TASK-129.1 | 误写空括号和三类赋值的定位诊断，保持合法语法、无参构造器及守卫比较提示 |
-| B        | TASK-129.2 | 守卫内联比较修复建议的适用边界与修复后复验                             |
-| A        | TASK-129.3 | 静态校验、纯数据投影、生成与执行的独立证据                             |
-| B        | TASK-129.4 | npm、pnpm 各自独立的 AOT 产物与分发步骤                                |
-| B        | TASK-129.5 | 取消、求值异常与宿主资源回收的实测对照                                 |
+## 子项与独立交付
 
-合并后重点复查 TASK-129.1 与 TASK-129.2 对同一内联比较的诊断和编辑器行为、TASK-129.3 与 TASK-129.4 对生成前提的表述，以及 TASK-129.5 示例与既有宿主接口的兼容性。逐项记录候选提交、可复现命令、实测结果与限制。每项审查应按交接文档独立复验，证据不足时退回。父项在各子项及整体验证均通过后才能验收。
+| 分工 | 子项开发记录                               | 独立提交  | 审查入口与原开发实测                                                                                            |
+| ---- | ------------------------------------------ | --------- | --------------------------------------------------------------------------------------------------------------- |
+| A    | [TASK-129.1](../TASK-129.1/development.md) | `278eabe` | [解析诊断](../../../DSL-SYNTAX.md#9-常见报错速查)覆盖空括号与三类赋值错误。312 项通过                           |
+| B    | [TASK-129.2](../TASK-129.2/development.md) | `5712b53` | [编辑器快速修复](../../../VSCODE.md#快速修复)仅对可验证的内联比较提取谓词。445 项通过                           |
+| A    | [TASK-129.3](../TASK-129.3/development.md) | `9208fd9` | [投影与生成](../../../XSTATE-COVERAGE.md#静态校验数据投影与代码生成)区分静态错误、投影受限和生成失败。96 项通过 |
+| B    | [TASK-129.4](../TASK-129.4/development.md) | `04cf35f` | [独立消费](../../../EMIT-PKG.md#在独立-npm-和-pnpm-项目中消费同一归档)检验默认 Pure 包与两种宿主。24 项通过     |
+| B    | [TASK-129.5](../TASK-129.5/development.md) | `5036b5f` | [清理示例](../../../LIVE-MACHINE.md#取消和求值异常时回收宿主资源)区分取消与求值异常。33 项通过                  |
+
+各行计数来自子项开发时的专项测试，范围重叠。表内记录分别包含改动文件、触发条件、反例、命令与限制。复核单项时从共同基线取该项的普通提交。需要撤回时按对应提交反向应用，不必撤回整个合并。
+
+**AC 1**　五项各自能在共同基线上应用再撤回，也能在合并候选上撤回再应用。每次往返 Git 树均与起点相同。把五个补丁按任务号顺序连同 `f2763ec` 重放，得到候选的完整树 `d2804f433e9ce08ecc731f7e259250cd331e7291`。以下命令只用临时索引检验补丁，功能实测见各项记录和下方合并验证。未在五种撤回组合上分别跑整仓测试。
+
+```bash
+python3 - <<'PY'
+import os, subprocess, tempfile
+with tempfile.TemporaryDirectory() as directory:
+    env = dict(os.environ, GIT_INDEX_FILE=directory + "/index")
+    def git(*args, data=None):
+        return subprocess.check_output(["git", *args], input=data, env=env)
+    children = "278eabe 5712b53 9208fd9 04cf35f 5036b5f".split()
+    for child in children:
+        patch = git("diff", "--binary", child + "^", child)
+        for ref, flags in [("e67a713", [[], ["-R"]]), ("a253edb", [["-R"], []])]:
+            git("read-tree", ref)
+            for flag in flags:
+                git("apply", "--cached", *flag, data=patch)
+            assert git("write-tree") == git("rev-parse", ref + "^{tree}")
+        print(child, "OK")
+    git("read-tree", "e67a713")
+    for child in children + ["f2763ec"]:
+        git("apply", "--cached", data=git("diff", "--binary", child + "^", child))
+    assert git("write-tree") == git("rev-parse", "a253edb^{tree}")
+    print(git("write-tree").decode().strip())
+PY
+```
+
+## 汇合复验
+
+在仓库根用 Bash 执行。实测为 Linux x64、Node.js 26.15.0、npm 11.19.1、pnpm 12.29.0、Vite+ 1.10.0、工作区编译器 0.3.0、XState 6.0.0-beta.14。补丁检查使用 Python 3。需要包含上述提交的本地历史和依赖缓存或网络。
+
+```bash
+pnpm install --frozen-lockfile
+pnpm run verify
+node scripts/check-generated.mjs
+git diff --check e67a713..a253edb
+pnpm run changeset status --since=e67a713 --verbose
+pnpm --dir apps/vscode run vsix
+unzip -l apps/vscode/stateclause.vsix
+```
+
+第一次运行因云环境切换中断。第二次运行 `pnpm run verify` 时同一环境有其他验证任务。格式检查 564 文件通过，400 文件通过 lint、类型检查，模块检查覆盖 327 文件、865 条边，无新增或过期项。隔离包检查通过。整仓测试 149 文件共 1,881 项，1,873 项通过，7 个文件中的 8 项报 `TestTimeoutError`。`invoke` 用例达到 15 秒，另 7 项达到 5 秒，整条命令退出 1。生产烟测因此未在依赖链末尾执行，单独运行通过。生成物与差异检查通过，两个 Changeset 合并计算出编译器和扩展均为 minor。
+
+以下保留原断言和超时值，在同一候选上复跑全部失败文件和文档测试。
+
+```bash
+GOMAXPROCS=2 pnpm exec vp test run --maxWorkers 1 packages/statechart-compiler/tests/{builtin-guard,count-validation,invoke,numeric-live,simulate,structure}.test.ts tests/workspace.test.ts tests/docs-drift.test.ts
+node scripts/smoke-production.mjs
+```
+
+专项 8 文件共 117 项，116 项通过。TASK-129.3 所在的 `structure.test.ts` 全部通过，先前超时的是将对照模型 `Demo` 的独立投影与生成的 Actor 进行比对的用例。剩余 `numeric-live.test.ts:50` 在一次测试内顺序启动三个 CLI 耗时 6,579 毫秒，触及 `DRAFT-34` 已记录的 5 秒限制。结束桌面测试后，单独运行下列测试命令，10 项通过，原先超时的用例耗时 2,016 毫秒。再次按上方同一专项命令复跑 8 个文件，117 项全部通过，耗时 28.34 秒。
+
+```bash
+pnpm --silent dlx backlog.md@1.57.4 draft view DRAFT-34 --plain
+VP_RUN_CONCURRENCY_LIMIT=1 VITEST_MAX_WORKERS=1 pnpm exec vp test run packages/statechart-compiler/tests/numeric-live.test.ts --reporter=verbose
+```
+
+各轮检查有重复用例，未累加为新的测试总数。整仓命令本轮没有一次性通过，最新整合候选由协调者安排独占验证。
+
+**AC 2**　产品源码的变更只涉及编译器的文档校验器和编辑器服务。文法、生成器、回放及 Live 的实现和宿主签名均无差异。以下按同一候选重跑示例，尤其核对会同时经过两项改动的输入。
+
+- **诊断与编辑器**　离线 Chromium 156.0.8078.79 和构建后的 CLI 对 16 个反例、5 个正例的诊断数组一致。无参宿主写成裸名，合法的 `Timeout()` 与 `invoke run: Child()` 仍可使用。VSIX 构建 5/5 通过，安装包内有 9 项。按 TASK-129.2 的 `xvfb-run` 命令使用 Linux 版 VS Code 1.151.1，扩展宿主 Node 24.22.3。与整仓任务并行时开发宿主在 90 秒处超时。整仓退出后，原脚本复跑通过开发宿主、隔离安装和窗口重载。守卫直接比较和同名冲突都报告 `transition-guard-comparison`，只有前者提供提取。开发宿主还通过 48 个模型的格式化检查和语言服务重启验证。
+- **投影与生成**　按 TASK-129.3 的附加脚本执行手册原文。`Gate` 的 `validate` 与 `outline` 文件诊断均为空。结构层三条 `UNSUPPORTED_STRUCTURE` 分别在第 2 行第 3 列、第 6 行第 5 列和第 7 行第 5 列，`dataOnly: false`、`definition: null`。`generate` 成功写出 `out/gate.machine.ts`。依次发送 `GO`、`ENABLE`、`GO`，观察到 `waiting active false`、`waiting active true`、`ok done true`。结构测试还覆盖目标缺失的 `INVALID_SOURCE` 和无初值数组通过静态校验但生成失败的对照。
+- **独立宿主**　运行 TASK-129.4 记录的两段命令。仓外同一份归档只有清单、JS 与类型声明。npm 和 pnpm 分别创建锁文件，安装的 JS 与声明各自通过 `cmp`。两个宿主均通过严格类型检查并输出一次 `Open done Ada`。去掉动作组均得到 TS2741，让动作返回数组长度均得到 TS2322。
+- **回收**　从手册提取 TASK-129.5 的 JS 原文，在编译器包内用 Node 执行，依次输出 `Cancelled done` 和 `Loading error`。异常时不执行退出动作，两次实验都在收尾前中止调用并回收宿主计时器一次。仅在内存里去掉错误订阅中紧跟 `errors.push(error)` 的 `release()`，取消仍通过，异常路径在收尾前因 `0 !== 1` 退出 1。
+
+离线 Chromium 复验需要可用的 Playwright 和 `/usr/bin/chromium`，其余分发与清理步骤见表内相应记录。以下提取并执行当前候选内已经核对的两个手册探针。
+
+```bash
+set -eo pipefail
+for item in TASK-129.1 TASK-129.3; do
+  sed -n '/^node --input-type=module/,/^JS$/p' "docs/discussions/handoffs/$item/development.md" | bash -e
+done
+```
+
+## 同一输入的诊断、修复与回放
+
+用缺逗号的赋值和内联比较交叉检查 TASK-129.1 与 TASK-129.2。原文同时选中 `==` 和 `b`，即使只请求比较诊断的操作，编辑器也不提供修复。补上逗号后只给出一次提取 `same` 的操作。实际应用后无诊断，先传 2 保持 `Locked` 且两个赋值均未发生，再传 1 到达 `Open` 且字段变为 1 和 2。
+
+将原文和修复后的文本通过标准输入发给构建后的 MCP。对照 [MCP 手册](../../../MCP.md)，四项工具对原文都报告 `invalid-source` 及两个具体诊断，静态工具仍返回普通结果，回放工具带 `isError`。修复后依次构造未知事件、越过步数上限、错误初始预期及误用 `ctx` 的参数，错误分类分别为 `invalid-event`、`step-limit`、`assertion-failed`、`invalid-arguments`。同一进程随后可成功模拟并校验，轨迹和 Live 一致。
+
+```bash
+(
+cd packages/statechart-compiler
+node --input-type=module <<'JS'
+import assert from "node:assert/strict"
+import { spawnSync } from "node:child_process"
+import { EmptyFileSystem, TextDocument } from "langium"
+import { parseHelper } from "langium/test"
+import { createActor } from "xstate"
+import { createStatechartServices, loadLiveMachine } from "./dist/index.mjs"
+const input = `machine Gate {
+  context { generation: number = 1 a: number = 0 b: number = 0 }
+  events { OPEN(generation: number) }
+  initial Locked
+  state Locked { on OPEN [event.generation == ctx.generation] -> Open assign { a = 1 b = 2 } }
+  final Open
+}`
+async function request(source) {
+  const { Statechart } = createStatechartServices(EmptyFileSystem)
+  const doc = await parseHelper(Statechart)(source, { documentUri: "file:///gate.sc", validation: true })
+  const text = doc.textDocument
+  const diagnostics = doc.diagnostics.map(d => [d.code, text.getText(d.range)])
+  const issue = doc.diagnostics.find(d => d.code === "transition-guard-comparison")
+  const actions = issue ? await Statechart.lsp.CodeActionProvider.getCodeActions(doc, {
+    textDocument: { uri: text.uri }, range: issue.range,
+    context: { diagnostics: [issue], only: ["quickfix"] }
+  }) : []
+  return { text, diagnostics, actions }
+}
+const both = await request(input)
+assert.deepEqual(both.diagnostics, [["transition-guard-comparison", "=="], ["missing-assign-comma", "b"]])
+assert.equal(both.actions.length, 0)
+const one = await request(input.replace("1 b = 2", "1, b = 2"))
+assert.deepEqual(one.diagnostics, [["transition-guard-comparison", "=="]])
+assert.equal(one.actions.length, 1)
+const source = TextDocument.applyEdits(one.text, one.actions[0].edit.documentChanges[0].edits)
+assert.deepEqual((await request(source)).diagnostics, [])
+const actor = createActor((await loadLiveMachine(source)).machine).start()
+try {
+  for (const generation of [2, 1]) {
+    actor.send({ type: "OPEN", generation })
+    const { value, context } = actor.getSnapshot()
+    assert.deepEqual([value, context.a, context.b], generation === 2 ? ["Locked", 0, 0] : ["Open", 1, 2])
+  }
+} finally { actor.stop() }
+const steps = [2, 1].map(generation => ({event: { type: "OPEN", generation }}))
+const call = (name, args) => ({ method: "tools/call", params: { name, arguments: args } })
+const bad = { source: input }
+const messages = [
+  { method: "initialize", params: { protocolVersion: "2025-03-26" } },
+  call("validate_sc", bad), call("outline_sc", bad), call("simulate_sc", {...bad, steps}),
+  call("test_sc", {...bad, initial: {state: "Locked", calls: []}, steps: []}),
+  call("simulate_sc", {source, steps: [{event: { type: "UNKNOWN" }}]}),
+  call("simulate_sc", {source, steps, maxSteps: 1}),
+  call("test_sc", {source, initial: {state: "Open", calls: []}, steps: []}),
+  call("eval_sc_ruleset", {source, input: {ctx: {}}}),
+  call("simulate_sc", {source, steps}), call("validate_sc", {source})
+]
+const run = spawnSync(process.execPath, ["dist/mcp/main.mjs"], {
+  encoding: "utf8", timeout: 15000,
+  input: messages.map((m, id) => JSON.stringify({jsonrpc: "2.0", id, ...m})).join("\n") + "\n"
+})
+assert.equal(run.status, 0, run.stderr)
+const replies = run.stdout.trim().split("\n").map(line => JSON.parse(line).result).slice(1)
+const payloads = replies.map(r => r.structuredContent)
+for (const report of payloads.slice(0, 4)) {
+  assert.deepEqual([report.ok, report.machineName, report.errorCount, report.warningCount], [false, "Gate", 2, 0])
+  assert.deepEqual(report.diagnostics.map(d => d.code), both.diagnostics.map(([c]) => c))
+}
+const codes = payloads.map(r => r.error?.code ?? r.ok)
+assert.deepEqual(codes, [...Array(4).fill("invalid-source"), "invalid-event", "step-limit", "assertion-failed", "invalid-arguments", true, true])
+assert.deepEqual(replies.map(r => !!r.isError), [false, false, true, true, true, true, true, true, false, false])
+assert.deepEqual(payloads[8].trace.map(s => s.state), ["Locked", "Locked", "Open"])
+console.log(codes)
+JS
+)
+```
+
+## 交接范围
+
+本轮覆盖合成模型、本地归档和 Linux 上的宿主。未发布包或扩展，未验证 Windows、macOS 和其他版本组合。审查时请按表中提交与开发记录分别复核，重点检查独立语法错误是否误删、错误未清时是否误给修复，以及投影报告是否被误当作生成前提。若实现或证据不符，请在对应子项的审查记录写明复现输入、实际与预期结果及待补内容。需等五项和父项均通过隔离复核后再核销。
