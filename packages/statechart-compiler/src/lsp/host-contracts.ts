@@ -3,8 +3,8 @@ import { NodeFileSystem } from "langium/node"
 import type { Connection, Diagnostic, PublishDiagnosticsParams } from "vscode-languageserver"
 import { createStatechartServices } from "../language/statechart-module.js"
 import { hasModuleValidation } from "../language/workspace/validation.js"
-import { validateStatechartSource } from "../runtime/agent-tools.js"
-import type { HostContract } from "../runtime/contracts/host.js"
+import { parseAndValidateDocument } from "../runtime/agent-tools.js"
+import type { StaticHostContract } from "../runtime/contracts/data.js"
 import { folderFor, readFolderContracts, section, type FolderContracts } from "./configuration.js"
 
 function configurationError(message: string): Diagnostic {
@@ -17,10 +17,12 @@ function configurationError(message: string): Diagnostic {
   }
 }
 
-async function admission(text: string, contract: HostContract): Promise<Diagnostic[]> {
+async function admission(text: string, contract: StaticHostContract): Promise<Diagnostic[]> {
   // Host admission requires an independent source even if a sibling happens
   // to export a missing type. Warnings already belong to the module validator.
-  const result = await validateStatechartSource(text, { contract })
+  // This is the static phase shared with validateStatechartSource. Keeping
+  // replay out of the server also avoids loading an execution target.
+  const result = await parseAndValidateDocument(text, { contract })
   return result.diagnostics
     .filter((d) => d.severity === "error")
     .map((d) => ({

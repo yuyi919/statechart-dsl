@@ -2,6 +2,9 @@ import { isRuleStrategy } from "../../language/generated/ast.js"
 import { isHostCapability } from "./capabilities.js"
 import type { HostContract } from "./host.js"
 
+/** A contract that can be checked without running any offline scenarios. */
+export type StaticHostContract = HostContract & { readonly scenarios?: never }
+
 // Decode untyped JSON at the boundary. Type expressions and all comparisons
 // belong to checkHostContract, including invalid signature diagnostics.
 type Check = (value: unknown, path: string) => string | undefined
@@ -70,6 +73,8 @@ function slots(kind: string, extra: Record<string, Check> = {}): Check {
 const check = shape({
   machineName: text,
   initial: nullable(text),
+  scenarios: (_value, path) =>
+    `Offline scenarios at ${path} are unsupported in static checks. Pass them to validateStatechartSource instead.`,
   allowedCapabilities: list(scalar(isHostCapability, "a host capability")),
   services: strings,
   actions: slots("action", { requirements: strings }),
@@ -94,6 +99,6 @@ const check = shape({
   exact: flag,
 } satisfies Record<keyof HostContract, Check>)
 
-export function readHostContract(value: unknown, path: string): HostContract | string {
-  return check(value, path) ?? (value as HostContract)
+export function readStaticHostContract(value: unknown, path: string): StaticHostContract | string {
+  return check(value, path) ?? (value as StaticHostContract)
 }
