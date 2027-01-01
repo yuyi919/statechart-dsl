@@ -5,6 +5,7 @@ import {
   type StateValue,
   type AnyEventObject,
 } from "xstate"
+import { maxWork } from "./limits.js"
 
 export interface RuleObservation {
   readonly ruleset: string
@@ -144,7 +145,10 @@ export function simulate(
 
 // SimulatedClock jumps to its target before dispatch. Stop at each deadline
 // so timers created by a transition start at that transition's virtual time.
-function replayClock(maxTimers = Infinity) {
+function replayClock(maxTimers = maxWork) {
+  if (!Number.isSafeInteger(maxTimers) || maxTimers < 0)
+    throw new RangeError("maxTimers must be a non-negative safe integer.")
+  let remaining = maxTimers
   const clock = new SimulatedClock()
   const timers = new Map<number, { deadline: number; run: () => void }>()
   const ready: number[] = []
@@ -169,7 +173,6 @@ function replayClock(maxTimers = Infinity) {
     },
     advance(ms: number) {
       const end = deadline(ms)
-      let remaining = 10000
       while (true) {
         let next = end
         for (const timer of timers.values()) next = Math.min(next, timer.deadline)
@@ -178,7 +181,7 @@ function replayClock(maxTimers = Infinity) {
         for (const id of ready) {
           const timer = timers.get(id)
           if (!timer) continue // cancelled by an earlier callback at the same deadline
-          if (--remaining < 0 || --maxTimers < 0) throw new SimulationLimit("Timer limit exceeded")
+          if (--remaining < 0) throw new SimulationLimit("Timer limit exceeded")
           timers.delete(id)
           timer.run()
         }

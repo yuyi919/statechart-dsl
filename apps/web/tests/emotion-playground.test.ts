@@ -6,13 +6,13 @@ import { mountEmotionIntakePlayground } from "../src/emotion-playground/index.js
 const withScale = (divisor: string) =>
   source.replace("facts {", `facts {\n    scale = 80 / ${divisor}`)
 
-async function mount(showMermaid: (source: string) => void = () => {}) {
+async function mount(showMermaid: (source: string) => void = () => {}, initial = source) {
   const controlsEl = document.createElement("div")
   const stateEl = document.createElement("span")
   const ctxEl = document.createElement("pre")
   const dslEl = document.createElement("pre")
   const logs: string[] = []
-  const dispose = mountEmotionIntakePlayground(source, {
+  const dispose = mountEmotionIntakePlayground(initial, {
     controlsEl,
     stateEl,
     ctxEl,
@@ -312,4 +312,29 @@ test("a broken diagram cannot leave the actor behind a committed or rolled-back 
   expect(ui.stateEl.textContent).toBe("defensive")
   expect(ui.logs.filter((line) => line === 'recordTrigger("intense_hostility")')).toHaveLength(2)
   expect(diagrams).toBe(3)
+})
+
+test("a stale rollback click without history cannot reset the running actor or timer", async ({
+  onTestFinished,
+}) => {
+  vi.useFakeTimers()
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
+  const timed = source.replace(
+    "state defensive {",
+    "state defensive { after 10s -> baseline / recordPeak(77)",
+  )
+  const ui = await mount(undefined, timed)
+  onTestFinished(ui.dispose)
+  await vi.advanceTimersByTimeAsync(6_000)
+  expect(ui.stateEl.textContent).toBe("defensive")
+  expect(ui.rollback.disabled).toBe(true)
+  const before = [...ui.logs]
+  ui.rollback.disabled = false
+  ui.rollback.click()
+  expect(ui.logs).toEqual(before)
+  await vi.advanceTimersByTimeAsync(4_000)
+  expect(ui.stateEl.textContent).toBe("baseline")
+  expect(ui.logs.filter((line) => line === "recordPeak(77)")).toHaveLength(1)
 })

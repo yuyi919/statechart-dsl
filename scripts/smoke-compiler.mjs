@@ -337,7 +337,7 @@ export async function checkCommands(stage, dest, runtime) {
   const pkg = manifest(dest)
   function bin(name) {
     const path = pkg.bin[`statechart-${name}`]
-    assert.equal(path, pkg.exports[`./${name}`])
+    assert.equal(path, pkg.exports[`./${name}`].default)
     return resolve(pkg.name + "/" + name)
   }
   const run = (args, input) => runNode(stage, args, input)

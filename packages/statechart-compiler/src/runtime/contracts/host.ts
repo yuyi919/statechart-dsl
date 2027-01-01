@@ -1,18 +1,19 @@
-import type { AstNode } from "langium"
+import type { AstNode, LangiumParser } from "langium"
 import {
   isEventsSection,
   isInputSection,
   type Model,
   type Param,
 } from "../../language/generated/ast.js"
-import { renderTypeExpr } from "../../language/render-type.js"
+import { rulesetReturnType } from "../../language/ruleset-result.js"
+import { signatureMatcher } from "./signature.js"
 import { outlineRuleset } from "./outline.js"
 import type { LiveDiagnostic, RuleStrategyKind } from "../live-types.js"
 
 type Fields = Readonly<Record<string, string>>
 
 /** Opting in requires exactly one machine in the independently validated document.
- * Types are the rendered signatures from outlineStatechartSource. */
+ * Types use StateClause signatures, preserving names and ignoring union and field order. */
 export interface HostContract {
   readonly machineName?: string
   readonly input?: Fields
@@ -56,12 +57,15 @@ export function sourceError(
   })
 }
 
-function fieldsMatch(actual: readonly Param[], expected: Fields) {
+function fieldsMatch(
+  actual: readonly Param[],
+  expected: Fields,
+  matches: ReturnType<typeof signatureMatcher>,
+) {
   return (
     actual.length === Object.keys(expected).length &&
     actual.every(
-      (field) =>
-        Object.hasOwn(expected, field.name) && expected[field.name] === renderTypeExpr(field.type),
+      (field) => Object.hasOwn(expected, field.name) && matches(field.type, expected[field.name]!),
     )
   )
 }
@@ -73,7 +77,12 @@ function sameDomain(actual: readonly string[] | undefined, expected: readonly st
   return names.size === expected.length && actual.every((name) => names.has(name))
 }
 
-export function checkHostContract(model: Model, contract: HostContract): LiveDiagnostic[] {
+export function checkHostContract(
+  model: Model,
+  contract: HostContract,
+  parser: LangiumParser,
+): LiveDiagnostic[] {
+  const matches = signatureMatcher(parser)
   const [machine, extra] = model.machines
   if (!machine || extra)
     return [
@@ -94,7 +103,7 @@ export function checkHostContract(model: Model, contract: HostContract): LiveDia
       ),
     )
   const input = machine.sections.find(isInputSection)
-  if (contract.input && !fieldsMatch(input?.fields ?? [], contract.input))
+  if (contract.input && !fieldsMatch(input?.fields ?? [], contract.input, matches))
     errors.push(
       sourceError(
         input ?? machine,
@@ -106,7 +115,7 @@ export function checkHostContract(model: Model, contract: HostContract): LiveDia
   const events = machine.sections.filter(isEventsSection).flatMap((section) => section.events)
   for (const [name, fields] of Object.entries(contract.events ?? {})) {
     const event = events.find((e) => e.name === name)
-    if (!event || !fieldsMatch(event.params, fields))
+    if (!event || !fieldsMatch(event.params, fields, matches))
       errors.push(
         sourceError(
           event ?? machine,
@@ -138,13 +147,15 @@ export function checkHostContract(model: Model, contract: HostContract): LiveDia
       continue
     }
     if (
-      actual.returnType !== expected.returnType ||
+      !matches(rulesetReturnType(rule), expected.returnType) ||
       (expected.strategy !== undefined && actual.strategy !== expected.strategy) ||
       (domain !== undefined && !sameDomain(actual.eventDomain, domain)) ||
       ((domain !== undefined || expected.optionalEvent !== undefined) &&
         !!actual.optionalEvent !== !!expected.optionalEvent) ||
       (expected.parameterType !== undefined &&
-        (actual.parameter?.type ?? null) !== expected.parameterType) ||
+        (expected.parameterType === null
+          ? !!rule.parameter
+          : !rule.parameter || !matches(rule.parameter.type, expected.parameterType))) ||
       (expected.hasWildcard === false && actual.hasWildcard)
     )
       errors.push(

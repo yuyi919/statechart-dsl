@@ -38,6 +38,8 @@ Web 当前只展示事实种子，并未写入推理库。种子转 Term、版�
 
 编译器的根入口与 `./browser` 共享[动态机器 API](LIVE-MACHINE.md)。[机器核心](../packages/statechart-compiler/src/runtime/machine/lower.ts)对校验过的单机执行 `compileMachineIR`，复用 AOT 的目标解析和转移分组。表达式、匹配和规则执行复用 Live 求值器。宿主提供回调，XState v6 负责状态、事件队列、定时器和调用生命周期。浏览器包不引入 stdio 或 Node 内置模块。
 
+[临时文档](../packages/statechart-compiler/src/language/workspace/temporary-document.ts)按 Langium 工作区串行执行创建、构建、读取和清理。相同工作区的调用共享队列，异常只影响当前请求。清理走 `DocumentBuilder.update`，一并移除文档、构建状态与索引。语言服务在工作区阶段完成后发布通知。连续写入会取消前一次构建，独立请求可等待已排队的替代构建。没有后继的取消和真实的构建错误都会结束尚未完成的等待并传递原因。单个请求取消只影响该请求。
+
 [离线绑定](../packages/statechart-compiler/src/runtime/machine/replay/fixture.ts)为同一核心传入记录器、常量守卫与待决 Actor。进程内函数和 MCP 工具共享请求校验、虚拟时间与差异报告。规则断言读取本步发生的决策，保留转移前的上下文和短路顺序。版本 Store 只保管通过校验的编译结果，热替换时由应用停止旧 Actor 并启动新实例。
 
 [情绪示例](../apps/web/src/emotion-playground/index.ts)在应用内管理 Actor 生命周期。[刺激与守卫](../apps/web/src/emotion-playground/stimulus.ts)是示例自己的领域规则。[会话](../apps/web/src/emotion-playground/session.ts)拥有机器与版本，界面消费快照和求值结果。卸载时同一信号取消监听、改写请求和当前 Actor。

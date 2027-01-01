@@ -1004,11 +1004,20 @@ function $configRiskOrderFlow<$R0, $R1>(impl: $RiskOrderFlowImplementations<$R0,
   } as const
 }
 
-export function implementRiskOrderFlow<$R0, $R1>(impl: $RiskOrderFlowImplementations<$R0, $R1>) {
-  if (typeof impl?.actions?.notifyReviewer !== "function")
+export function implementRiskOrderFlow<$R0, $R1>($host: $RiskOrderFlowImplementations<$R0, $R1>) {
+  const $actions = $host?.actions
+  const $action$notifyReviewer = $actions?.notifyReviewer
+  if (typeof $action$notifyReviewer !== "function")
     throw new globalThis.TypeError("RiskOrderFlow requires actions.notifyReviewer")
-  if (typeof impl?.actions?.recordReject !== "function")
+  const $action$recordReject = $actions?.recordReject
+  if (typeof $action$recordReject !== "function")
     throw new globalThis.TypeError("RiskOrderFlow requires actions.recordReject")
+  const impl = {
+    actions: {
+      notifyReviewer: $action$notifyReviewer.bind($actions),
+      recordReject: $action$recordReject.bind($actions),
+    },
+  }
   const $builder = /*#__PURE__*/ $setup({
     schemas: {
       context: /*#__PURE__*/ $types<$RiskOrderFlowContext>(),

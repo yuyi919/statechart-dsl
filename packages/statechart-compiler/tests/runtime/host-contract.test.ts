@@ -1,0 +1,103 @@
+import { assert, expect, test } from "vite-plus/test"
+import {
+  loadLiveMachine,
+  outlineStatechartSource,
+  validateStatechartSource,
+  type HostContract,
+} from "../../src/browser.js"
+
+const source = `type Name = string
+machine Policy {
+  input { names: (string | number)[] }
+  events { SET(item: { label: "a;b|c" | "x y", code?: number }, owner: Name) }
+  ruleset echo(value: string | number) -> string | number { _ => value }
+  initial Ready
+  state Ready { on SET -> Ready }
+}`
+const equivalent = {
+  input: { names: " Array < number | (string | number) > " },
+  events: { SET: { owner: "(Name)", item: `{code?: (number); label: 'x y' | "a;b|c"}` } },
+  rulesets: { echo: { parameterType: "number|string", returnType: "(number | string)" } },
+} satisfies HostContract
+
+test("host signature equality covers nested unions, arrays, records, parameters and results", async () => {
+  const original = await outlineStatechartSource(source)
+  assert(original.ok, JSON.stringify(original.diagnostics))
+  const report = await outlineStatechartSource(source, { contract: equivalent })
+  expect(report).toEqual(original)
+  expect((await loadLiveMachine(source, { contract: equivalent })).ok).toBe(true)
+})
+
+test("structural matching retains literals, optionality, array depth, names and full syntax", async () => {
+  const input = (names: string) => ({ input: { names } })
+  const event = (item: string, owner = "Name") => ({ events: { SET: { item, owner } } })
+  const result = (returnType: string, parameterType = "string|number") => ({
+    rulesets: { echo: { returnType, parameterType } },
+  })
+  for (const [contract, code] of [
+    [input("string | number[]"), "host-input"],
+    [input("(number|string)[][]"), "host-input"],
+    [input("ReadonlyArray<string|number>"), "host-input"],
+    [input("(string | number)[] junk"), "host-input"],
+    [input("Array<number | string> @"), "host-input"],
+    [event(equivalent.events.SET.item, "string"), "host-event"],
+    [event(equivalent.events.SET.item.replace("code?", "code")), "host-event"],
+    [event(equivalent.events.SET.item.replace("x y", "xy")), "host-event"],
+    [event(equivalent.events.SET.item.replace("a;b", "a,b")), "host-event"],
+    [result("number"), "host-ruleset"],
+    [result("string | number", "string"), "host-ruleset"],
+    [result("string|number|"), "host-ruleset"],
+  ] as const) {
+    const report = await validateStatechartSource(source, { contract })
+    expect(report.ok, JSON.stringify(contract)).toBe(false)
+    expect(report.diagnostics).toContainEqual(expect.objectContaining({ code }))
+  }
+})
+
+test("ordered generic arguments stay distinct and malformed host signatures fail closed", async () => {
+  const policy = source.replace(
+    "names: (string | number)[]",
+    "names: Result<string | number, boolean>",
+  )
+  for (const [names, ok] of [
+    ["Result<(number|string),boolean>", true],
+    ["Result<boolean,number|string>", false],
+    ["Result<string|number;boolean>", false],
+    ["Result<string|number>", false],
+    ["Result<(number|string),boolean", false],
+  ] as const) {
+    const report = await validateStatechartSource(policy, { contract: { input: { names } } })
+    expect(report.ok, JSON.stringify(report.diagnostics)).toBe(ok)
+  }
+})
+
+test("host signatures round-trip outline literals outside the decimal notation of .sc", async () => {
+  const model = `machine M {
+    input { n: 0.0000001 | 1000000000000000000000 }
+    initial A final A
+  }`
+  const outline = await outlineStatechartSource(model)
+  assert(outline.ok, JSON.stringify(outline.diagnostics))
+  const literal = outline.machines[0]!.contracts!.input[0]!.type
+  expect(literal).toBe("1e-7 | 1e+21")
+  for (const n of [literal, "1e+21 | 1e-7"]) {
+    const result = await validateStatechartSource(model, { contract: { input: { n } } })
+    expect(result.ok, JSON.stringify(result.diagnostics)).toBe(true)
+  }
+})
+
+test("quoted outline control characters and literal backslashes stay distinct", async () => {
+  const model = `machine Quoted { input { mark: "\\0" | "\\\\u0000" } initial A final A }`
+  const report = await outlineStatechartSource(model)
+  assert(report.ok, JSON.stringify(report.diagnostics))
+  const mark = report.machines[0]!.contracts!.input[0]!.type
+  expect(mark).toBe(String.raw`"\u0000" | "\\u0000"`)
+  expect((await validateStatechartSource(model, { contract: { input: { mark } } })).ok).toBe(true)
+  expect(
+    (
+      await validateStatechartSource(model, {
+        contract: { input: { mark: String.raw`"\\u0000"` } },
+      })
+    ).ok,
+  ).toBe(false)
+})

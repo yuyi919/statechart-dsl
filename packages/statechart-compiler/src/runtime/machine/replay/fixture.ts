@@ -3,7 +3,8 @@ import type { Machine } from "../../../language/generated/ast.js"
 import { checkSlotNames } from "../protocol.js"
 import { lowerMachine } from "../lower.js"
 import { SimulationLimit, type RuleObservation } from "./trace.js"
-import { maxWork, type SimulationRequest } from "./request.js"
+import { maxWork } from "./limits.js"
+import type { SimulationRequest } from "./request.js"
 
 // Only data and recorder callbacks cross this boundary. A pending actor double
 // never completes, and leaving its state cancels it.

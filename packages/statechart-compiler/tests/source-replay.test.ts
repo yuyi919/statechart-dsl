@@ -218,3 +218,34 @@ test.each([
       })
   },
 )
+
+test("replay only accepts own event tags and captures a getter once", async () => {
+  for (const bad of [
+    Object.assign(Object.create({ type: "CHECK" }), { amount: 10 }),
+    {
+      get type(): string {
+        throw new Error("unreadable")
+      },
+    },
+  ]) {
+    const report = await simulateStatechartSource(source, { steps: [{ event: bad }] })
+    expect(report).toMatchObject({ ok: false, error: { code: "invalid-event", step: 1 } })
+  }
+  let reads = 0
+  const tagged = {
+    amount: 10,
+    get type() {
+      if (++reads > 1) throw new Error("second tag read")
+      return "CHECK"
+    },
+  }
+  const result = await testStatechartSource(source, {
+    initial,
+    steps: [{ event: tagged, expected }],
+  })
+  expect(result.ok, JSON.stringify(result.error)).toBe(true)
+  expect(reads).toBe(1)
+  assert(result.replay)
+  expect((await testStatechartSource(result.replay)).ok).toBe(true)
+  expect(reads).toBe(1)
+})

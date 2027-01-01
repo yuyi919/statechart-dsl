@@ -11,7 +11,7 @@ function workspace() {
     URI.parse("file:///editor/open.sc"),
   )
   LangiumDocuments.addDocument(doc)
-  return { builder: DocumentBuilder, doc }
+  return { builder: DocumentBuilder, doc, lock: shared.workspace.WorkspaceLock }
 }
 
 test.each([DocumentState.Parsed, DocumentState.IndexedReferences])(
@@ -51,20 +51,53 @@ test("cancelling one request leaves later phases and document waits independent"
   source.dispose()
 })
 
-test("a failed phase does not release requests until a complete rebuild", async () => {
-  const { builder, doc } = workspace()
-  const phase = DocumentState.IndexedReferences
-  const received: string[] = []
-  void builder.waitUntil(phase).then(() => received.push("indexed"))
-  const interrupted = builder.onBuildPhase(phase, () => {
-    throw OperationCancelled
-  })
-  await expect(builder.build([doc])).rejects.toBe(OperationCancelled)
-  expect(received).toEqual([])
-  interrupted.dispose()
-  await builder.build([doc])
-  expect(received).toEqual(["indexed"])
-})
+test.each([OperationCancelled, new Error("index failed")])(
+  "a failed phase rejects outstanding requests and a later build recovers (%s)",
+  async (reason) => {
+    const { builder, doc } = workspace()
+    const phase = DocumentState.IndexedReferences
+    const received: unknown[] = []
+    const wait = () => {
+      void builder.waitUntil(phase).then(
+        () => received.push("indexed"),
+        (err) => received.push(err),
+      )
+    }
+    wait()
+    const interrupted = builder.onBuildPhase(phase, () => {
+      wait()
+      throw reason
+    })
+    await expect(builder.build([doc])).rejects.toBe(reason)
+    expect(received).toEqual([reason, reason])
+    await builder.waitUntil(DocumentState.Parsed)
+    await expect(builder.waitUntil(phase)).rejects.toBe(reason)
+    interrupted.dispose()
+    const next = builder.build([doc])
+    wait()
+    await next
+    expect(received).toEqual([reason, reason, "indexed"])
+  },
+)
+
+test.each(["build", "update"])(
+  "an early %s failure settles waits before the first phase",
+  async (kind) => {
+    const { builder, doc } = workspace()
+    const reason = new Error("update failed")
+    const errors: unknown[] = []
+    void builder.waitUntil(DocumentState.Parsed).catch((err) => errors.push(err))
+    const listener = builder.onUpdate(() => {
+      throw reason
+    })
+    const attempt = kind === "build" ? builder.build([doc]) : builder.update([], [])
+    await expect(attempt).rejects.toBe(reason)
+    expect(errors).toEqual([reason])
+    listener.dispose()
+    await builder.build([doc])
+    await builder.waitUntil(DocumentState.Parsed)
+  },
+)
 
 test("an empty workspace advances pending requests without running document listeners", async () => {
   const { builder } = workspace()
@@ -77,3 +110,62 @@ test("an empty workspace advances pending requests without running document list
   await builder.build([])
   expect(received).toEqual(["parsed"])
 })
+
+test("cancelling the build token releases independent waiters even without a second edit", async () => {
+  const { builder, doc } = workspace()
+  const build = new CancellationTokenSource()
+  const request = new CancellationTokenSource()
+  const errors: unknown[] = []
+  const listener = builder.onBuildPhase(DocumentState.Parsed, () => {
+    void builder
+      .waitUntil(DocumentState.Validated, request.token)
+      .catch((error) => errors.push(error))
+    build.cancel()
+  })
+  try {
+    await expect(builder.build([doc], { validation: true }, build.token)).rejects.toBe(
+      OperationCancelled,
+    )
+    expect(request.token.isCancellationRequested).toBe(false)
+    expect(errors).toEqual([OperationCancelled])
+    await expect(builder.waitUntil(DocumentState.Validated)).rejects.toBe(OperationCancelled)
+  } finally {
+    listener.dispose()
+    build.dispose()
+    request.dispose()
+  }
+  await builder.build([doc], { validation: true })
+  await builder.waitUntil(DocumentState.Validated)
+})
+
+test.each([true, false])(
+  "a cancelled write only transfers its waiters to a queued replacement (%s)",
+  async (replace) => {
+    const { builder, doc, lock } = workspace()
+    const received: unknown[] = []
+    const request = new CancellationTokenSource()
+    let next: Promise<void> | undefined
+    const edit = builder.onUpdate(() => {
+      edit.dispose()
+      // Two didOpen notifications may queue writes before the first one has parsed.
+      void builder.waitUntil(DocumentState.Parsed).then(
+        () => received.push("parsed"),
+        (error) => received.push(error),
+      )
+      void builder
+        .waitUntil(DocumentState.Validated, request.token)
+        .catch((error) => received.push(error))
+      if (replace) {
+        next = lock.write((token) => builder.build([doc], { validation: true }, token))
+      } else {
+        lock.cancelWrite()
+      }
+      request.cancel()
+    })
+    await lock.write((token) => builder.update([], [], token))
+    await next
+    await lock.read(() => {})
+    expect(received).toEqual([OperationCancelled, replace ? "parsed" : OperationCancelled])
+    request.dispose()
+  },
+)

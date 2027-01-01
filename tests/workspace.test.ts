@@ -11,7 +11,7 @@ type Manifest = {
   private?: boolean
   dependencies?: Record<string, string>
   peerDependencies?: Record<string, string>
-  exports?: Record<string, string>
+  exports?: Record<string, string | Readonly<Record<string, string>>>
 }
 
 const packages = globSync([
@@ -123,6 +123,26 @@ test("distributed packages identify the trusted GitHub repository and their own 
     homepage: `${repo}#readme`,
     bugs: `${repo}/issues`,
   })
+})
+
+test("the compiler exposes declarations first and keeps each executable runtime path", () => {
+  const manifest = byName.get("@stateclause/compiler")!.manifest
+  for (const [entry, path] of Object.entries({
+    ".": "index",
+    "./browser": "browser",
+    "./cli": "cli/main",
+    "./lsp": "language/main",
+    "./mcp": "mcp/main",
+  })) {
+    const target = manifest.exports?.[entry]
+    expect(Object.keys(target ?? {})[0]).toBe("types")
+    expect(target).toEqual({
+      types: `./dist/${path}.d.mts`,
+      import: `./dist/${path}.mjs`,
+      default: `./dist/${path}.mjs`,
+    })
+  }
+  expect(manifest.exports?.["./package.json"]).toBe("./package.json")
 })
 
 test("only the compiler and the private VS Code extension participate in Changesets", () => {

@@ -4,6 +4,7 @@ import {
   DefaultDocumentBuilder,
   DocumentState,
   Emitter,
+  isOperationCancelled,
   OperationCancelled,
   URI,
   UriUtils,
@@ -12,6 +13,7 @@ import {
   type LangiumDocument,
   type LangiumSharedCoreServices,
   type MaybePromise,
+  type WorkspaceLock,
 } from "langium"
 import { isModel, type Model } from "../generated/ast.js"
 import { indexModels } from "../module-symbols.js"
@@ -22,8 +24,12 @@ function moduleKey(uri: URI): string {
 }
 
 export class ModuleDocumentBuilder extends DefaultDocumentBuilder {
+  private readonly workspaceLock: WorkspaceLock
+  private buildNumber = 0
+
   constructor(services: LangiumSharedCoreServices) {
     super(services)
+    this.workspaceLock = services.workspace.WorkspaceLock
     this.onBuildPhase(DocumentState.IndexedReferences, (documents) => {
       const groups = new Map<string, Model[]>()
       for (const doc of documents) groups.set(moduleKey(doc.uri), [])
@@ -51,7 +57,30 @@ export class ModuleDocumentBuilder extends DefaultDocumentBuilder {
   // Langium 4.5 snapshots onBuildPhase listeners before awaiting them, then
   // publishes currentState. A wait registered in that gap misses this build.
   // Signal workspace requests only after publication, including empty batches.
-  private readonly phaseComplete = new Emitter<DocumentState>()
+  private readonly phaseComplete = new Emitter<DocumentState | { error: unknown }>()
+  private failure: { error: unknown } | undefined
+
+  // Both build and update can fail before runCancelable, including in onUpdate.
+  // Settle requests for the interrupted build even if no further edit arrives.
+  private async runBuild(run: () => Promise<void>): Promise<void> {
+    const build = ++this.buildNumber
+    this.failure = undefined
+    try {
+      await run()
+    } catch (error) {
+      const failUnfinished = () => {
+        if (this.buildNumber !== build) return
+        this.failure = { error }
+        this.phaseComplete.fire(this.failure)
+      }
+      // Enqueuing a second write cancels the first. A normal read runs
+      // after queued writes, so only an interruption without a successor
+      // rejects independent waiters. Never await this read inside a write.
+      if (isOperationCancelled(error)) void this.workspaceLock.read(failUnfinished)
+      else failUnfinished()
+      throw error
+    }
+  }
 
   protected override async runCancelable(
     documents: LangiumDocument[],
@@ -69,12 +98,14 @@ export class ModuleDocumentBuilder extends DefaultDocumentBuilder {
   ): Promise<void> {
     if (this.currentState >= state || token.isCancellationRequested)
       return super.awaitBuilderState(state, token)
+    if (this.failure) return Promise.reject(this.failure.error)
     return new Promise((resolve, reject) => {
       const ready = this.phaseComplete.event((completed) => {
-        if (completed < state) return
+        if (typeof completed === "number" && completed < state) return
         ready.dispose()
         cancelled.dispose()
-        resolve()
+        if (typeof completed === "number") resolve()
+        else reject(completed.error)
       })
       const cancelled = token.onCancellationRequested(() => {
         ready.dispose()
@@ -100,7 +131,11 @@ export class ModuleDocumentBuilder extends DefaultDocumentBuilder {
     const dirs = new Set(documents.map((doc) => moduleKey(doc.uri)))
     const batch = new Set<LangiumDocument>(documents)
     for (const doc of this.langiumDocuments.all) if (dirs.has(moduleKey(doc.uri))) batch.add(doc)
-    await super.build([...batch], options, token)
+    await this.runBuild(() => super.build([...batch], options, token))
+  }
+
+  override update(changed: URI[], deleted: URI[], token?: CancellationToken): Promise<void> {
+    return this.runBuild(() => super.update(changed, deleted, token))
   }
 
   // NamedTypeRef and constructor paths are strings, not Langium references.

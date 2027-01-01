@@ -1,4 +1,5 @@
 import type { StateValue } from "xstate"
+import { maxWork, maxSourceLength, maxStateDepth } from "./limits.js"
 import { isRecord } from "../../eval-input.js"
 import {
   ruleObservation,
@@ -6,10 +7,6 @@ import {
   type ReplayStep,
   type RuleObservation,
 } from "./trace.js"
-
-export const maxWork = 10_000
-const maxSourceLength = 131_072
-const maxStateDepth = 64
 
 const time = { type: "integer", minimum: 0, maximum: Number.MAX_SAFE_INTEGER }
 const observation = {
@@ -218,6 +215,20 @@ function bindings<T>(name: string, raw: unknown, valid: (value: unknown) => valu
   return result
 }
 
+// Check the tag on the original event. Spreading first would lose
+// non-enumerable tags, and re-reading a getter may change the decision.
+function readEvent(value: unknown, step: number) {
+  if (isRecord(value) && Object.hasOwn(value, "type")) {
+    try {
+      const { type, ...payload } = value
+      if (typeof type === "string" && type) return { type, ...payload }
+    } catch {
+      throw new SimulationError("invalid-event", "Cannot read event fields.", step)
+    }
+  }
+  throw new SimulationError("invalid-event", "Provide an event object with a public type.", step)
+}
+
 export function readSimulation(raw: Record<string, unknown>, check: boolean) {
   exact(raw, Object.keys(simulationSchema(check).properties), "tool arguments")
   const {
@@ -249,14 +260,7 @@ export function readSimulation(raw: Record<string, unknown>, check: boolean) {
     exact(item, check ? ["event", "advanceMs", "expected"] : ["event", "advanceMs"], "step", step)
     const assertion = check ? { expected: readObservation(item.expected, step) } : {}
     if (Object.hasOwn(item, "event")) {
-      const event = item.event
-      if (!isRecord(event) || typeof event.type !== "string" || !event.type)
-        throw new SimulationError(
-          "invalid-event",
-          "Provide an event object with a public type.",
-          step,
-        )
-      return { event: { ...event, type: event.type }, ...assertion }
+      return { event: readEvent(item.event, step), ...assertion }
     }
     if (!isTime(item.advanceMs) || !Number.isSafeInteger(elapsed + item.advanceMs))
       invalid("advanceMs and total virtual time must be non-negative safe integers.", step)

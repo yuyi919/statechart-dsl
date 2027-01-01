@@ -32,6 +32,24 @@ export interface LiveMachineBindings extends SourceOptions, LiveRuleOptions {
   readonly delays?: Readonly<Record<string, (scope: MachineScope) => number>>
 }
 
+// Class instances have no string index signature. Check their known methods
+// against the same callback types while allowing state alongside methods.
+type Group = "actions" | "guards" | "actors" | "delays"
+type Host = Partial<Record<Group, object>>
+type Methods<T> = {
+  [K in keyof T]-?: T[K] extends (...args: any[]) => unknown ? K : never
+}[keyof T]
+type Callbacks<T, F> =
+  | Record<keyof T, F>
+  | ([Methods<T>] extends [never] ? never : Record<Methods<T>, F>)
+type WithHost<T extends Host, Options> = T & {
+  readonly [K in keyof T]: K extends Group
+    ? Callbacks<T[K], NonNullable<LiveMachineBindings[K]>[string]>
+    : K extends keyof Options
+      ? Options[K]
+      : never
+}
+
 export interface LiveMachineBundle {
   readonly machine: AnyStateMachine
   readonly rules: RuleBundle
@@ -71,11 +89,16 @@ export interface LiveMachineStoreSnapshot {
 
 export interface LiveMachineStore {
   apply(source: string): Promise<LoadLiveMachineResult>
+  /** Restore the previous version and supersede pending applies. No history means no change and null. */
   rollback(): LiveMachineBundle | null
   getCurrent(): LiveMachineBundle | null
   snapshot(): LiveMachineStoreSnapshot
 }
 
+export function createLiveMachineStore<T extends Host>(
+  options: WithHost<T, LiveMachineStoreOptions>,
+): LiveMachineStore
+export function createLiveMachineStore(options?: LiveMachineStoreOptions): LiveMachineStore
 export function createLiveMachineStore(options: LiveMachineStoreOptions = {}): LiveMachineStore {
   return createVersionStore<LiveMachineBundle, LoadLiveMachineResult>(
     (source, version) => loadLiveMachine(source, { ...options, version }),
@@ -84,6 +107,14 @@ export function createLiveMachineStore(options: LiveMachineStoreOptions = {}): L
 }
 
 /** Parse and bind one XState v6 machine without starting actors or executing host code. */
+export function loadLiveMachine<T extends Host>(
+  source: string,
+  options: WithHost<T, LiveMachineBindings>,
+): Promise<LoadLiveMachineResult>
+export function loadLiveMachine(
+  source: string,
+  options?: LiveMachineBindings,
+): Promise<LoadLiveMachineResult>
 export async function loadLiveMachine(
   source: string,
   options: LiveMachineBindings = {},

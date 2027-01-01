@@ -1,3 +1,4 @@
+import { deepStrictEqual } from "node:assert"
 import { readFileSync } from "node:fs"
 import { assert, expect, test } from "vite-plus/test"
 import {
@@ -7,7 +8,12 @@ import {
   type AnyStateMachine,
   type AnyEventObject,
 } from "xstate"
-import { loadLiveMachine, type LiveMachineBindings, type LiveMachineScope } from "../src/browser.js"
+import {
+  loadLiveMachine,
+  RuleStepLimitError,
+  type LiveMachineBindings,
+  type LiveMachineScope,
+} from "../src/browser.js"
 import { compileFixture } from "./compile-fixture.js"
 
 type Factory = (bindings: LiveMachineBindings) => AnyStateMachine
@@ -30,7 +36,7 @@ async function compare<T>(
     assert(loaded.ok, JSON.stringify(loaded.diagnostics))
     return loaded.machine
   })
-  expect(actual).toEqual(expected)
+  deepStrictEqual(actual, expected)
   return actual
 }
 
@@ -217,14 +223,20 @@ test.each(["complete", "partial", "rejected", "cancelled"])(
     const result = await compare(model("stock-reservation"), async (create) => {
       const log: Log = []
       let signal: AbortSignal | undefined
-      const machine = await create({
-        actors: {
-          stock: async (abort: AbortSignal) => {
+      let reads = 0
+      const actors = {
+        get stock() {
+          reads++
+          return async function (this: unknown, abort: AbortSignal) {
+            if (this !== actors) throw new Error("wrong receiver")
             signal = abort
             if (outcome === "rejected") throw new Error("offline")
             return { _adt: "Result", _tag: "Ok", value: outcome === "partial" ? 2 : 3 }
-          },
+          }
         },
+      }
+      const machine = await create({
+        actors,
         actions: { reserve: (n: number) => log.push(n), reject: (s: string) => log.push(s) },
       })
       const actor = createActor(machine).start()
@@ -233,6 +245,7 @@ test.each(["complete", "partial", "rejected", "cancelled"])(
         await waitFor(actor, (s) => s.value !== "Checking", { timeout: 1000 })
         if (outcome === "partial") actor.send({ type: "ACCEPT", units: 2 })
         const snapshot = actor.getSnapshot()
+        expect(reads).toBe(1)
         return { log, state: snapshot.value, context: snapshot.context, aborted: signal?.aborted }
       } finally {
         actor.stop()
@@ -372,4 +385,112 @@ test("guard overrides keep the original receiver, bind once and short-circuit li
     },
   }))
   expect(thrown.at(-1)?.error).toContain("no fallback on exception")
+})
+
+test("actions and both named timers keep their original instance and bind once", async () => {
+  const source = `machine Receivers {
+    actions { note(n: number) }
+    delays { soft hard }
+    guards { ready }
+    initial Start
+    state Start {
+      entry note(1)
+      after soft [guard ready] / note(2)
+      timeout hard -> Done
+    }
+    final Done
+  }`
+  const trace = await trajectory(source, [2, 1], (log) => {
+    class Actions {
+      #sum = 0
+      note(n: number) {
+        this.#sum += n
+        log.push(this.#sum)
+      }
+    }
+    const actions: { note(n: number): void } = new Actions()
+    const delays = {
+      get soft() {
+        log.push("bind")
+        return function (this: unknown) {
+          return this === delays ? 2 : 20
+        }
+      },
+      hard() {
+        return this === delays ? 3 : 30
+      },
+    }
+    const guards = {
+      get ready() {
+        log.push("guard")
+        return function (this: unknown) {
+          return this === guards
+        }
+      },
+    }
+    return { actions, delays, guards }
+  })
+  expect(trace).toMatchObject([
+    { state: "Start", log: ["guard", "bind", 1] },
+    { state: "Start", log: [3] },
+    { state: "Done", log: [] },
+  ])
+})
+
+test("control expressions see own protocol fields and never inherited values", async () => {
+  const trace = await trajectory(
+    `machine OwnFields {
+    internalEvents { STEP(__proto__: string, constructor: string) }
+    emitted { Seen(__proto__: string | undefined, constructor: string | undefined) }
+    initial Start
+    state Start {
+      entry emit Seen(event.__proto__, event.constructor), raise STEP("first", "second")
+      on STEP / emit Seen(event.__proto__, event.constructor)
+    }
+  }`,
+    [],
+  )
+  expect(trace[0]?.log).toEqual([
+    ["emit", { type: "Seen", ["__proto__"]: undefined, constructor: undefined }],
+    ["emit", { type: "Seen", ["__proto__"]: "first", constructor: "second" }],
+  ])
+})
+
+test("a live rule budget preserves the AOT decision or fails before taking the edge", async () => {
+  const source = `machine Bounded {
+    events { GO(n: number) }
+    ruleset allowed(event: GO) -> boolean {
+      | event.n > 0 and event.n < 10 => true
+      _ => false
+    }
+    initial Ready
+    state Ready { on GO [ruleset allowed(event)] -> Done }
+    final Done
+  }`
+  const event = { type: "GO", n: 1 }
+  const loaded = await loadLiveMachine(source)
+  assert(loaded.ok, JSON.stringify(loaded.diagnostics))
+  const input = { context: {}, event }
+  const { steps } = loaded.rules.evaluateRuleset("allowed", input)
+  expect(steps).toBeGreaterThan(1)
+  const trace = await trajectory(source, [event], () => ({ maxSteps: steps }))
+  expect(trace.at(-1)).toMatchObject({ status: "done", state: "Done" })
+  // Only the interpreter charges AST steps. AOT has no such budget.
+  const maxSteps = steps - 1
+  const limited = await loadLiveMachine(source, { maxSteps })
+  assert(limited.ok)
+  expect(() => limited.rules.evaluateRuleset("allowed", input)).toThrow(RuleStepLimitError)
+  const actor = createActor(limited.machine)
+  const errors: unknown[] = []
+  actor.subscribe({ error: (error) => errors.push(error) })
+  try {
+    actor.start()
+    actor.send(event)
+    expect(errors).toHaveLength(1)
+    expect(errors[0]).toBeInstanceOf(RuleStepLimitError)
+    expect(errors[0]).toMatchObject({ maxSteps })
+    expect(actor.getSnapshot()).toMatchObject({ status: "error", error: errors[0] })
+  } finally {
+    actor.stop()
+  }
 })

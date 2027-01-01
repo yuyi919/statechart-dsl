@@ -136,9 +136,12 @@ function $configTrafficLight<$R0>(impl: $TrafficLightImplementations<$R0>) {
   } as const
 }
 
-export function implementTrafficLight<$R0>(impl: $TrafficLightImplementations<$R0>) {
-  if (typeof impl?.actions?.logTransition !== "function")
+export function implementTrafficLight<$R0>($host: $TrafficLightImplementations<$R0>) {
+  const $actions = $host?.actions
+  const $action$logTransition = $actions?.logTransition
+  if (typeof $action$logTransition !== "function")
     throw new globalThis.TypeError("TrafficLight requires actions.logTransition")
+  const impl = { actions: { logTransition: $action$logTransition.bind($actions) } }
   const $builder = /*#__PURE__*/ $setup({
     schemas: {
       context: /*#__PURE__*/ $types<$TrafficLightContext>(),

@@ -464,17 +464,34 @@ function $configOrderFlow<$R0, $R1, $R2>(impl: $OrderFlowImplementations<$R0, $R
   } as const
 }
 
-export function implementOrderFlow<$R0, $R1, $R2>(impl: $OrderFlowImplementations<$R0, $R1, $R2>) {
-  if (typeof impl?.actions?.logStart !== "function")
+export function implementOrderFlow<$R0, $R1, $R2>($host: $OrderFlowImplementations<$R0, $R1, $R2>) {
+  const $actions = $host?.actions
+  const $action$logStart = $actions?.logStart
+  if (typeof $action$logStart !== "function")
     throw new globalThis.TypeError("OrderFlow requires actions.logStart")
-  if (typeof impl?.actions?.recordError !== "function")
+  const $action$recordError = $actions?.recordError
+  if (typeof $action$recordError !== "function")
     throw new globalThis.TypeError("OrderFlow requires actions.recordError")
-  if (typeof impl?.actions?.notifyUser !== "function")
+  const $action$notifyUser = $actions?.notifyUser
+  if (typeof $action$notifyUser !== "function")
     throw new globalThis.TypeError("OrderFlow requires actions.notifyUser")
-  if (typeof impl?.guards?.isHighValue !== "function")
+  const $guards = $host?.guards
+  const $guard$isHighValue = $guards?.isHighValue
+  if (typeof $guard$isHighValue !== "function")
     throw new globalThis.TypeError("OrderFlow requires guards.isHighValue")
-  if (typeof impl?.actors?.chargeCard !== "function")
+  const $actors = $host?.actors
+  const $actor$chargeCard = $actors?.chargeCard
+  if (typeof $actor$chargeCard !== "function")
     throw new globalThis.TypeError("OrderFlow requires actors.chargeCard")
+  const impl = {
+    actions: {
+      logStart: $action$logStart.bind($actions),
+      recordError: $action$recordError.bind($actions),
+      notifyUser: $action$notifyUser.bind($actions),
+    },
+    guards: { isHighValue: $guard$isHighValue.bind($guards) },
+    actors: { chargeCard: $actor$chargeCard.bind($actors) },
+  }
   const $builder = /*#__PURE__*/ $setup({
     actors: {
       chargeCard: /*#__PURE__*/ $createAsyncLogic<string, [string, number]>({

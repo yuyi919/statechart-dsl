@@ -49,7 +49,11 @@ const { trace } = await simulateStatechartSource(source, { steps: [{ event }] })
 console.log(trace.map((step) => step.state)) // ["Off", "On"]
 ```
 
-Pass `actions`, `guards`, `actors`, `delays` and startup `input` as needed. `createLiveMachineStore(options)` keeps the last accepted version when an edit fails. The host controls actor lifetimes across updates and rollbacks. Use `testStatechartSource` to check each step's state, ordered calls and optional ruleset results in process. See the [live machine guide](https://github.com/yuyi919/stateclause/blob/master/docs/LIVE-MACHINE.md) for complete examples.
+Pass `actions`, `guards`, `actors`, `delays` and startup `input` as needed. Methods keep their group object as `this`. Dynamic `invoke` accepts Promise callbacks, including when running the machine with `createEffectActor`. Use AOT generation for child machines and native `@xstate/effect` implementations. Dynamic child invocation returns `unsupported-feature`.
+
+`createLiveMachineStore(options)` keeps the last accepted version when an edit fails. A successful `rollback()` supersedes pending edits with `apply-superseded`. With no history it returns `null` and leaves the current actor and pending edits alone. The host controls actor lifetimes across updates and rollbacks.
+
+Use `testStatechartSource` to check each step's state, ordered calls and optional ruleset results in process. See the [live machine guide](https://github.com/yuyi919/stateclause/blob/master/docs/LIVE-MACHINE.md) for complete examples.
 
 ## Coding agents
 

@@ -103,13 +103,21 @@ function $configPaymentFlow<$R0>(impl: $PaymentFlowImplementations<$R0>) {
   } as const
 }
 
-export function implementPaymentFlow<$R0>(impl: $PaymentFlowImplementations<$R0>) {
-  if (typeof impl?.actions?.record !== "function") throw new globalThis.TypeError(
+export function implementPaymentFlow<$R0>($host: $PaymentFlowImplementations<$R0>) {
+  const $actions = $host?.actions
+  const $action$record = $actions?.record
+  if (typeof $action$record !== "function") throw new globalThis.TypeError(
     "PaymentFlow requires actions.record"
   )
-  if (typeof impl?.actors?.charge !== "function") throw new globalThis.TypeError(
+  const $actors = $host?.actors
+  const $actor$charge = $actors?.charge
+  if (typeof $actor$charge !== "function") throw new globalThis.TypeError(
     "PaymentFlow requires actors.charge"
   )
+  const impl = {
+    actions: { record: $action$record.bind($actions) },
+    actors: { charge: $actor$charge.bind($actors) }
+  }
   const $builder = /*#__PURE__*/ $setup({
     actors: {
       charge: /*#__PURE__*/ $createAsyncLogic<string, [string]>({
@@ -231,10 +239,11 @@ function $configCheckout<$R0>(impl: $CheckoutImplementations<$R0>) {
   } as const
 }
 
-export function implementCheckout<$R0>(impl: $CheckoutImplementations<$R0>) {
-  if (typeof impl?.actions?.log !== "function") throw new globalThis.TypeError(
-    "Checkout requires actions.log"
-  )
+export function implementCheckout<$R0>($host: $CheckoutImplementations<$R0>) {
+  const $actions = $host?.actions
+  const $action$log = $actions?.log
+  if (typeof $action$log !== "function") throw new globalThis.TypeError("Checkout requires actions.log")
+  const impl = { actions: { log: $action$log.bind($actions) }, children: $host.children }
   const $builder = /*#__PURE__*/ $setup({
     actors: {
       $child$primary: $child(impl?.children?.primary, "PaymentFlow", "Checkout requires children.primary"),
@@ -310,10 +319,11 @@ function $configLookup(impl: $LookupImplementations) {
   } as const
 }
 
-export function implementLookup(impl: $LookupImplementations) {
-  if (typeof impl?.actors?.query !== "function") throw new globalThis.TypeError(
-    "Lookup requires actors.query"
-  )
+export function implementLookup($host: $LookupImplementations) {
+  const $actors = $host?.actors
+  const $actor$query = $actors?.query
+  if (typeof $actor$query !== "function") throw new globalThis.TypeError("Lookup requires actors.query")
+  const impl = { actors: { query: $actor$query.bind($actors) } }
   const $builder = /*#__PURE__*/ $setup({
     actors: {
       query: /*#__PURE__*/ $createAsyncLogic<globalThis.Awaited<Result<Option<string>, Timeout>>, []>({

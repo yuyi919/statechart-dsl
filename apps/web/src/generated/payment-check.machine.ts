@@ -440,15 +440,27 @@ function $configPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
   } as const
 }
 
-export function implementPaymentCheck<$R0>(impl: $PaymentCheckImplementations<$R0>) {
-  if (typeof impl?.actors?.lookup !== "function")
-    throw new globalThis.TypeError("PaymentCheck requires actors.lookup")
-  if (typeof impl?.actions?.record !== "function")
+export function implementPaymentCheck<$R0>($host: $PaymentCheckImplementations<$R0>) {
+  const $actions = $host?.actions
+  const $action$record = $actions?.record
+  if (typeof $action$record !== "function")
     throw new globalThis.TypeError("PaymentCheck requires actions.record")
-  if (typeof impl?.delays?.retry !== "function")
+  const $delays = $host?.delays
+  const $delay$retry = $delays?.retry
+  if (typeof $delay$retry !== "function")
     throw new globalThis.TypeError("PaymentCheck requires delays.retry")
-  if (typeof impl?.delays?.deadline !== "function")
+  const $delay$deadline = $delays?.deadline
+  if (typeof $delay$deadline !== "function")
     throw new globalThis.TypeError("PaymentCheck requires delays.deadline")
+  const $actors = $host?.actors
+  const $actor$lookup = $actors?.lookup
+  if (typeof $actor$lookup !== "function")
+    throw new globalThis.TypeError("PaymentCheck requires actors.lookup")
+  const impl = {
+    actions: { record: $action$record.bind($actions) },
+    delays: { retry: $delay$retry.bind($delays), deadline: $delay$deadline.bind($delays) },
+    actors: { lookup: $actor$lookup.bind($actors) },
+  }
   const $builder = /*#__PURE__*/ $setup({
     delays: impl.delays,
     actors: {

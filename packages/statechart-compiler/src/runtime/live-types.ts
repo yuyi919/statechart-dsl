@@ -110,6 +110,7 @@ export interface LiveRuleStoreSnapshot {
 
 export interface LiveRuleStore {
   apply(source: string): Promise<LoadLiveRulesResult>
+  /** Restore the previous version and supersede pending applies. No history means no change and null. */
   rollback(): RuleBundle | null
   getCurrent(): RuleBundle | null
   snapshot(): LiveRuleStoreSnapshot

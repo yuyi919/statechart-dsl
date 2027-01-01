@@ -637,6 +637,10 @@ export function evaluateValueExpr(expr: ValueExpr, scope: EvaluationScope): unkn
     }
 
     const [root = "", ...fields] = rawPath.split(".")
+    // Control expressions may read declared protocol keys. Rule paths
+    // retain the language's stricter protected-key restriction.
+    const control = scope.owner.$type === "Machine" || scope.owner.$type === "FinalState"
+    if (!control && fields.some((key) => protectedRuleKeys.has(key))) return undefined
     let value: unknown
     if (Object.hasOwn(locals, root)) value = readPath(locals[root], fields)
     else if (scope.owner.$type === "PredicateDecl") value = types.constants.get(rawPath)
@@ -658,18 +662,12 @@ export function evaluateValueExpr(expr: ValueExpr, scope: EvaluationScope): unkn
 export function readPath(target: unknown, fields: readonly string[]): unknown {
   let curr: unknown = target
   for (const key of fields) {
-    if (protectedRuleKeys.has(key)) return undefined
     if (typeof curr === "string" && key === "length") {
       curr = curr.length
       continue
     }
-    if (curr === null || curr === undefined || typeof curr !== "object") {
-      return undefined
-    }
-    if (!Object.prototype.hasOwnProperty.call(curr, key)) {
-      return undefined
-    }
-    curr = (curr as Record<string, unknown>)[key]
+    if (curr === null || typeof curr !== "object" || !Object.hasOwn(curr, key)) return undefined
+    curr = Reflect.get(curr, key)
   }
   return curr
 }

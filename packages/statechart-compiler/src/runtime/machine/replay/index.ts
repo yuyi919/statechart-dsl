@@ -109,7 +109,7 @@ export async function runSimulation<Args extends Record<string, unknown>>(
   try {
     const request = readSimulation(args, check)
     // Preserve the JSON representation of in-process undefined assertions.
-    replay = check ? { ...args, initial: request.initial, steps: request.steps } : args
+    replay = { ...args, ...(check && { initial: request.initial }), steps: request.steps }
     const parsed = await parseAndValidateDocument(request.source)
     diagnostics = parsed.diagnostics
     machineName = parsed.model?.machines[0]?.name ?? null

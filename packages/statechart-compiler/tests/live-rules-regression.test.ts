@@ -67,9 +67,11 @@ test("queued updates skip invalid versions and synchronous rollback keeps the ve
   })
   const pending = store.apply(source)
   expect(store.rollback()).toBe(second.bundle)
-  expect(store.rollback()).toBe(second.bundle)
+  expect(store.rollback()).toBeNull()
   expect(store.snapshot()).toMatchObject({ current: { version: 2 }, version: 3, historyDepth: 0 })
-  expect(await pending).toMatchObject({ ok: true, bundle: { version: 4 } })
+  expect(await pending).toMatchObject({ ok: false, errors: [{ code: "apply-superseded" }] })
+  expect(store.getCurrent()).toBe(second.bundle)
+  expect(await store.apply(source)).toMatchObject({ ok: true, bundle: { version: 4 } })
   expect(store.rollback()).toBe(second.bundle)
 })
 

@@ -31,6 +31,7 @@ import {
 import { ruleCallFrame } from "./rule-api.js"
 import { checkedScalar } from "./numeric.js"
 import { numericLocation } from "../language/numeric.js"
+import { bindGuardDefaults, hostCallbacks } from "./host/bindings.js"
 import { hasGuardDefault } from "../ir/model.js"
 import type { CallIR, EdgeIR, GuardIR, MachineIR, ModuleIR, StateIR } from "../ir/model.js"
 import {
@@ -40,7 +41,6 @@ import {
   eventType,
   eventUnion,
   fields,
-  defaultGuardName,
   hostScope,
   schema,
   pathSegments,
@@ -148,29 +148,6 @@ function guardHelpers(machine: MachineIR) {
 }
 `
   return check
-}
-
-// Check and bind the same snapshot, even if the group or a slot is a getter.
-// A callback that returns false or throws never falls back to the default.
-function bindGuardDefaults(machine: MachineIR) {
-  if (!machine.slots.some(hasGuardDefault)) return ""
-  const guards = machine.slots.filter((s) => s.kind === "guard")
-  const bindings = guards.map(
-    (s) =>
-      `${s.name}: $guard$${s.name}` +
-      (hasGuardDefault(s) ? ` = ${defaultGuardName(machine, s.name)}` : ""),
-  )
-  const checks = guards.map((s) => {
-    const error = hasGuardDefault(s)
-      ? `expects guards.${s.name} to be a function`
-      : `requires guards.${s.name}`
-    return `if (typeof $guard$${s.name} !== "function") throw new globalThis.TypeError("${machine.name} ${error}")`
-  })
-  return `  const $guards = impl.guards
-  if ($guards !== undefined && ($guards === null || typeof $guards !== "object" || globalThis.Array.isArray($guards))) throw new globalThis.TypeError("${machine.name} expects a guards object")
-  const { ${bindings.join(", ")} } = $guards ?? {}
-  ${checks.join("\n  ")}
-`
 }
 
 function guardExpression(
@@ -443,12 +420,7 @@ function emitMachine(
   if (actors.length) groups.push(`actors: { ${actors.join("; ")} }`)
   if (children.callbacks.length) groups.push(`children: { ${children.callbacks.join("; ")} }`)
   const defaults = bindGuardDefaults(machine)
-  const checks = machine.slots
-    .filter((s) => !defaults || s.kind !== "guard")
-    .map((slot) => {
-      const group = slot.kind + "s"
-      return `if (typeof impl?.${group}?.${slot.name} !== "function") throw new globalThis.TypeError("${name} requires ${group}.${slot.name}")`
-    })
+  const callbacks = hostCallbacks(machine, children.callbacks.length > 0)
   const schemas = [`context: ${schema("$" + name + "Context")}`]
   const methods = []
   for (const key of ["events", "internalEvents", "emitted"] as const) {
@@ -498,8 +470,8 @@ ${defaults}${guardHelpers(machine)}  return {
   } as const
 }
 
-export function implement${name}${effect ? "Effect" : ""}${declaration}(impl: $${name}Implementations${generic}) {
-  ${checks.join("\n  ")}
+export function implement${name}${effect ? "Effect" : ""}${declaration}(${callbacks.parameter}: $${name}Implementations${generic}) {
+  ${callbacks.binding}
   ${setup}
   ${result}
 }

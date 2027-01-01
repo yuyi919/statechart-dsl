@@ -168,3 +168,20 @@ test("zero-delay cycles stop at the timer budget", async () => {
     simulate(() => implementCycle({}), initial, [{ advanceMs: 0, expected: initial }]),
   ).toThrow("Timer limit")
 })
+
+test("one advance honors the caller's full timer budget and skips cancelled callbacks", async () => {
+  const { implementClock } = await compileFixture<{ implementClock: Factory }>(`machine Clock {
+    initial A
+    state A { after 1ms -> B after 2ms -> Cancelled }
+    state B { after 1ms -> A }
+    final Cancelled
+  }`)
+  const fixture = () => implementClock({})
+  const maxTimers = 10_001
+  const steps = [{ advanceMs: maxTimers }]
+  expect(simulate(fixture, undefined, steps, { maxTimers }).trace.at(-1)?.state).toBe("B")
+  expect(() => simulate(fixture, undefined, steps)).toThrow("Timer limit")
+  for (const invalid of [NaN, Infinity, 0.5, -1]) {
+    expect(() => simulate(fixture, undefined, [], { maxTimers: invalid })).toThrow(RangeError)
+  }
+})

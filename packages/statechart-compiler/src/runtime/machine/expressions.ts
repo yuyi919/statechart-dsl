@@ -51,7 +51,7 @@ export function controlExpressions(
   function scope({ context, event, input }: Frame): EvaluationScope {
     // Same public timer spelling as the v6 entry/exit and after callbacks.
     const trigger =
-      event.type === "xstate.after"
+      event.type === "xstate.after" && "delay" in event && "stateId" in event
         ? { type: `xstate.after.${String(event.delay)}.${String(event.stateId)}` }
         : event
     return {
@@ -59,8 +59,8 @@ export function controlExpressions(
       types,
       owner: machine,
       budget: options.budget ?? { count: 0, maxSteps: options.maxSteps },
-      locals: input === undefined ? {} : { input },
-      facts: {},
+      locals: input === undefined ? Object.create(null) : { input },
+      facts: Object.create(null),
     }
   }
   function value(expr: ValueIR, view: EvaluationScope) {
@@ -170,7 +170,7 @@ export function controlExpressions(
           : select(name, call, view, domain)
     for (const arm of call.arms) {
       const node = sources.arms.get(arm)!
-      const locals = { ...view.locals }
+      const locals = Object.assign(Object.create(null), view.locals)
       if (!matchPattern(decision.value, node.pattern, locals, types, view.budget)) continue
       const matched = { ...view, facts: decision.facts, locals }
       if (!node.whereClause || evaluateRuleExpr(node.whereClause, matched))

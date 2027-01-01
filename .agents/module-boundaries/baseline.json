@@ -40,13 +40,13 @@
     {
       "rule": "lines",
       "path": "packages/statechart-compiler/src/runtime/rule-evaluator.ts",
-      "max": 675,
+      "max": 673,
       "reason": "解释器共享一步求值的预算、绑定与命中顺序。拆出独立计算后下调，不接宿主 I/O。"
     },
     {
       "rule": "lines",
       "path": "packages/statechart-compiler/src/v6/emit.ts",
-      "max": 570,
+      "max": 542,
       "reason": "单机发射和状态配置使用相同绑定。抽出配置片段后下调，不在这里编排文件写入。"
     },
     {

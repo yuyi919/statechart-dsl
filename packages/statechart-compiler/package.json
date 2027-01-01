@@ -33,11 +33,31 @@
   ],
   "type": "module",
   "exports": {
-    ".": "./dist/index.mjs",
-    "./browser": "./dist/browser.mjs",
-    "./cli": "./dist/cli/main.mjs",
-    "./lsp": "./dist/language/main.mjs",
-    "./mcp": "./dist/mcp/main.mjs",
+    ".": {
+      "types": "./dist/index.d.mts",
+      "import": "./dist/index.mjs",
+      "default": "./dist/index.mjs"
+    },
+    "./browser": {
+      "types": "./dist/browser.d.mts",
+      "import": "./dist/browser.mjs",
+      "default": "./dist/browser.mjs"
+    },
+    "./cli": {
+      "types": "./dist/cli/main.d.mts",
+      "import": "./dist/cli/main.mjs",
+      "default": "./dist/cli/main.mjs"
+    },
+    "./lsp": {
+      "types": "./dist/language/main.d.mts",
+      "import": "./dist/language/main.mjs",
+      "default": "./dist/language/main.mjs"
+    },
+    "./mcp": {
+      "types": "./dist/mcp/main.d.mts",
+      "import": "./dist/mcp/main.mjs",
+      "default": "./dist/mcp/main.mjs"
+    },
     "./package.json": "./package.json"
   },
   "publishConfig": {

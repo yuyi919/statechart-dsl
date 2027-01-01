@@ -170,13 +170,21 @@ export function implementPaymentFlowEffect<
   $action$record extends $Scope.Scope | $ActorScope = never,
   $actor$charge extends $Scope.Scope | $ActorScope | typeof $service$PaymentGateway["Identifier"] |
     typeof $service$Standby["Identifier"] = never
->(impl: $PaymentFlowImplementations<$action$record, $actor$charge>) {
-  if (typeof impl?.actions?.record !== "function") throw new globalThis.TypeError(
+>($host: $PaymentFlowImplementations<$action$record, $actor$charge>) {
+  const $actions = $host?.actions
+  const $action$record = $actions?.record
+  if (typeof $action$record !== "function") throw new globalThis.TypeError(
     "PaymentFlow requires actions.record"
   )
-  if (typeof impl?.actors?.charge !== "function") throw new globalThis.TypeError(
+  const $actors = $host?.actors
+  const $actor$charge = $actors?.charge
+  if (typeof $actor$charge !== "function") throw new globalThis.TypeError(
     "PaymentFlow requires actors.charge"
   )
+  const impl = {
+    actions: { record: $action$record.bind($actions) },
+    actors: { charge: $actor$charge.bind($actors) }
+  }
   const $builder = /*#__PURE__*/ $setup({
     actions: {
       record: ({ value }: { value: globalThis.Parameters<$PaymentFlowImplementations["actions"]["record"]> }) =>
@@ -386,7 +394,7 @@ export function implementCheckoutEffect<
     typeof $service$PaymentGateway["Identifier"] | typeof $service$Standby["Identifier"] = never,
   $action$log extends $Scope.Scope | $ActorScope | typeof $service$Audit["Identifier"] = never
 >(
-  impl: $CheckoutImplementations<
+  $host: $CheckoutImplementations<
     $Child$primary$action$record,
     $Child$primary$actor$charge,
     $Child$backup$action$record,
@@ -394,9 +402,10 @@ export function implementCheckoutEffect<
     $action$log
   >
 ) {
-  if (typeof impl?.actions?.log !== "function") throw new globalThis.TypeError(
-    "Checkout requires actions.log"
-  )
+  const $actions = $host?.actions
+  const $action$log = $actions?.log
+  if (typeof $action$log !== "function") throw new globalThis.TypeError("Checkout requires actions.log")
+  const impl = { actions: { log: $action$log.bind($actions) }, children: $host.children }
   const $builder = /*#__PURE__*/ $setup({
     actions: {
       log: ({ value }: { value: globalThis.Parameters<$CheckoutImplementations["actions"]["log"]> }) =>
@@ -486,11 +495,12 @@ function $configLookup<$actor$query extends $Scope.Scope | $ActorScope = never>(
 }
 
 export function implementLookupEffect<$actor$query extends $Scope.Scope | $ActorScope = never>(
-  impl: $LookupImplementations<$actor$query>
+  $host: $LookupImplementations<$actor$query>
 ) {
-  if (typeof impl?.actors?.query !== "function") throw new globalThis.TypeError(
-    "Lookup requires actors.query"
-  )
+  const $actors = $host?.actors
+  const $actor$query = $actors?.query
+  if (typeof $actor$query !== "function") throw new globalThis.TypeError("Lookup requires actors.query")
+  const impl = { actors: { query: $actor$query.bind($actors) } }
   const $builder = /*#__PURE__*/ $setup({
     actors: {
       query: /*#__PURE__*/ $createEffectLogic({

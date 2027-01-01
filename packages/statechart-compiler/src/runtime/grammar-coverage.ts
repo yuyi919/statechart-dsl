@@ -1,4 +1,4 @@
-import { AstUtils, EmptyFileSystem, GrammarUtils, URI, type LangiumDocument } from "langium"
+import { AstUtils, GrammarUtils, type LangiumDocument } from "langium"
 import { normalizeDiagnostics } from "./diagnostics.js"
 import {
   isActionCall,
@@ -70,7 +70,8 @@ import {
   type Model,
 } from "../language/generated/ast.js"
 import { isNamedDelay } from "../language/duration.js"
-import { createStatechartServices, type StatechartServices } from "../language/statechart-module.js"
+import type { StatechartServices } from "../language/statechart-module.js"
+import { sourceServices, withSourceDocument } from "../language/workspace/temporary-document.js"
 
 export const TRACKED_GRAMMAR_CONSTRUCTS = [
   "DataDecl",
@@ -198,16 +199,6 @@ export interface GrammarCoverageReport {
   readonly covered: readonly GrammarConstructName[]
   readonly missing: readonly GrammarConstructName[]
   readonly perFile: readonly FileCoverageEntry[]
-}
-
-let cachedServices: StatechartServices | undefined
-let coverageDocCounter = 0
-
-function getCoverageServices(): StatechartServices {
-  if (!cachedServices) {
-    cachedServices = createStatechartServices(EmptyFileSystem).Statechart
-  }
-  return cachedServices
 }
 
 function collectModelConstructs(model: Model): Set<GrammarConstructName> {
@@ -388,7 +379,7 @@ function collectModelConstructs(model: Model): Set<GrammarConstructName> {
 export async function analyzeStatechartGrammarCoverage(
   sources: readonly { readonly name: string; readonly source: string }[],
 ): Promise<GrammarCoverageReport> {
-  return collectCoverage(sources, getCoverageServices())
+  return collectCoverage(sources, sourceServices())
 }
 
 export async function collectCoverage(
@@ -396,18 +387,10 @@ export async function collectCoverage(
   services: StatechartServices,
   onValid?: (doc: LangiumDocument<Model>) => void,
 ): Promise<GrammarCoverageReport> {
-  const shared = services.shared
   const documents: { name: string; doc: LangiumDocument<Model> }[] = []
-  for (const item of sources) {
-    const uri = URI.parse(`memory:///coverage-statechart-${++coverageDocCounter}/source.sc`)
-    const doc = shared.workspace.LangiumDocumentFactory.fromString<Model>(item.source, uri)
-    shared.workspace.LangiumDocuments.addDocument(doc)
-    try {
-      await shared.workspace.DocumentBuilder.build([doc], { validation: true })
-      documents.push({ name: item.name, doc })
-    } finally {
-      shared.workspace.LangiumDocuments.deleteDocument(uri)
-    }
+  for (const { name, source } of sources) {
+    const doc = await withSourceDocument(source, (document) => document, services)
+    documents.push({ name, doc })
   }
 
   return summarizeCoverage(documents, onValid)

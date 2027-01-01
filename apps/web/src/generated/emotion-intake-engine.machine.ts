@@ -1624,12 +1624,23 @@ function $configEmotionIntakeEngine<$R0, $R1>(impl: $EmotionIntakeEngineImplemen
 }
 
 export function implementEmotionIntakeEngine<$R0, $R1>(
-  impl: $EmotionIntakeEngineImplementations<$R0, $R1>,
+  $host: $EmotionIntakeEngineImplementations<$R0, $R1>,
 ) {
-  if (typeof impl?.actions?.recordTrigger !== "function")
+  const $actions = $host?.actions
+  const $action$recordTrigger = $actions?.recordTrigger
+  if (typeof $action$recordTrigger !== "function")
     throw new globalThis.TypeError("EmotionIntakeEngine requires actions.recordTrigger")
-  if (typeof impl?.actions?.recordPeak !== "function")
+  const $action$recordPeak = $actions?.recordPeak
+  if (typeof $action$recordPeak !== "function")
     throw new globalThis.TypeError("EmotionIntakeEngine requires actions.recordPeak")
+  const $guards = $host?.guards
+  const impl = {
+    actions: {
+      recordTrigger: $action$recordTrigger.bind($actions),
+      recordPeak: $action$recordPeak.bind($actions),
+    },
+    ...($guards !== undefined && { guards: $guards }),
+  }
   const $builder = /*#__PURE__*/ $setup({
     schemas: {
       context: /*#__PURE__*/ $types<$EmotionIntakeEngineContext>(),

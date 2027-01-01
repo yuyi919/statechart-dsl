@@ -59,13 +59,13 @@ export function machineProtocol(ir: MachineIR, shared: MachineIR["types"]) {
     }
   }
   function validateEvent(event: unknown) {
-    if (!isRecord(event) || typeof event.type !== "string" || !names.includes(event.type))
-      throw new MachineError(
-        "invalid-event",
-        `Expected a public event of '${ir.name}', got '${isRecord(event) ? String(event.type) : "unknown"}'.`,
-      )
     try {
-      $payloadReader(shapes, event, event.type).readEvent(null, names)
+      const tag = isRecord(event) && Object.hasOwn(event, "type") ? event.type : undefined
+      if (!isRecord(event) || typeof tag !== "string" || !names.includes(tag))
+        throw new TypeError(
+          `Expected a public event of '${ir.name}', got '${typeof tag === "string" ? tag : "unknown"}'.`,
+        )
+      $payloadReader(shapes, event, tag).readEvent(null, names)
     } catch (error) {
       throw new MachineError(
         "invalid-event",
@@ -87,6 +87,23 @@ export function checkSlotNames(ir: MachineIR, kind: SlotIR["kind"], names: Itera
       throw new MachineError("missing-binding", `${ir.name} requires ${kind}s.${slot.name}.`)
 }
 
+// Accept class methods for declared slots, never arbitrary inherited keys from
+// a dictionary or Object.prototype. Avoid executing getters during discovery.
+function hasInstanceMethod(host: object, name: string) {
+  if (Object.hasOwn(host, name)) return false
+  for (
+    let proto = Object.getPrototypeOf(host);
+    proto && proto !== Object.prototype;
+    proto = Object.getPrototypeOf(proto)
+  ) {
+    const ctor = Object.getOwnPropertyDescriptor(proto, "constructor")?.value
+    if (typeof ctor !== "function" || ctor.prototype !== proto) return false
+    const method = Object.getOwnPropertyDescriptor(proto, name)
+    if (method) return !method.enumerable && (typeof method.value === "function" || !!method.get)
+  }
+  return false
+}
+
 export function hostFunctions<T>(
   ir: MachineIR,
   kind: SlotIR["kind"],
@@ -94,25 +111,35 @@ export function hostFunctions<T>(
 ): Record<string, T> {
   if (bindings !== undefined && !isRecord(bindings))
     throw new MachineError("invalid-arguments", `${ir.name} expects a ${kind}s object.`)
-  const callbacks = { ...bindings }
-  checkSlotNames(ir, kind, Object.keys(callbacks))
-  for (const [name, fn] of Object.entries(callbacks)) {
-    if (
-      fn === undefined &&
-      kind === "guard" &&
-      ir.slots.some((s) => s.name === name && hasGuardDefault(s))
-    ) {
-      delete callbacks[name]
-      continue
+  const callbacks: Record<string, T> = Object.create(null)
+  const slots = ir.slots.filter((slot) => slot.kind === kind)
+  const names = new Set<string>()
+  if (bindings) {
+    for (const key of Object.keys(bindings)) {
+      // A stateful host may keep data alongside its callbacks. Unknown
+      // methods still fail the slot-name check, including misspellings.
+      const field = Object.getOwnPropertyDescriptor(bindings, key)
+      if (
+        field &&
+        "value" in field &&
+        typeof field.value !== "function" &&
+        !slots.some((s) => s.name === key)
+      )
+        continue
+      names.add(key)
     }
+    for (const { name } of slots) if (hasInstanceMethod(bindings, name)) names.add(name)
+  }
+  checkSlotNames(ir, kind, names)
+  for (const slot of slots) {
+    const fn = names.has(slot.name) ? bindings?.[slot.name] : undefined
+    if (fn === undefined && hasGuardDefault(slot)) continue
     if (typeof fn !== "function")
       throw new MachineError(
         "invalid-arguments",
-        `${ir.name} expects ${kind}s.${name} to be a function.`,
+        `${ir.name} expects ${kind}s.${slot.name} to be a function.`,
       )
-    // Generated factories invoke guards and actors as methods of the
-    // original host object. Keep that receiver without re-reading getters.
-    if (kind === "guard" || kind === "actor") callbacks[name] = fn.bind(bindings)
+    callbacks[slot.name] = fn.bind(bindings)
   }
   return callbacks
 }

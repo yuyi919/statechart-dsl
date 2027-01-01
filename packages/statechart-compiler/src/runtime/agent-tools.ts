@@ -1,6 +1,6 @@
 import { domainNames } from "../language/event-domains.js"
 import { $failedReport } from "./rule-dispatch.js"
-import { EmptyFileSystem, URI } from "langium"
+import { withSourceDocument } from "../language/workspace/temporary-document.js"
 import { checkHostContract, type SourceOptions } from "./contracts/host.js"
 export type { RulesetOutline } from "./contracts/outline.js"
 import {
@@ -38,7 +38,6 @@ import {
 } from "../language/generated/ast.js"
 import { collectQualifiedStates } from "../language/statechart-scope.js"
 import { compileMachineToMermaid } from "../language/mermaid.js"
-import { createStatechartServices, type StatechartServices } from "../language/statechart-module.js"
 import {
   loadLiveRules,
   type LoadLiveRulesResult,
@@ -115,16 +114,6 @@ export interface MermaidSourceReport {
   readonly error?: string
 }
 
-let cachedServices: StatechartServices | undefined
-let docCounter = 0
-
-function getLanguageServices(): StatechartServices {
-  if (!cachedServices) {
-    cachedServices = createStatechartServices(EmptyFileSystem).Statechart
-  }
-  return cachedServices
-}
-
 export async function parseAndValidateDocument(
   source: string,
   options?: SourceOptions,
@@ -133,22 +122,16 @@ export async function parseAndValidateDocument(
   diagnostics: readonly LiveDiagnostic[]
   hasErrors: boolean
 }> {
-  const services = getLanguageServices()
-  const shared = services.shared
-  const uri = URI.parse(`memory:///agent-tool-statechart-${++docCounter}/source.sc`)
-  const document = shared.workspace.LangiumDocumentFactory.fromString<Model>(source, uri)
-  shared.workspace.LangiumDocuments.addDocument(document)
-
-  try {
-    await shared.workspace.DocumentBuilder.build([document], { validation: true })
+  return withSourceDocument(source, (document, services) => {
     const model = document.parseResult.value
     let diagnostics = normalizeDiagnostics(document)
     if (options?.contract && !diagnostics.some((d) => d.severity === "error"))
-      diagnostics = Object.freeze([...diagnostics, ...checkHostContract(model, options.contract)])
+      diagnostics = Object.freeze([
+        ...diagnostics,
+        ...checkHostContract(model, options.contract, services.parser.LangiumParser),
+      ])
     return { model, diagnostics, hasErrors: diagnostics.some((d) => d.severity === "error") }
-  } finally {
-    shared.workspace.LangiumDocuments.deleteDocument(uri)
-  }
+  })
 }
 
 function summarizeTypeDecl(decl: TopLevelDecl): TypeDeclOutline {

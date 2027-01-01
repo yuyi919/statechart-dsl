@@ -41,6 +41,15 @@ type Queue = {
   emit(event: AnyEventObject): void
 }
 
+// Internal lookup tables have no inherited entries. Public context, inputs
+// and events stay plain records like AOT. Object.fromEntries defines own
+// data properties (including __proto__) without invoking a setter.
+function dictionary<T>(entries: Iterable<readonly [string, T]>): Record<string, T> {
+  const result: Record<string, T> = Object.create(null)
+  for (const [key, item] of entries) result[key] = item
+  return result
+}
+
 // Lower once, keeping AST links local to this machine. Both the live host and
 // deterministic replay execute these XState callbacks, never generated JS.
 export function lowerMachine(machine: Machine) {
@@ -158,12 +167,12 @@ export function lowerMachine(machine: Machine) {
           }
         }
       }
-      const config: Record<string, unknown> = {}
+      const config: Record<string, unknown> = Object.create(null)
       if (node.kind === "parallel" || node.kind === "final") config.type = node.kind
       if (node.tags) config.tags = node.tags
       if (node.initial) config.initial = initial(node, path + ".")
       if (node.children.length)
-        config.states = Object.fromEntries(node.children.map((c) => [c.name, state(c, path + ".")]))
+        config.states = dictionary(node.children.map((c) => [c.name, state(c, path + ".")]))
       if (node.history)
         Object.assign(config, {
           type: "history",
@@ -196,7 +205,7 @@ export function lowerMachine(machine: Machine) {
         ["after", after],
       ] as const) {
         if (table.size)
-          config[key] = Object.fromEntries(Array.from(table, ([k, group]) => [k, handler(group)]))
+          config[key] = dictionary(Array.from(table, ([k, group]) => [k, handler(group)]))
       }
       for (const timeout of timeouts) {
         config.timeout = timeout.delay ? host.delays[timeout.delay] : timeout.delayMs
@@ -246,7 +255,7 @@ export function lowerMachine(machine: Machine) {
       options: { maxIterations: host.maxSteps },
       context,
       initial: initial(ir)!,
-      states: Object.fromEntries(ir.states.map((s) => [s.name, state(s)])),
+      states: dictionary(ir.states.map((s) => [s.name, state(s)])),
     })
   }
   return { ir, bindings, ...protocol, build }

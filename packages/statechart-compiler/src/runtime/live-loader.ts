@@ -1,41 +1,17 @@
-import { EmptyFileSystem, URI, type LangiumDocument } from "langium"
+import type { LangiumDocument } from "langium"
 import type { Model } from "../language/generated/ast.js"
-import { createStatechartServices, type StatechartServices } from "../language/statechart-module.js"
+import { withSourceDocument } from "../language/workspace/temporary-document.js"
 import { normalizeDiagnostics } from "./diagnostics.js"
 import type { LiveDiagnostic, LiveRuleOptions, LoadLiveRulesResult } from "./live-types.js"
 import { createImmutableRuleBundle } from "./rule-evaluator.js"
 
 export const DEFAULT_MAX_STEPS = 10_000
 
-let sharedRuntime: {
-  shared: ReturnType<typeof createStatechartServices>["shared"]
-  Statechart: StatechartServices
-} | null = null
-let liveDocCounter = 0
-
-function getRuntimeServices() {
-  if (!sharedRuntime) {
-    sharedRuntime = createStatechartServices(EmptyFileSystem)
-  }
-  return sharedRuntime
-}
-
 export async function loadLiveRules(
   source: string,
   options?: LiveRuleOptions,
 ): Promise<LoadLiveRulesResult> {
-  const { shared } = getRuntimeServices()
-  const uri = URI.parse(`memory:///live-rule-${++liveDocCounter}/source.sc`)
-  const doc = shared.workspace.LangiumDocumentFactory.fromString<Model>(source, uri)
-  shared.workspace.LangiumDocuments.addDocument(doc)
-
-  try {
-    await shared.workspace.DocumentBuilder.build([doc], { validation: true })
-
-    return loadLiveDocument(doc, options)
-  } finally {
-    shared.workspace.LangiumDocuments.deleteDocument(uri)
-  }
+  return withSourceDocument(source, (doc) => loadLiveDocument(doc, options))
 }
 
 export function loadLiveDocument(

@@ -75,11 +75,15 @@ export function createEmotionSession(observer: Observer, signal: AbortSignal) {
   async function apply(source: string) {
     const result = await store.apply(source)
     if (signal.aborted) return
-    if (result.ok) start(result.bundle)
+    if (result.ok) {
+      if (store.getCurrent() !== result.bundle) return
+      start(result.bundle)
+    } else if (result.errors.some((error) => error.code === "apply-superseded")) return
     return result
   }
 
   function rollback() {
+    if (signal.aborted) return null
     const previous = store.rollback()
     if (previous) start(previous)
     return previous

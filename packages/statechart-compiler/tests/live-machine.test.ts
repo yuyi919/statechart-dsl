@@ -40,6 +40,7 @@ const bindings = {
 
 test("both public entries expose the same live machines and offline tools", () => {
   for (const name of [
+    "RuleStepLimitError",
     "loadLiveMachine",
     "createLiveMachineStore",
     "simulateStatechartSource",
@@ -118,7 +119,9 @@ test("a failed edit cannot advance the version, replace a machine or consume his
   expect(three.rules.version).toBe(3)
   await store.apply(source)
   expect(store.rollback()).toBe(three.bundle)
-  expect(store.rollback()).toBe(three.bundle)
+  const unchanged = store.snapshot()
+  expect(store.rollback()).toBeNull()
+  expect(store.snapshot()).toEqual(unchanged)
   expect(Object.isFrozen(store.snapshot())).toBe(true)
 })
 

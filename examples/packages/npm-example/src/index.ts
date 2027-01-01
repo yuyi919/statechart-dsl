@@ -508,10 +508,13 @@ function $configPaymentFlow(impl: $PaymentFlowImplementations) {
   } as const
 }
 
-export function implementPaymentFlow(impl: $PaymentFlowImplementations) {
-  if (typeof impl?.actors?.charge !== "function") throw new globalThis.TypeError(
+export function implementPaymentFlow($host: $PaymentFlowImplementations) {
+  const $actors = $host?.actors
+  const $actor$charge = $actors?.charge
+  if (typeof $actor$charge !== "function") throw new globalThis.TypeError(
     "PaymentFlow requires actors.charge"
   )
+  const impl = { actors: { charge: $actor$charge.bind($actors) } }
   const $builder = /*#__PURE__*/ $setup({
     actors: {
       charge: /*#__PURE__*/ $createAsyncLogic<string, [string]>({

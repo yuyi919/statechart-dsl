@@ -13,6 +13,7 @@ import {
 } from "node:fs"
 import { tmpdir } from "node:os"
 import { basename, join, resolve } from "node:path"
+import { auditExports, checkDeclarations, recordBrowserSize } from "./compiler/consumer.mjs"
 import { checkBrowser, checkCommands } from "./smoke-compiler.mjs"
 import { compiler as name, planBeta, registry } from "./beta-version.ts"
 
@@ -76,12 +77,7 @@ function audit({ filename, size }) {
     for (const dep of Object.keys(pkg[field] ?? {}))
       assert.ok(!dep.startsWith("@stateclause/"), dep)
   }
-  for (const target of [...Object.values(pkg.exports), ...Object.values(pkg.bin)]) {
-    assert.ok(files.includes(target.replace(/^\.\//, "")), target)
-  }
-  for (const entry of [".", "./browser"]) {
-    assert.ok(files.includes(pkg.exports[entry].slice(2).replace(/\.mjs$/, ".d.mts")), entry)
-  }
+  auditExports(pkg, files)
   assert.equal(pkg.bin.stateclause, pkg.bin["statechart-cli"])
   console.log(
     `${basename(filename)}: ${size} bytes, ${files.length} files, no workspace or catalog protocols`,
@@ -128,6 +124,7 @@ async function install(filename, pkg) {
     const source = ${JSON.stringify(model)}
     for (const entry of ["@stateclause/compiler", "@stateclause/compiler/browser"]) {
       const api = await import(entry)
+      assert.equal(typeof api.RuleStepLimitError, "function")
       const report = await api.validateStatechartSource(source)
       assert.ok(report.ok && report.machineName === "Light")
       const live = await api.loadLiveMachine(source)
@@ -141,6 +138,7 @@ async function install(filename, pkg) {
       assert.ok((await store.apply(source)).ok)
       assert.ok((await store.apply(source + " ")).ok)
       assert.equal(store.rollback().version, 1)
+      assert.equal(store.rollback(), null)
       const { trace } = await api.simulateStatechartSource(source, { steps: [{ event }] })
       assert.deepEqual(trace.map(s => s.state), ["Off", "On"])
       assert.ok((await api.testStatechartSource(source, {
@@ -149,7 +147,9 @@ async function install(filename, pkg) {
     }
   `,
   ])
+  checkDeclarations(stage)
   await checkBrowser(stage)
+  await recordBrowserSize(stage)
   await checkCommands(stage, dest)
   assert.match(run(pnpm, ["exec", "stateclause", "install-skill"]), /already installed/i)
   console.log(`Installed ${name}@${pkg.version}: CLI, alias, Node, browser, LSP and MCP passed`)

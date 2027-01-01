@@ -16,6 +16,8 @@
 
 `pnpm run check:pack` 先构建，再用 `pnpm --filter @stateclause/compiler pack` 生成临时 tarball。需要系统 `tar` 及依赖缓存或网络。校验清单、许可证、文件范围和入口后，在隔离项目安装归档，运行两种命令名、README 模型、Node 与浏览器 API、LSP 和 MCP 冒烟。预演和正式发布都先执行此检查。
 
+根入口、`./browser`、`./cli`、`./lsp` 和 `./mcp` 都先声明 `types`，再提供 `import` 与 `default`。`check:pack` 核对归档中每个目标，使用 TypeScript 的 NodeNext 和 Bundler 解析方式编译安装后的消费示例。它还将 `@stateclause/compiler/browser` 的全部导出及依赖打成单个压缩 IIFE，在日志中记录字节数和 gzip 大小。该数据排除演练页和示例源码，用于跟踪变化，暂不设置硬上限。
+
 ## 发布编译器 Beta
 
 在 GitHub Actions 选择 [Publish compiler beta](../.github/workflows/publish.yml) → **Run workflow** → `master`。**一次手动触发就会公开发布**，无需在 npm 二次审批。推送、PR 和其他分支不会发包。同一时间只运行一次发布。工作流须先合入默认分支。
