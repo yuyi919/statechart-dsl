@@ -1,11 +1,10 @@
 #!/usr/bin/env node
 import { startLanguageServer, WorkspaceState } from "langium/lsp"
-import { NodeFileSystem } from "langium/node"
 import { createConnection, ProposedFeatures } from "vscode-languageserver/node"
-import { createStatechartServices } from "./statechart-module.js"
+import { createServerServices } from "../lsp/host-contracts.js"
 
 const connection = createConnection(ProposedFeatures.all)
-const { shared } = createStatechartServices({ connection, ...NodeFileSystem })
+const { shared } = createServerServices(connection)
 // All cross-file editor features need the same module snapshot as rename.
 startLanguageServer(shared, {
   // didOpen may still be discovering siblings. Both syntax-only requests

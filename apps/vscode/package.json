@@ -35,6 +35,35 @@
     "@vscode/vsce": "4.1.1"
   },
   "contributes": {
+    "configuration": {
+      "title": "StateClause",
+      "properties": {
+        "statechart.hostContracts": {
+          "scope": "resource",
+          "type": "array",
+          "default": [],
+          "description": "按工作区文件夹中的相对路径，在编辑时静态检查单机的宿主契约。",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "file",
+              "contract"
+            ],
+            "properties": {
+              "file": {
+                "type": "string",
+                "description": "使用 / 分隔的相对路径，例如 models/policy.sc。"
+              },
+              "contract": {
+                "type": "object",
+                "description": "与 validateStatechartSource 相同的 HostContract 纯数据。"
+              }
+            }
+          }
+        }
+      }
+    },
     "languages": [
       {
         "id": "statechart",
