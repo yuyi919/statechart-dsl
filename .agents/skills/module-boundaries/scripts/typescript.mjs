@@ -43,7 +43,12 @@ function resolveLocal(path, id, paths) {
 
 // Only ordinary top-level static declarations. No alias, JSX, template,
 // package exports or compiler resolution claims. Keep coordinates for review.
-const declaration = /^[ \t]*(?:import|export)\s+(?:(type)\s+)?(?:(?:[\w$]+\s*,?\s*)?(?:\{[^{};"'`]*\}|\*\s*(?:as\s+[\w$]+)?)?\s*from\s*)?["']([^"'\r\n]+)["']/gm
+// A type modifier must leave a binding before "from". In 'import type from "..."'
+// the binding itself is named type. Punctuation can delimit keywords without spaces.
+const bindings = /(?:[\w$]+\s*,\s*)?(?:[\w$]+|\{[^{};"'`]*\}|\*(?:\s*as\s+[\w$]+)?)/
+const declaration = new RegExp(
+  String.raw`^[ \t]*(?:import|export)(?![\w$])\s*(?:(?:(type)(?![\w$])\s*)?${bindings.source}\s*from\s*)?["']([^"'\r\n]+)["']`, "gm"
+)
 
 export function scan(config) {
   const paths = sources(config)
