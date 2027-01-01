@@ -1,17 +1,21 @@
-import { MachineError, selectMachine } from "../runtime/machine-protocol.js"
-import { parseAndValidateDocument } from "../runtime/agent-tools.js"
-import { sourceDiagnostics, type SourceDiagnostics } from "../runtime/diagnostics.js"
-import type { LiveDiagnostic } from "../runtime/live-types.js"
-import { RuleStepLimitError } from "../runtime/rule-evaluator.js"
+import { MachineError, selectMachine } from "../protocol.js"
+import { parseAndValidateDocument } from "../../agent-tools.js"
+import { sourceDiagnostics, type SourceDiagnostics } from "../../diagnostics.js"
+import type { LiveDiagnostic } from "../../live-types.js"
+import { RuleStepLimitError } from "../../rule-evaluator.js"
 import {
   simulate,
   SimulationLimit,
   type Observation,
   type SimulationCommand,
   type SimulationStep,
-} from "./simulate.js"
-import { readSimulation, SimulationError } from "./simulation-input.js"
-import { simulationMachine } from "./simulation-machine.js"
+} from "./trace.js"
+import { readSimulation, SimulationError } from "./request.js"
+import { simulationMachine } from "./fixture.js"
+
+export { simulate, type Observation, type SimulationCommand, type SimulationStep }
+export type { RuleObservation } from "./trace.js"
+export { simulationSchema } from "./request.js"
 
 interface ReplayOptions {
   readonly machine?: string

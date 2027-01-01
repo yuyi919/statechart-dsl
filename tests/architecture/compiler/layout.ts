@@ -2,7 +2,7 @@
 // their owners move into subdirectories. File counts would allow substitutions.
 const existing = {
   language: `
-    alias-cycles builtin-adt builtin-predicates call-values child-invokes choice
+    alias-cycles builtin-adt call-values child-invokes choice
     completion-events completion-names completion-patterns completion-rules completion-values
     constructors duration editor-preview editor-symbols error-binding event-domains
     event-references fact-types facts-utils initial-values machine-analysis machine-values
@@ -16,9 +16,8 @@ const existing = {
     .trim()
     .split(/\s+/),
   runtime: `
-    agent-tools control-expressions diagnostics error-guards eval-input grammar-coverage
-    host-contract live-loader live-machine live-rules live-types machine-api machine-core
-    machine-protocol outline-contracts reasoner-facts rule-arguments rule-dispatch
+    agent-tools diagnostics error-guards eval-input grammar-coverage
+    live-loader live-rules live-types reasoner-facts rule-arguments rule-dispatch
     rule-evaluator rule-option rule-payload rule-scalar rule-store structure`
     .trim()
     .split(/\s+/),

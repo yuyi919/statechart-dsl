@@ -3,7 +3,7 @@ import { AstUtils, type AstNode, type ValidationAcceptor } from "langium"
 import { isNumericExpression, NumericChecks } from "./numeric-validation.js"
 import { protectedRuleKeys } from "./rule-values.js"
 import { unwrapRule } from "./numeric.js"
-import { checkBuiltinCall } from "./builtin-predicates.js"
+import { checkBuiltinCall } from "./builtin-predicates/validation.js"
 import { builtinVariant } from "./builtin-adt.js"
 import { resolveConstructor } from "./constructors.js"
 import {

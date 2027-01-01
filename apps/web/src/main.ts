@@ -285,7 +285,7 @@ function mountDemo(key: DemoKey) {
     cleanupDemo = () => {
       cancelled = true
     }
-    void import("./emotion-playground").then(
+    void import("./emotion-playground/index.js").then(
       ({ mountEmotionIntakePlayground }) => {
         if (cancelled) return
         cleanupDemo = mountEmotionIntakePlayground(emotionSc, {

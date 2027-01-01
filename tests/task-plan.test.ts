@@ -117,6 +117,11 @@ test("verification expands one workspace build and waits for all preflight tasks
     expect(tasks[name]?.dependsOn?.map(slash)).toContain(chain[index])
   })
   const preflight = ["check:workspace", "smoke:packages", "test:workspace"]
-  for (const task of preflight) expect(result[task]?.dependsOn).toEqual(["build:workspace"])
+  for (const task of ["check:workspace", "smoke:packages"])
+    expect(result[task]?.dependsOn).toEqual(["build:workspace"])
+  expect(result["test:workspace"]?.dependsOn?.sort()).toEqual([
+    "audit:boundaries",
+    "build:workspace",
+  ])
   expect(result["verify:workspace"]?.dependsOn?.sort()).toEqual(preflight)
 })

@@ -20,6 +20,7 @@ const DOC_FILES = [
   ...globSync("docs/**/*.md", { cwd: ROOT }),
   ".agents/skills/backlog-workflow/SKILL.md",
   ".agents/skills/README.md",
+  ".agents/module-boundaries/profile.md",
   ...globSync(`${boundaries}/**/*.md`, { cwd: ROOT }).map((file) => file.replaceAll("\\", "/")),
   ".agents/skills/write-statechart/SKILL.md",
   ".agents/skills/dsl-syntax-evolution/SKILL.md",
@@ -57,17 +58,30 @@ test("repository docs contain no broken relative Markdown links", () => {
   }
 })
 
-test("module-boundaries is discoverable from the project and links its portable example", () => {
+test("module-boundaries keeps portable guidance and repository policy separate", () => {
   const read = (path: string) => readFileSync(resolve(ROOT, path), "utf8")
   expect(read("AGENTS.md")).toContain(`](${boundaries}/SKILL.md)`)
   expect(read(".agents/skills/README.md")).toContain("](module-boundaries/SKILL.md)")
+  expect(read("AGENTS.md")).toContain("](.agents/module-boundaries/profile.md)")
+  expect(read(".agents/skills/README.md")).toContain("](../module-boundaries/profile.md)")
+  expect(existsSync(resolve(ROOT, boundaries, "local"))).toBe(false)
   const skill = read(`${boundaries}/SKILL.md`)
   const frontmatter = skill.match(/^---\r?\n([\s\S]*?)^---\r?$/m)?.[1]
   expect(parse(frontmatter ?? "")).toMatchObject({
     name: "module-boundaries",
     description: expect.stringMatching(/\S/),
+    license: "MIT",
   })
-  expect(skill).toContain("](references/examples.md)")
+  expect(skill).toContain("](references/calibration-guide.md)")
+  expect(skill).toContain("](references/archetypes.md)")
+  const lock = JSON.parse(read("skills-lock.json")).skills["module-boundaries"]
+  expect(lock).toMatchObject({
+    source: "yuyi919/workflow-skills",
+    skillPath: "skills/module-boundaries/SKILL.md",
+    installMode: "copy",
+    commit: expect.stringMatching(/^[0-9a-f]{40}$/),
+  })
+  expect(lock.ref).toBe(lock.commit)
 })
 
 test("refreshing LAI skills preserves the four local guide links and descriptor spelling", () => {

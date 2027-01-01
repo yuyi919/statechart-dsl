@@ -1,7 +1,6 @@
 import { AstUtils, type AstNode, type ValidationAcceptor } from "langium"
 import { optionalArgument } from "./optional-events.js"
 import { eventReferences } from "./event-references.js"
-import type { FactTypes } from "./fact-types.js"
 import {
   isCallOrPathValue,
   isChoiceState,
@@ -11,6 +10,7 @@ import {
   isMatchTransitionBody,
   isRulesetDecl,
   isRulesetGuard,
+  type CallOrPathValue,
   type ChoiceState,
   type EventDecl,
   type EventDomain,
@@ -69,7 +69,8 @@ export function businessArgument(rule: RulesetDecl | undefined, args: ValueExpr[
 export function checkEventDomains(
   machine: Machine,
   nodes: readonly AstNode[],
-  facts: FactTypes,
+  triggers: ReadonlyMap<ChoiceState, ReadonlySet<EventDecl | "lifecycle">>,
+  markInvalid: (read: CallOrPathValue) => void,
   accept: ValidationAcceptor,
 ) {
   const declared = new Map(
@@ -79,7 +80,7 @@ export function checkEventDomains(
   )
   function incoming(node: Selector) {
     if (isChoiceState(node)) {
-      return businessTags(facts.triggers.get(node))
+      return businessTags(triggers.get(node))
     }
     const edge = AstUtils.getContainerOfType(node, isEventTransition)
     return edge && eventReferences(edge).map((ref) => ref.$refText)
@@ -134,7 +135,7 @@ export function checkEventDomains(
       )
     // An unreachable choice has no trigger to check. Lifecycle entries have
     // a trigger but supply no business event.
-    if (isChoiceState(node) && !facts.triggers.get(node)?.size) return
+    if (isChoiceState(node) && !triggers.get(node)?.size) return
     const actual = incoming(node)
     if (domain && form !== "none" && !covers(domain, actual)) {
       const outside = actual?.filter((tag) => !domain.includes(tag)).join(" | ")
@@ -183,7 +184,7 @@ export function checkEventDomains(
           key !== "type" &&
           owner.domain.events.every((ref) => ref.ref && !ref.ref.params.some((p) => p.name === key))
         ) {
-          facts.invalidReads.add(node)
+          markInvalid(node)
           const range = tokens(node, "path")[1]?.range
           accept("error", `Unknown event field 'event.${key}' in domain ${domain?.join(" | ")}.`, {
             node,

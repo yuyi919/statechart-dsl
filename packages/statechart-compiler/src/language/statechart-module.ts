@@ -25,7 +25,7 @@ import {
 } from "langium/lsp"
 import { StatechartGeneratedModule, StatechartGeneratedSharedModule } from "./generated/module.js"
 import { StatechartScopeProvider } from "./statechart-scope.js"
-import { StatechartValidator, registerValidationChecks } from "./statechart-validator.js"
+import { StatechartValidator, registerValidator } from "./statechart-validator.js"
 
 export type StatechartAddedServices = {
   validation: {
@@ -34,6 +34,10 @@ export type StatechartAddedServices = {
 }
 
 export type StatechartServices = LangiumServices & StatechartAddedServices
+
+export function registerValidationChecks(services: StatechartServices): void {
+  registerValidator(services.validation.ValidationRegistry, services.validation.StatechartValidator)
+}
 
 export const StatechartModule: Module<
   StatechartServices,

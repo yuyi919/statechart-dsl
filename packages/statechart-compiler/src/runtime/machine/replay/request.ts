@@ -1,11 +1,11 @@
 import type { StateValue } from "xstate"
-import { isRecord } from "../runtime/eval-input.js"
+import { isRecord } from "../../eval-input.js"
 import {
   ruleObservation,
   type Observation,
   type ReplayStep,
   type RuleObservation,
-} from "./simulate.js"
+} from "./trace.js"
 
 export const maxWork = 10_000
 const maxSourceLength = 131_072
@@ -54,7 +54,7 @@ const observation = {
   },
 }
 
-export function simulationTool(check: boolean) {
+export function simulationSchema(check: boolean) {
   const expected = check ? ["expected"] : []
   const properties = {
     source: {
@@ -118,16 +118,10 @@ export function simulationTool(check: boolean) {
     },
   }
   return {
-    name: check ? "test_sc" : "simulate_sc",
-    description: check
-      ? "Check a deterministic StateClause trace. Supply initial and each step's expected {state, calls} and optionally rules from simulate_sc. Stops at the first difference (startup is step 0). No host code or I/O."
-      : "Replay StateClause public events or virtual time offline. Returns startup and per-step {state, calls} plus replay input. Actions are recorded by name. Supply data-only guard, delay or pending actor doubles.",
-    inputSchema: {
-      type: "object",
-      properties,
-      additionalProperties: false,
-      required: check ? ["source", "initial", "steps"] : ["source", "steps"],
-    },
+    type: "object",
+    properties,
+    additionalProperties: false,
+    required: check ? ["source", "initial", "steps"] : ["source", "steps"],
   }
 }
 
@@ -225,7 +219,7 @@ function bindings<T>(name: string, raw: unknown, valid: (value: unknown) => valu
 }
 
 export function readSimulation(raw: Record<string, unknown>, check: boolean) {
-  exact(raw, Object.keys(simulationTool(check).inputSchema.properties), "tool arguments")
+  exact(raw, Object.keys(simulationSchema(check).properties), "tool arguments")
   const {
     source,
     machine,

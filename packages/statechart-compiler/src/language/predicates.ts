@@ -9,7 +9,8 @@ import {
   type PureGuardCall,
   type RuleExpr,
 } from "./generated/ast.js"
-import { builtinPredicates, checkBuiltinPredicateName } from "./builtin-predicates.js"
+import { builtinPredicates } from "./builtin-predicates/registry.js"
+import { checkBuiltinPredicateName } from "./builtin-predicates/validation.js"
 import { resolveCall, visibleConstructor } from "./module-symbols.js"
 import type { Scope, ValueChecks } from "./value-scope.js"
 

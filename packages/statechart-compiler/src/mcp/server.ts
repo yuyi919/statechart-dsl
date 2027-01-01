@@ -9,8 +9,17 @@ import {
 import { sourceDiagnostics } from "../runtime/diagnostics.js"
 import { isRecord, parseEvalInput } from "../runtime/eval-input.js"
 import { version } from "../version.js"
-import { simulationTool } from "./simulation-input.js"
-import { runSimulation } from "./simulation.js"
+import { runSimulation, simulationSchema } from "../runtime/machine/replay/index.js"
+
+function simulationTool(check: boolean) {
+  return {
+    name: check ? "test_sc" : "simulate_sc",
+    description: check
+      ? "Check a deterministic StateClause trace. Supply initial and each step's expected {state, calls} and optionally rules from simulate_sc. Stops at the first difference (startup is step 0). No host code or I/O."
+      : "Replay StateClause public events or virtual time offline. Returns startup and per-step {state, calls} plus replay input. Actions are recorded by name. Supply data-only guard, delay or pending actor doubles.",
+    inputSchema: simulationSchema(check),
+  }
+}
 
 export interface JsonRpcRequest {
   readonly jsonrpc?: string

@@ -24,10 +24,15 @@ export default defineConfig({
         cache: false,
         dependsOn: ["build:workspace"],
       },
+      "audit:boundaries": {
+        command:
+          "node .agents/skills/module-boundaries/scripts/audit-boundaries.mjs --config .agents/module-boundaries/boundaries.config.json --check",
+        cache: false,
+      },
       "test:workspace": {
         command: "vp test run",
         cache: false,
-        dependsOn: ["build:workspace"],
+        dependsOn: ["build:workspace", "audit:boundaries"],
       },
       "smoke:packages": {
         command: "node scripts/smoke-packages.mjs",

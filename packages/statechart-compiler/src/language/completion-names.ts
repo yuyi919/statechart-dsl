@@ -7,7 +7,7 @@ import type {
 } from "langium/lsp"
 import { CompletionItemKind } from "vscode-languageserver"
 import { variants } from "./builtin-adt.js"
-import { builtinPredicates } from "./builtin-predicates.js"
+import { builtinPredicates } from "./builtin-predicates/registry.js"
 import { hostGuard } from "./predicates.js"
 import { builtinTypeArity } from "./value-types.js"
 import { dispatchArgument } from "./completion-events.js"

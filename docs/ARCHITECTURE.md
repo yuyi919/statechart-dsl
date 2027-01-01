@@ -19,26 +19,28 @@ Web 当前只展示事实种子，并未写入推理库。种子转 Term、版�
 
 ## 源码分层
 
-新增、拆分或评审模块时，先用 [module-boundaries](../.agents/skills/module-boundaries/SKILL.md) 确定谁作决定、谁能写入、外部调用方依赖什么。按能力组织源码，在能力内部区分纯运算、领域规则、用例和适配器。小模块可以只用一个文件。固定的打包入口和生成目录继续遵守[生成物约定](../CONTRIBUTING.md#生成物与手工资产)。
+新增、拆分或评审模块时，先用 [module-boundaries](../.agents/skills/module-boundaries/SKILL.md) 和[本仓调优](../.agents/module-boundaries/profile.md)确定谁作决定、谁能写入、外部调用方依赖什么。按能力组织源码，在能力内部区分纯运算、领域规则、用例和适配器。小模块可以只用一个文件。固定的打包入口和生成目录继续遵守[生成物约定](../CONTRIBUTING.md#生成物与手工资产)。
 
-| 要改的行为               | 归属与检查方法                                                                                                                                                                                                                                                              |
-| ------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 规范化无业务含义的标签   | [normalizeLabel](../packages/shared/src/label.ts) 只处理字符串。`packages/shared` 不导入工作区领域包，类型也一样。HTTP 结构由 `packages/contract` 定义                                                                                                                      |
-| 选择适用于某事件域的事实 | [factKeys](../packages/statechart-compiler/src/ir/fact-keys.ts) 依赖 IR 和事件域语义。即使 Live 和 AOT 都使用它，仍归编译器。用输入值直接验证，保持编译器可独立分发                                                                                                         |
-| 决定何时提交或回滚热更新 | [createVersionStore](../packages/statechart-compiler/src/runtime/rule-store.ts) 负责串行提交，持有可变历史，属于用例层。模拟编译失败，验证当前版本不变                                                                                                                      |
-| 增加机器能力或变更传输   | [机器构建](../packages/statechart-compiler/src/runtime/machine-core.ts) 接收绑定，[离线回放](../packages/statechart-compiler/src/mcp/simulation-machine.ts) 提供记录器，[MCP 服务](../packages/statechart-compiler/src/mcp/server.ts) 处理传输。变更 stdio 不应触及机器裁决 |
+| 要改的行为               | 归属与检查方法                                                                                                                                                                                                                                                                       |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 规范化无业务含义的标签   | [normalizeLabel](../packages/shared/src/label.ts) 只处理字符串。`packages/shared` 不导入工作区领域包，类型也一样。HTTP 结构由 `packages/contract` 定义                                                                                                                               |
+| 选择适用于某事件域的事实 | [factKeys](../packages/statechart-compiler/src/ir/fact-keys.ts) 依赖 IR 和事件域语义。即使 Live 和 AOT 都使用它，仍归编译器。用输入值直接验证，保持编译器可独立分发                                                                                                                  |
+| 决定何时提交或回滚热更新 | [createVersionStore](../packages/statechart-compiler/src/runtime/rule-store.ts) 负责串行提交，持有可变历史，属于用例层。模拟编译失败，验证当前版本不变                                                                                                                               |
+| 增加机器能力或变更传输   | [机器构建](../packages/statechart-compiler/src/runtime/machine/lower.ts) 接收绑定，[离线回放](../packages/statechart-compiler/src/runtime/machine/replay/fixture.ts) 提供记录器，[MCP 服务](../packages/statechart-compiler/src/mcp/server.ts) 处理传输。变更 stdio 不应触及机器裁决 |
 
 编译器 `src/` 中，`language` 拥有语言规则，`ir` 依赖语言层，`v6` 生成器和 `runtime` 执行器共同消费前两层。离线回放依赖执行器，`browser.ts` 只汇集跨平台能力。Node 依赖限于 CLI、MCP 传输、LSP 启动、版本读取和 Node 入口。类型导入、动态导入和转出同样需要满足依赖方向。
 
 - [目录检查](../tests/architecture/compiler/layout.ts)保留 `language/` 和 `runtime/` 当前的直接源码文件。新增补全过滤放到 `language/completion/`，新增机器观测放到 `runtime/machine/`，或扩展已有的单一责任文件。迁移时同步删去旧清单项。禁止靠置换文件名、扩大清单或新增杂物目录过关。
-- [依赖检查](../tests/architecture/compiler/dependencies.ts)保留几处明确复用。`language/numeric` 和 `ir/error-guards` 只借用类型。`runtime/machine-api` 是公开入口，只转出进程内回放接口，执行器内部不得回引这个入口。机器核心复用 `v6/state` 的转移逻辑，`v6/rule-api` 按 `?raw` 读取规则模板。拆分时把共享语义归还给共同的内层模块，同步移除失效例外，保留公开入口。
+- [依赖检查](../tests/architecture/compiler/dependencies.ts)保留几处明确复用。`language/numeric` 和 `ir/error-guards` 只借用类型。[机器入口](../packages/statechart-compiler/src/runtime/machine/index.ts)转出公开的 Live 和回放契约，执行器内部不得回引这个入口。MCP 和离线评测通过 [replay 入口](../packages/statechart-compiler/src/runtime/machine/replay/index.ts)接入。机器核心复用 `v6/state` 的转移逻辑，`v6/rule-api` 按 `?raw` 读取规则模板。拆分时把共享语义归还给共同的内层模块，同步移除失效例外，保留公开入口。
 - 运行[结构检查](../CONTRIBUTING.md#开发与验证)核对源码路径与静态可见的依赖。评审仍要追踪同层调用、别名、闭包写入和规则语义。例如判断版本保留策略是否在 MCP 处理器里又实现了一遍。测试无法替代这项判断。
 
 ## 动态机器与离线回放
 
-编译器的根入口与 `./browser` 共享[动态机器 API](LIVE-MACHINE.md)。[机器核心](../packages/statechart-compiler/src/runtime/machine-core.ts)对校验过的单机执行 `compileMachineIR`，复用 AOT 的目标解析和转移分组。表达式、匹配和规则执行复用 Live 求值器。宿主提供回调，XState v6 负责状态、事件队列、定时器和调用生命周期。浏览器包不引入 stdio 或 Node 内置模块。
+编译器的根入口与 `./browser` 共享[动态机器 API](LIVE-MACHINE.md)。[机器核心](../packages/statechart-compiler/src/runtime/machine/lower.ts)对校验过的单机执行 `compileMachineIR`，复用 AOT 的目标解析和转移分组。表达式、匹配和规则执行复用 Live 求值器。宿主提供回调，XState v6 负责状态、事件队列、定时器和调用生命周期。浏览器包不引入 stdio 或 Node 内置模块。
 
-[离线绑定](../packages/statechart-compiler/src/mcp/simulation-machine.ts)为同一核心传入记录器、常量守卫与待决 Actor。进程内函数和 MCP 工具共享请求校验、虚拟时间与差异报告。规则断言读取本步发生的决策，保留转移前的上下文和短路顺序。版本 Store 只保管通过校验的编译结果，热替换时由应用停止旧 Actor 并启动新实例。
+[离线绑定](../packages/statechart-compiler/src/runtime/machine/replay/fixture.ts)为同一核心传入记录器、常量守卫与待决 Actor。进程内函数和 MCP 工具共享请求校验、虚拟时间与差异报告。规则断言读取本步发生的决策，保留转移前的上下文和短路顺序。版本 Store 只保管通过校验的编译结果，热替换时由应用停止旧 Actor 并启动新实例。
+
+[情绪示例](../apps/web/src/emotion-playground/index.ts)在应用内管理 Actor 生命周期。[刺激与守卫](../apps/web/src/emotion-playground/stimulus.ts)是示例自己的领域规则。[会话](../apps/web/src/emotion-playground/session.ts)拥有机器与版本，界面消费快照和求值结果。卸载时同一信号取消监听、改写请求和当前 Actor。
 
 ## 控制面与动态集合
 

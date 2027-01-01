@@ -1,4 +1,4 @@
-export type { HostContract, SourceOptions } from "./host-contract.js"
+export type { HostContract, SourceOptions } from "../contracts/host.js"
 export {
   loadLiveMachine,
   createLiveMachineStore,
@@ -9,14 +9,14 @@ export {
   type LiveMachineStoreOptions,
   type LiveMachineStoreSnapshot,
   type LoadLiveMachineResult,
-} from "./live-machine.js"
-export type { SourceDiagnostics } from "./diagnostics.js"
+} from "./live.js"
+export type { SourceDiagnostics } from "../diagnostics.js"
 export type {
   Observation as SimulationObservation,
   RuleObservation,
   SimulationCommand,
   SimulationStep,
-} from "../mcp/simulate.js"
+} from "./replay/index.js"
 export {
   simulateStatechartSource,
   testStatechartSource,
@@ -25,4 +25,4 @@ export {
   type SimulationDivergence,
   type SimulationFailure,
   type SimulationSourceReport,
-} from "../mcp/simulation.js"
+} from "./replay/index.js"

@@ -1,7 +1,7 @@
-import type { ControlSources } from "../ir/lower.js"
-import type { GuardIR, MachineIR, MatchArmIR, RuleInputIR, ValueIR } from "../ir/model.js"
-import { collectMachineFacts } from "../language/facts-utils.js"
-import { isGuardsSection, type Machine } from "../language/generated/ast.js"
+import type { ControlSources } from "../../ir/lower.js"
+import type { GuardIR, MachineIR, MatchArmIR, RuleInputIR, ValueIR } from "../../ir/model.js"
+import { collectMachineFacts } from "../../language/facts-utils.js"
+import { isGuardsSection, type Machine } from "../../language/generated/ast.js"
 import {
   checkedScalar,
   evaluateFactExpr,
@@ -12,9 +12,9 @@ import {
   matchPattern,
   readPath,
   type EvaluationScope,
-} from "./rule-evaluator.js"
-import { factKeys } from "../ir/fact-keys.js"
-import type { LiveRuleEvaluation } from "./live-types.js"
+} from "../rule-evaluator.js"
+import { factKeys } from "../../ir/fact-keys.js"
+import type { LiveRuleEvaluation } from "../live-types.js"
 
 export interface ControlOptions {
   readonly guards: Readonly<Record<string, (...args: any[]) => boolean>>

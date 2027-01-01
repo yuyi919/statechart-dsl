@@ -1,5 +1,5 @@
 import type { ValidationAcceptor } from "langium"
-import { constructors } from "./constructors.js"
+import { constructors } from "../constructors.js"
 import {
   isCallOrPathValue,
   isLiteralValue,
@@ -10,30 +10,9 @@ import {
   type PredicateDecl,
   type PureGuardCall,
   type TopLevelDecl,
-} from "./generated/ast.js"
-import type { Scope } from "./value-scope.js"
-import { literalType, type ValueTypes } from "./value-types.js"
-
-interface BuiltinPredicate {
-  site: "guardLeaf"
-  params: readonly ["fieldPath", "literal"]
-  op: "literalEq"
-  doc: string
-}
-
-// Keys are complete QualifiedNames. A built-in has no declaration, slot or
-// runtime callback. Both targets consume its lowered operation.
-export const builtinPredicates: ReadonlyMap<string, BuiltinPredicate> = new Map([
-  [
-    "toBe",
-    {
-      site: "guardLeaf",
-      params: ["fieldPath", "literal"],
-      op: "literalEq",
-      doc: "Guard leaf only. Strictly compares a field with an assignable literal. No narrowing. Missing and undefined never match null.",
-    },
-  ],
-])
+} from "../generated/ast.js"
+import { literalType, type ValueTypes, type ValueType } from "../value-types.js"
+import { builtinPredicates, type BuiltinPredicate } from "./registry.js"
 
 export function checkBuiltinPredicateName(
   node: PredicateDecl | TopLevelDecl,
@@ -53,7 +32,7 @@ export function checkBuiltinCall(
   node: PureGuardCall | CallOrPathValue,
   spec: BuiltinPredicate,
   types: ValueTypes,
-  scope: Scope,
+  scope: ReadonlyMap<string, ValueType>,
   accept: ValidationAcceptor,
 ) {
   const at = { node, property: "path" } as const

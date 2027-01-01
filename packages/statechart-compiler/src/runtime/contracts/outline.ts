@@ -11,14 +11,14 @@ import {
   type StateNode,
   type RulesetDecl,
   type TypeExpr,
-} from "../language/generated/ast.js"
-import { builtinArities } from "../language/builtin-adt.js"
-import { getModuleSymbols, typeDeclaration } from "../language/module-symbols.js"
-import { renderTypeExpr } from "../language/render-type.js"
+} from "../../language/generated/ast.js"
+import { builtinArities } from "../../language/builtin-adt.js"
+import { getModuleSymbols, typeDeclaration } from "../../language/module-symbols.js"
+import { renderTypeExpr } from "../../language/render-type.js"
 
-import { domainNames } from "../language/event-domains.js"
-import { rulesetReturnType } from "../language/ruleset-result.js"
-import type { RuleStrategyKind } from "./live-types.js"
+import { domainNames } from "../../language/event-domains.js"
+import { rulesetReturnType } from "../../language/ruleset-result.js"
+import type { RuleStrategyKind } from "../live-types.js"
 
 export interface RulesetOutline {
   readonly eventDomain?: readonly string[]

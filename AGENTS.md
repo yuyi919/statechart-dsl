@@ -26,7 +26,7 @@ StateClause 是使用 Node 26 和 pnpm 12 的 TypeScript 状态图语言工作�
 | 首次使用盲测或独立复验 | 仅在用户明确要求，或关键节点确需验证使用者能否独立完成任务时，启用 [user-validation](.agents/skills/user-validation/SKILL.md) |
 | 起步、端口、包名与命令 | [README](README.md) |
 | 构建、测试、隔离产物验证、维护提示词 | [开发与验证](CONTRIBUTING.md) 和[生成物与手工资产](CONTRIBUTING.md#生成物与手工资产)，禁止手改生成物 |
-| 设计、新增、移动或拆分源码模块，提取复用逻辑、调整依赖或评审结构 | 先用 [module-boundaries](.agents/skills/module-boundaries/SKILL.md) 明确归属、纯函数与副作用的边界，遵守[源码分层](docs/ARCHITECTURE.md#源码分层) |
+| 设计、新增、移动或拆分源码模块，提取复用逻辑、调整依赖或评审结构 | 先用 [module-boundaries](.agents/skills/module-boundaries/SKILL.md) 与[本地调优](.agents/module-boundaries/profile.md)明确归属、纯函数与副作用的边界，遵守[源码分层](docs/ARCHITECTURE.md#源码分层) |
 | 跨包边界、增包、共享包导出或记录架构取舍 | [架构](docs/ARCHITECTURE.md) 和 [ADR 0002](docs/adr/0002-packed-shared-packages.md)，取舍见[讨论记录](docs/discussions/README.md)和相关 ADR |
 | 提议、评审或实施 `.sc` 语法、保留字、上下文词、类型或语义变更 | [dsl-syntax-evolution](.agents/skills/dsl-syntax-evolution/SKILL.md)，实施前先写[短提案](docs/adr/0000-template.md) |
 | Langium 工程、编译、LSP、`.sc` 示例或 AI 工具链 | [Skill 路由](.agents/skills/README.md) 和 [DSL 语法手册](docs/DSL-SYNTAX.md) |

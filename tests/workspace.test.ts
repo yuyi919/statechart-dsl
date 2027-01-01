@@ -2,6 +2,7 @@ import { existsSync, globSync, readFileSync, realpathSync } from "node:fs"
 import { dirname, relative, resolve } from "node:path"
 import { isBuiltin } from "node:module"
 import { expect, test } from "vite-plus/test"
+import { readOwnership } from "./architecture/ownership.ts"
 import { imports, sourcePattern } from "./architecture/source-imports.ts"
 
 type Manifest = {
@@ -21,6 +22,7 @@ const packages = globSync([
   root: dirname(path),
   manifest: JSON.parse(readFileSync(path, "utf8")) as Manifest,
 }))
+const ownership = readOwnership()
 const byName = new Map(packages.map((pkg) => [pkg.manifest.name, pkg]))
 
 function packageName(id: string): string {
@@ -30,7 +32,12 @@ function packageName(id: string): string {
     .join("/")
 }
 
-function verifyImport(pkg: (typeof packages)[number], file: string, id: string): void {
+function verifyImport(
+  pkg: (typeof packages)[number],
+  file: string,
+  id: string,
+  typeOnly = false,
+): void {
   const fail = (reason: string) => new Error(`${file}: ${id} (${reason})`)
   if (id.startsWith(".")) {
     const cleanId = id.split("?")[0] ?? id
@@ -45,6 +52,12 @@ function verifyImport(pkg: (typeof packages)[number], file: string, id: string):
       return
     if (dest.startsWith("../") || dest === ".." || dest.startsWith("node_modules/")) {
       throw fail("use a public workspace entry, not a relative import")
+    }
+    if (pkg.root.replaceAll("\\", "/") === "apps/web" && dest.startsWith("src/")) {
+      const from = relative(process.cwd(), file).replaceAll("\\", "/")
+      const target = ownership.targetOf(from, cleanId)
+      const reason = ownership.violation(from, target, typeOnly)
+      if (reason) throw fail(reason)
     }
     return
   }
@@ -138,7 +151,7 @@ test("production imports respect declared dependencies, public entries and host 
       const file = resolve(pkg.root, name)
       for (const item of imports(readFileSync(file, "utf8"), file)) {
         if (!("id" in item)) throw new Error(`${file}: use an explicit import specifier`)
-        verifyImport(pkg, file, item.id)
+        verifyImport(pkg, file, item.id, item.typeOnly)
       }
     }
   }
@@ -214,4 +227,16 @@ test("workspace manifest dependency graph has no cycles", () => {
     done.add(name)
   }
   for (const name of byName.keys()) visit(name, [])
+})
+
+test("the dynamic Web entry and the view cannot bypass the playground boundary", () => {
+  const web = packages.find((pkg) => pkg.root.replaceAll("\\", "/") === "apps/web")!
+  const main = resolve(web.root, "src/main.ts")
+  const panel = resolve(web.root, "src/emotion-playground/stimulus-panel.ts")
+  const [entry] = imports('import("./emotion-playground/session.js")', main)
+  if (!entry || "computed" in entry) throw new Error("expected literal dynamic import")
+  expect(() => verifyImport(web, main, entry.id)).toThrow("use a public entry")
+  expect(() => verifyImport(web, panel, "./session.js")).toThrow("cannot import")
+  verifyImport(web, main, "./emotion-playground")
+  verifyImport(web, panel, "./stimulus.js", true)
 })

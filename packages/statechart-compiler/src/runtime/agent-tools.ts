@@ -1,8 +1,8 @@
 import { domainNames } from "../language/event-domains.js"
 import { $failedReport } from "./rule-dispatch.js"
 import { EmptyFileSystem, URI } from "langium"
-import { checkHostContract, type SourceOptions } from "./host-contract.js"
-export type { RulesetOutline } from "./outline-contracts.js"
+import { checkHostContract, type SourceOptions } from "./contracts/host.js"
+export type { RulesetOutline } from "./contracts/outline.js"
 import {
   outlineContracts,
   outlineRuleset,
@@ -10,7 +10,7 @@ import {
   signature,
   type SignatureOutline,
   type MachineContracts,
-} from "./outline-contracts.js"
+} from "./contracts/outline.js"
 import { inspectStructure, type StructureReport } from "./structure.js"
 import { normalizeDiagnostics, sourceDiagnostics, type SourceDiagnostics } from "./diagnostics.js"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"

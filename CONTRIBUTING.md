@@ -10,7 +10,7 @@ pnpm run verify
 - `verify` 在本地和 CI 走[同一任务图](docs/TASKS.md)，不发布也不部署。
 - 静态检查从根运行 `vp check`，设置、格式及测试收集集中在根 Vite 配置；各包以自己的 `tsconfig.json` 继承 `tsconfig.base.json`。
 - `test` 运行 Vitest 测试，并校验包的配置、依赖方向、循环、公开入口与 Node/共享源码边界。
-- 新增文件、拆分模块或调整依赖时，先看[源码分层](docs/ARCHITECTURE.md#源码分层)。运行 `pnpm exec vp test run tests/architecture tests/workspace.test.ts` 检查包内分层和跨包导入。
+- 新增文件、拆分模块或调整依赖时，先看[源码分层](docs/ARCHITECTURE.md#源码分层)。运行 `pnpm exec vp run audit:boundaries` 核对[本地配置和存量](.agents/module-boundaries/profile.md)，再以 `pnpm exec vp test run tests/architecture tests/workspace.test.ts` 检查包内分层和跨包导入。
 - `build` 通过 `vp run -r build:unit` 按工作区依赖先构建共享包，再构建应用。浏览器用 `vp build`、Node 应用用 `vp pack`；共享包统一使用自身 Vite 配置中的 `pack`，默认 `unbundle: true` 并生成声明。
 - `test:packages` 在临时目录按清单复制制品、编译器资源与运行依赖，无工作区源码或链接。验证 JS、声明、推理查询、编译生成、禁用动态代码生成的浏览器打包、动态机器与规则回放、CLI JSON、LSP 和 MCP。负例在临时副本逐项移除入口和指南，并注入间接 Node 内置依赖。
 - `test:production` 把两份制品复制到无工作区、无依赖目录的临时位置，用真实 Node 进程验证 HTML、JS/CSS MIME、HTTP 正反例和关闭。

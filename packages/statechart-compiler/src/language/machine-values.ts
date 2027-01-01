@@ -151,13 +151,15 @@ export function checkMachineValues(machine: Machine, accept: ValidationAcceptor)
 
   // A missing event parameter is checked against each trigger separately.
   // Keep any undefined from the declaration itself, including nested fields.
-  const facts = new FactTypes(
+  const triggers = choiceTriggers(machine, analysis.nodes)
+  const facts = new FactTypes(machine, types, buildTypeRegistry(machine, declarations), triggers)
+  checkEventDomains(
     machine,
-    types,
-    buildTypeRegistry(machine, declarations),
-    choiceTriggers(machine, analysis.nodes),
+    analysis.nodes,
+    triggers,
+    (node) => facts.invalidReads.add(node),
+    accept,
   )
-  checkEventDomains(machine, analysis.nodes, facts, accept)
   const values = createValueChecks(machine, types, facts, accept)
   const entry = new StateEntry(values.context, types, accept)
   const initial = createInitialChecks(values, policy, entry)

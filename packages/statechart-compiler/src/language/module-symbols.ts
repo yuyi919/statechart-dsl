@@ -1,4 +1,4 @@
-import { builtinPredicates } from "./builtin-predicates.js"
+import { builtinPredicates } from "./builtin-predicates/registry.js"
 import { builtinArities, builtinVariant } from "./builtin-adt.js"
 import { unwrapRule } from "./numeric.js"
 import { bindingName, constructors, patternName } from "./constructors.js"

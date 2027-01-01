@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { expect, test, vi } from "vite-plus/test"
 import source from "../../../examples/models/basics/emotion-intake.sc?raw"
-import { mountEmotionIntakePlayground } from "../src/emotion-playground.js"
+import { mountEmotionIntakePlayground } from "../src/emotion-playground/index.js"
 
 const withScale = (divisor: string) =>
   source.replace("facts {", `facts {\n    scale = 80 / ${divisor}`)
 
-async function mount() {
+async function mount(showMermaid: (source: string) => void = () => {}) {
   const controlsEl = document.createElement("div")
   const stateEl = document.createElement("span")
   const ctxEl = document.createElement("pre")
@@ -18,7 +18,7 @@ async function mount() {
     ctxEl,
     dslEl,
     pushLog: (entry) => logs.push(entry),
-    showMermaid: () => {},
+    showMermaid,
   })
   const button = (name: string) =>
     [...controlsEl.querySelectorAll("button")].find((b) => b.textContent === name)!
@@ -38,6 +38,7 @@ async function mount() {
     expect(stateEl.textContent).toContain("求值失败")
     expect(ctxEl.textContent).toBe("")
     expect(trace.childElementCount).toBe(0)
+    expect(controlsEl.querySelector("code")?.textContent).toBe("")
     expect(controlsEl.querySelector('[role="status"]')?.textContent).toMatch(
       new RegExp(`v${v}.*求值失败.*Division by zero at line \\d+, offset \\d+`),
     )
@@ -46,6 +47,7 @@ async function mount() {
   expect(JSON.parse(ctxEl.textContent!).input.trust).toBe(25)
   expect(trace.textContent).toContain("arousalDelta#")
   return {
+    controlsEl,
     version,
     stateEl,
     status: controlsEl.querySelector('[role="status"]')!,
@@ -168,12 +170,18 @@ test("live source controls the Actor, including actions, guard denial, cooling a
   onTestFinished(ui.dispose)
   expect(ui.stateEl.textContent).toBe("defensive")
   expect(ui.logs.join("\n")).toContain('recordTrigger("intense_hostility")')
+  ui.trust.value = "101"
+  ui.retry.click()
+  expect(ui.stateEl.textContent).toBe("defensive")
+  expect(ui.status.textContent).toContain("validProfile")
+  expect(ui.controlsEl.querySelector("code")?.textContent).toBe("")
+  expect(ui.trace.childElementCount).toBe(0)
   ui.button("冷却 · COOL_DOWN").click()
   expect(ui.stateEl.textContent).toBe("baseline")
-  ui.trust.value = "101"
   ui.retry.click()
   expect(ui.stateEl.textContent).toBe("baseline")
   expect(ui.status.textContent).toContain("validProfile")
+  expect(ui.controlsEl.querySelector("code")?.textContent).toBe("")
   ui.trust.value = "25"
   ui.retry.click()
   expect(ui.stateEl.textContent).toBe("defensive")
@@ -231,7 +239,77 @@ test("failed edits preserve active timers, replacement and disposal cancel them"
   expect(signals()).toHaveLength(1)
   ui.apply(timed)
   await vi.waitFor(() => expect(ui.version.textContent).toContain("v3"))
+  ui.apply(source)
+  await vi.waitFor(() => expect(ui.version.textContent).toContain("v4"))
+  await vi.advanceTimersByTimeAsync(10_000)
+  expect(signals()).toHaveLength(1)
+  ui.rollback.click()
+  expect(ui.version.textContent).toContain("v3")
   ui.dispose()
   await vi.advanceTimersByTimeAsync(10_000)
   expect(signals()).toHaveLength(1)
+})
+
+test("disposing ignores late rewrites and disconnects the old controls", async ({
+  onTestFinished,
+}) => {
+  const ui = await mount()
+  onTestFinished(() => {
+    ui.dispose()
+    vi.unstubAllGlobals()
+  })
+  let signal: AbortSignal | null | undefined
+  let finish!: (response: Response) => void
+  const pending = new Promise<Response>((resolve) => {
+    finish = resolve
+  })
+  const request = vi.fn((_url: string, options: RequestInit) => {
+    signal = options.signal
+    return pending
+  })
+  vi.stubGlobal("fetch", request)
+  const provider = ui.controlsEl.querySelector<HTMLOptionElement>('option[value="custom"]')!
+    .parentElement as HTMLSelectElement
+  provider.value = "custom"
+  provider.dispatchEvent(new Event("change"))
+  const rewrite = ui.button("LLM 改写并热更新")
+  rewrite.click()
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(signal?.aborted).toBe(false)
+  expect(ui.editor.disabled).toBe(true)
+  ui.dispose()
+  expect(signal?.aborted).toBe(true)
+  const logs = [...ui.logs]
+  finish(Response.json({ choices: [{ message: { content: withScale("2") } }] }))
+  // A provider may ignore cancellation. Let the pending response settle.
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(ui.editor.value).toBe(source)
+  expect(ui.version.textContent).toContain("v1")
+  ui.retry.click()
+  ui.button("真诚赞美").click()
+  rewrite.click()
+  expect(request).toHaveBeenCalledTimes(1)
+  expect(ui.logs).toEqual(logs)
+})
+
+test("a broken diagram cannot leave the actor behind a committed or rolled-back version", async ({
+  onTestFinished,
+}) => {
+  let diagrams = 0
+  const ui = await mount(() => {
+    if (++diagrams > 1) throw new Error("diagram unavailable")
+  })
+  onTestFinished(ui.dispose)
+  const changed = source.replace("=> defensive / recordTrigger(reason)", "=> warm / recordPeak(42)")
+  ui.apply(changed)
+  await vi.waitFor(() => expect(ui.editor.disabled).toBe(false))
+  expect(ui.version.textContent).toContain("v2")
+  expect(ui.stateEl.textContent).toBe("warm")
+  expect(ui.logs.filter((line) => line === "recordPeak(42)")).toHaveLength(1)
+  expect(ui.logs.join("\n")).toContain("diagram unavailable")
+  ui.rollback.click()
+  expect(ui.version.textContent).toContain("v1")
+  expect(ui.stateEl.textContent).toBe("defensive")
+  expect(ui.logs.filter((line) => line === 'recordTrigger("intense_hostility")')).toHaveLength(2)
+  expect(diagrams).toBe(3)
 })

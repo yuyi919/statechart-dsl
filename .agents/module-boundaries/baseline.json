@@ -1,0 +1,140 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "rule": "production-files",
+      "path": "packages/statechart-compiler/src/language",
+      "max": 57,
+      "reason": "校验、符号和编辑器历史文件。每迁出一族，同时收缩 layout.ts 的逐文件清单。"
+    },
+    {
+      "rule": "production-files",
+      "path": "packages/statechart-compiler/src/runtime",
+      "max": 17,
+      "reason": "规则解释与诊断的旧入口。按求值或载荷读取迁出，同时收缩 layout.ts。"
+    },
+    {
+      "rule": "test-files",
+      "path": "packages/statechart-compiler/tests",
+      "max": 123,
+      "reason": "历史集成用例与共用夹具并置。新场景按能力放入子目录，既有相对夹具迁完即下调。"
+    },
+    {
+      "rule": "lines",
+      "path": "apps/web/src/main.ts",
+      "max": 553,
+      "reason": "站点装配和示例切换共用路由及销毁流程。迁出其余演示后下调，禁止新增模型裁决。"
+    },
+    {
+      "rule": "lines",
+      "path": "packages/statechart-compiler/src/ir/lower.ts",
+      "max": 659,
+      "reason": "AST 降到 IR 的位置和节点映射共用遍历。抽出独立表达式转换后下调，不接入执行器。"
+    },
+    {
+      "rule": "lines",
+      "path": "packages/statechart-compiler/src/language/statechart-validator.ts",
+      "max": 942,
+      "reason": "语言校验器仍汇集多类检查。每迁出一类检查就收缩，不新增编辑器装配。"
+    },
+    {
+      "rule": "lines",
+      "path": "packages/statechart-compiler/src/runtime/rule-evaluator.ts",
+      "max": 675,
+      "reason": "解释器共享一步求值的预算、绑定与命中顺序。拆出独立计算后下调，不接宿主 I/O。"
+    },
+    {
+      "rule": "lines",
+      "path": "packages/statechart-compiler/src/v6/emit.ts",
+      "max": 570,
+      "reason": "单机发射和状态配置使用相同绑定。抽出配置片段后下调，不在这里编排文件写入。"
+    },
+    {
+      "rule": "lines",
+      "path": "packages/statechart-compiler/src/v6/rules.ts",
+      "max": 906,
+      "reason": "发射规则表达式共用名称和匹配作用域。提取策略生成后下调，不复制 Live 解释流程。"
+    },
+    {
+      "rule": "lines",
+      "path": "packages/statechart-compiler/tests/agent-tools.test.ts",
+      "max": 515,
+      "reason": "确定性工具共用输入文档。拆出 Mermaid 场景后下调。"
+    },
+    {
+      "rule": "lines",
+      "path": "packages/statechart-compiler/tests/code-actions.test.ts",
+      "max": 509,
+      "reason": "快速修复共用文档版本与应用编辑夹具。拆出跨文件场景后下调。"
+    },
+    {
+      "rule": "lines",
+      "path": "packages/statechart-compiler/tests/completion-context.test.ts",
+      "max": 690,
+      "reason": "不完整文本的补全上下文共享光标夹具。按接收者或作用域拆出后下调。"
+    },
+    {
+      "rule": "lines",
+      "path": "packages/statechart-compiler/tests/editor-feedback.test.ts",
+      "max": 601,
+      "reason": "语义标记与悬停共用声明定位样本。分离悬停断言后下调。"
+    },
+    {
+      "rule": "lines",
+      "path": "packages/statechart-compiler/tests/emit-pkg.test.ts",
+      "max": 544,
+      "reason": "包发行测试共用隔离目录。分出覆盖保护用例后下调。"
+    },
+    {
+      "rule": "lines",
+      "path": "packages/statechart-compiler/tests/mcp-simulation.test.ts",
+      "max": 555,
+      "reason": "协议回放共用请求夹具。迁出进程内断言后下调，不在此添加执行语义用例。"
+    },
+    {
+      "rule": "lines",
+      "path": "packages/statechart-compiler/tests/optional-event-runtime.test.ts",
+      "max": 593,
+      "reason": "可选事件读取次数和输入原子性共用探针。拆出别名样本后下调。"
+    },
+    {
+      "rule": "lines",
+      "path": "packages/statechart-compiler/tests/rule-differential.test.ts",
+      "max": 653,
+      "reason": "AOT 和 Live 共用差分驱动。按规则族迁出数据集后下调。"
+    },
+    {
+      "rule": "lines",
+      "path": "packages/statechart-compiler/tests/symbol-editor.test.ts",
+      "max": 912,
+      "reason": "跨文档符号引用与重命名共用工作区。迁出重命名场景后下调。"
+    },
+    {
+      "rule": "layer",
+      "from": "ir",
+      "to": "runtime",
+      "kind": "type",
+      "path": "packages/statechart-compiler/src/ir/error-guards.ts",
+      "target": "packages/statechart-compiler/src/runtime/rule-payload.ts",
+      "reason": "只借用 $InputShape。模板与 IR 有独立的共同载荷契约后删除。"
+    },
+    {
+      "rule": "layer",
+      "from": "language",
+      "to": "ir",
+      "kind": "type",
+      "path": "packages/statechart-compiler/src/language/numeric.ts",
+      "target": "packages/statechart-compiler/src/ir/model.ts",
+      "reason": "只借用 SourceSpan。源码位置归入语言契约后删除。"
+    },
+    {
+      "rule": "layer",
+      "from": "machine",
+      "to": "v6",
+      "kind": "value",
+      "path": "packages/statechart-compiler/src/runtime/machine/lower.ts",
+      "target": "packages/statechart-compiler/src/v6/state.ts",
+      "reason": "AOT 与动态机器共用目标解析、转移分组与上下文默认值。提取 XState 共同语义并复验差分后删除。"
+    }
+  ]
+}

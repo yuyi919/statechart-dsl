@@ -28,7 +28,7 @@ node packages/statechart-compiler/dist/cli/main.mjs check examples/models/checko
 
 ## 热替换情绪状态机
 
-运行 `pnpm run dev`，打开 [EmotionIntake](http://127.0.0.1:5173/#emotion)。[页面](../apps/web/src/emotion-playground.ts)把[模型](models/basics/emotion-intake.sc)交给 `createLiveMachineStore`，再由 `createActor` 执行当前版本。
+运行 `pnpm run dev`，打开 [EmotionIntake](http://127.0.0.1:5173/#emotion)。[页面](../apps/web/src/emotion-playground/index.ts)把[模型](models/basics/emotion-intake.sc)交给 `createLiveMachineStore`，再由 `createActor` 执行当前版本。页面显式绑定了[宿主守卫](../apps/web/src/emotion-playground/stimulus.ts) `validProfile`，覆盖模型里的同名默认实现。修改刺激阈值或转移可以直接观察动态源码的效果。
 
 1. 初始刺激是强度 85 的侮辱。观察 `defensive` 和 `recordTrigger("intense_hostility")`。点「冷却」，把信任改为 101，再评估。`validProfile` 拒绝该值，状态保持 `baseline`。把信任恢复为 25。
 2. 在编辑器中把 `event.intensity >= 70` 改为 `event.intensity >= 90` 并热替换。同样的刺激现在进入 `calm`。点「一键回滚」恢复初始策略。

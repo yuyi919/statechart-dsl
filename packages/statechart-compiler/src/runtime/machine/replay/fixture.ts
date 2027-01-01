@@ -1,9 +1,9 @@
 import { createCallbackLogic } from "xstate"
-import type { Machine } from "../language/generated/ast.js"
-import { checkSlotNames } from "../runtime/machine-protocol.js"
-import { lowerMachine } from "../runtime/machine-core.js"
-import { SimulationLimit, type RuleObservation } from "./simulate.js"
-import { maxWork, type SimulationRequest } from "./simulation-input.js"
+import type { Machine } from "../../../language/generated/ast.js"
+import { checkSlotNames } from "../protocol.js"
+import { lowerMachine } from "../lower.js"
+import { SimulationLimit, type RuleObservation } from "./trace.js"
+import { maxWork, type SimulationRequest } from "./request.js"
 
 // Only data and recorder callbacks cross this boundary. A pending actor double
 // never completes, and leaving its state cancels it.

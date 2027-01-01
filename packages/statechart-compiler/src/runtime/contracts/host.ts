@@ -4,10 +4,10 @@ import {
   isInputSection,
   type Model,
   type Param,
-} from "../language/generated/ast.js"
-import { renderTypeExpr } from "../language/render-type.js"
-import { outlineRuleset } from "./outline-contracts.js"
-import type { LiveDiagnostic, RuleStrategyKind } from "./live-types.js"
+} from "../../language/generated/ast.js"
+import { renderTypeExpr } from "../../language/render-type.js"
+import { outlineRuleset } from "./outline.js"
+import type { LiveDiagnostic, RuleStrategyKind } from "../live-types.js"
 
 type Fields = Readonly<Record<string, string>>
 

@@ -1,19 +1,19 @@
 import { createAsyncLogic, type AnyStateMachine } from "xstate"
-import { collectQualifiedStates } from "../language/statechart-scope.js"
-import { parseAndValidateDocument } from "./agent-tools.js"
-import { sourceError, type SourceOptions } from "./host-contract.js"
-import { DEFAULT_MAX_STEPS } from "./live-loader.js"
+import { collectQualifiedStates } from "../../language/statechart-scope.js"
+import { parseAndValidateDocument } from "../agent-tools.js"
+import { sourceError, type SourceOptions } from "../contracts/host.js"
+import { DEFAULT_MAX_STEPS } from "../live-loader.js"
 import type {
   LiveDiagnostic,
   LiveRuleOptions,
   LoadLiveRulesResult,
   RuleBundle,
-} from "./live-types.js"
-import { lowerMachine, type MachineScope } from "./machine-core.js"
-import { hostFunctions, MachineError, selectMachine } from "./machine-protocol.js"
-import { outlineContracts, type MachineContracts } from "./outline-contracts.js"
-import { createImmutableRuleBundle } from "./rule-evaluator.js"
-import { createVersionStore } from "./rule-store.js"
+} from "../live-types.js"
+import { lowerMachine, type MachineScope } from "./lower.js"
+import { hostFunctions, MachineError, selectMachine } from "./protocol.js"
+import { outlineContracts, type MachineContracts } from "../contracts/outline.js"
+import { createImmutableRuleBundle } from "../rule-evaluator.js"
+import { createVersionStore } from "../rule-store.js"
 
 export type { MachineScope as LiveMachineScope }
 

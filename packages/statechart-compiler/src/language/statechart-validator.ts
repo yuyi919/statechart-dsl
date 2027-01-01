@@ -4,7 +4,7 @@ import { checkEventCases } from "./optional-events.js"
 import { eventContract } from "./event-domains.js"
 import { eventReferences } from "./event-references.js"
 import { checkDuration, checkNumberLiteral } from "./numeric-validation.js"
-import { checkBuiltinPredicateName } from "./builtin-predicates.js"
+import { checkBuiltinPredicateName } from "./builtin-predicates/validation.js"
 import { builtinVariant } from "./builtin-adt.js"
 import { checkErrorBinding } from "./error-binding.js"
 import { childInvoke } from "./child-invokes.js"
@@ -24,7 +24,13 @@ import {
   importedTypes,
   childSignatures,
 } from "./module-symbols.js"
-import { AstUtils, GrammarUtils, type ValidationAcceptor, type ValidationChecks } from "langium"
+import {
+  AstUtils,
+  GrammarUtils,
+  type ValidationAcceptor,
+  type ValidationChecks,
+  type ValidationRegistry,
+} from "langium"
 import {
   collectMachineFacts,
   extractFactReferences,
@@ -86,12 +92,12 @@ import {
 } from "./generated/ast.js"
 import { checkHistory } from "./state-entry.js"
 import { checkOperations } from "./operations.js"
-import type { StatechartServices } from "./statechart-module.js"
 
-export function registerValidationChecks(services: StatechartServices): void {
-  const registry = services.validation.ValidationRegistry
+export function registerValidator(
+  registry: ValidationRegistry,
+  validator: StatechartValidator,
+): void {
   registerMachineAnalysis(registry)
-  const validator = services.validation.StatechartValidator
   const checks: ValidationChecks<StatechartAstType> = {
     Model: [validator.checkModuleNames, validator.checkImportedTypes],
     TopLevelDecl: checkBuiltinTypeName,

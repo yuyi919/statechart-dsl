@@ -1,8 +1,8 @@
-import { inputShapes } from "../ir/error-guards.js"
-import { hasGuardDefault, type MachineIR, type SlotIR } from "../ir/model.js"
-import type { Machine, Model } from "../language/generated/ast.js"
-import { isRecord } from "./eval-input.js"
-import { $payloadReader } from "./rule-payload.js"
+import { inputShapes } from "../../ir/error-guards.js"
+import { hasGuardDefault, type MachineIR, type SlotIR } from "../../ir/model.js"
+import type { Machine, Model } from "../../language/generated/ast.js"
+import { isRecord } from "../eval-input.js"
+import { $payloadReader } from "../rule-payload.js"
 
 export class MachineError extends Error {
   constructor(

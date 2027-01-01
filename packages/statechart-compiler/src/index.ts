@@ -4,14 +4,18 @@ export {
 } from "./runtime/rule-dispatch.js"
 export type { RuleReport } from "./runtime/live-types.js"
 export { getModuleSymbols, type ModuleSymbols } from "./language/module-symbols.js"
-export { createStatechartServices, StatechartModule } from "./language/statechart-module.js"
+export {
+  createStatechartServices,
+  StatechartModule,
+  registerValidationChecks,
+} from "./language/statechart-module.js"
 export type { StatechartServices, StatechartAddedServices } from "./language/statechart-module.js"
 export {
   StatechartScopeProvider,
   collectQualifiedStates,
   getDirectChildStates,
 } from "./language/statechart-scope.js"
-export { StatechartValidator, registerValidationChecks } from "./language/statechart-validator.js"
+export { StatechartValidator } from "./language/statechart-validator.js"
 export {
   collectMachineFacts,
   sortFactsTopologically,
@@ -22,7 +26,7 @@ export type {
   ParameterOutline,
   SignatureOutline,
   SlotOutline,
-} from "./runtime/outline-contracts.js"
+} from "./runtime/contracts/outline.js"
 export {
   compileStatechartSourceToMermaid,
   evalStatechartSource,
@@ -58,4 +62,4 @@ export type * from "./language/generated/ast.js"
 export { compileModuleIR } from "./ir/lower.js"
 export { operationContract } from "./ir/model.js"
 export type * from "./ir/model.js"
-export * from "./runtime/machine-api.js"
+export * from "./runtime/machine/index.js"

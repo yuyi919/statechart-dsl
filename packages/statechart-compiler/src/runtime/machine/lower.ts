@@ -5,8 +5,8 @@ import {
   type AnyStateMachine,
   type ActorLogicValidator,
 } from "xstate"
-import type { Machine } from "../language/generated/ast.js"
-import { compileMachineIR, type ControlSources } from "../ir/lower.js"
+import type { Machine } from "../../language/generated/ast.js"
+import { compileMachineIR, type ControlSources } from "../../ir/lower.js"
 import type {
   CallIR,
   EdgeIR,
@@ -15,11 +15,11 @@ import type {
   StateIR,
   TransitionIR,
   ValueIR,
-} from "../ir/model.js"
-import { liveBindings, type EvaluationScope } from "./rule-evaluator.js"
-import { stateContracts, transitionGroups, contextDefault } from "../v6/state.js"
-import { controlExpressions, type ControlOptions, type Frame } from "./control-expressions.js"
-import { MachineError, machineProtocol } from "./machine-protocol.js"
+} from "../../ir/model.js"
+import { liveBindings, type EvaluationScope } from "../rule-evaluator.js"
+import { stateContracts, transitionGroups, contextDefault } from "../../v6/state.js"
+import { controlExpressions, type ControlOptions, type Frame } from "./expressions.js"
+import { MachineError, machineProtocol } from "./protocol.js"
 
 export interface MachineScope {
   readonly context: Readonly<Record<string, unknown>>
