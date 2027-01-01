@@ -1,11 +1,11 @@
 ---
 id: TASK-130
 title: 区分回放限制原因并开放有上界的工作预算
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2027-01-01T19:13:59Z'
-updated_date: '2027-01-01T20:26:08Z'
+updated_date: '2027-01-01T20:38:51Z'
 labels:
   - runtime
   - replay
@@ -20,6 +20,8 @@ references:
 documentation:
   - docs/MCP.md
   - docs/discussions/handoffs/TASK-130/development.md
+  - docs/discussions/handoffs/TASK-130/review.md
+  - docs/discussions/handoffs/TASK-130/final.md
 priority: high
 type: feature
 ordinal: 136000
@@ -33,9 +35,9 @@ ordinal: 136000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 分别触发源码长度、命令数、定时器回调、机器执行和表达式计数限制，能从结构化字段读出类别、用量、上限和适用的出错步骤。保留已有错误分类及此前成功的轨迹。
-- [ ] #2 可为机器执行与表达式求值显式设置受限预算。默认保护与 maxSteps 的旧语义保留，非法值可诊断，调整一项不放宽其余限制。
-- [ ] #3 复现 41 臂样例，调高对应预算后完整通过。进程内、browser 与 MCP 结果一致，回放资源耗尽不能被策略自身吞掉。
+- [x] #1 分别触发源码长度、命令数、定时器回调、机器执行和表达式计数限制，能从结构化字段读出类别、用量、上限和适用的出错步骤。保留已有错误分类及此前成功的轨迹。
+- [x] #2 可为机器执行与表达式求值显式设置受限预算。默认保护与 maxSteps 的旧语义保留，非法值可诊断，调整一项不放宽其余限制。
+- [x] #3 复现 41 臂样例，调高对应预算后完整通过。进程内、browser 与 MCP 结果一致，回放资源耗尽不能被策略自身吞掉。
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -54,4 +56,12 @@ ordinal: 136000
 开发验证通过。pnpm run build:packages 7/7，vp run audit:boundaries 新增 0、过期 0，定向 vp check、编译器 tsc --noEmit 均通过，定向 Vitest 13 个文件 180/180（新增 11 项），pnpm run test:packages 隔离类型、浏览器包及 MCP 等检查通过。交接文档中的独立标准输入输出脚本 4/4 通过。无受控生成物差异。保留 In Progress 和未勾选的三条 AC，供初审、终审及完整门禁核实。
 
 第二轮处理初审两项退回。修复前并行重入反例新增 5 项中 4 项失败，文档检查 7/8。修复后内部计量单列 xstate-iterations，固定每宏步 10,000，上限与机器预算隔离，极小预算仍按真实机器工作量报告。开发脚本保留对照并修正链接误识别。构建 7/7、边界粗筛、vp check、编译器 tsc、隔离 test:packages 均通过，定向测试 185/185，交接材料完成后文档与边界串行 51/51。真实进程与 Node、browser 的 41 臂 4/4、并行模型 2/2 对照一致。证据在 docs/discussions/handoffs/TASK-130/development.md 的第二轮记录，等待复审。
+
+独立终审 8a80681 核准 AC 1–3。开发、初审和隔离终审各自的复现记录见 docs/discussions/handoffs/TASK-130/。c53e855 整仓测试 1913/1913，类型、构建、独立打包、Web 与生成物校验通过。
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+TASK-130 已按开发交接、独立初审、隔离终审三阶段核验。验收与边界见 docs/discussions/handoffs/TASK-130/final.md（8a80681）。c53e855 整仓测试 1913/1913，类型、构建、独立打包、Web 与生成物校验通过。
+<!-- SECTION:FINAL_SUMMARY:END -->
