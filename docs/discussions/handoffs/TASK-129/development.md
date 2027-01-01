@@ -12,7 +12,7 @@
 | B    | [TASK-129.4](../TASK-129.4/development.md) | `04cf35f` | [独立消费](../../../EMIT-PKG.md#在独立-npm-和-pnpm-项目中消费同一归档)检验默认 Pure 包与两种宿主。24 项通过     |
 | B    | [TASK-129.5](../TASK-129.5/development.md) | `5036b5f` | [清理示例](../../../LIVE-MACHINE.md#取消和求值异常时回收宿主资源)区分取消与求值异常。33 项通过                  |
 
-各行计数来自子项开发时的专项测试，范围重叠。表内记录分别包含改动文件、触发条件、反例、命令与限制。复核单项时从共同基线取该项的普通提交。需要撤回时按对应提交反向应用，不必撤回整个合并。
+各行计数来自子项开发时的专项测试，范围重叠。表内记录分别包含改动文件、触发条件、反例、命令与限制。复核原始单项时从共同基线取该项的普通提交。实际撤回只处理该项的交付文件，保留 Backlog 及全部交接历史。以下往返实验仅用于追溯第一轮的 Git 结果。
 
 **AC 1**　五项各自能在共同基线上应用再撤回，也能在合并候选上撤回再应用。每次往返 Git 树均与起点相同。把五个补丁按任务号顺序连同 `f2763ec` 重放，得到候选的完整树 `d2804f433e9ce08ecc731f7e259250cd331e7291`。以下命令只用临时索引检验补丁，功能实测见各项记录和下方合并验证。未在五种撤回组合上分别跑整仓测试。
 
@@ -175,3 +175,46 @@ JS
 ## 交接范围
 
 本轮覆盖合成模型、本地归档和 Linux 上的宿主。未发布包或扩展，未验证 Windows、macOS 和其他版本组合。审查时请按表中提交与开发记录分别复核，重点检查独立语法错误是否误删、错误未清时是否误给修复，以及投影报告是否被误当作生成前提。若实现或证据不符，请在对应子项的审查记录写明复现输入、实际与预期结果及待补内容。需等五项和父项均通过隔离复核后再核销。
+
+## 第二轮开发 · 补验中退回 TASK-129.2
+
+候选 `6a2effd3d703093db5bf590664f0fd9648785d3a` 已合入 TASK-129.1 的 `55510c3` 和 TASK-129.2 的 `0e203ef`。父项第一轮终审要求复核保留历史的单项撤回。第一轮临时索引脚本只证明补丁能往返，不能据此直接撤回整个开发提交。实际撤回须保留 `backlog/` 和 `docs/discussions/handoffs/`。五项合并复验留待下轮，父项 AC 仍未核销。
+
+**RETURN TASK-129.2**　额外按 TASK-129.1 相同的单项交付条件检查。在共同基线 `e67a713` 只应用 `5712b53` 和 `0e203ef` 时，未包含后来的终审文档。`docs/discussions/handoffs/TASK-129.2/development.md` 第 53 行的 `final.md` 和 `../TASK-129/final.md` 都不存在。原有源码和测试在该副本中仍在，故此处与撤回产品时的断链可分别复验。仓库的真实链接检查在第一处停止，1 项失败、7 项跳过，断言指向 `final.md`。不影响第一轮功能证据。
+
+从仓库根执行。Python 3 使用临时索引和离线 pnpm 缓存，不写当前工作树。第一次执行不设置 `NEXT_FIX`。开发棒补正后，可将 `NEXT_FIX` 设为仅改本项记录的后续提交号，脚本会同时要求两个历史目标仍未引入、链接检查通过。
+
+```bash
+python3 <<'ISOLATED'
+import os, subprocess, tempfile
+from pathlib import Path
+with tempfile.TemporaryDirectory() as tmp:
+    env = dict(os.environ, GIT_INDEX_FILE=tmp + "/index")
+    def git(*args, data=None):
+        return subprocess.check_output(["git", *args], input=data, env=env)
+    git("read-tree", "e67a713")
+    fix = os.environ.get("NEXT_FIX")
+    for commit in ["5712b53", "0e203ef"] + ([fix] if fix else []):
+        git("apply", "--cached", data=git("diff", "--binary", commit + "^", commit))
+    copy = Path(tmp) / "copy"
+    git("checkout-index", "--all", "--prefix=" + str(copy) + "/")
+    doc = copy / "docs/discussions/handoffs/TASK-129.2/development.md"
+    assert doc.is_file()
+    for target in ["final.md", "../TASK-129/final.md"]:
+        assert not (doc.parent / target).exists()
+    for path in ["src/language/quick-fixes/guard-comparison.ts", "tests/lsp/guard-comparison.test.ts"]:
+        assert (copy / "packages/statechart-compiler" / path).is_file()
+    subprocess.run(["pnpm", "install", "--offline", "--frozen-lockfile"], cwd=copy, check=True)
+    test = ["pnpm", "exec", "vp", "test", "run", "--maxWorkers", "1", "tests/docs-drift.test.ts",
+            "-t", "repository docs contain no broken relative Markdown links"]
+    result = subprocess.run(test, cwd=copy, capture_output=True, text=True)
+    out = result.stdout + result.stderr
+    print(out)
+    if fix:
+        assert result.returncode == 0
+    else:
+        assert result.returncode == 1 and "TASK-129.2/development.md has broken link -> final.md" in out
+ISOLATED
+```
+
+请 TASK-129.2 开发棒保留历史位置，可用 `git show fd04d96:docs/discussions/handoffs/TASK-129.2/final.md` 和 `git show fd04d96:docs/discussions/handoffs/TASK-129/final.md` 替代两处依赖终审文件在场的链接。无需引入新的审查文件、修改产品或改变检查规则。请同时保留普通状态和单独撤回交付内容时的检查，之后再交独立审查。
