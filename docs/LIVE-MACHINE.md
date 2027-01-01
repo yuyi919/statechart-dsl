@@ -8,7 +8,7 @@
 | 保存有限个已通过校验的版本 | `createLiveMachineStore(options?)`                                                                  | `LiveMachineStore`                                              |
 | 在虚拟时钟上离线回放       | `simulateStatechartSource(source, options?)`                                                        | `Promise<SimulationSourceReport>`                               |
 | 断言启动和每步的观察值     | `testStatechartSource(source, options)`                                                             | `Promise<SimulationSourceReport>`                               |
-| 只看文档诊断或声明结构     | `validateStatechartSource(source, { contract }?)`、`outlineStatechartSource(source, { contract }?)` | `Promise<ValidateSourceReport>`、`Promise<OutlineSourceReport>` |
+| 看文档诊断、声明或契约结果 | `validateStatechartSource(source, { contract }?)`、`outlineStatechartSource(source, { contract }?)` | `Promise<ValidateSourceReport>`、`Promise<OutlineSourceReport>` |
 
 只求值规则时，仍从 `@stateclause/compiler/browser` 导入 `loadLiveRules` 和 `createLiveRuleStore`。两个动态机器入口都能通过 `loaded.rules` 访问同一台机器的规则。动态机器通过 Langium 校验、Machine IR 和 XState 的 `setup().createMachine()` 构建，执行路径不生成或求值 JavaScript 文本。宿主控制可执行的回调，加载外部策略时请给它最少的权限。
 
@@ -139,7 +139,7 @@ runningGate.stop()
 - `actions` 和 `guards` 按声明顺序接收位置参数。机器声明了上下文字段时，末尾再传 `{ context, event }`。守卫应是返回布尔值的纯函数。有默认体的守卫允许省略或覆盖。`delays` 按名称绑定 `({ context, event }) => 毫秒数`。
 - 每组方法的 `this` 指向传入的组对象。例如 `actions: counter` 可直接传入有私有字段和原型方法的类实例。Live 加载时读取并绑定回调一次，后续调用能访问实例的最新状态。普通字典只接收自有可枚举的回调，不能用继承来的字典键满足声明。
 - `actors` 绑定 `(...args, signal: AbortSignal) => Promise<结果>`。返回和拒绝分别进入 `onDone` 和 `onError`，离开调用状态时 XState 会取消调用。
-- 加载时会核对绑定名、必填项和函数类型。加载本身不启动 Actor。传入 `bindings.input` 可在安装前校验默认启动参数。`createActor(machine, { input })` 能为每个实例覆盖完整输入。省略默认值时，必填字段可以留到创建 Actor 时提供。
+- 加载时会核对绑定名、必填项和函数类型。加载时不会启动绑定了真实宿主的 Actor。传入 `bindings.input` 可在安装前校验默认启动参数。`createActor(machine, { input })` 能为每个实例覆盖完整输入。省略默认值时，必填字段可以留到创建 Actor 时提供。
 - `bundle.validateInput(value)`、`bundle.validateEvent(value)` 校验失败时抛出带 `code` 的异常。启动输入错误会使 Actor 进入错误状态。无效公开事件被 XState 退回为死信，状态保持原值。内部事件由 `raise` 触发。运行时异常通过 Actor 的 `error` 订阅处理。
 - 含多台机器的文档用 `bindings.machine` 指名选取，选中的机器需要初态。
 
@@ -172,7 +172,7 @@ const rejectedSlot = await validateStatechartSource(extra, { contract })
 console.log(rejectedSlot.diagnostics[0]?.code) // host-slot，消息包含 actions.erase
 ```
 
-`contract` 是可选的纯数据。传入后，文档必须自包含，且恰有一台机器。语言检查通过后，`validateStatechartSource`、`outlineStatechartSource`、`loadLiveMachine` 和机器 Store 的 `apply` 使用同一份静态检查。契约违约时，outline 省略 `contracts`，Live 在读取回调绑定前返回诊断，Store 保留旧机器、历史和版本号。
+`contract` 是可选的纯数据。传入后，文档必须自包含，且恰有一台机器。语言检查通过后，`validateStatechartSource`、`outlineStatechartSource`、`loadLiveMachine` 和机器 Store 的 `apply` 先做同一份静态检查，再按需运行宿主指定的[离线场景](#在绑定前检查启动决策与复位)。契约违约时，outline 省略 `contracts`，Live 在读取回调绑定前返回诊断，Store 保留旧机器、历史和版本号。
 
 ### 指定组和空白名单
 
@@ -216,7 +216,65 @@ console.log(rejectedSlot.diagnostics[0]?.code) // host-slot，消息包含 actio
 
 检查遍历嵌套状态和未走过的分支。`host-initial`、`host-slot`、`host-service` 和 `host-capability` 指出违约项。消息包含 `actors.read.input[0].type`、`actions.remember.requirements.Audit` 等路径。诊断定位到实际声明或用法，漏项定位到所属声明或同名异类槽位。
 
-静态准入只约束源码中声明的能力和签名。宿主仍需控制回调实际访问的服务。根初态匹配也不能保证启动后停留在该状态，或某个事件没有副作用。可用[离线断言](#在进程内断言规则与状态)检查给定输入的路径。
+静态准入只约束源码中声明的能力和签名。宿主仍需控制回调实际访问的服务。根初态匹配也不能保证启动后停留在该状态，或某个事件没有副作用。可用以下场景在安装前拦住不符合要求的候选版本。
+
+### 在绑定前检查启动、决策与复位
+
+宿主要求启动和复位都回到 `Ready`，且这两步都不能产生效果。下面把 `automatic` 分别设为真和假，检查两条决策路径。动作 `write` 只允许出现在自动批准的那一步。
+
+```ts
+const decisionSource = `machine Decision {
+  events { CHOOSE RESET }
+  actions { write }
+  guards { automatic }
+  initial Ready
+  state Ready {
+    on CHOOSE [guard automatic] -> Approved / write
+    on CHOOSE -> Manual
+  }
+  state Approved { on RESET -> Ready }
+  state Manual { on RESET -> Ready }
+}`
+
+const ready = { allowedTargets: ["Ready"], allowedEffects: [] }
+const protocol: HostContract = {
+  initial: "Ready",
+  scenarios: [true, false].map((automatic) => ({
+    guards: { automatic },
+    initial: ready,
+    steps: [
+      {
+        event: { type: "CHOOSE" },
+        allowedTargets: automatic ? ["Approved"] : ["Manual"],
+        allowedEffects: automatic ? ["write"] : [],
+      },
+      { event: { type: "RESET" }, ...ready },
+    ],
+  })),
+}
+
+const candidate = decisionSource.replace("RESET -> Ready", "RESET -> Ready / write")
+const accepted = await validateStatechartSource(decisionSource, { contract: protocol })
+const rejectedReset = await validateStatechartSource(candidate, { contract: protocol })
+console.log(accepted.ok, rejectedReset.ok) // true false
+console.log(rejectedReset.diagnostics[0]?.code) // host-protocol-effect
+```
+
+把同一个 `protocol` 作为 `contract` 传给 `loadLiveMachine` 或 `createLiveMachineStore` 即可在每次装载时检查。省略 `scenarios` 沿用静态检查。提供时至少写一个场景。根入口和浏览器入口都导出 `HostScenario`、`HostScenarioStep` 与 `HostExpectation`。
+
+每个场景从全新离线 Actor 开始，不沿用真实绑定或上一场景的状态。按声明提供 `input`、常量布尔 `guards`、毫秒数 `delays` 和待决的 `actors`（如 `{ read: "pending" }`）。有默认体的守卫可以省略。启动是第 0 步，`steps` 中每步给出一个公开 `event` 或一段虚拟时间 `advanceMs`。只检查启动时可写 `steps: []`。
+
+| 场景的 `initial` 和每一步可写的条件 | 检查方法                                                                                                                                      |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `allowedTargets`                    | 列出任一可接受的完整状态值，如 `["Approved", "Manual"]`。复合或并行状态用完整的 XState 值树，如 `[{ Flow: "Ready" }]`。省略不限，空数组无效。 |
+| `status`                            | 默认要求 `"active"`，包括未写 `initial` 时的启动。只有最后一步可以要求 `"done"`。Actor 出错也会拒绝，即使快照仍显示原状态。                   |
+| `allowedEffects`                    | 省略不限，`[]` 禁止本步全部可观察效果。非空列表只限制允许的名字，不要求发生，也不限制次数和顺序。                                             |
+
+效果包含进入、退出和转移动作（如 `write`）、`raise:NEXT`、`emit:Saved`、待决调用的 `start:read` 与 `stop:read`、命名延迟求值 `delay:pause`、计时器安排 `timer:schedule` 和取消 `timer:cancel`。会计入处理内部事件时追加的效果。守卫按纯查询处理，规则、上下文赋值和回放结束后的清理不计入。要限制赋值可在静态能力清单中排除 `assign`。要求精确的调用次序或规则结果时用[离线断言](#在进程内断言规则与状态)。
+
+每个场景在首个失败观察点停止，同一步可同时报告 `host-protocol-target`（状态不符）、`host-protocol-status`（意外终止或未按要求完成）、`host-protocol-effect`（额外效果）。示例定位到新增的 `write`，消息包含 `scenarios[0].steps[1]`、第 2 步和 `RESET`。数据错误、缺失离线绑定、不支持的模型或超出[默认回放预算](MCP.md#回放预算)会返回 `host-protocol-unchecked`，同样拒绝安装。预算按场景独立计算，不继承 Live 的 `maxSteps`。
+
+**通过只说明给出的场景满足这些条件。** 每步检查处理结束后的稳定状态，不能据此判断某条边必然被选中。例如，忽略一个事件也可能留下允许的状态。其他输入、守卫返回值、事件顺序、未推进的时间、待决调用的完成或失败以及真实宿主实现均未覆盖。裁决名、复位事件名和效果许可由宿主提供。要禁止整个模型在任意分支使用某种能力，请用[静态限制](#限制模型能力)。
 
 ## 热替换与回滚
 

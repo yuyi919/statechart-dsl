@@ -10,6 +10,7 @@ import {
   type TypeExpr,
 } from "../../language/generated/ast.js"
 import { rulesetReturnType } from "../../language/ruleset-result.js"
+import type { HostScenario } from "./scenario.js"
 import { signatureMatcher } from "./signature.js"
 import {
   operationSlots,
@@ -47,6 +48,8 @@ export interface HostContract {
   readonly machineName?: string
   /** Root initial reference only. null requires its absence. */
   readonly initial?: string | null
+  /** After static checks, require each supplied offline scenario to pass before binding. */
+  readonly scenarios?: readonly HostScenario[]
   /** Independent upper bound. Omitting it imposes no capability restrictions. */
   readonly allowedCapabilities?: readonly HostCapability[]
   /** Required top-level service declarations. */

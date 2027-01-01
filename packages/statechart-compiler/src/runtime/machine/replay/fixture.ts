@@ -1,4 +1,5 @@
 import { createCallbackLogic } from "xstate"
+import type { CallIR } from "../../../ir/model.js"
 import type { Machine } from "../../../language/generated/ast.js"
 import { checkSlotNames } from "../protocol.js"
 import { lowerMachine } from "../lower.js"
@@ -8,7 +9,11 @@ import type { SimulationRequest } from "./request.js"
 
 // Only data and recorder callbacks cross this boundary. A pending actor double
 // never completes, and leaving its state cancels it.
-export function simulationMachine(machine: Machine, req: SimulationRequest) {
+export function simulationMachine(
+  machine: Machine,
+  req: SimulationRequest,
+  observeEffect?: (name: string, call?: CallIR) => void,
+) {
   const { ir, build, validateInput, validateEvent } = lowerMachine(machine)
   for (const kind of ["guard", "actor", "delay"] as const)
     checkSlotNames(ir, kind, req[`${kind}s`].keys())
@@ -35,23 +40,35 @@ export function simulationMachine(machine: Machine, req: SimulationRequest) {
           max: req.maxMachineSteps,
         })
     }
+    function effect(name: string, call?: CallIR) {
+      record(name)
+      observeEffect?.(name, call)
+    }
     const actors = Object.fromEntries(
       Array.from(req.actors.keys(), (name) => [
         name,
         createCallbackLogic(() => {
-          record(`start:${name}`)
-          return () => record(`stop:${name}`)
+          effect(`start:${name}`)
+          return () => effect(`stop:${name}`)
         }),
       ]),
     )
-    const delays = Object.fromEntries(Array.from(req.delays, ([name, ms]) => [name, () => ms]))
+    const delays = Object.fromEntries(
+      Array.from(req.delays, ([name, ms]) => [
+        name,
+        () => {
+          observeEffect?.(`delay:${name}`)
+          return ms
+        },
+      ]),
+    )
     return build({
       input: req.input,
       actors,
       delays,
-      actions: Object.fromEntries(
-        ir.slots.filter((s) => s.kind === "action").map(({ name }) => [name, () => record(name)]),
-      ),
+      actions(call) {
+        effect(call.kind ? `${call.kind}:${call.name}` : call.name, call)
+      },
       guards: Object.fromEntries(
         Array.from(req.guards, ([name, allowed]) => [name, () => allowed]),
       ),
@@ -59,7 +76,6 @@ export function simulationMachine(machine: Machine, req: SimulationRequest) {
         tick()
         record(`${name}:${result}`)
       },
-      onSignal: record,
       onRule({ ruleset, value }) {
         rules.push({ ruleset, value })
       },

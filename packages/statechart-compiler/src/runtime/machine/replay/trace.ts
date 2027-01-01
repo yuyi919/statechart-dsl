@@ -2,6 +2,7 @@ import {
   createActor,
   SimulatedClock,
   type AnyStateMachine,
+  type AnyMachineSnapshot,
   type StateValue,
   type AnyEventObject,
 } from "xstate"
@@ -63,7 +64,7 @@ export type SimulationStep = ReplayStep & { readonly expected: Observation }
 
 // Observations are JSON data. Compare record keys independently of insertion
 // order, including across realms. Ordered arrays remain significant.
-function equalData(a: unknown, b: unknown): boolean {
+export function equalData(a: unknown, b: unknown): boolean {
   if (a === b) return true
   if (!a || !b || typeof a !== "object" || typeof b !== "object") return false
   if (Array.isArray(a) !== Array.isArray(b)) return false
@@ -89,9 +90,13 @@ export function simulate(
     validateEvent?: (event: AnyEventObject) => void
     traceRules?: boolean
     takeRules?: () => RuleObservation[]
+    /** Admission only. Stop before the next command if this observation fails. */
+    accept?: (step: number, snapshot: AnyMachineSnapshot) => boolean
+    onTimer?: (effect: string) => void
   } = {},
 ) {
-  const clock = replayClock(options.maxTimers, options.checkWork)
+  const clock = replayClock(options.maxTimers, options.checkWork, options.onTimer)
+  let accepted = true
   const calls: string[] = []
   const actor = createActor(
     fixture((call) => {
@@ -103,6 +108,10 @@ export function simulate(
   const observe = (expected?: Observation) => {
     options.checkWork?.()
     const snapshot = actor.getSnapshot()
+    if (options.accept && !options.accept(trace.length, snapshot)) {
+      accepted = false
+      return
+    }
     if (snapshot.status === "error") throw snapshot.error
     const decisions = options.takeRules?.() ?? []
     const rules = options.traceRules || expected?.rules ? decisions.map(ruleObservation) : undefined
@@ -130,7 +139,7 @@ export function simulate(
     actor.start()
     let divergence = observe(initial)
     for (const step of steps) {
-      if (divergence) break
+      if (divergence || !accepted) break
       if ("event" in step) {
         options.validateEvent?.(step.event)
         actor.send(step.event)
@@ -145,7 +154,11 @@ export function simulate(
 
 // SimulatedClock jumps to its target before dispatch. Stop at each deadline
 // so timers created by a transition start at that transition's virtual time.
-function replayClock(maxTimers = maxReplaySteps, checkWork?: () => void) {
+function replayClock(
+  maxTimers = maxReplaySteps,
+  checkWork?: () => void,
+  onTimer?: (effect: string) => void,
+) {
   if (!Number.isSafeInteger(maxTimers) || maxTimers < 0)
     throw new RangeError("maxTimers must be a non-negative safe integer.")
   let callbacks = 0
@@ -165,10 +178,11 @@ function replayClock(maxTimers = maxReplaySteps, checkWork?: () => void) {
       // Dispatch outside the clock flush to avoid recursive zero-delay chains.
       const id: number = clock.setTimeout(() => ready.push(id), ms)
       timers.set(id, { deadline: end, run })
+      onTimer?.("timer:schedule")
       return id
     },
     clearTimeout(id: number) {
-      timers.delete(id)
+      if (timers.delete(id)) onTimer?.("timer:cancel")
       clock.clearTimeout(id)
     },
     advance(ms: number) {

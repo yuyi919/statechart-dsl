@@ -96,6 +96,48 @@ F2 会先在内存中重新校验模块并核对引用目标。若字段可能�
 | `duplicate-match-arm`、`duplicate-choice-arm`、`unreachable-match-arm`、`unreachable-choice-arm` | 核对重复模式以及前面的无条件覆盖或通配臂。                                               |
 | `misplaced-rule-fallback`、`duplicate-rule-fallback`、`unreachable-rule-arm`                     | 警告。核对策略和 `_` 的次序，避免分支被遮住。                                            |
 
+## 按文件检查宿主契约
+
+要在保存前检查单机与宿主约定是否一致，在工作区文件夹的 `.vscode/settings.json` 中设置 `statechart.hostContracts`。默认值是 `[]`，只做原有的语言检查。每项写一个文件和一份 [HostContract](LIVE-MACHINE.md#在安装前检查应用契约) 的静态字段。语言服务不加载配置指定的模块，不调用业务回调。
+
+例如，在 `models/policy.sc` 中定义动作。
+
+```sc
+machine Policy {
+  actions { save(value: number) }
+  initial Ready
+  final Ready
+}
+```
+
+在同一工作区文件夹中要求 `save` 接收一个数，禁止额外的动作。
+
+```json
+{
+  "statechart.hostContracts": [
+    {
+      "file": "models/policy.sc",
+      "contract": {
+        "machineName": "Policy",
+        "initial": "Ready",
+        "actions": {
+          "save": { "input": [{ "name": "value", "type": "number" }] }
+        },
+        "exact": true
+      }
+    }
+  ]
+}
+```
+
+把 `value` 的类型改为 `string`，未保存时即可在该类型处看到 `host-slot`。撤销后诊断消失。修改设置也会重新检查已打开的模型。删除对应项即可停用。空对象 `"contract": {}` 仍要求文件自包含且恰好有一台机器。
+
+- `file` 用文件夹内的相对路径，按大小写精确匹配，目录用 `/` 分隔。不能写绝对路径、`.`、`..`、通配符或反斜杠。同一文件只能列一次。多根工作区分别读取文件夹设置，嵌套时选最内层。只打开单个文件、文件位于所有根目录之外或未列入设置时，保留原有的语言检查。
+- 编辑器只做静态检查。若条目含 `scenarios`（包括空数组），该条目整份停用，模型开头的 `host-contract-config` 会标出 `statechart.hostContracts[0].contract.scenarios` 等设置路径。其他条目和普通语言诊断不受影响。移除该字段即可恢复静态检查。请在进程内把完整契约传给 `validateStatechartSource` 检查[离线场景](LIVE-MACHINE.md#在绑定前检查启动决策与复位)。
+- 先检查同目录模块。没有语言错误时，再对选中的当前文本执行与 `validateStatechartSource(text, { contract })` 相同的静态校验，沿用进程内的错误码、消息和位置。若依赖其他文件提供类型，模块检查可能通过，单机校验仍会报告 `unknown-type`。跨文件模型应保留模块检查，避免把它当作独立单机配置。
+- `host-contract-config` 在模型开头报告配置结构错误，消息中的 `statechart.hostContracts[0].contract.actions.save.input[0].type` 等路径指向设置项，数组从 0 计数。无法识别文件路径的条目会在该文件夹打开的模型中提示，其他可用项仍生效。类型表达式语法错误沿用 `host-signature`，定位到模型中的对应声明。
+- 其他 LSP 客户端应在初始化中提供 `workspaceFolders` 或单根 `rootUri`，声明 `workspace.configuration`，并为 `workspace/configuration` 请求返回与 `items` 顺序一致的值。服务用工作区文件夹 URI 作 `scopeUri` 读取 `statechart.hostContracts`。配置变更发送 `workspace/didChangeConfiguration`，允许 `settings` 为 `null`。文件夹增删发送 `workspace/didChangeWorkspaceFolders`。不支持按作用域取配置的客户端继续使用普通语言诊断。
+
 ## 快速修复
 
 在问题处按 `Ctrl+.` 查看可用的操作。对 `unknown-type`，若唯一拼写建议能解析到确定的类型，可将 `strng` 改为 `string`。出现同样接近的第二个名字、改后仍缺类型参数或引入自引用时，不提供此操作。共享声明出错请到原文件修改。
@@ -169,6 +211,7 @@ ls "$tmp/package/templates/packages/extension"
 
 ## 宿主行为
 
+- [宿主契约探针](../scripts/vscode-host-contracts.cjs)在未信任的双根工作区为同名文件设置不同契约，检查动作签名、初态和坏配置的定位。修改未保存的参数类型，撤销后确认磁盘不变，最后删除两边设置并检查诊断清除。
 - [分词回归](../packages/statechart-compiler/tests/textmate.test.ts)通过 `vscode-textmate/wasm` 对照示例语法树检查名称范围。桌面探针对照 2026 深浅主题和 Dark+、Light+，检查类型、变体、机器和字段的词法作用域与实际主题样式，再验证各段语义标记。
 - 在包含旧子句的文件中，TextMate 将 `fails` 标为关键字。语义高亮将同名 Actor 标为函数声明，将旧子句 `failure` 标为弃用关键字。实测在未保存文本中分别应用旧子句、模式守卫和规则臂分隔符三种修复，确认诊断消失、磁盘文件不变。测试调用 VS Code 内部的 `_workbench.captureSyntaxTokens`，升级宿主时应核对该命令。
 - 对探针中的 `on GO`，跳转返回事件声明，查找引用和重命名覆盖声明、转移、必选与可选事件域。悬停显示 `event GO`，范围只覆盖 `GO`。另核对子机和上下文字段的补全，以及 `PaymentFlow` 的两处调用、子机输入、跨文件类型、同名变体与字段。在未保存的缓冲区中应用重命名后，分别核对 `Flow.Accepted` 和根状态 `Accepted` 的定义。

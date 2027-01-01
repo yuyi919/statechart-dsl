@@ -37,6 +37,7 @@
     "packages/statechart-compiler/src/version.ts": "host",
     "packages/statechart-compiler/src/index.ts": "host",
     "packages/statechart-compiler/src/cli": "host",
+    "packages/statechart-compiler/src/lsp": "host",
     "packages/statechart-compiler/src/mcp": "host",
     "apps/web/src": "web",
     "apps/web/src/emotion-playground": "emotion-view",

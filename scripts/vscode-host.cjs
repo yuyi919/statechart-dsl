@@ -310,7 +310,10 @@ machine Probe {
   const stage = dev ? "dev" : reloaded ? "reload" : "installed"
   report.contextualCompletion = await checkCompletions(stage)
   report.diagnostics = await checkDiagnostics(stage)
-  if (dev && !reloaded) await checkModule()
+  if (dev && !reloaded) {
+    await checkModule()
+    report.hostContracts = await require("./host-contracts.cjs")(until, errors)
+  }
   // GO appears in its declaration, a transition and both kinds of event domain.
   assert.ok(report.refs >= 4 && report.rename === 4 && report.completions > 0 && report.symbols > 0)
   if (process.platform === "linux") {

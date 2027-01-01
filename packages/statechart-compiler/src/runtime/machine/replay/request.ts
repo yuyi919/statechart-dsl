@@ -1,4 +1,5 @@
 import type { StateValue } from "xstate"
+import { SimulationError } from "./failure.js"
 import {
   defaultWork,
   maxInternalIterations,
@@ -141,33 +142,16 @@ export function simulationSchema(check: boolean) {
   }
 }
 
-export class SimulationError extends Error {
-  constructor(
-    readonly code:
-      | "invalid-arguments"
-      | "invalid-input"
-      | "invalid-event"
-      | "machine-required"
-      | "unknown-machine"
-      | "unsupported-feature"
-      | "missing-binding",
-    message: string,
-    readonly step?: number,
-  ) {
-    super(message)
-  }
-}
-
-function invalid(message: string, step?: number): never {
+export function invalid(message: string, step?: number): never {
   throw new SimulationError("invalid-arguments", message, step)
 }
 
-function exact(record: Record<string, unknown>, keys: string[], label: string, step?: number) {
+export function exact(record: object, keys: string[], label: string, step?: number) {
   const key = Object.keys(record).find((k) => !keys.includes(k))
   if (key !== undefined) invalid(`Unexpected field '${key}' in ${label}.`, step)
 }
 
-function stateValue(value: unknown, step: number, depth = 0): value is StateValue {
+export function stateValue(value: unknown, step: number, depth = 0): value is StateValue {
   if (depth > maxStateDepth) invalid(`Expected state exceeds ${maxStateDepth} levels.`, step)
   if (typeof value === "string") return value.length > 0
   return (

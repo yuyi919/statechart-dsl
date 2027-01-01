@@ -56,6 +56,8 @@ Pass `actions`, `guards`, `actors`, `delays` and startup `input` as needed. Meth
 
 `createLiveMachineStore(options)` keeps the last accepted version when an edit fails. A successful `rollback()` supersedes pending edits with `apply-superseded`. With no history it returns `null` and leaves the current actor and pending edits alone. The host controls actor lifetimes across updates and rollbacks.
 
+For an installation check, set `contract.scenarios` to a non-empty array of offline runs. Give each run an optional `initial` expectation and `steps` with events or virtual time advances. For example, `{ event: { type: "Toggle" }, allowedTargets: ["On"], allowedEffects: [] }` requires an active machine in On with no observed effects. Checks cover only the supplied paths and never call live handlers or notify `onRuleTrace`.
+
 Pass `onRuleTrace(step)` to `loadLiveMachine` or `createLiveMachineStore` to observe the rules evaluated by a live actor or XState's `initialTransition` and `transition`. Inspect `step.version`, `step.outcome` and the ordered `step.rules`. Each rule includes its value and `matchedArms` with zero-based IDs such as `route#0`. A guard can evaluate a rule and still decline the transition.
 
 Use `testStatechartSource` to check each step's state, ordered calls and optional ruleset results in process. See the [live machine guide](https://github.com/yuyi919/stateclause/blob/master/docs/LIVE-MACHINE.md) for complete examples.
@@ -86,7 +88,7 @@ Running it again reuses an identical copy. If the contents differ, move the exis
 
 ## Integrations
 
-- Launch `pnpm exec statechart-lsp --stdio` from your editor's language client for `.sc` files.
+- Launch `pnpm exec statechart-lsp --stdio` from your editor's language client for `.sc` files. Clients supporting `workspace/configuration` can supply [folder-scoped host contracts](https://github.com/yuyi919/stateclause/blob/master/docs/VSCODE.md#按文件检查宿主契约) in `statechart.hostContracts` to check unsaved, self-contained models. Supply only static fields. The editor rejects entries containing `scenarios` with `host-contract-config`. Run offline scenarios in process with `validateStatechartSource`.
 - Configure a stdio MCP client to run `pnpm exec statechart-mcp` from the project directory. Use `simulate_sc` to replay public events and virtual time, then `test_sc` to check states, ordered calls and ruleset results. Both take self-contained source and data-only steps. See the [replay examples and limits](https://github.com/yuyi919/stateclause/blob/master/docs/MCP.md).
 - In Node.js, import `validateStatechartSource` from `@stateclause/compiler`. In a browser bundle, import it from `@stateclause/compiler/browser`. Both return a promise resolving to a report with `ok` and `diagnostics`.
 
