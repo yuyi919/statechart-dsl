@@ -34,8 +34,23 @@ function unionMembers(type: TypeExpr): string[] {
   })
 }
 
+function distinctMembers(type: TypeExpr) {
+  return new Set(unionMembers(type))
+}
+
 function signature(type: TypeExpr): string {
-  return [...new Set(unionMembers(type))].sort().join("|")
+  return [...distinctMembers(type)].sort().join("|")
+}
+
+// The effective Actor success depends on the outer constructor. Repeating the
+// same member must not turn one Promise (or one direct value) into a union.
+// Keep the original member and its links for nominal lookup, without mutating
+// the declaration used by returnType and diagnostics.
+export function collapseRepeatedUnion(type: TypeExpr): TypeExpr {
+  const [first] = type.members
+  return first && type.members.length > 1 && distinctMembers(type).size === 1
+    ? { ...type, members: [first] }
+    : type
 }
 
 // Outlines can contain scientific notation, but .sc number tokens are decimal.
@@ -90,14 +105,22 @@ function parseSignature(parser: LangiumParser, text: string): ParsedSignature {
 }
 
 export function signatureMatcher(parser: LangiumParser) {
-  const expected = new Map<string, ParsedSignature>()
-  return (actual: TypeExpr | undefined, text: string) => {
-    let parsed = expected.get(text)
+  const signatures = new Map<string, ParsedSignature>()
+  function parse(text: string) {
+    let parsed = signatures.get(text)
     if (!parsed) {
       parsed = parseSignature(parser, text)
-      expected.set(text, parsed)
+      signatures.set(text, parsed)
     }
+    return parsed
+  }
+  // A slot's effective success and default failure may have no TypeExpr of
+  // their own. Compare the outline projection with the same canonical keys.
+  return (actual: TypeExpr | string | undefined, text: string) => {
+    const parsed = parse(text)
     if ("error" in parsed) return { matches: false, error: parsed.error }
-    return { matches: !!actual && signature(actual) === parsed.key }
+    if (typeof actual !== "string") return { matches: !!actual && signature(actual) === parsed.key }
+    const projected = parse(actual)
+    return { matches: "key" in projected && projected.key === parsed.key }
   }
 }

@@ -1,5 +1,6 @@
 import { assert, expect, test } from "vite-plus/test"
 import {
+  createLiveMachineStore,
   loadLiveMachine,
   outlineStatechartSource,
   validateStatechartSource,
@@ -156,4 +157,92 @@ test("a malformed Unicode escape cannot silently match a literal without its bac
     message: expect.stringContaining("input.mark"),
   })
   expect(invalid.errors.map((d) => d.code)).toContain("host-input")
+})
+
+function actorSource(result: string, input = "Result<string, number>") {
+  return `type Label = string
+    type Other = string
+    machine M { actors { read(arg: ${input}): ${result} } initial A final A }`
+}
+
+test.each([
+  ["string", "string | string", "number"],
+  ["Promise<string>", "Promise<string | string>", "Promise<number>"],
+  ["Promise<string>", "(Promise<(string)>) | Promise<string>", "Promise<string | number>"],
+  ["string[]", "Array<string> | (string[])", "string[][]"],
+  ["Label", "(Label | Label) | Label", "Other"],
+  ["string | number", "number | (string | string)", "number"],
+] as const)(
+  "outline contracts admit %s and %s in both directions before rejecting %s",
+  async (a, b, changed) => {
+    for (const [before, after] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      const original = actorSource(before)
+      const outline = await outlineStatechartSource(original)
+      const slot = outline.machines[0]?.contracts?.slots[0]
+      assert(slot?.kind === "actor", JSON.stringify(outline.diagnostics))
+      expect(slot.returnType).toBe(before)
+      const options = {
+        contract: { actors: { read: slot } },
+        actors: { read: async () => "value" },
+      }
+      const store = createLiveMachineStore(options)
+      assert((await store.apply(original)).ok)
+      const check = (source: string) =>
+        Promise.all([
+          validateStatechartSource(source, options),
+          outlineStatechartSource(source, options),
+          loadLiveMachine(source, options),
+          store.apply(source),
+        ] as const)
+      const reports = await check(actorSource(after))
+      for (const report of reports) expect(report.ok, JSON.stringify(report.diagnostics)).toBe(true)
+      const second = store.getCurrent()
+      expect(second?.version).toBe(2)
+      for (const [bad, path] of [
+        [actorSource(changed), "returnType"],
+        [actorSource(after, "Result<number, string>"), "input[0].type"],
+      ] as const) {
+        for (const report of await check(bad)) {
+          expect(report.ok).toBe(false)
+          expect(report.diagnostics).toContainEqual(
+            expect.objectContaining({
+              code: "host-slot",
+              message: expect.stringContaining(`actors.read.${path}`),
+            }),
+          )
+        }
+        expect(store.getCurrent()).toBe(second)
+        expect(store.snapshot()).toMatchObject({ version: 2, historyDepth: 1 })
+      }
+    }
+  },
+)
+
+test("success-only contracts preserve aliases and distinct union members", async () => {
+  const contract = { actors: { read: { success: "string" } } }
+  for (const type of [
+    "string | string",
+    "Promise<(string | string)>",
+    "PromiseLike<Promise<string | (string)>>",
+  ]) {
+    const report = await validateStatechartSource(actorSource(type), { contract })
+    expect(report.ok, JSON.stringify(report.diagnostics)).toBe(true)
+  }
+  for (const type of [
+    "Label | Label",
+    "Promise<number>",
+    "Promise<string | number>",
+    "Promise<string>[]",
+  ]) {
+    const report = await validateStatechartSource(actorSource(type), { contract })
+    expect(report.diagnostics).toContainEqual(
+      expect.objectContaining({
+        code: "host-slot",
+        message: expect.stringContaining("actors.read.success"),
+      }),
+    )
+  }
 })

@@ -48,6 +48,15 @@ const source = `machine Gate {
 
 const contract: HostContract = {
   machineName: "Gate",
+  initial: "Ready",
+  allowedCapabilities: ["context", "actions", "guards"],
+  services: [],
+  actions: {
+    remember: { input: [{ name: "amount", type: "number" }], requirements: [] },
+  },
+  guards: { online: { input: [], optional: false } },
+  actors: {},
+  delays: {},
   input: { limit: "number" },
   events: { SUBMIT: { amount: "number" } },
   rulesets: {
@@ -108,15 +117,57 @@ const draft = "// 等待生成策略"
 console.log((await validateStatechartSource(draft)).ok) // true
 const admission = await validateStatechartSource(draft, { contract })
 console.log(admission.diagnostics[0]?.code) // host-machine-count
+
+const extra = source.replace("actions {", "actions { erase ")
+const rejectedSlot = await validateStatechartSource(extra, { contract })
+console.log(rejectedSlot.diagnostics[0]?.code) // host-slot，消息包含 actions.erase
 ```
 
-`contract` 是可选的。传入后，文档必须自包含，且恰有一台机器。可以要求机器名、启动字段、公开事件和特定规则表。每个列出的事件都要匹配完整载荷字段，空载荷写 `{}`。类型可按 `outlineStatechartSource` 返回的签名填写。`exact: true` 还会拒绝指定组中额外的事件或规则表。
+`contract` 是可选的纯数据。传入后，文档必须自包含，且恰有一台机器。语言检查通过后，`validateStatechartSource`、`outlineStatechartSource`、`loadLiveMachine` 和机器 Store 的 `apply` 使用同一份静态检查。契约违约时，outline 省略 `contracts`，Live 在读取回调绑定前返回诊断，Store 保留旧机器、历史和版本号。
 
-契约按类型结构比较输入、事件字段、规则参数和返回值。联合成员可换序、去重或加括号，记录字段可换序，`Array<T>` 与 `T[]` 等价。例如 `(string | number)[]` 可匹配 `Array<number | string>`。字段是否可选、字面量内容、数组层数和泛型实参顺序仍须一致。具名类型按声明名匹配，不展开候选源码中的别名。
+### 指定组和空白名单
+
+`machineName` 核对机器名，`initial` 核对根部显式指定的初态名。`initial: null` 要求没有根初态，可用来检查纯规则机器。启动动态机器仍需初态。指定顶层 `input` 或某个事件后，须列出全部字段，空载荷写 `{}`。
+
+| 宿主写法                                 | 接受的声明                                                                       |
+| ---------------------------------------- | -------------------------------------------------------------------------------- |
+| 省略某组，即使设置 `exact: true`         | 对该组的名字和签名不加限制                                                       |
+| `actions: { remember: {} }`              | 必须声明动作 `remember`，允许其他动作，未指定的签名细节不限                      |
+| `actions: { remember: {} }, exact: true` | 只允许且必须声明 `remember`，不自动限制其他组                                    |
+| `actions: {}, services: [], exact: true` | 禁止动作和顶层服务声明。省略 `exact` 或设为 `false` 时，空组没有必需项，允许新增 |
+
+`exact` 对明确给出的 `events`、`rulesets`、`actions`、`guards`、`actors`、`delays` 和 `services` 生效。前六组按名称索引，`services` 列出顶层服务名。服务顺序不限，不能重复。沿用只列出事件与规则表的旧契约时，新增槽位或服务不会触发这些新检查。
+
+### 槽位、类型与服务
+
+每个槽位以组和名称共同标识。同名动作不能满足守卫要求。可以从可信模型的 `outlineStatechartSource` 结果中取 `machines[0].contracts.slots`，按 `kind` 和 `name` 分组填写。保留这两个字段时也会核对它们。其余字段按需指定。
+
+- `input` 是按声明顺序排列的 `{ name, type }` 完整数组，同时核对位置、名字和类型。`[]` 要求零个声明参数。运行时补入的作用域和 `AbortSignal` 不在这里。
+- `success` 是成功值类型。动作、守卫、命名延迟分别为 `void`、`boolean`、`number`。守卫的 `optional: true` 要求存在默认体，`false` 要求必须由宿主绑定。
+- Actor 可分别指定原始 `returnType`、outline 推导的 `success` 与 `failure`。例如 `read: Promise<string> fails Offline` 对应 `{ returnType: "Promise<string>", success: "string", failure: "Offline" }`。省略 `fails` 时，失败类型为 `never`。若所有联合成员等价，按一个成员推导成功值。例如 `Promise<string | string>` 和 `Promise<string>` 都得到 `success: "string"`，各自的 `returnType` 保留原声明。
+- 动作与 Actor 的 `requirements` 核对该槽位的完整 `requires` 集合。与 `exact` 无关，`[]` 禁止该槽位要求任何服务，省略则不限。即使某服务已在顶层声明，也可用此字段拦住槽位新增的依赖。
+
+契约按类型结构比较输入、事件字段、规则参数、槽位参数和结果。联合成员可换序、去重或加括号，记录字段可换序，`Array<T>` 与 `T[]` 等价。例如 `(string | number)[]` 可匹配 `Array<number | string>`。字段是否可选、字面量内容、数组层数和泛型实参顺序仍须一致。具名类型按声明名匹配，不展开候选源码中的别名。
 
 宿主签名的单引号和双引号字面量均支持四位 Unicode 转义。例如 `'\u000A'` 与 `"\u000a"` 都表示换行，`"\\u000A"` 保留字面的反斜杠。签名语法错误会额外返回 `host-signature`，消息包含 `events.SUBMIT.amount` 或 `rulesets.allowed.returnType` 等契约路径和解析原因。类型合法但与声明不符时只返回对应的分组诊断。
 
 每个规则表都指定 `returnType`，可进一步约束 `strategy`、`hasWildcard`、`parameterType`、`eventDomain` 和 `optionalEvent`。`eventDomain: null` 表示无事件，`parameterType: null` 表示无业务参数。指定事件集合时忽略顺序，`Option<…>` 事件域要加 `optionalEvent: true`。`hasWildcard: true` 要求末尾有唯一的 `_` 兜底臂。契约失败返回 `host-machine-count`、`host-machine-name`、`host-input`、`host-event` 或 `host-ruleset` 诊断。
+
+### 限制模型能力
+
+`allowedCapabilities` 独立于 `exact`。省略时不限制，列出时只准使用列出的能力，允许不用。`[]` 禁止下列所有能力。上面的 Gate 允许保留上下文、动作和守卫，同时用 `exact` 限制具体的动作和守卫名。
+
+| 能力名                                              | 检查范围                                                                                                |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `actions`、`guards`、`actors`、`delays`、`services` | 对应槽位或服务的声明，包括未调用的声明                                                                  |
+| `context`、`internalEvents`、`emitted`              | 对应声明块                                                                                              |
+| `entry`、`exit`、`assign`、`raise`、`emit`          | 进入与退出钩子、赋值、内部事件触发和对外通知                                                            |
+| `timers`、`invoke`                                  | 所有 `after` 和 `timeout`，包括固定时长，以及异步调用。命名延迟和 Actor 还要分别允许 `delays`、`actors` |
+| `choice`、`parallel`、`history`                     | 选择、平行和历史状态                                                                                    |
+
+检查遍历嵌套状态和未走过的分支。`host-initial`、`host-slot`、`host-service` 和 `host-capability` 指出违约项。消息包含 `actors.read.input[0].type`、`actions.remember.requirements.Audit` 等路径。诊断定位到实际声明或用法，漏项定位到所属声明或同名异类槽位。
+
+静态准入只约束源码中声明的能力和签名。宿主仍需控制回调实际访问的服务。根初态匹配也不能保证启动后停留在该状态，或某个事件没有副作用。可用[离线断言](#在进程内断言规则与状态)检查给定输入的路径。
 
 ## 热替换与回滚
 
