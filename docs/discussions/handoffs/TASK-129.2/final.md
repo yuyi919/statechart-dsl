@@ -30,3 +30,28 @@ pnpm exec vp test run --maxWorkers 1 packages/statechart-compiler/tests/{lsp/gua
 - 初审的缺字段、重名和组合条件三个反例，另加后接未闭合机器、内部事件同名、重复触发器、字段异型、带参同名守卫、追加 or 守卫、夹带缺逗号赋值，十例均无操作。
 
 本轮未测试其他桌面平台。不安全或局部信息不足时不提供建议，仍可手写谓词。前次打包超时的单独验证见 TASK-129.4，整仓对照由父项记录。
+
+## 最新裁决 · 集成补验后 RETURN 给开发
+
+**本裁决取代第一轮 PASS，暂不核销 AC 1、2。无 DoD。** 编辑器功能证据仍成立。此次退回针对独立撤回所需的交接记录。父项终审在同一候选 `68ce554` 复验撤回状态时发现，保留历史记录并撤回本项交付内容后，仓库文档检查失败。
+
+[开发记录](development.md) 第 14 行和第 20 行分别链接本次新增的 `packages/statechart-compiler/src/language/quick-fixes/guard-comparison.ts` 与 `packages/statechart-compiler/tests/lsp/guard-comparison.test.ts`。两文件均随 `5712b53` 撤回。实际运行的 `tests/docs-drift.test.ts` 第 56 行首先报告前一条相对链接失效。独立复验可在仓库根执行以下命令，临时索引与副本均不影响原工作树。
+
+```bash
+set -eo pipefail
+candidate=68ce554
+copy=$(mktemp -d)
+(
+  export GIT_INDEX_FILE="$copy/index"
+  git read-tree "$candidate"
+  git diff --binary 5712b53^ 5712b53 | git apply -R --cached --exclude='backlog/*' --exclude='docs/discussions/handoffs/*'
+  git checkout-index --all --prefix="$copy/"
+)
+(
+  cd "$copy"
+  pnpm install --offline --frozen-lockfile
+  pnpm exec vp test run --maxWorkers 1 tests/docs-drift.test.ts -t 'repository docs contain no broken relative Markdown links'
+)
+```
+
+**整改与复验范围**　请开发棒保留历史提交和路径，将撤回后不存在的两份文件用行内代码标明，或提供等效的稳定定位方式。请勿保留已撤回的实现或放宽链接检查。用新候选在普通状态和上述单项撤回状态下分别复跑链接检查，交初审并回到终审。仅调整记录时可复用第一轮的 VS Code 和代码操作实测。

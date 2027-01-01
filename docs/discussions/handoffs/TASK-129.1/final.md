@@ -50,3 +50,28 @@ for (const target of ["DONE", "Missing"]) {
 ```
 
 前一轮并发门禁的九项失败未涉及诊断专项，文档链接失败定位在 TASK-130 旧记录。整仓门禁和其他超时项目的归属见父项终审。本项仅授权核销上述三条，未代改任务记录。
+
+## 最新裁决 · 集成补验后 RETURN 给开发
+
+**本裁决取代上方第一轮 PASS。暂不核销 AC 1、2、3。无 DoD。** 第一轮的诊断验证仍有效。父项集成补验在同一候选 `68ce554` 暴露了交接记录对临时文件的依赖，影响独立撤回以及仓库规定的版本流程。需本项开发棒修改自己的记录，由初审棒复验，再提交隔离终审。
+
+[开发记录](development.md)第 12 行把 `.changeset/smart-grapes-occur.md` 作为相对链接。按 [版本流程](../../../release.md) 使用 Changesets 正常消费该文件后，`tests/docs-drift.test.ts` 第 56 行即因链接不存在而失败。在临时副本运行以下命令，版本变更前选中的 1 项通过，版本命令成功，变更后同一项失败。未对工作树版本或锁文件做任何更改，也没有发布。
+
+```bash
+set -e
+candidate=68ce554
+copy=$(mktemp -d)
+git archive "$candidate" | tar -x -C "$copy"
+(
+  cd "$copy"
+  pnpm install --offline --frozen-lockfile
+  pnpm exec vp test run --maxWorkers 1 tests/docs-drift.test.ts -t 'repository docs contain no broken relative Markdown links'
+  pnpm run version-packages
+  test ! -e .changeset/smart-grapes-occur.md
+  pnpm exec vp test run --maxWorkers 1 tests/docs-drift.test.ts -t 'repository docs contain no broken relative Markdown links'
+)
+```
+
+实际副本经临时索引 `read-tree`、`checkout-index` 展开，以上用相同候选的归档即可复核。父项另用反向补丁撤回 `278eabe` 的产品、测试、指南和 Changeset，保留历史交接与 Backlog，同样触发此断链。
+
+**整改及复验范围**　请保留文件名与开发提交作为历史定位，把会被工具消费的文件改为可移植的代码格式路径。无需改变 Changeset、版本脚本、校验器或链接检查。用修正后的候选替换上方版本号，复验消费前后均通过，并与父项共同验证仅撤回本项交付内容时的链接检查。仅改交接记录时沿用第一轮功能证据。
