@@ -1048,6 +1048,11 @@ machine OrderCheck {
 | `possibly-undefined`                              | 可能缺值的表达式传给了必填槽位                          | 用 `if memo is string` 检查并传递同一个绑定，或让接收方处理 `undefined`         |
 | `Cyclic dependency in facts: ...`                 | `facts` 里出现循环引用（如 `a` 依赖 `b`，`b` 依赖 `a`） | 拆开或改为单向依赖                                                              |
 | `Duplicate fact 'xxx'`                            | 同一台机器里写了两个同名 `fact`                         | 改名或合并                                                                      |
+| `empty-host-parameters`                           | 无参声明多写了空括号                                    | 写 `actors { fetch: Promise<number> }`、`guards { ready }`、`actions { log }`   |
+| `empty-host-arguments`                            | 无参调用多写了空括号                                    | 写 `invoke fetch { onDone -> Done }`、`[guard ready]`。保留 `Timeout()` 的括号  |
+| `missing-assign-comma`                            | `assign` 的相邻字段间缺少逗号                           | 在提示的字段名前加逗号，例如 `assign { a = 1, b = 2 }`                          |
+| `nested-assign-target`                            | 在赋值左侧写了路径                                      | 只写顶层字段名。要更新记录中的字段时，先由宿主构造新记录再整体赋值              |
+| `assign-record-literal`                           | 赋值右侧写了记录字面量                                  | 若事件携带完整记录，可写 `assign { profile = event.profile }`                   |
 | `missing-rule-arm-separator`                      | 带值规则的后续条件缺少分隔符                            | 按原分支边界在下一条件前补 `\|`                                                 |
 | `static-numeric-expression`                       | 在初态实参或上下文默认值中使用算式或数值分组            | 改用字面量，或移到运行时计算                                                    |
 | `numeric-operand`                                 | 运算或普通值分组中出现非数值                            | 检查类型，先处理可能缺失的字段                                                  |
