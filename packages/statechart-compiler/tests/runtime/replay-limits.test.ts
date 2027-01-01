@@ -141,6 +141,58 @@ test("an internal loop hits the default machine ceiling even with more expressio
   })
 })
 
+const completedRegions = `parallel A {
+  region First { initial Done final Done }
+  region Second { initial Done final Done }
+  onDone -> A reenter
+}`
+const parallelLoop = `machine P { initial A ${completedRegions} }`
+const iterationLimit = { kind: "xstate-iterations", used: 10_001, max: 10_000 }
+
+// Region completion and stabilization consume XState iterations even when
+// no StateClause transition, guard or action is taken.
+test("a small machine budget can run out before the internal iteration guard", async () => {
+  expect(await simulate({ source: parallelLoop, steps: [], maxMachineSteps: 1 })).toMatchObject({
+    ok: false,
+    error: { code: "step-limit", step: 0, limit: { kind: "machine-steps", used: 2, max: 1 } },
+    trace: [],
+  })
+})
+
+test.each([{}, { maxMachineSteps: 5_000 }, { maxMachineSteps: 10_000 }])(
+  "XState iterations stay distinct from cumulative machine work at startup with %j",
+  async (options) => {
+    expect(await simulate({ source: parallelLoop, steps: [], ...options })).toMatchObject({
+      ok: false,
+      diagnostics: [],
+      error: { code: "step-limit", step: 0, limit: iterationLimit },
+      trace: [],
+    })
+  },
+  20_000,
+)
+
+test("raising both work budgets preserves the per-event iteration cap and trace prefix", async () => {
+  const source = `machine P {
+    events { GO }
+    initial Idle state Idle { on GO -> A }
+    ${completedRegions}
+  }`
+  expect(
+    await simulate({
+      source,
+      steps: [{ event: { type: "GO" } }],
+      maxMachineSteps: 20_000,
+      maxExpressionSteps: 20_000,
+    }),
+  ).toMatchObject({
+    ok: false,
+    diagnostics: [],
+    error: { code: "step-limit", step: 1, limit: iterationLimit },
+    trace: [{ state: "Idle", calls: [] }],
+  })
+}, 20_000)
+
 test("startup work reports step zero with no snapshot for either execution budget", async () => {
   const source = `machine Start {
     actions { log(n: number) }

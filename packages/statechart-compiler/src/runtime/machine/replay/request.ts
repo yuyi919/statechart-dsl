@@ -1,6 +1,7 @@
 import type { StateValue } from "xstate"
 import {
   defaultWork,
+  maxInternalIterations,
   maxReplaySteps,
   maxRuleAssertions,
   maxSourceLength,
@@ -105,7 +106,7 @@ export function simulationSchema(check: boolean) {
     },
     maxMachineSteps: {
       ...workBudget,
-      description: "Cumulative work for transitions, actions and host guards across this replay.",
+      description: `Cumulative work for transitions, actions and host guards across this replay. XState separately caps each macrostep at ${maxInternalIterations} internal iterations.`,
     },
     maxExpressionSteps: {
       ...workBudget,

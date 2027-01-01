@@ -3,7 +3,7 @@ import type { Machine } from "../../../language/generated/ast.js"
 import { checkSlotNames } from "../protocol.js"
 import { lowerMachine } from "../lower.js"
 import type { RuleObservation } from "./trace.js"
-import { defaultWork, SimulationLimitError, type SimulationLimit } from "./limits.js"
+import { maxInternalIterations, SimulationLimitError, type SimulationLimit } from "./limits.js"
 import type { SimulationRequest } from "./request.js"
 
 // Only data and recorder callbacks cross this boundary. A pending actor double
@@ -64,9 +64,9 @@ export function simulationMachine(machine: Machine, req: SimulationRequest) {
         rules.push({ ruleset, value })
       },
       tick,
-      // XState counts internal iterations, including timer delivery and
-      // stabilization. Keep its existing guard even for a one-transition budget.
-      maxSteps: Math.max(defaultWork, req.maxMachineSteps),
+      // The XState guard applies to a single macrostep. It also counts
+      // completion events and stabilization with no selected transition.
+      maxSteps: maxInternalIterations,
       budget: {
         count: 0,
         maxSteps: req.maxExpressionSteps,

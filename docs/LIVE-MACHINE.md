@@ -238,7 +238,7 @@ if (!check.ok) console.error(check.error.code, check.divergence)
 
 离线 `maxSteps` 取 1 至 10,000 的整数，默认 10,000。输入步数与实际执行的定时回调分别累计，各自受这个上限约束。拆分 `advanceMs` 不会重置预算。已取消的回调不计数。
 
-`simulateStatechartSource` 和 `testStatechartSource` 另有独立的 `maxMachineSteps` 和 `maxExpressionSteps`，分别限制整次回放的机器工作量和表达式求值次数。两者都默认 10,000，允许 1 至 100,000 的整数。超限时 `error.code` 为 `step-limit`，可从 `error.limit` 读取类别、用量和上限。根入口和 `/browser` 都导出 `SimulationLimit` 类型。五种类别和步号见[回放预算](MCP.md#回放预算)。
+`simulateStatechartSource` 和 `testStatechartSource` 另有独立的 `maxMachineSteps` 和 `maxExpressionSteps`，分别限制整次回放的机器工作量和表达式求值次数。两者都默认 10,000，允许 1 至 100,000 的整数。超限时 `error.code` 为 `step-limit`，可从 `error.limit` 读取类别、用量和上限。根入口和 `/browser` 都导出 `SimulationLimit` 类型。若类别为 `xstate-iterations`，单次启动或事件处理已触及独立的内部迭代上限 10,000。所有类别和步号见[回放预算](MCP.md#回放预算)。
 
 例如已确认模型会终止，且规则需要较多比较时，可复用模拟请求，只提高表达式预算并从头重放。
 
