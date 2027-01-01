@@ -4,11 +4,14 @@ title: 允许机器根级 initial 实参读取启动 input，容器初态仍为�
 status: To Do
 assignee: []
 created_date: '2027-01-01T13:38:49Z'
+updated_date: '2027-01-01T19:12:58Z'
 labels:
   - compiler
   - xstate
   - language
 dependencies: []
+references:
+  - https://github.com/yuyi919/stateclause/issues/11
 priority: medium
 type: feature
 ordinal: 127000
