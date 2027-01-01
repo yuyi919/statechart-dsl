@@ -55,3 +55,38 @@ copy=$(mktemp -d)
 ```
 
 **整改与复验范围**　请开发棒保留历史提交和路径，将撤回后不存在的两份文件用行内代码标明，或提供等效的稳定定位方式。请勿保留已撤回的实现或放宽链接检查。用新候选在普通状态和上述单项撤回状态下分别复跑链接检查，交初审并回到终审。仅调整记录时可复用第一轮的 VS Code 和代码操作实测。
+
+## 第二轮隔离终审 · PASS
+
+**本轮取代上次集成退回。允许核销 AC 1、2，无 DoD 条目。** 我在新的隔离工作树完整阅读了本项 [development.md](development.md)、[review.md](review.md) 和本页的通过与补验退回记录，也读了父开发棒第二次退回的复现步骤。共同基线 `e67a713`，原开发 `5712b53`，第一次修订 `0e203ef`，父项退回 `01804ba`，第二次修订 `05e1ca1`，复审 `852e6af`。本轮起点及复验候选为 `36877c3a477ee4dc8b9670644b1cb5377d96e7e8`。
+
+### 两次退回均已复现并消除
+
+- 旧整合版 `68ce554` 只撤回本项八个交付文件，保留 Backlog 与交接时，真实链接检查停在实现文件。按 `tests/docs-drift.test.ts` 中的链接表达式遍历本项开发记录，完整缺失集为 `src/language/quick-fixes/guard-comparison.ts`、`tests/lsp/guard-comparison.test.ts`，均在编译器包内。
+- 在 `e67a713` 仅应用 `5712b53` 与 `0e203ef`，真实检查停在本项 `final.md`。同样遍历得到的另一条断链是 `../TASK-129/final.md`。加入 `05e1ca1` 后两份裁决仍不在副本中，链接通过。原提交的实现第 64 行、用例第 11 行、手册第 99 和 103 行，以及 `fd04d96`、`01804ba` 中的历史裁决均能独立读取。
+- 本轮在合并与独立两个版本上分别检查交付和撤回实际状态，4/4 通过。撤回时两份新增文件均已移除，重放后两个索引各自恢复原树。未修改链接规则。定位原文需保留相关提交历史。
+
+仓库根运行以下命令。旧例的非零退出应只对应上述断链。复现合并副本普通状态时先检出本轮候选。
+
+```bash
+set -eo pipefail
+doc=docs/discussions/handoffs/TASK-129/development.md
+git show fd04d96:docs/discussions/handoffs/TASK-129/final.md | sed -n '/^python3 - /,/^PY$/p' | bash -e
+unset NEXT_FIX
+sed -n '/^python3 <<.ISOLATED./,/^ISOLATED$/p' "$doc" | bash -e
+export NEXT_FIX=05e1ca1
+sed -n '/^python3 <<.ISOLATED./,/^ISOLATED$/p' "$doc" | bash -e
+unset NEXT_FIX
+export CANDIDATE=36877c3
+doc=docs/discussions/handoffs/TASK-129.2/development.md
+sed -n '/^python3 - .*PY/,/^PY$/p' "$doc" | bash -e
+sed -n '/^python3 - .*ISOLATED/,/^ISOLATED$/p' "$doc" | bash -e
+unset CANDIDATE
+```
+
+### 编辑器与组合验证
+
+Linux、Node 26.15.0、pnpm 12.29.0。逐层核对 `StatechartCodeActions` 的服务端诊断和版本校验、`guardComparisonFix` 的转移边与类型识别、`quickFixPreview` 的目录快照重建，以及 `preservesBindings` 在语法恢复时对已解析叶节点和旧引用的保护。复跑包含新增 44 例、旧分臂操作、F2 和跨端诊断的组合专项，15 文件 315/315。另在独立交付版和撤回解析提示版各自重新构建，守卫与文档检查分别 52/52、53/53。复验命令见父项本轮记录。
+
+- **AC 1 通过。** 另用初审的 M，把 max 初值设为 1，按测试的 `open`、`fixes`、`TextDocument.applyEdits` 在编译器包中直接调用构建后的服务。初审四个正例加另机同名谓词、字段反序且无空格、运算符两侧有行尾和块注释，共七例。请求数据另填无关名称，均获得四处编辑并生成本机 `atLeast(a: number, b: number)`。实际应用后用 `loadLiveMachine` 选择 M，正序依次发送 GO 的 n 为 0、1，反序用 2、1，均先留在 A 再到 B。
+- **AC 2 通过。** 首轮十个反例另加共享触发器及同名 ruleset，共十二例均无操作。原测试逐字比对未修改的规则、守卫、注释、CRLF，且同目录脏缓冲或失效快照不能通过预检。本轮修订只动记录，沿用首轮 Linux 桌面和独立 VSIX 结果，未重复桌面测试。守卫超出单事件、两端直接同类标量的适用范围时仍需手写谓词。
