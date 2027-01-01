@@ -31,6 +31,8 @@ node --test --test-timeout=15000 probes/orchestration.test.ts probes/restore.tes
 | 取消后重入，再用旧 ID 调用 `simulate.childDone` | ID 相同、会话不同，旧结果仍能完成新任务。回放需按调用实例核对结果。模拟模式也会启动真实调用，探针只绑定本地替身。                                                                  |
 | 调用在 10 ms 超时，状态在 20 ms 超时            | 离开状态会清理子任务并取消状态计时器。无目标的调用超时分支保留子任务，直到状态超时才清理。                                                                                         |
 
+[TASK-137 的恢复评估](../../../docs/discussions/2027-01-01-state-error-recovery.md)用[同一批动作](./recovery.test.ts)比较提交前后的快照和已生效的写入，并用[Effect 探针](./effect-recovery.test.ts)验证迟到的动作失败与取消清理。两种 Actor 到达相同恢复态时，实际执行的动作仍可能不同。
+
 [快照探针](./restore.test.ts)对 `getPersistedSnapshot()` 做 JSON 往返后调用 `restoreActor`。
 
 - 同名同状态且无版本和上下文校验时，新初始化器将 `n` 改为字符串，恢复仍接受旧数字。显式版本不符得到 E36，缺少原状态得到 `InvalidSnapshotError`。显式迁移可转换上下文并重新写入模型版本。
