@@ -43,3 +43,19 @@ for (const body of [
 ```bash
 pnpm exec vp test run --maxWorkers 2 packages/statechart-compiler/tests/{diagnostic-codes,diagnostic-targets,code-actions,editor-feedback,lsp/guard-comparison,guard-editor,structure,outline-contracts,generate-target,guard-tools,live-machine,emit-pkg}.test.ts tests/docs-drift.test.ts
 ```
+
+## 第二轮独立初审 · PASS，交隔离终审
+
+已重读同目录 development.md、review.md 与 final.md。首轮初审未模拟 Changeset 被消费的中间状态。对照基线 `e67a713`、原开发 `278eabe`、退回起点 `fd04d96`、修订 `55510c3` 与本轮候选 `1937e89`。本项仅修正记录，保留版本和链接检查规则。
+
+```bash
+set -eo pipefail
+for CHECK_REF in fd04d96 1937e89; do
+  export CHECK_REF
+  sed -n '/^python3 - /,/^PY$/p' docs/discussions/handoffs/TASK-129.1/development.md | bash -e
+done
+unset CHECK_REF
+git show 278eabe:.changeset/smart-grapes-occur.md
+```
+
+旧版独立应用与升版前通过，临时副本执行 version-packages 成功后及仅撤回四个交付文件时，都指向同一失效的 Changeset 链接。新版四态 4/4，消费后文件确已消失，历史命令仍可读到两个包的 patch。恢复树与候选相同。AC 1 至 3 沿用首轮诊断证据，本轮重新构建后的五文件组合回归 83/83，命令见父项复审。未发布，版本操作只在副本内执行。终审请在未升版候选上重新验证上述四态，核对保留历史且无需恢复已消费文件。

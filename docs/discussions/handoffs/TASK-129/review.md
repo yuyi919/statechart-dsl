@@ -44,3 +44,31 @@ sed -n '/^($/,/^)$/p' "$doc" | sed 's/event.generation == ctx.generation/ctx.gen
 pnpm exec vp test run --maxWorkers 1 packages/statechart-compiler/tests/{mcp-server,mcp-simulation,source-replay,validation-boundaries}.test.ts
 VP_RUN_CONCURRENCY_LIMIT=1 VITEST_MAX_WORKERS=1 pnpm exec vp test run packages/statechart-compiler/tests/numeric-live.test.ts --reporter=verbose
 ```
+
+## 第二轮独立初审 · PASS，交隔离终审
+
+本轮重读父项及 129.1、129.2 的三份交接。首轮初审只比较补丁往返后的树，漏验了撤回后的实际文件与链接，原 AC 1 依据不足。按终审退回记录复验修订 `55510c3`、`0e203ef`、`05e1ca1` 与父项 `1937e89`。后者也是本轮候选。回读三项 CLI 均为 In Progress。
+
+### AC 1 复审通过
+
+在 `68ce554` 用终审脚本抽取 `5712b53` 反例，整项反向应用时父记录无法找到子项开发记录，保留历史时子项记录找不到实现。开发棒二次退回的独立交付反例也已复现。两项修订分别通过版本消费四态与守卫交付四态，见各自第二轮初审。
+
+从 `e67a713` 分别应用各项原提交及其记录修订。在另一组副本中，从 `1937e89` 分别只撤回每项交付内容。两组均在恢复补丁前使用原有 docs-drift 链接检查，独立交付 5/5，保留历史撤回 5/5。逐一比对变更范围为 4、8、2、1、2 个文件，Backlog 和交接未被撤掉。十次恢复均与起始树相同，分别为 `58e2ec0` 和 `0a6e678`。另外逐一 git show 核实父开发表中的原手册标题与行号，五处均可按历史提交查阅。撤回后当前手册章节可能消失，应保留本地提交历史。
+
+### AC 2 复审通过
+
+本轮候选与协调者已验收的 `c53e855` 在 Backlog 和交接以外无差异。重建 7/7，诊断、快速修复、结构、Live 与手册 5 文件 83/83。混合错误探针再次验证无误修、修复后真实转移和 10 条 MCP 结果。沿用双宿主及桌面功能证据。已回读 DRAFT-37，默认守卫的结构提示可能误导宿主要求必选回调，按 contracts.slots.optional 判读的绕法已由开发和终审用 Live 与生成 Actor 验证。改码或澄清提示仍待裁定。首轮负载限制和终审 DRAFT-34、DRAFT-36 的串行复跑记录仍适用。
+
+```bash
+set -eo pipefail
+doc=docs/discussions/handoffs/TASK-129/development.md
+git diff --exit-code c53e855 1937e89 -- . ':(exclude)backlog/**' ':(exclude)docs/discussions/handoffs/**'
+export INTEGRATION=1937e89
+sed -n '/^python3 <<.CHECK129./,/^CHECK129$/p' "$doc" | bash -e
+unset INTEGRATION
+pnpm run build:packages
+pnpm exec vp test run --maxWorkers 1 packages/statechart-compiler/tests/{diagnostic-codes,lsp/guard-comparison,structure,live-machine}.test.ts tests/docs-drift.test.ts
+sed -n '/^($/,/^)$/p' "$doc" | bash -e
+```
+
+限制与交回。十个中间态验证资料存在性和 Git 树，未逐一重建整仓。版本流程仅在临时副本执行。终审请以最新未升版候选复跑中间状态检查，核实子项复审记录与协调者整仓门禁后再核销。
