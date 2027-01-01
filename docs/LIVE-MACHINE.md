@@ -17,7 +17,7 @@
 下文的 TypeScript 代码块可以按顺序放入同一个模块。文末的[资源回收示例](#取消和求值异常时回收宿主资源)单独运行。
 
 ```ts
-import { createActor } from "xstate"
+import { createActor, initialTransition, transition } from "xstate"
 import {
   createLiveMachineStore,
   loadLiveMachine,
@@ -25,6 +25,7 @@ import {
   testStatechartSource,
   validateStatechartSource,
   type HostContract,
+  type LiveRuleTrace,
 } from "@stateclause/compiler/browser"
 
 const source = `machine Gate {
@@ -84,6 +85,54 @@ actor.stop()
 ```
 
 加载成功后，`loaded.machine` 是可直接交给 `createActor` 或 `createEffectActor` 的 XState 机器。`loaded.rules` 独立提供 `evaluateRuleset`、`evaluateAll` 等求值方法。`loaded.bundle` 包含这两个句柄和 `machineName`、`contracts`、`source`、`mermaid`、`warnings`、`version`。加载失败时读取 `errors`、`warnings`、`diagnostics`。诊断行列从 1 开始，结束位置不包含在范围内。
+
+### 查看一次转移实际命中的规则
+
+在 `loadLiveMachine` 或 `createLiveMachineStore` 的选项里传入 `onRuleTrace`。每次启动或事件处理各回调一次，包含这次计算触发的 `choice`、内部事件等后续求值。默认关闭。下面仍用上面的 Gate，先计算，再交给独立的 Actor 执行。
+
+```ts
+const observations: LiveRuleTrace[] = []
+const tracked = await loadLiveMachine(source, {
+  ...bindings,
+  onRuleTrace: (step) => observations.push(step),
+})
+if (!tracked.ok) throw new Error(JSON.stringify(tracked.errors))
+
+const [start] = initialTransition(tracked.machine)
+const [planned] = transition(tracked.machine, start, event)
+console.log(planned.value) // Accepted，尚未执行 remember
+const runningGate = createActor(tracked.machine).start()
+runningGate.send(event) // remember 5
+for (const step of observations) {
+  if (step.event.type !== "SUBMIT") continue
+  console.log(step.outcome, step.actorRef === runningGate, step.version)
+  // computed false 1，随后是 committed true 1
+  for (const rule of step.rules) {
+    console.log(
+      rule.ruleset,
+      rule.value,
+      rule.matchedArms.map((arm) => arm.ruleId),
+    )
+    // allowed true ["allowed#0"]
+  }
+}
+runningGate.stop()
+```
+
+`step.rules` 按执行顺序保留每次完整的 `LiveRuleEvaluation`，包括重复调用、被拒守卫中的求值和聚合表的多条命中臂。臂编号从 0 开始。把 `online` 改为返回 `false`，会短路跳过 `allowed`，本步仍转入 Review，`rules` 为空。单独调用 `loaded.rules.evaluateRuleset` 即使得到相同裁决，也无法证明当时执行过该表。和回放对照时，按顺序取出每条的 `ruleset` 与 `value`，缺值的编码见[离线断言](#在进程内断言规则与状态)。
+
+| `outcome`   | 本步能确认的结果                                                                                                                                      |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `computed`  | XState 的 `initialTransition` 或 `transition` 算出新快照。返回值和待执行动作保持原样。                                                                |
+| `committed` | Actor 在 `start()` 或处理事件后发布了新快照。自转移也可能保留原状态名。                                                                               |
+| `unhandled` | XState 返回原快照。即使某个守卫执行过规则，也没有提交新的状态。                                                                                       |
+| `error`     | 计算或同步动作失败。读取 `error` 和已成功完成的 `rules`。若在某表的实参、事实或规则求值中失败，`failedRuleset` 是该表名，失败的调用没有伪造的命中值。 |
+
+前三种结果的 `snapshot` 就是本次返回或发布的快照。每条规则只说明曾经求值，拒绝第一条边后另一条边仍可能成功。纯计算的异常继续抛给调用者，Actor 的异常仍需订阅 `error`。观测不等待异步工作完成。
+
+`machineName` 和 `version` 对应实际运行的版本。用 `actorRef === actor` 区分同一台机器的不同实例，纯计算的 `actorRef` 为 `null`。启动事件标记为 `xstate.init`。嵌套分发按各自完成时机报告。`snapshot.can`、`snapshot.check`、停止 Actor 和单独求值都不会追加记录。
+
+回调同步调用。请把事件、快照与规则载荷当作只读引用，长期存储时只提取所需字段。回调自身抛错或返回被拒绝的 Promise 不会改变转移结果，需在回调内自行处理记录失败。
 
 ### 绑定和校验时机
 

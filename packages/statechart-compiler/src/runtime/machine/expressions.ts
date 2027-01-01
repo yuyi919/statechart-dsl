@@ -22,14 +22,18 @@ export interface ControlOptions {
   /** Offline replay also bounds the total work across all callbacks. */
   readonly budget?: EvaluationScope["budget"]
   readonly onGuard?: (name: string, result: boolean) => void
-  readonly onRule?: (result: LiveRuleEvaluation) => void
+  readonly onRuleStart?: (name: string, frame: Frame) => void
+  readonly onRule?: (result: LiveRuleEvaluation, frame: Frame) => void
 }
 
 export type Frame = {
+  self?: object
   context: Record<string, unknown>
   event: Record<string, unknown>
   input?: unknown
 }
+
+type ControlScope = EvaluationScope & { readonly frame: Frame }
 
 // XState owns transition selection and execution. Resolve leaves through the same
 // typed AST, arithmetic, patterns, fact ordering and rule evaluator as live rules.
@@ -48,13 +52,15 @@ export function controlExpressions(
   const factsByName = new Map(collectMachineFacts(machine).map((f) => [f.name, f]))
   const rules = new Map(machine.rulesets.map((r) => [r.name, r]))
 
-  function scope({ context, event, input }: Frame): EvaluationScope {
+  function scope(frame: Frame): ControlScope {
+    const { context, event, input } = frame
     // Same public timer spelling as the v6 entry/exit and after callbacks.
     const trigger =
       event.type === "xstate.after" && "delay" in event && "stateId" in event
         ? { type: `xstate.after.${String(event.delay)}.${String(event.stateId)}` }
         : event
     return {
+      frame,
       input: { context, event: trigger },
       types,
       owner: machine,
@@ -73,7 +79,8 @@ export function controlExpressions(
     return evaluateValueExpr(ast, view)
   }
 
-  function select(name: string, call: RuleInputIR, view: EvaluationScope, branchDomain?: string[]) {
+  function select(name: string, call: RuleInputIR, view: ControlScope, branchDomain?: string[]) {
+    options.onRuleStart?.(name, view.frame)
     const { budget } = view
     const rule = rules.get(name)!
     const domain = ir.rulesets.find((r) => r.name === name)!.eventDomain
@@ -104,7 +111,7 @@ export function controlExpressions(
     }
     const result = evaluateWithFacts(rule, { input, argument, facts, types, budget })
     budget.count = result.steps
-    options.onRule?.(result)
+    options.onRule?.(result, view.frame)
     return result
   }
 
@@ -113,7 +120,7 @@ export function controlExpressions(
     return args
   }
 
-  function accepts(guard: GuardIR, view: EvaluationScope): boolean {
+  function accepts(guard: GuardIR, view: ControlScope): boolean {
     switch (guard.kind) {
       case "and":
         return accepts(guard.left, view) && accepts(guard.right, view)
@@ -159,7 +166,7 @@ export function controlExpressions(
   function match(
     name: string,
     call: RuleInputIR & { arms: MatchArmIR[] },
-    view: EvaluationScope,
+    view: ControlScope,
     domain?: string[],
   ) {
     const decision =

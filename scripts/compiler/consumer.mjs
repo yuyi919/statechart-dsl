@@ -39,7 +39,21 @@ export function checkDeclarations(stage) {
       note(n: number) { this.total += n }
     }
     const actions = new Counter()
-    await node.loadLiveMachine("source", {actions, delays: {wait: () => 1}})
+    await node.loadLiveMachine("source", {actions, delays: {wait: () => 1}, onRuleTrace(trace) {
+      const step: browser.LiveRuleTrace = trace
+      const rules: readonly node.LiveRuleEvaluation[] = step.rules
+      const arm: browser.LiveRuleArmTrace | undefined = rules[0]?.matchedArms[0]
+      const ruleId: string | undefined = arm?.ruleId
+      if (step.outcome === "error") {
+        const failed: string | undefined = step.failedRuleset
+        // @ts-expect-error Failed calculations have no committed result.
+        step.snapshot
+      } else {
+        const status: string = step.snapshot.status
+      }
+      // @ts-expect-error Observations cannot be reordered in place.
+      trace.rules.reverse()
+    }})
     browser.createLiveMachineStore({actions, maxHistory: 2})
     // @ts-expect-error Class hosts must also implement a numeric delay.
     browser.createLiveMachineStore({actions, delays: {wait: () => "later"}})

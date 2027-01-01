@@ -1,4 +1,5 @@
 export type { HostCapability } from "../contracts/capabilities.js"
+export type { LiveRuleTrace } from "./rule-trace.js"
 export type { HostContract, SourceOptions } from "../contracts/host.js"
 export type { HostExpectation, HostScenario, HostScenarioStep } from "../contracts/scenario.js"
 export {

@@ -191,3 +191,34 @@ JS
 开发侧三项验收均有实测证据。最终追加同一步内计时写入与求值异常用例后，默认时限下专项 14/14，定向回归 19 文件 259/259。两轮定向复跑均未再出现前述计时器超时。四个包构建 7/7，编译器类型检查通过，隔离制品的运行、类型、浏览器打包、CLI、MCP、LSP 与缺件检查通过。定向 vp check 校对 24 个文件的格式和 19 个文件的静态规则，0 警告。模块边界粗筛 335 文件，0 新增、21 存量、0 过期。Changesets 按基线确认编译器 minor，私有扩展跟随 patch。已核对受管生成物无改动，差异检查通过。
 
 本轮开发者自行复查新旧调用路径和分层，未再委派。本次没有待维护者裁定的产品或语言问题。初审可将上述探针的写入移至仅一条分支的复位边，把守卫从真改为假，核对实际到达的状态、诊断坐标和回调计数。也可把终止放在启动步骤，确认后续命令不会沿用已结束的快照。当前保持 In Progress，三项未勾选，交独立初审与隔离终审。整仓门禁由协调者另行安排。
+
+## 第二轮开发 · 合并退回
+
+协调者合并时在五个文件遇到冲突，将 TASK-134 退回开发处理。第一轮提交为 `c08d997`，待合入的 TASK-131 与 TASK-133 提交为 `9652ed6`，共用起点为 `7f96d23`。本轮保留各项原记录，检查双入口的导出路径、准入与只读分析边界、Live 规则观察时机、包说明和浏览器制品验证。计划用同一份带规则的源码，在静态分析成功且复位额外写入的情况下核对四个准入入口，再对保留版本启动真实 Actor，确认离线检查没有产生规则观察或宿主动作。
+
+### 五处冲突与复查
+
+- `packages/statechart-compiler/src/index.ts` 和 `src/browser.ts` 保留 `analyzeStatechartSource`、`AnalysisSourceReport`、只读视图与 `LiveRuleTrace`。两个入口的 validate、outline、Live 和机器 Store 统一经 `runtime/machine/index.ts` 转到 `runtime/machine/replay/admission.ts`。已检查两份构建声明中四个函数的来源。
+- `packages/statechart-compiler/src/runtime/agent-tools.ts` 保留完整的只读分析函数和静态报告生成函数。若同时保留直接调用 `parseAndValidateDocument` 的旧 outline 包装，合法源码上的复位写入会绕过场景限制。合并后分析独立运行，四个准入入口共用同一检查。
+- `packages/statechart-compiler/README.md` 同时说明离线场景和 Live 观察。在自动合并的 `runtime/machine/live.ts` 中复查 `bindCandidate`，确认先返回校验错误，通过后才读取 `onRuleTrace` 并将观察器附在新机器上。离线回放用 `fixture.ts` 自己的规则记录器，不接收这个回调。
+- `scripts/smoke-compiler.mjs` 沿用原有 `checkBrowser` 隔离构建。文件原有 567 行，本轮净增 5 行。复用相同源码、公开包入口、观察器和 Store，测的是同一份浏览器制品里三个 API 的组合。若单独构建或分开记录，将看不到离线装载错误地多发一条真实观察的情况。额外行为覆盖放在独立测试，制品脚本只保留原有正例及同名终态改普通状态的反例。
+- 新增 `packages/statechart-compiler/tests/runtime/host-admission.test.ts`。Node 和浏览器各一例。给已能通过的 Gate 仅在 Accepted 的 RESET 边追加 `/ write`。分析成功，版本为 1，冻结视图中的动作可以按偏移切回 `write`。四个入口均在同一行报告 `host-protocol-effect`。只有安装首版读取过一次观察器，检查期间写入与观察均为零。使用保留的首版真实 Actor 发送 CHECK 与 RESET，只写入一次，启动、决策、复位共三条 committed，均属于这一 Actor 和版本 1，决策命中 `small#0`。再次分析候选的报告相同。
+
+### 第二轮复现与结果
+
+在合并后的工作树从根目录运行第一轮“独立复现”中的构建、类型、单 worker 定向回归、边界、隔离制品、手册和真实 Actor 探针。另可用下列命令单独复查联合行为和本轮范围。差异命令以合入的 `9652ed6` 为参照。
+
+```sh
+export VP_RUN_CONCURRENCY_LIMIT=1 VITEST_MAX_WORKERS=1
+pnpm exec vp test run --maxWorkers=1 packages/statechart-compiler/tests/runtime/host-admission.test.ts --reporter=verbose
+pnpm exec vp check --deny-warnings packages/statechart-compiler/src/{browser,index,mcp/server,runtime/agent-tools,runtime/contracts/host,runtime/contracts/scenario,runtime/machine/index,runtime/machine/live,runtime/machine/lower}.ts packages/statechart-compiler/src/runtime/machine/replay/{admission,failure,fixture,index,request,scenarios,trace}.ts packages/statechart-compiler/tests/runtime/host-scenarios.test.ts scripts/smoke-{compiler,packages}.mjs packages/statechart-compiler/README.md docs/{ARCHITECTURE,LIVE-MACHINE}.md docs/discussions/handoffs/TASK-134/development.md .changeset/dark-worms-film.md packages/statechart-compiler/tests/runtime/host-admission.test.ts
+git ls-files -u
+git diff --check 9652ed6
+git diff --stat 9652ed6 -- docs/discussions/handoffs/TASK-{129,131,133} backlog/tasks/task-{129,131,133}*
+```
+
+包构建 7/7，编译器 `tsc --noEmit` 通过。联合专项 2/2，定向回归 23 文件 283/283，使用默认时限。边界检查 341 文件、0 新增、21 存量、0 过期。隔离制品的运行、类型、浏览器、CLI、MCP、LSP 及缺件检查通过。浏览器脚本同时核对只读分析，显式纯计算和真实 Actor 各两条观察，候选同名普通状态触发 `host-protocol-status` 后版本仍为 1。定向 vp check 检查 25 文件格式和 20 文件静态规则，0 警告。运行 `pnpm exec changeset status --since 9652ed6 --verbose` 显示三个变更条目共同给编译器 minor，私有扩展跟随 patch。
+
+合并后手册共七段 TypeScript，顺序拼接后类型检查、禁动态代码生成执行均通过。规则示例输出 computed 和 committed，均命中 `allowed#0`。复位示例输出 `true false` 和 `host-protocol-effect`。再次用两个构建入口实测 48 条真实 Actor 轨迹，四入口合计 192 次判断一致，其中 96 次拒绝。未合并的索引条目、差异检查错误和对 TASK-129、131、133 交接及任务记录的额外改动均为零。
+
+第二轮开发完成，第一轮列出的验收范围与限制仍适用，无需退回前置任务。下一棒可独立运行联合用例，比较分析视图的动作偏移、四入口报告位置、观察器读取次数和旧机器的观察记录。删除候选新增的写入后，场景应通过。原任务仍为 In Progress，三项未勾选。整仓门禁继续由协调者安排。

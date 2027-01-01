@@ -53,9 +53,29 @@ Pass `actions`, `guards`, `actors`, `delays` and startup `input` as needed. Meth
 
 `createLiveMachineStore(options)` keeps the last accepted version when an edit fails. A successful `rollback()` supersedes pending edits with `apply-superseded`. With no history it returns `null` and leaves the current actor and pending edits alone. The host controls actor lifetimes across updates and rollbacks.
 
-For an installation check, set `contract.scenarios` to a non-empty array of offline runs. Give each run an optional `initial` expectation and `steps` with events or virtual time advances. For example, `{ event: { type: "Toggle" }, allowedTargets: ["On"], allowedEffects: [] }` requires an active machine in On with no observed effects. Checks cover only the supplied paths and never call live handlers.
+For an installation check, set `contract.scenarios` to a non-empty array of offline runs. Give each run an optional `initial` expectation and `steps` with events or virtual time advances. For example, `{ event: { type: "Toggle" }, allowedTargets: ["On"], allowedEffects: [] }` requires an active machine in On with no observed effects. Checks cover only the supplied paths and never call live handlers or notify `onRuleTrace`.
+
+Pass `onRuleTrace(step)` to `loadLiveMachine` or `createLiveMachineStore` to observe the rules evaluated by a live actor or XState's `initialTransition` and `transition`. Inspect `step.version`, `step.outcome` and the ordered `step.rules`. Each rule includes its value and `matchedArms` with zero-based IDs such as `route#0`. A guard can evaluate a rule and still decline the transition.
 
 Use `testStatechartSource` to check each step's state, ordered calls and optional ruleset results in process. See the [live machine guide](https://github.com/yuyi919/stateclause/blob/master/docs/LIVE-MACHINE.md) for complete examples.
+
+## Inspect a machine without running it
+
+Use `analyzeStatechartSource` from `@stateclause/compiler` in Node.js or `@stateclause/compiler/browser` in a browser bundle. Pass one self-contained source string. It may include multiple machines, host slots, context and rule tables. Analysis calls no host code.
+
+```js
+import { readFile } from "node:fs/promises"
+import { analyzeStatechartSource } from "@stateclause/compiler"
+
+const report = await analyzeStatechartSource(await readFile("light.sc", "utf8"))
+if (!report.ok) throw new Error(JSON.stringify(report.diagnostics))
+if (report.schemaVersion !== 1) throw new Error("Unknown view version")
+const [light] = report.view.machines
+const start = light.states.find((state) => state.path === light.initial)
+console.log(start.transitions[0].target) // On
+```
+
+The [read-only view](https://github.com/yuyi919/stateclause/blob/master/docs/XSTATE-COVERAGE.md#只读状态图和规则视图) is JSON-serializable even when `outlineStatechartSource` reports `structure.dataOnly: false`. Use it to inspect declared paths, guards and ordered branches. Only the outline's `dataOnly: true` projection supplies an independent XState definition. A failed analysis returns `view: null` and diagnostics.
 
 ## Coding agents
 
