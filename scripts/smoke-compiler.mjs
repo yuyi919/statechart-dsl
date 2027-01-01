@@ -403,7 +403,16 @@ export async function checkCommands(stage, dest, runtime) {
     validation.files[0].diagnostics.map(({ code }) => code),
     ["max-without-fallback"],
   )
-  run([bin("cli"), "emit-pkg", join(examples, "delivery"), "--effect", "-d", "delivery"])
+  const delivery = [
+    bin("cli"),
+    "emit-pkg",
+    join(examples, "delivery"),
+    "--effect",
+    "-d",
+    "delivery",
+  ]
+  run(delivery)
+  run([...delivery, "--check"])
   assert.match(read(join(stage, "delivery/src/effect.ts")), /implementDispatchEffect/)
   assert.match(read(join(stage, "delivery/src/index.ts")), /implementDispatch\(/)
 
@@ -413,7 +422,9 @@ export async function checkCommands(stage, dest, runtime) {
   assert.equal(JSON.parse(run([bin("cli"), "validate", ".", "--json"])).ok, true)
   writeFileSync(join(stage, "unrelated.sc"), "type Score = ")
 
-  run([bin("cli"), "generate", "sample.sc", "--mermaid"])
+  const generate = [bin("cli"), "generate", "sample.sc", "--mermaid"]
+  run(generate)
+  run([...generate, "--check"])
   const generated = read(join(stage, "generated/sample.machine.ts"))
   assert.match(generated, /export function implementSample\(/)
   assert.match(generated, /=== 3/)
