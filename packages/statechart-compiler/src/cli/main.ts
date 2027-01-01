@@ -6,8 +6,14 @@ import * as path from "node:path"
 import { checkedDocuments, loadDocuments, readJsonInput } from "./cli-util.js"
 import { installSkill } from "./install-skill.js"
 import { compileModuleIR } from "../ir/lower.js"
-import { writePackage } from "./write-package.js"
-import { assertGenerateCompatible, generateFromModel, type GenerateTarget } from "./generator.js"
+import { checkPackage, writePackage } from "./write-package.js"
+import type { Drift } from "./generated-files.js"
+import {
+  assertGenerateCompatible,
+  checkGeneratedModels,
+  generateFromModel,
+  type GenerateTarget,
+} from "./generator.js"
 import { evaluateLoadedRules, outlineModel, validationReport } from "../runtime/agent-tools.js"
 import { summarizeCoverage } from "../runtime/grammar-coverage.js"
 import { normalizeDiagnostics } from "../runtime/diagnostics.js"
@@ -34,6 +40,15 @@ function resolveInputFiles(target: string, jsonMode = false): string[] {
     }
   }
   return files.sort()
+}
+
+function reportDrift(destination: string, changes: Drift[]) {
+  if (!changes.length) {
+    console.log(chalk.green("Outputs are up to date: " + destination))
+    return
+  }
+  for (const change of changes) console.error(chalk.red(change.kind + ": " + change.path))
+  process.exitCode = 2
 }
 
 const program = new Command()
@@ -68,20 +83,29 @@ program
   .requiredOption("-d, --destination <dir>", "Generated package directory")
   .option("--name <name>", "Package name", "@stateclause/generated")
   .option("--effect", "Add ./effect and ./rules entries using the module service bindings")
+  .option(
+    "--check",
+    "Compare package sources, config and stamp without writing or building (exit 2 on drift)",
+  )
   .description("Emit a standalone XState v6 module package")
   .action(
-    async (directory: string, opts: { destination: string; name: string; effect?: boolean }) => {
+    async (
+      directory: string,
+      opts: { destination: string; name: string; effect?: boolean; check?: boolean },
+    ) => {
       try {
         const files = resolveInputFiles(directory)
         if (!fs.statSync(directory).isDirectory()) throw new Error("Expected a module directory")
         if (!files.length) throw new Error("No .sc files found in " + directory)
         const [document] = await checkedDocuments(files)
-        writePackage(
-          compileModuleIR(document!.parseResult.value),
-          opts.destination,
-          opts.name,
-          opts.effect ? directory : undefined,
-        )
+        const ir = compileModuleIR(document!.parseResult.value)
+        const effectDirectory = opts.effect ? directory : undefined
+        if (opts.check)
+          return reportDrift(
+            opts.destination,
+            checkPackage(ir, opts.destination, opts.name, effectDirectory),
+          )
+        writePackage(ir, opts.destination, opts.name, effectDirectory)
         console.log(chalk.green("Generated package: " + opts.destination))
       } catch (error) {
         program.error(error instanceof Error ? error.message : String(error))
@@ -96,15 +120,25 @@ program
   .addOption(new Option("--target <version>", "XState version").choices(["v6"]).default("v6"))
   .option("--impl", "Also generate an editable .impl.ts skeleton if it does not exist", false)
   .option("--mermaid", "Also export a Mermaid stateDiagram-v2 (.mmd) file", false)
+  .option(
+    "--check",
+    "Compare without writing (exit 2 on drift). Directory input also checks for orphan machine files",
+  )
   .description("Compile .sc statechart file(s) into XState v6 TypeScript")
   .action(
     async (
       target: string,
-      opts: { destination: string; impl: boolean; mermaid: boolean; target: GenerateTarget },
+      opts: {
+        destination: string
+        impl: boolean
+        mermaid: boolean
+        target: GenerateTarget
+        check?: boolean
+      },
     ) => {
       try {
         const inputs = resolveInputFiles(target)
-        if (inputs.length === 0) {
+        if (inputs.length === 0 && !opts.check) {
           console.warn(chalk.yellow(`No .sc files found in ${target}`))
           return
         }
@@ -114,14 +148,20 @@ program
             opts.target,
           ),
         )
-        for (const doc of documents) {
-          const model = doc.parseResult.value
-          const files = generateFromModel(model, {
-            destination: opts.destination,
-            target: opts.target,
-            emitImplStub: opts.impl,
-            emitMermaid: opts.mermaid,
-          })
+        const options = {
+          destination: opts.destination,
+          target: opts.target,
+          emitImplStub: opts.impl,
+          emitMermaid: opts.mermaid,
+        }
+        const models = documents.map((doc) => doc.parseResult.value)
+        if (opts.check)
+          return reportDrift(
+            opts.destination,
+            checkGeneratedModels(models, options, fs.statSync(target).isDirectory()),
+          )
+        for (const model of models) {
+          const files = generateFromModel(model, options)
           for (const f of files) {
             console.log(chalk.green(`Generated: ${f}`))
           }

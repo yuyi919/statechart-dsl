@@ -23,9 +23,12 @@ machine Light {
 ```sh
 pnpm exec stateclause check light.sc
 pnpm exec statechart-cli generate light.sc
+pnpm exec stateclause generate light.sc --check
 ```
 
 `stateclause` and `statechart-cli` run the same CLI. To use `generated/light.machine.ts` in your application, install `xstate@6.0.0-beta.14`. For a directory of cooperating machines, use [`emit-pkg`](https://github.com/yuyi919/stateclause/blob/master/docs/EMIT-PKG.md).
+
+For CI, repeat your `generate` or `emit-pkg` command with `--check` to compare outputs without writing. Exit codes are 0 for a match, 2 for drift (paths on stderr), and 1 for a generation or read error. Directory-wide `generate` also reports orphaned machine files with the compiler header. Use a separate output directory per module. With `--impl`, only the presence of each editable file matters.
 
 ## Run a machine from source
 
