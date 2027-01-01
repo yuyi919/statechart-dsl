@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2027-01-01T19:13:25Z'
-updated_date: '2027-01-01T20:29:37Z'
+updated_date: '2027-01-01T20:59:19Z'
 labels:
   - dx
   - parallel
@@ -46,4 +46,6 @@ ordinal: 130000
 
 <!-- SECTION:NOTES:BEGIN -->
 父项开发整合候选 a253edb。五个子项均可独立应用、撤回，重放得到相同候选树。合并后实测 Chromium 与 CLI 的 21 个模型、编辑器修复和 Live 与 MCP 回放、VS Code 开发与安装宿主、手册生成和双包管理器消费、异常回收正反例。整仓测试 1873/1881，8 个 TestTimeoutError。保留原阈值，失败文件和文档测试在单进程下最终 8 文件 117/117，生产烟测、生成物检查通过。整仓命令本次未一次性通过，后续由协调者独占复验。具体步骤及限制见 docs/discussions/handoffs/TASK-129/development.md。保持 In Progress，待独立审查和隔离终审核销。
+
+第二轮开发候选 05e1ca1。保留首轮临时索引结果，修正实际撤回范围，排除 Backlog 和交接历史。旧版 68ce554 连同记录撤回时五项均断链，保留记录时仅 TASK-129.1 和 TASK-129.2 断链。TASK-129.2 单独交付的历史链接问题已由 05e1ca1 修订。新版共同基线上单独交付 5/5、合并候选单独撤回 5/5 均在恢复前通过链接检查，十次恢复树一致。版本更新前后均通过，构建 7/7，诊断、守卫、文档回归 64/64。核对 c53e855 低并发整仓 1913/1913，之后仅改任务与交接记录。TASK-129.3 的范围外发现已登记 DRAFT-37，默认守卫的接线按 contracts.slots.optional 判断。保留 In Progress，待独立初审和新的隔离终审。
 <!-- SECTION:NOTES:END -->
