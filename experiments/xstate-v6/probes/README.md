@@ -48,6 +48,8 @@ node --test --test-timeout=15000 probes/orchestration.test.ts probes/restore.tes
 
 ## 恢复边界（TASK-37）
 
+[TASK-140 的支持矩阵](./recovery.md)补测同版上下文漂移、迁移前后校验、执行身份错配及在途写入去重。
+
 **不开放生产持久化或可靠重放保证。** 下面的实验在同一进程中用合成数据做 JSON 往返，创建新 Actor 或新 Durable 执行。探针通过表示观察到表中行为，包括丢失与重复。没有模拟进程崩溃、磁盘故障或多工作进程争抢。
 
 安装后可单独复现，以下命令在 `experiments/xstate-v6` 运行。
