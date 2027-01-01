@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2027-01-01T19:14:43Z'
-updated_date: '2027-01-01T21:41:15Z'
+updated_date: '2027-01-01T21:43:17Z'
 labels:
   - runtime
   - xstate-v6
@@ -56,4 +56,6 @@ ordinal: 146000
 实施第一轮。独立探针和支持矩阵位于 experiments/xstate-v6/probes/recovery.test.ts 与 recovery.md。已复测无版本、同版漂移、非法路径、错误身份和迁移前后校验。未消费的完成消息依赖完整检查点，取信后未转移就保存仍会丢信。活跃子任务在执行恢复效果后再次发起请求，保留业务键和收据的替身写入 1 次，关闭去重则写入 2 次。未验证进程崩溃、磁盘故障或并发宿主。Store 与生产行为未改。
 
 Node 26.15.0、pnpm 12.29.0。实验 pnpm run check 通过 3 个 IR、22 个轨迹、27 个探针，两套方案类型与隔离安装通过。恢复专项 14 项、development 条件下新增 7 项通过。编译器构建 4/4，根仓关联测试 6 文件 87 项通过，结构 0 新增 0 过期，格式及生成物检查通过。真实 Live 复现命令见 docs/discussions/handoffs/TASK-140/development.md。保留 In Progress 等待独立复核。
+
+组合复验。fc6e9c5 解决 TASK-137 和 TASK-140 同名新增探针的合并冲突。首轮本项 recovery.test.ts 已移至 experiments/xstate-v6/probes/snapshot-recovery.test.ts，原路径由 TASK-137 保留。两份探针均与各自原提交逐字节相同。本项 14/14、TASK-137 排队动作单例 1/1、开发条件组合 32/32。完整实验 3 个 IR、22 个轨迹、44 个探针全通过，类型和双方案隔离安装通过。根仓 9 文件 119 项、格式、生成物和差异检查通过。复验命令见开发记录第二轮，仍等待独立审查。
 <!-- SECTION:NOTES:END -->

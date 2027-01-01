@@ -107,3 +107,23 @@ git diff --check
 协调者将首轮开发提交 `a972490` 与已通过初审的 TASK-137 候选 `8c5eaeb` 合并时，两边新增的 `experiments/xstate-v6/probes/recovery.test.ts` 路径冲突，退回开发棒处理。此时 [TASK-140 初审](review.md)仍处于 OPEN，第一轮研究结论和结果保留。
 
 按 [TASK-137 的初审记录](../TASK-137/review.md)保留其原文件名及既有命令。本项首轮的同名探针完整移至 `experiments/xstate-v6/probes/snapshot-recovery.test.ts`，同步更新矩阵和上文复验路径。与两份原提交按字节比较，再分别运行两个专项、组合检查及宿主回归。
+
+合并提交 `fc6e9c5`。在仓库根目录按首轮准备依赖与编译器后，可按以下命令核实两份原文件、交接记录和组合结果。
+
+```sh
+test "$(git rev-parse a972490:experiments/xstate-v6/probes/recovery.test.ts)" = "$(git rev-parse fc6e9c5:experiments/xstate-v6/probes/snapshot-recovery.test.ts)"
+git diff --exit-code 8c5eaeb fc6e9c5 -- docs/discussions/handoffs/TASK-137 docs/discussions/handoffs/TASK-140/review.md docs/discussions/handoffs/TASK-143 experiments/xstate-v6/probes/recovery.test.ts experiments/xstate-v6/probes/effect-recovery.test.ts
+(
+  cd experiments/xstate-v6
+  pnpm run check
+  node --test --test-timeout=15000 probes/snapshot-recovery.test.ts probes/restore.test.ts
+  node --test --test-timeout=15000 --test-name-pattern='#5892' probes/runtime.test.ts
+  node --test --test-timeout=15000 --test-name-pattern='terminal cause: action$' probes/recovery.test.ts
+  node --conditions=development --test --test-concurrency=1 --test-timeout=15000 probes/orchestration.test.ts probes/recovery.test.ts probes/effect-recovery.test.ts probes/snapshot-recovery.test.ts
+)
+pnpm exec vp test run --maxWorkers=1 tests/architecture tests/workspace.test.ts tests/docs-drift.test.ts packages/statechart-compiler/tests/live-machine.test.ts packages/statechart-compiler/tests/runtime/rollback.test.ts packages/statechart-compiler/tests/runtime/live-rule-trace.test.ts packages/statechart-compiler/tests/runtime/replay-limits.test.ts packages/statechart-compiler/tests/live-machine-differential.test.ts packages/statechart-compiler/tests/invoke.test.ts
+```
+
+本项的 12 个快照与恢复用例、2 个 #5892 对照均通过，TASK-137 的排队动作单例通过。开发条件下两组新增探针和原编排用例合计 32/32。首轮 Live 脚本仍输出 `[ 1, 2, 3 ] [ 7, 'text', 7 ]`。两份探针内容与各自原提交一致，其他角色的交接记录相对 `8c5eaeb` 无差异。
+
+组合后的完整实验通过 3/3 个 IR、22/22 个轨迹、44/44 个探针（基线 20、TASK-137 新增 17、本项新增 7），严格类型及两种生成方案的独立安装均通过。根仓专项 9 个文件 119/119，生成物无漂移，结构粗筛仍为 0 新增、0 过期。格式、链接及 `git diff --check 9c05682` 通过。请初审以本轮的 `snapshot-recovery.test.ts` 路径复测，研究限制和整仓门禁安排不变。
