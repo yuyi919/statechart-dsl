@@ -3,7 +3,7 @@ export {
   type $SkippedRule as SkippedRule,
 } from "./runtime/rule-dispatch.js"
 export { RuleStepLimitError } from "./runtime/live-rules.js"
-export type { RuleReport } from "./runtime/live-types.js"
+export type { LiveRuleArmTrace, LiveRuleEvaluation, RuleReport } from "./runtime/live-types.js"
 export { getModuleSymbols, type ModuleSymbols } from "./language/module-symbols.js"
 export {
   createStatechartServices,

@@ -11,6 +11,7 @@ import type {
 } from "../live-types.js"
 import { lowerMachine, type MachineScope } from "./lower.js"
 import { hostFunctions, MachineError, selectMachine } from "./protocol.js"
+import { observeRules, type LiveRuleTrace } from "./rule-trace.js"
 import { outlineContracts, type MachineContracts } from "../contracts/outline.js"
 import { createImmutableRuleBundle } from "../rule-evaluator.js"
 import { createVersionStore } from "../rule-store.js"
@@ -30,6 +31,8 @@ export interface LiveMachineBindings extends SourceOptions, LiveRuleOptions {
   /** The final argument is the invocation's AbortSignal. */
   readonly actors?: HostFunctions<Promise<unknown>>
   readonly delays?: Readonly<Record<string, (scope: MachineScope) => number>>
+  /** Observe each XState calculation or actor commit without rerunning rules. */
+  readonly onRuleTrace?: (trace: LiveRuleTrace) => void
 }
 
 // Class instances have no string index signature. Check their known methods
@@ -164,7 +167,20 @@ async function loadCandidate(
         }),
       ]),
     )
-    const machine = runtime.build({ actors, actions, guards, delays, input, maxSteps })
+    const { onRuleTrace } = options
+    if (onRuleTrace !== undefined && typeof onRuleTrace !== "function")
+      throw new MachineError("invalid-arguments", "onRuleTrace must be a function.")
+    const observer = onRuleTrace && observeRules(selected.name, version, onRuleTrace)
+    const machine = runtime.build({
+      actors,
+      actions,
+      guards,
+      delays,
+      input,
+      maxSteps,
+      ...observer?.hooks,
+    })
+    observer?.attach(machine)
     const rules = createImmutableRuleBundle(
       model,
       selected,
