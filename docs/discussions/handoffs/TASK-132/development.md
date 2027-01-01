@@ -100,3 +100,63 @@ JS
 - TASK-134 可在准入后检查指定的启动、复位和事件场景。这里的 `initial` 只核对声明，`allowedCapabilities` 对整份源码生效。不能据此推断某条路径一定无副作用、某个守卫结果或任一应用的决策目标。
 - TASK-142 可在宿主层对纯数据配置做结构校验，遵循相同的单机输入与语言检查前提，再复用 `checkHostContract` 或公开的 `validateStatechartSource`。转换坐标时保持 UTF-16 和结束位置不含在内的约定，避免从语言核心反向依赖运行时。本棒未加入配置文件读取、工作区选择或编辑器诊断发布。
 - 静态契约检查声明，无法限制宿主回调闭包访问的真实资源。未修改规则专用加载器、AOT、语言文法、生成物、编辑器和业务示例。
+
+## 第二轮开发 · 处理第一轮初审退回
+
+开发者 @codex，本轮起点 `e15d4d6`。已回读同目录 `review.md` 的第一轮 RETURN。评审通过 AC 1 和 AC 3，退回 AC 2。首轮只核对了普通字段内联合去重，未覆盖 Actor 成功值投影时的单一成员判断，导致等价类型被错误加上 `Awaited`。
+
+先用评审探针和新回归锁定直接联合、Promise 内联合及两种 outline 反向回填的误拒。修复时沿用声明结构等价规则，回归具名类型、泛型顺序、非等价结果和 Store 第 2 版保护。复跑第一轮构建、类型、定向用例、边界与双入口制品检查。
+
+### 第二轮复现与补正
+
+在本轮起点构建并运行初审记录末尾的 Node 探针。两端都能安装首版，`string | string` 却在四个入口误报 `actors.read.success`，Store 停在第 1 版。新增测试先跑红，`pnpm exec vp test run packages/statechart-compiler/tests/runtime/host-contract.test.ts --reporter=verbose` 返回 10 通过、5 失败。失败包含普通联合、Promise 内重复、重复的 Promise、等价数组和只约束成功类型的宿主。
+
+- `runtime/contracts/signature.ts` 的 `distinctMembers` 统一使用既有的结构键。`collapseRepeatedUnion` 只在所有成员等价时取第一个原始成员作投影视图，不改写原 AST。
+- `runtime/contracts/outline.ts` 的 `actorSuccess` 在每次判断外层类型前使用这个视图，递归进入 Promise 和 PromiseLike 时也适用。真实多成员联合及可能具有 then 的类型仍沿用 `Awaited` 处理。没有删除宿主签名里的泛型或展开别名。手册补充了 `Promise<string | string>` 示例。
+- `packages/statechart-compiler/tests/runtime/host-contract.test.ts` 末尾的 `actorSource` 和 7 个新例从两种拼写的 outline 双向回填，另查成功值单独约束。断言 `returnType` 保留原声明、等价安装得到第 2 版、不同结果与交换泛型参数均被拒绝，版本和历史不变。
+
+### 第二轮复审入口
+
+在第一轮同一环境复跑“独立复现”的构建、类型、边界、定向测试和隔离制品命令。另执行以下命令以及同目录 `review.md` 的第一轮 Node 探针。
+
+```sh
+pnpm exec vp test run packages/statechart-compiler/tests/runtime/host-contract.test.ts --reporter=verbose
+pnpm exec vp check packages/statechart-compiler/src/runtime/contracts/{outline,signature}.ts packages/statechart-compiler/tests/runtime/host-contract.test.ts docs/LIVE-MACHINE.md docs/discussions/handoffs/TASK-132/development.md
+git diff --check e15d4d6
+```
+
+两端的初审探针均显示等价改写四项成功、诊断为空、版本为 2。再改为 `number` 后四项均拒绝，诊断指向 `actors.read.success` 和 `actors.read.returnType`，版本保留为 2。还将同一探针的等价对替换为 Promise 内重复、重复 Promise、嵌套 PromiseLike、具名别名、字段换序记录和含竖线的字面量。两端对共七组样本正反回填后再改错，56 次四入口核对符合预期。
+
+第二轮开发侧结论为 AC 3/3，交独立复审。构建 7/7，编译器类型检查和定向静态检查通过。边界 0 新增、21 存量、0 过期。单文件 15/15，定向 14 个文件共 193/193，隔离制品验证通过，差异检查通过。首轮退回原因已在本棒补正。未修改评审记录或核销任务。原有单机范围、TASK-134 和 TASK-142 的接手边界不变。整仓门禁仍由协调者安排。
+
+## 补充复验 · 首轮整仓测试的两个超时
+
+开发者 @codex，从第二轮开发提交 `3e8fd47` 起复核。首轮提交 `9db2d34` 的整仓验证报告共 149 个文件，1831/1833 项通过，静态检查和隔离制品检查通过。两个失败都为 Vitest 的 `TestTimeoutError`，上限 5000 毫秒。开发棒只复测这两个文件，不替代后续整仓门禁。复验保留原有测试预算、断言及子进程超时。
+
+- `packages/statechart-compiler/tests/builtin-guard.test.ts:203` 的 `both targets compare once on demand` 耗时 6026 毫秒。该例用 `tests/dual-fixture.ts` 的 `compileDualFixture` 生成两个目标，启动 TypeScript 编译器，再用 Node 执行 `builtin-guard-consumer.mts.txt` 生成的消费者。检查严格判等、短路和空值，没有使用 HostContract。
+- `packages/statechart-compiler/tests/numeric-live.test.ts:50` 的 `if consumes its boolean tail` 耗时 5854 毫秒。该例串行启动三次 CLI，与 `evalStatechartSource` 的结果比对，覆盖正常值、短路和除零错误。它走规则加载与求值路径，也未提供宿主契约。该问题已有 DRAFT-34。
+
+### 独立复测办法和结果
+
+使用 Node 26.15.0 与 pnpm 12.29.0。第二轮开发提交使用本树已重建的制品。对照组用 `git archive <提交> | tar -xf - -C <空目录>` 分别导出首次开发前的 `e67a713` 和首轮提交 `9db2d34`，后者两次使用不同空目录。进入各快照独立安装和构建，三个快照各通过 7/7 个构建任务。分别执行两个文件，保留每次退出结果。
+
+```sh
+export VP_RUN_CONCURRENCY_LIMIT=1 VITEST_MAX_WORKERS=1
+pnpm install --offline --frozen-lockfile
+pnpm run build:packages
+pnpm exec vp test run packages/statechart-compiler/tests/builtin-guard.test.ts --reporter=verbose
+pnpm exec vp test run packages/statechart-compiler/tests/numeric-live.test.ts --reporter=verbose
+```
+
+表中分数为文件内通过数，耗时只统计上述原失败用例，单位为毫秒。
+
+| 复测版本                  | 内建守卫         | 数值求值         |
+| ------------------------- | ---------------- | ---------------- |
+| 第二轮 `3e8fd47`          | 44/44，1691      | 10/10，3488      |
+| 首轮 `9db2d34` 第一次导出 | 43/44，6105 超时 | 9/10，11373 超时 |
+| 改动前 `e67a713`          | 44/44，4083      | 9/10，6506 超时  |
+| 首轮 `9db2d34` 第二次导出 | 44/44，2643      | 10/10，4599      |
+
+在仓库根目录用 Bash 核对 `git diff --exit-code e67a713 3e8fd47 -- packages/statechart-compiler/tests/{builtin-guard.test.ts,builtin-guard-consumer.mts.txt,dual-fixture.ts,numeric-live.test.ts,numeric-source.ts} packages/statechart-compiler/src/{language,ir,cli,v6}`，无差异。两例在同一首轮提交、相同时限下都出现过超时和通过，数值求值在改动前也曾超时。失败均为整例超时，未见结果断言失配。现有证据支持计时波动，未发现与本次宿主契约变更有关的行为回归。单文件串行运行在第二轮提交通过 54/54，仍可能受其他进程负载影响，不能据此判定整仓通过。
+
+用 Backlog CLI 检索 `builtin-guard`、`dual-fixture`、内建守卫和超时等记录。TASK-111 的守卫功能与 TASK-70 的编译环境问题均未覆盖该项计时波动。新增 DRAFT-36，记录双目标生成、真实编译和消费的分别计时方案及本例预算的取舍。三次 CLI 启动沿用已有 DRAFT-34，后续可评估按输入拆分计时。两项均保留原断言及全局超时保护。本次仅补证和登记，未变更测试、门禁和产品代码。补充记录通过格式检查、差异检查和 `pnpm exec vp test run tests/docs-drift.test.ts`（8/8）。下一棒可按上述命令在当前提交复核，整仓门禁由协调者另行安排。
