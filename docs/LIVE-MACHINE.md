@@ -144,7 +144,7 @@ console.log(rejectedSlot.diagnostics[0]?.code) // host-slot，消息包含 actio
 
 - `input` 是按声明顺序排列的 `{ name, type }` 完整数组，同时核对位置、名字和类型。`[]` 要求零个声明参数。运行时补入的作用域和 `AbortSignal` 不在这里。
 - `success` 是成功值类型。动作、守卫、命名延迟分别为 `void`、`boolean`、`number`。守卫的 `optional: true` 要求存在默认体，`false` 要求必须由宿主绑定。
-- Actor 可分别指定原始 `returnType`、outline 推导的 `success` 与 `failure`。例如 `read: Promise<string> fails Offline` 对应 `{ returnType: "Promise<string>", success: "string", failure: "Offline" }`。省略 `fails` 时，失败类型为 `never`。
+- Actor 可分别指定原始 `returnType`、outline 推导的 `success` 与 `failure`。例如 `read: Promise<string> fails Offline` 对应 `{ returnType: "Promise<string>", success: "string", failure: "Offline" }`。省略 `fails` 时，失败类型为 `never`。若所有联合成员等价，按一个成员推导成功值。例如 `Promise<string | string>` 和 `Promise<string>` 都得到 `success: "string"`，各自的 `returnType` 保留原声明。
 - 动作与 Actor 的 `requirements` 核对该槽位的完整 `requires` 集合。与 `exact` 无关，`[]` 禁止该槽位要求任何服务，省略则不限。即使某服务已在顶层声明，也可用此字段拦住槽位新增的依赖。
 
 契约按类型结构比较输入、事件字段、规则参数、槽位参数和结果。联合成员可换序、去重或加括号，记录字段可换序，`Array<T>` 与 `T[]` 等价。例如 `(string | number)[]` 可匹配 `Array<number | string>`。字段是否可选、字面量内容、数组层数和泛型实参顺序仍须一致。具名类型按声明名匹配，不展开候选源码中的别名。

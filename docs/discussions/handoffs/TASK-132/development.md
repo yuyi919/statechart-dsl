@@ -100,3 +100,31 @@ JS
 - TASK-134 可在准入后检查指定的启动、复位和事件场景。这里的 `initial` 只核对声明，`allowedCapabilities` 对整份源码生效。不能据此推断某条路径一定无副作用、某个守卫结果或任一应用的决策目标。
 - TASK-142 可在宿主层对纯数据配置做结构校验，遵循相同的单机输入与语言检查前提，再复用 `checkHostContract` 或公开的 `validateStatechartSource`。转换坐标时保持 UTF-16 和结束位置不含在内的约定，避免从语言核心反向依赖运行时。本棒未加入配置文件读取、工作区选择或编辑器诊断发布。
 - 静态契约检查声明，无法限制宿主回调闭包访问的真实资源。未修改规则专用加载器、AOT、语言文法、生成物、编辑器和业务示例。
+
+## 第二轮开发 · 处理第一轮初审退回
+
+开发者 @codex，本轮起点 `e15d4d6`。已回读同目录 `review.md` 的第一轮 RETURN。评审通过 AC 1 和 AC 3，退回 AC 2。首轮只核对了普通字段内联合去重，未覆盖 Actor 成功值投影时的单一成员判断，导致等价类型被错误加上 `Awaited`。
+
+先用评审探针和新回归锁定直接联合、Promise 内联合及两种 outline 反向回填的误拒。修复时沿用声明结构等价规则，回归具名类型、泛型顺序、非等价结果和 Store 第 2 版保护。复跑第一轮构建、类型、定向用例、边界与双入口制品检查。
+
+### 第二轮复现与补正
+
+在本轮起点构建并运行初审记录末尾的 Node 探针。两端都能安装首版，`string | string` 却在四个入口误报 `actors.read.success`，Store 停在第 1 版。新增测试先跑红，`pnpm exec vp test run packages/statechart-compiler/tests/runtime/host-contract.test.ts --reporter=verbose` 返回 10 通过、5 失败。失败包含普通联合、Promise 内重复、重复的 Promise、等价数组和只约束成功类型的宿主。
+
+- `runtime/contracts/signature.ts` 的 `distinctMembers` 统一使用既有的结构键。`collapseRepeatedUnion` 只在所有成员等价时取第一个原始成员作投影视图，不改写原 AST。
+- `runtime/contracts/outline.ts` 的 `actorSuccess` 在每次判断外层类型前使用这个视图，递归进入 Promise 和 PromiseLike 时也适用。真实多成员联合及可能具有 then 的类型仍沿用 `Awaited` 处理。没有删除宿主签名里的泛型或展开别名。手册补充了 `Promise<string | string>` 示例。
+- `packages/statechart-compiler/tests/runtime/host-contract.test.ts` 末尾的 `actorSource` 和 7 个新例从两种拼写的 outline 双向回填，另查成功值单独约束。断言 `returnType` 保留原声明、等价安装得到第 2 版、不同结果与交换泛型参数均被拒绝，版本和历史不变。
+
+### 第二轮复审入口
+
+在第一轮同一环境复跑“独立复现”的构建、类型、边界、定向测试和隔离制品命令。另执行以下命令以及同目录 `review.md` 的第一轮 Node 探针。
+
+```sh
+pnpm exec vp test run packages/statechart-compiler/tests/runtime/host-contract.test.ts --reporter=verbose
+pnpm exec vp check packages/statechart-compiler/src/runtime/contracts/{outline,signature}.ts packages/statechart-compiler/tests/runtime/host-contract.test.ts docs/LIVE-MACHINE.md docs/discussions/handoffs/TASK-132/development.md
+git diff --check e15d4d6
+```
+
+两端的初审探针均显示等价改写四项成功、诊断为空、版本为 2。再改为 `number` 后四项均拒绝，诊断指向 `actors.read.success` 和 `actors.read.returnType`，版本保留为 2。还将同一探针的等价对替换为 Promise 内重复、重复 Promise、嵌套 PromiseLike、具名别名、字段换序记录和含竖线的字面量。两端对共七组样本正反回填后再改错，56 次四入口核对符合预期。
+
+第二轮开发侧结论为 AC 3/3，交独立复审。构建 7/7，编译器类型检查和定向静态检查通过。边界 0 新增、21 存量、0 过期。单文件 15/15，定向 14 个文件共 193/193，隔离制品验证通过，差异检查通过。首轮退回原因已在本棒补正。未修改评审记录或核销任务。原有单机范围、TASK-134 和 TASK-142 的接手边界不变。整仓门禁仍由协调者安排。

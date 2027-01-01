@@ -23,6 +23,7 @@ import { renderTypeExpr } from "../../language/render-type.js"
 import { domainNames } from "../../language/event-domains.js"
 import { rulesetReturnType } from "../../language/ruleset-result.js"
 import type { RuleStrategyKind } from "../live-types.js"
+import { collapseRepeatedUnion } from "./signature.js"
 
 export interface RulesetOutline {
   readonly eventDomain?: readonly string[]
@@ -121,7 +122,8 @@ const directResults = new Set([
   "Awaited",
 ])
 
-function actorSuccess(type: TypeExpr): string {
+function actorSuccess(declared: TypeExpr): string {
+  const type = collapseRepeatedUnion(declared)
   const [member] = type.members
   if (member && type.members.length === 1) {
     if (member.arrayDims.length) return renderTypeExpr(type)

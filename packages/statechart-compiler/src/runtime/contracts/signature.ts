@@ -34,8 +34,23 @@ function unionMembers(type: TypeExpr): string[] {
   })
 }
 
+function distinctMembers(type: TypeExpr) {
+  return new Set(unionMembers(type))
+}
+
 function signature(type: TypeExpr): string {
-  return [...new Set(unionMembers(type))].sort().join("|")
+  return [...distinctMembers(type)].sort().join("|")
+}
+
+// The effective Actor success depends on the outer constructor. Repeating the
+// same member must not turn one Promise (or one direct value) into a union.
+// Keep the original member and its links for nominal lookup, without mutating
+// the declaration used by returnType and diagnostics.
+export function collapseRepeatedUnion(type: TypeExpr): TypeExpr {
+  const [first] = type.members
+  return first && type.members.length > 1 && distinctMembers(type).size === 1
+    ? { ...type, members: [first] }
+    : type
 }
 
 // Outlines can contain scientific notation, but .sc number tokens are decimal.
