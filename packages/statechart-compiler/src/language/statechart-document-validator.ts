@@ -1,4 +1,5 @@
 import {
+  AstUtils,
   CstUtils,
   DefaultDocumentValidator,
   DocumentValidator,
@@ -11,10 +12,23 @@ import {
 } from "langium"
 import type { CancellationToken, Diagnostic, Range } from "vscode-languageserver"
 import { hostGuard, prefixMessage } from "./predicates.js"
-import { isArithmetic, isCallOrPathValue, isModel, isRuleArm } from "./generated/ast.js"
+import {
+  isArithmetic,
+  isAssignment,
+  isCallOrPathValue,
+  isModel,
+  isRuleArm,
+} from "./generated/ast.js"
 import { eventCase } from "./optional-events.js"
 
 type ParserError = ParseResult["parserErrors"][number]
+type Token = ParserError["token"]
+type SyntaxHint = Pick<Diagnostic, "code" | "message" | "range">
+
+function span(first: Token, last: Token): Range {
+  return { start: CstUtils.tokenToRange(first).start, end: CstUtils.tokenToRange(last).end }
+}
+
 export const missingSeparator = "missing-rule-arm-separator"
 
 export class StatechartDocumentValidator extends DefaultDocumentValidator {
@@ -27,9 +41,10 @@ export class StatechartDocumentValidator extends DefaultDocumentValidator {
     options?: ValidationOptions,
     cancelToken?: CancellationToken,
   ): Promise<Diagnostic[]> {
-    const diagnostics = await super.validateDocument(document, options, cancelToken)
+    const initial = await super.validateDocument(document, options, cancelToken)
     if (!document.parseResult.parserErrors.length || document.parseResult.lexerErrors.length)
-      return diagnostics
+      return initial
+    const diagnostics = this.recordDiagnostics(document, initial)
     // A lost arm can cause cascading syntax errors in later declarations.
     // Suppress only parser fallout proven to disappear with the indicated
     // pipes. The original document, its AST and other diagnostics stay intact.
@@ -106,9 +121,17 @@ export class StatechartDocumentValidator extends DefaultDocumentValidator {
     const reported = new Set<number>()
     for (const error of result.parserErrors) {
       const offset = error.token.startOffset
-      // A former parameterless host leaf now expects an opening parenthesis.
-      // Diagnose only names declared by this machine, never arbitrary paths.
       const index = tokens.findIndex((t) => t.startOffset === offset)
+      const hint = this.transitionHint(model.$cstNode!, tokens, index)
+      if (hint) {
+        diagnostics.push({
+          severity: 1,
+          source: this.metadata.languageId,
+          data: { code: DocumentValidator.ParsingError },
+          ...hint,
+        })
+        continue
+      }
       // Only square-bracket guards accept expressions between their brackets.
       // Work on lexer tokens so comparisons in comments, rule bodies and
       // predicate definitions keep their own diagnostics.
@@ -128,6 +151,8 @@ export class StatechartDocumentValidator extends DefaultDocumentValidator {
         })
         continue
       }
+      // A former parameterless host leaf now expects an opening parenthesis.
+      // Diagnose only names declared by this machine, never arbitrary paths.
       const at = error.token.image === "guard" ? index : index - 1
       const name = tokens[at]
       if (
@@ -199,6 +224,132 @@ export class StatechartDocumentValidator extends DefaultDocumentValidator {
     }
   }
 
+  private transitionHint(root: CstNode, tokens: Token[], i: number): SyntaxHint | undefined {
+    const token = tokens[i]
+    const previous = tokens[i - 1]
+    if (!token || !previous) return
+    // Recovery often drops the offending token. Use the last consumed leaf
+    // to distinguish host signatures and calls from values such as Timeout().
+    const owner = CstUtils.findLeafNodeAtOffset(root, previous.startOffset)?.astNode
+    if (!owner) return
+    if (owner.$type === "DelayDecl" && token.image === "(" && tokens[i + 1]?.image === ")")
+      return {
+        code: "empty-host-parameters",
+        message: `Declare the named delay as '${previous.image}' without parentheses.`,
+        range: span(token, tokens[i + 1]!),
+      }
+    if (previous.image === "(" && token.image === ")") {
+      const name = tokens[i - 2]?.image
+      if (!name) return
+      const range = span(previous, token)
+      if (["ActorDecl", "GuardDecl", "ActionDecl", "EventDecl"].includes(owner.$type))
+        return {
+          code: "empty-host-parameters",
+          message: `For a declaration with no parameters, write '${name}' without parentheses.`,
+          range,
+        }
+      if (["Invoke", "GuardCall", "ActionCall"].includes(owner.$type)) {
+        const prefix =
+          owner.$type === "Invoke" ? "invoke " : owner.$type === "GuardCall" ? "guard " : ""
+        return {
+          code: "empty-host-arguments",
+          message: `For a call with no arguments, write '${prefix}${name}' without parentheses. Otherwise supply the required arguments.`,
+          range,
+        }
+      }
+    }
+
+    const assignment = AstUtils.getContainerOfType(owner, isAssignment)
+    if (!assignment) return
+    if (token.image === "." && previous.startOffset === assignment.$cstNode?.offset) {
+      let end = i
+      while (tokens[end]?.image === "." && /^[a-zA-Z_]/.test(tokens[end + 1]?.image ?? "")) end += 2
+      if (tokens[end]?.image === "=") {
+        const field = previous.image === "ctx" ? tokens[i + 1]!.image : previous.image
+        return {
+          code: "nested-assign-target",
+          message: `Use a top-level context field name on the left of '='. Assign the whole value, for example 'assign { ${field} = event.${field} }' if the event carries it.`,
+          range: span(previous, tokens[end - 1]!),
+        }
+      }
+    }
+    if (token.image === "{" && ["=", "(", ","].includes(previous.image)) {
+      let depth = 1
+      let last = token
+      for (let end = i + 1; end < tokens.length; end++) {
+        const next = tokens[end]!
+        if (next.image === "{") depth++
+        if (next.image === "}" && --depth === 0) {
+          last = next
+          break
+        }
+      }
+      return {
+        code: "assign-record-literal",
+        message: `Record literals are not supported in assign. Use an existing record, for example 'assign { ${assignment.name} = event.${assignment.name} }' if the event carries it.`,
+        range: span(token, last),
+      }
+    }
+    const value = assignment.value?.$cstNode
+    if (tokens[i + 1]?.image === "=" && value && value.end === previous.endOffset! + 1) {
+      // A missing ')' inside a call can also leave a value before 'name ='.
+      // Require a complete left value and a legal field name at this boundary.
+      if (this.parses(value.text, "ValueExpr") && this.parses(token.image + " = 0", "Assignment"))
+        return {
+          code: "missing-assign-comma",
+          message: `Separate fields in assign with ','. Insert a comma before '${token.image}'.`,
+          range: CstUtils.tokenToRange(token),
+        }
+    }
+  }
+
+  private recordDiagnostics(document: LangiumDocument, diagnostics: Diagnostic[]): Diagnostic[] {
+    const records = diagnostics.filter((d) => d.code === "assign-record-literal")
+    if (!records.length) return diagnostics
+    // Recovery can close the state at a record's '}' and lose later targets.
+    // Mask only the rejected values, preserving offsets in an unregistered
+    // parse. Never publish this tree or offer the placeholder as a fix.
+    const text = document.textDocument
+    let source = text.getText()
+    for (const { range } of records) {
+      const start = text.offsetAt(range.start)
+      const end = text.offsetAt(range.end)
+      if (end - start < 2) return diagnostics
+      source = source.slice(0, start) + "0".padEnd(end - start) + source.slice(end)
+    }
+    const probe = this.services.shared.workspace.LangiumDocumentFactory.fromString(
+      source,
+      document.uri,
+    ).parseResult
+    if (probe.parserErrors.length || probe.lexerErrors.length) return diagnostics
+    return diagnostics.filter((d) => {
+      if (!d.code && d.data?.code === DocumentValidator.ParsingError) return false
+      if (d.data?.code !== DocumentValidator.LinkingError || d.data.property !== "target")
+        return true
+      // Retain genuine missing targets. Only the same reference resolved by
+      // the ordinary state scope at this exact token proves a cascade.
+      const offset = text.offsetAt(d.range.start)
+      const leaf = CstUtils.findLeafNodeAtOffset(probe.value.$cstNode!, offset)
+      const info =
+        leaf &&
+        AstUtils.streamReferences(leaf.astNode).find(
+          (r) =>
+            r.property === "target" &&
+            r.reference.$refNode?.offset === offset &&
+            r.reference.$refText === d.data.refText,
+        )
+      return (
+        !info ||
+        !this.services.references.ScopeProvider.getScope(info).getElement(info.reference.$refText)
+      )
+    })
+  }
+
+  private parses(text: string, rule: "Assignment" | "RuleExpr" | "ValueExpr" | "MatchArm") {
+    const parsed = this.services.parser.LangiumParser.parse(text, { rule, buildCst: false })
+    return !parsed.lexerErrors.length && !parsed.parserErrors.length
+  }
+
   private separatorRange(
     value: CstNode,
     { token }: ParserError,
@@ -206,23 +357,19 @@ export class StatechartDocumentValidator extends DefaultDocumentValidator {
     optional: boolean,
   ): Range | "ambiguous" | undefined {
     const source = value.root.fullText
-    const parses = (text: string, rule: "RuleExpr" | "ValueExpr" | "MatchArm") => {
-      const parsed = this.services.parser.LangiumParser.parse(text, { rule, buildCst: false })
-      return !parsed.lexerErrors.length && !parsed.parserErrors.length
-    }
     // A pattern plus its guard is a match head, not a boolean expression.
     // Only the complete, reparsed document may enable an edit.
     if (optional) {
       if (token.startOffset < value.end || !["Some", "None"].includes(token.image)) return
       const head = source.slice(token.startOffset, arrow)
-      if (parses(head + "=> Target", "MatchArm")) return CstUtils.tokenToRange(token)
+      if (this.parses(head + "=> Target", "MatchArm")) return CstUtils.tokenToRange(token)
       return
     }
     const fits = (start: number) =>
       start > value.offset &&
       start < arrow &&
-      parses(source.slice(start, arrow), "RuleExpr") &&
-      parses(source.slice(value.offset, start), "ValueExpr")
+      this.parses(source.slice(start, arrow), "RuleExpr") &&
+      this.parses(source.slice(value.offset, start), "ValueExpr")
 
     if (token.startOffset >= value.end && fits(token.startOffset))
       return CstUtils.tokenToRange(token)
@@ -249,7 +396,7 @@ export class StatechartDocumentValidator extends DefaultDocumentValidator {
 
     // A complete result plus its absorbed condition must itself parse as one
     // expression. Reject incomplete tails once, even for long subtraction chains.
-    if (!candidates.length || !parses(source.slice(value.offset, arrow), "RuleExpr")) return
+    if (!candidates.length || !this.parses(source.slice(value.offset, arrow), "RuleExpr")) return
     let match: Range | undefined
     for (const node of candidates) {
       if (!fits(node.offset)) continue
