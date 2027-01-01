@@ -58,3 +58,45 @@ git diff --check e67a713 HEAD
 构建 7/7，边界粗筛 0 新增、21 存量、0 过期，差异检查通过。首轮 178/180，编译器边界用例超时，文档相对链接用例失败。串行复跑 50/51，边界用例通过，文档仍报 `development.md has broken link -> args`。原因是 `tests/docs-drift.test.ts:41–56` 扫描了开发记录第 97、98 行代码块中的动态索引调用。请先将两处函数分别赋给局部变量再调用，保留可执行脚本，完成交接文档后重跑门禁并更新结果。无需放宽仓库检查。
 
 本轮未启动真实浏览器、未复跑全仓 verify。上述两项均须补正后复审，不作暂缓。
+
+## 第二轮独立复审 · PASS（3/3）
+
+已重读同目录 `development.md` 两轮和本记录第一轮 RETURN。原基线 `e67a713`，返工起点 `81b2551`，返工交接 `6f4e2ab`，实测集成候选 `b54a035c7ac4d51c7c28fc7c8f9f76ac37840da8`。检查返工差异、手册和新测试，集成后的回放实现与返工提交一致。
+
+- AC1 通过，第一项打回已解决。重跑上轮启动反例。机器上限 1 返回 machine-steps 2/1，5,000 和 10,000 均返回 xstate-iterations 10,001/10,000，均在第 0 步，无模型诊断。相对 `packages/statechart-compiler/src/runtime/machine/replay/`，fixture.ts 使用 limits.ts 单列的固定内部上限，index.ts 按 InfiniteTransitionError 单独归类。锁定的 XState 先递增再比较，首次超额用量正确。原五类限制、步号与轨迹前缀测试通过。
+- AC2 通过。小预算单次定时转移成功，提高两档工作预算仍保留按宏步的防循环保护。请求范围、非法值、定时累计与有限批次回归通过，工具说明已同步。
+- AC3 通过。开发记录的 41 臂脚本修改调用方式后可执行，根入口、browser 与真实 MCP 进程的模拟和断言均为默认失败 61 个快照、提高至 19,920 后成功 121 个快照。策略恢复和首错保留测试通过。
+
+### 仓库根复测
+
+```bash
+export VP_RUN_CONCURRENCY_LIMIT=1 VITEST_MAX_WORKERS=1
+pnpm run build:packages
+pnpm exec vp run audit:boundaries
+pnpm exec vp test run packages/statechart-compiler/tests/{runtime/replay-limits,source-replay,simulate,mcp-simulation,browser-runtime}.test.ts --maxWorkers=1
+pnpm exec vp test run tests/architecture/compiler/boundaries.test.ts tests/docs-drift.test.ts --maxWorkers=1 --testTimeout=30000
+git diff --check 81b2551 HEAD
+```
+
+构建 7/7，边界粗筛新增 0、存量 21、过期 0，专项 74/74，文档与边界 51/51，差异检查通过。第二项打回已解决，文档检查器未改动，开发记录的动态索引与函数调用已分开。
+
+另用定时器进入重入模型，在第 2 步核实两类错误及前两个成功快照。实跑两档均符合断言。
+
+```sh
+node --input-type=module <<'JS'
+import assert from "node:assert/strict"
+import {simulateStatechartSource as run} from "./packages/statechart-compiler/dist/browser.mjs"
+const source = "machine P { initial Idle state Idle { after 2ms -> A } parallel A { region First { initial Done final Done } region Second { initial Done final Done } onDone -> A reenter } }"
+const steps = [{advanceMs:1},{advanceMs:1}]
+for (const maxMachineSteps of [100000,1]) {
+  const r = await run({source,steps,maxMachineSteps,maxSteps:2})
+  assert.equal(r.error.code,"step-limit")
+  assert.equal(r.error.step,2)
+  assert.deepEqual(r.trace,Array(2).fill({state:"Idle",calls:[]}))
+  assert.deepEqual(r.error.limit,maxMachineSteps===1 ? {kind:"machine-steps",used:2,max:1} : {kind:"xstate-iterations",used:10001,max:10000})
+  console.log(r.error.limit)
+}
+JS
+```
+
+本轮用 Node 加载 browser 制品，未启动真实浏览器，未执行整仓门禁。无新增待裁定事项。终审请在隔离构建后重放上轮启动反例、本轮定时探针和开发记录的 41 臂对照，交接材料写完后再检查文档链接。
