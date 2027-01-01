@@ -25,5 +25,6 @@ export {
   type TestOptions,
   type SimulationDivergence,
   type SimulationFailure,
+  type SimulationLimit,
   type SimulationSourceReport,
 } from "./replay/index.js"

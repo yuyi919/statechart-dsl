@@ -1,9 +1,11 @@
 ---
 id: TASK-130
 title: 区分回放限制原因并开放有上界的工作预算
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2027-01-01T19:13:59Z'
+updated_date: '2027-01-01T20:18:04Z'
 labels:
   - runtime
   - replay
@@ -17,6 +19,7 @@ references:
   - packages/statechart-compiler/src/runtime/machine/replay/request.ts
 documentation:
   - docs/MCP.md
+  - docs/discussions/handoffs/TASK-130/development.md
 priority: high
 type: feature
 ordinal: 136000
@@ -34,3 +37,17 @@ ordinal: 136000
 - [ ] #2 可为机器执行与表达式求值显式设置受限预算。默认保护与 maxSteps 的旧语义保留，非法值可诊断，调整一项不放宽其余限制。
 - [ ] #3 复现 41 臂样例，调高对应预算后完整通过。进程内、browser 与 MCP 结果一致，回放资源耗尽不能被策略自身吞掉。
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+先用相同的 120 步与 1／41 臂模型复现第 61 步失败，固定五类限制、轨迹前缀及策略无法吞掉资源错误的正反例。统一请求校验和 MCP schema，按请求隔离机器与表达式的有界预算，保留 maxSteps 的命令与计时器旧语义。补齐公开类型、说明和变更记录。对根入口、browser 和 MCP 的模拟与断言进行差分，运行针对性测试、结构检查、类型与构建，记录可独立复核的证据。
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+基线在 41 臂、120 次 CHECK 的第 61 步中断，新增用例首轮 9 项失败。已补充五类 error.limit、各自默认 10,000 且上限 100,000 的 maxMachineSteps / maxExpressionSteps、回放外部的耗尽检查及公开类型。构建后用 Node、browser 与实际 MCP stdio 的两工具分别以默认和 19,920 表达式预算比较报告，四组均一致，得到 61 与 121 个快照。可复核步骤与边界证据见 docs/discussions/handoffs/TASK-130/development.md。
+
+开发验证通过。pnpm run build:packages 7/7，vp run audit:boundaries 新增 0、过期 0，定向 vp check、编译器 tsc --noEmit 均通过，定向 Vitest 13 个文件 180/180（新增 11 项），pnpm run test:packages 隔离类型、浏览器包及 MCP 等检查通过。交接文档中的独立标准输入输出脚本 4/4 通过。无受控生成物差异。保留 In Progress 和未勾选的三条 AC，供初审、终审及完整门禁核实。
+<!-- SECTION:NOTES:END -->

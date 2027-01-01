@@ -61,23 +61,23 @@ import type {
 } from "./live-types.js"
 
 export class RuleStepLimitError extends Error {
-  readonly maxSteps: number
-  constructor(maxSteps: number) {
+  constructor(readonly maxSteps: number) {
     super(`Rule evaluation exceeded maximum step budget (${maxSteps}).`)
     this.name = "RuleStepLimitError"
-    this.maxSteps = maxSteps
   }
 }
 
 interface StepBudget {
   count: number
   readonly maxSteps: number
+  readonly onLimit?: (used: number, error: RuleStepLimitError) => never
 }
 
 function tick(budget: StepBudget): void {
-  budget.count += 1
-  if (budget.count > budget.maxSteps) {
-    throw new RuleStepLimitError(budget.maxSteps)
+  if (++budget.count > budget.maxSteps) {
+    const error = new RuleStepLimitError(budget.maxSteps)
+    budget.onLimit?.(budget.count, error)
+    throw error
   }
 }
 

@@ -236,7 +236,21 @@ if (!check.ok) console.error(check.error.code, check.divergence)
 
 回放函数也接受 `{ source, ...options }` 单对象请求，和 [MCP](MCP.md) 共享数据格式与虚拟时钟。离线模式只接受数据，不会调用上面的真实宿主。`expected.rules` 比较本步实际执行的规则表名和返回值，保留求值顺序和重复调用。省略该字段时只检查状态与调用，`[]` 明确断言本步没有规则求值。可单独为启动步骤 `initial` 提供相同的断言。`traceRules: true` 包含所有步骤的决策，便于先观察再写测试。
 
-离线 `maxSteps` 取 1 至 10,000 的整数，默认 10,000。输入步数与实际执行的定时回调分别累计，各自受这个上限约束。拆分 `advanceMs` 不会重置预算。已取消的回调不计数，超限会返回 `step-limit` 和出错步号。
+离线 `maxSteps` 取 1 至 10,000 的整数，默认 10,000。输入步数与实际执行的定时回调分别累计，各自受这个上限约束。拆分 `advanceMs` 不会重置预算。已取消的回调不计数。
+
+`simulateStatechartSource` 和 `testStatechartSource` 另有独立的 `maxMachineSteps` 和 `maxExpressionSteps`，分别限制整次回放的机器工作量和表达式求值次数。两者都默认 10,000，允许 1 至 100,000 的整数。超限时 `error.code` 为 `step-limit`，可从 `error.limit` 读取类别、用量和上限。根入口和 `/browser` 都导出 `SimulationLimit` 类型。五种类别和步号见[回放预算](MCP.md#回放预算)。
+
+例如已确认模型会终止，且规则需要较多比较时，可复用模拟请求，只提高表达式预算并从头重放。
+
+```ts
+if (simulated.error?.limit?.kind === "expression-steps" && simulated.replay) {
+  const retried = await simulateStatechartSource({
+    ...simulated.replay,
+    maxExpressionSteps: 20_000,
+  })
+  console.log(retried.ok, retried.trace.length)
+}
+```
 
 进程内期望值可直接包含 `undefined`。为保证 JSON 往返后仍可回放，`trace`、`divergence` 和 `replay` 中的规则缺值会写成 `null`，用同一条决策的 [`undefinedPaths`](MCP.md#同时断言规则结果) 标记位置。普通 `null` 没有该标记。
 
