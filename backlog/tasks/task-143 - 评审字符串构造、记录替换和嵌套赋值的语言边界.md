@@ -1,9 +1,11 @@
 ---
 id: TASK-143
 title: 评审字符串构造、记录替换和嵌套赋值的语言边界
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2027-01-01T19:15:02Z'
+updated_date: '2027-01-01T21:43:48Z'
 labels:
   - language
   - design
@@ -15,6 +17,8 @@ references:
 documentation:
   - docs/SEMANTICS.md
   - docs/DSL-SYNTAX.md
+  - docs/discussions/handoffs/TASK-143/development.md
+  - docs/adr/0028-construction-and-assignment.md
 priority: low
 type: spike
 ordinal: 149000
@@ -32,3 +36,19 @@ ordinal: 149000
 - [ ] #2 评估类型推导、隐式转换、可选字段、别名共享、同一步多次写入及旧快照读取顺序，覆盖 AOT 与零 eval 的反例。
 - [ ] #3 记录兼容性、验收边界和复审条件。语法采纳前不改变现有合法集合或算术语义。
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. 查重并核对数值表达式、记录和 assign 现行规则，先写短提案，明确三组最小正反例。
+2. 用同一批模型对比生成 Actor 与零 eval 诊断和行为，检查推导、转换、可选路径、别名、多写和读取顺序。
+3. 分别记录建议、兼容性及复审门槛，不启用新语法。构建本地包并执行专项、指南、文档、类型、边界和格式检查，整仓验证统一安排。
+
+4. 以 ADR 0028（Draft）记录取舍。使用临时测试消费者严格编译 Pure / Effect 并在禁用字符串代码生成的 Node 下对照浏览器公开入口。对非法写法核实生成器拒绝和位置，不将其作为可运行程序。
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+开发首轮以 9c05682 为基线，ADR 0028 保留 Draft。建议沿用宿主组合标签、完整记录替换与逐层复制，拒绝重载数字加法、隐式转换及原地更新，延后新语法。未改生产语言、手册和生成物。编译器构建 7/7，类型、边界和格式检查通过。9 文件 134 项专项及 5 文件 81 项架构、指南和文档测试通过。17 个非法模型逐一核对 CLI、Live 及生成前拒绝。Pure、Effect、浏览器零 eval 在严格消费者内验证类型、错误、快照和别名，另运行 3 份提案模型。发现并行区域同微步覆盖一个根字段，已复验单写者绕法，开发记录列明证据与决策选项，待统一登记 1 项草稿。保持 In Progress 和 AC 未勾选，整仓门禁、初审及终审另行安排。
+<!-- SECTION:NOTES:END -->

@@ -1,0 +1,179 @@
+import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
+import { createActor, toPromise } from "xstate"
+import { Effect } from "effect"
+import { createEffectActor, join, send } from "@xstate/effect"
+import { loadLiveMachine, loadLiveRules } from "@stateclause/compiler/browser"
+import * as pure from "./src/index.js"
+import * as effects from "./src/effect.js"
+
+const source = readFileSync("../model.sc", "utf8")
+const numeric = await loadLiveRules(source) // Arithmetic is the first machine.
+assert(numeric.ok)
+const score = (n: unknown) => numeric.bundle.evaluateRuleset("score", { context: { n } })
+const expected = new RangeError(
+  `Expected a finite number at line 4, offset ${source.indexOf("ctx.n")} (score#0)`,
+)
+const valid = score(2)
+assert.equal(valid.value, 8)
+// The interpreter also reports the source line. Compare the shared trace fields.
+const arms = [{ armIndex: 0, ruleId: "score#0", wildcard: true, bindings: {}, result: 8 }]
+assert.deepEqual(valid.matchedArms, [{ ...arms[0], sourceLine: 4 }])
+for (const api of [pure, effects]) {
+  const trace = api.rulesArithmetic.evalRule_scoreWithTrace({ context: { n: 2 } })
+  const result: number = trace.value
+  assert.equal(result, valid.value)
+  assert.deepEqual(trace.matchedArms, arms)
+  for (const n of ["2", null, undefined, NaN, Infinity]) {
+    assert.throws(() => score(n), expected)
+    // @ts-expect-error Exercise untyped callers bypassing the numeric signature.
+    assert.throws(() => api.rulesArithmetic.evalRule_score({ context: { n } }), expected)
+  }
+}
+
+const existing = await loadLiveMachine(source, { machine: "Existing" })
+assert(existing.ok)
+const pair = { _tag: "concat", left: "zone-", right: "北" }
+assert.deepEqual(existing.rules.evaluateRuleset("pair", { context: {} }).value, pair)
+for (const api of [pure, effects]) {
+  assert.deepEqual(api.rulesExisting.evalRule_pair({ context: {} }), pair)
+}
+
+const label = await loadLiveMachine(source, { machine: "Label" })
+const replace = await loadLiveMachine(source, { machine: "Replace" })
+assert(label.ok && replace.ok)
+const setText = { type: "SET", text: ["zone-", "北"].join("") } as const
+const seed = { name: "A", score: 2, note: "old" }
+const setRow = { type: "SET", next: { name: "B", score: 7 } } as const
+label.bundle.validateEvent(setText)
+replace.bundle.validateEvent(setRow)
+assert.throws(() => label.bundle.validateEvent({ type: "SET", text: 7 }), { code: "invalid-event" })
+assert.throws(() => replace.bundle.validateEvent({ type: "SET", next: { score: 7 } }), { code: "invalid-event" })
+
+for (const api of [pure, effects]) {
+  const echoed: string = api.rulesLabel.evalRule_echo({ context: { label: "" }, event: setText })
+  assert.equal(echoed, "zone-北")
+  const copy = api.rulesReplace.evalRule_copy({ context: { row: setRow.next } })
+  const note: string | undefined = copy.note
+  // @ts-expect-error Optional keys do not supply a default.
+  const required: string = copy.note
+  assert.equal(note, undefined)
+  const empty = api.rulesReplace.evalRule_copy({ context: { row: { ...setRow.next, note: "" } } })
+  assert.equal(empty.note, "")
+}
+function checkPayloadTypes() {
+  // @ts-expect-error A numeric payload is not an implicit string.
+  createActor(pure.implementLabel({})).send({ type: "SET", text: 7 })
+  const actor = createActor(pure.implementReplace({}), { input: { seed } })
+  // @ts-expect-error Missing name. A partial update cannot replace a Row.
+  actor.send({ type: "SET", next: { score: 7 } })
+}
+
+for (const logic of [pure.implementLabel({}), label.machine]) {
+  const actor = createActor(logic).start()
+  actor.send(setText)
+  assert.equal(await toPromise(actor), "zone-北")
+}
+for (const logic of [pure.implementReplace({}), replace.machine]) {
+  const actor = createActor(logic, { input: { seed } }).start()
+  actor.send(setRow)
+  assert.equal(await toPromise(actor), setRow.next)
+  assert(!Object.hasOwn(actor.getSnapshot().context.row, "note"))
+}
+await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+  const text = yield* createEffectActor(effects.implementLabelEffect({}))
+  yield* send(text, setText)
+  assert.equal(yield* join(text), "zone-北")
+  const row = yield* createEffectActor(effects.implementReplaceEffect({}), { input: { seed } })
+  yield* send(row, setRow)
+  assert.equal(yield* join(row), setRow.next)
+  assert(!Object.hasOwn(row.getSnapshot().context.row, "note"))
+})))
+
+type Board = { stats: { score: number, cap: number }, tag: string }
+type Frame = { context: { board: Board, mirror: Board, previous: number } }
+
+for (const target of ["Pure", "Effect", "Live"]) {
+  for (const mutate of [false, true]) {
+    const seen: unknown[] = []
+    const actions = {
+      read(phase: string, n: number, scope: Frame) {
+        seen.push([phase, n, scope.context.board.stats.score])
+      },
+    }
+    const seed: Board = { stats: { score: 2, cap: 9 }, tag: "keep" }
+    const input = { seed }
+    function event() {
+      // Negative control: copying only the root lets the host mutate stored snapshots.
+      assert.equal(seed.stats.score, 2)
+      const next = { ...seed, stats: mutate ? seed.stats : { ...seed.stats } }
+      next.stats.score = 7
+      return { type: "SET", next } as const
+    }
+    function check(before: Frame, after: Frame, next: Board) {
+      const old = mutate ? 7 : 2
+      assert.equal(before.context.board, seed)
+      assert.equal(before.context.board.stats.score, old)
+      assert.equal(after.context.mirror, seed)
+      assert.equal(after.context.previous, old)
+      assert.equal(after.context.board, next)
+      assert.deepEqual(next, { stats: { score: 7, cap: 9 }, tag: "keep" })
+      assert.deepEqual(seen, [["edge", old, old], ["arg", old, 7], ["entry", 7, 7]])
+    }
+    if (target === "Effect") {
+      await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+        const logic = effects.implementUpdateEffect({ actions })
+        const actor = yield* createEffectActor(logic, { input })
+        const before = actor.getSnapshot()
+        const change = event()
+        yield* send(actor, change)
+        yield* send(actor, { type: "END" })
+        assert.equal(yield* join(actor), 7)
+        check(before, actor.getSnapshot(), change.next)
+      })))
+    } else {
+      async function liveUpdate() {
+        const live = await loadLiveMachine(source, { machine: "Update", actions })
+        assert(live.ok)
+        assert.deepEqual(live.warnings.map((d) => d.code), ["action-reads-old-value"])
+        return live.machine
+      }
+      const logic = target === "Pure" ? pure.implementUpdate({ actions }) : await liveUpdate()
+      const actor = createActor(logic, { input }).start()
+      const before = actor.getSnapshot()
+      const change = event()
+      actor.send(change)
+      actor.send({ type: "END" })
+      assert.equal(await toPromise(actor), 7)
+      check(before, actor.getSnapshot(), change.next)
+    }
+  }
+}
+
+// Observe the pinned XState release, without promising a language-level merge order.
+const regions = await loadLiveMachine(source, { machine: "Regions" })
+assert(regions.ok)
+const input = { seed: { score: 2, cap: 9 } }
+const scoreOnly = { ...input.seed, score: 7 }
+const capOnly = { ...input.seed, cap: 5 }
+const combined = { score: 7, cap: 5 }
+for (const event of [
+  { type: "BOTH", a: scoreOnly, b: capOnly },
+  { type: "BOTH", a: capOnly, b: scoreOnly },
+  { type: "COMMIT", next: combined },
+] as const) {
+  const result = event.type === "BOTH" ? event.b : combined
+  const expected = { row: result, left: 2, right: 2 }
+  for (const logic of [pure.implementRegions({}), regions.machine]) {
+    const actor = createActor(logic, { input }).start()
+    actor.send(event)
+    assert.deepEqual(await toPromise(actor), result)
+    assert.deepEqual(actor.getSnapshot().context, expected)
+  }
+  await Effect.runPromise(Effect.scoped(Effect.gen(function* () {
+    const actor = yield* createEffectActor(effects.implementRegionsEffect({}), { input })
+    yield* send(actor, event)
+    assert.deepEqual(yield* join(actor), result)
+    assert.deepEqual(actor.getSnapshot().context, expected)
+  })))
+}
