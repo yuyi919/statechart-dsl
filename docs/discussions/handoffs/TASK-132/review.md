@@ -59,3 +59,53 @@ JS
 ### 开发补正与复审条件
 
 相对 `packages/statechart-compiler/src/runtime/contracts/`，`outline.ts:124–139` 的 actorSuccess 先看未经去重的成员数，多成员投影包上 Awaited。`host.ts:416–424` 用该投影比对 success，`signature.ts` 再去重也保留外层 Awaited。独立验证 `Promise<string | string>` 配 `success: "string"` 也误报。请让等价返回类型在成功值校验中保持等价，覆盖原始和 Promise 内重复联合、从两种拼写的 outline 双向回填，以及真实类型变化的拒绝。保留具名类型和非等价参数的界限。复审应重跑上述命令，等价更新四端均应通过并提交第 2 版，后续 number 应被拒绝且保留第 2 版。此项直接影响验收，不作暂缓。
+
+## 第二轮独立复审 · PASS（3/3）
+
+已重读同目录 `development.md` 两轮及超时补证和本记录第一轮 RETURN。原基线 `e67a713`，返工起点 `e15d4d6`，实现 `3e8fd47`，补证 `61fefe6`，复测集成候选 `05c7789b2194f46b34587f6043d0d37b377dff00`。复核返工差异，集成后本项 contracts 代码与返工一致。
+
+- AC1 通过。四组槽位与服务含空组、超出名单、参数顺序、失败类型等正反例继续通过。投影修复保留原始返回类型。
+- AC2 通过，第一轮打回项已解决。核查 `packages/statechart-compiler/src/runtime/contracts/signature.ts` 的 collapseRepeatedUnion 和 `outline.ts` 的 actorSuccess。投影递归前用结构键识别全部等价成员，保留首个原始成员的类型链接。真正不同的联合、具名别名与泛型顺序仍受约束。初态、能力、exact 组合和诊断位置回归通过。
+- AC3 通过。重跑第一轮 Node 探针，两个构建入口均从首版成功更新，等价拼写四条调用全部通过，版本为 2。改成 number 四条调用全拒绝，成功值与原始返回类型均有诊断，版本仍为 2。宿主访问计数、旧 Actor 与回滚测试继续通过。
+
+### 专项复验
+
+仓库根用 Bash 执行，未修改测试时限。
+
+```bash
+export VP_RUN_CONCURRENCY_LIMIT=1 VITEST_MAX_WORKERS=1
+pnpm run build:packages
+pnpm exec vp run audit:boundaries
+pnpm exec vp test run packages/statechart-compiler/tests/{runtime/host-contract,runtime/host-slots,live-machine,operation-contract,outline-contracts,agent-tools,live-machine-differential}.test.ts --maxWorkers=1
+pnpm exec vp test run packages/statechart-compiler/tests/{builtin-guard,numeric-live}.test.ts --maxWorkers=1
+git diff --check e15d4d6 HEAD
+```
+
+构建 7/7，边界 0 新增、21 存量、0 过期，契约及调用方 115/115，两项超时所在文件 54/54，差异检查通过。另按开发记录核对基线到返工的两个测试、夹具、语言、IR、CLI 和 v6 路径，无差异。
+
+追加独立检查，只传成功类型，避免原始返回类型遮蔽误判。由 browser 入口生成契约，Node 入口双向核对嵌套 Promise、数组与记录等价拼写，再改变内层类型或字段可选性，8/8 符合预期。
+
+```sh
+node --input-type=module <<'JS'
+import assert from 'node:assert/strict'
+import * as browser from './packages/statechart-compiler/dist/browser.mjs'
+import * as node from './packages/statechart-compiler/dist/index.mjs'
+const make = t => 'machine M { actors { read: '+t+' } initial A final A }'
+const pairs = [
+  ['PromiseLike<Promise<string>>','PromiseLike<Promise<(string | string)>> | PromiseLike<Promise<string>>','PromiseLike<Promise<number>>'],
+  ['Promise<{a: string, b: number}[]>', 'Promise<Array<{b:number,a:string}> | {a:string,b:number}[]>','Promise<{a:string,b?:number}[]>']
+]
+for (const [a,b,c] of pairs) for(const [first,next] of [[a,b],[b,a]]) {
+  const slot = (await browser.outlineStatechartSource(make(first))).machines[0].contracts.slots[0]
+  const contract = {actors:{read:{success:slot.success}}}
+  for(const [t,ok] of [[next,true],[c,false]]) {
+    const r=await node.validateStatechartSource(make(t),{contract})
+    assert.equal(r.ok,ok, JSON.stringify(r.diagnostics))
+    if(!ok) assert(r.diagnostics.some(d=>d.code==="host-slot" && d.message.includes("actors.read.success")))
+  }
+}
+console.log('8/8')
+JS
+```
+
+已通过 Backlog CLI 回读 DRAFT-34、DRAFT-36。前者的三次 CLI 启动和后者的双目标编译消费在并发时可能超过单例时限。上述串行专项已验证可通过，仍待裁定按输入拆分计时或按阶段测量并设置局部预算。未见本项行为回归，无新增待登记问题。本轮只用 Node 加载 browser 入口，未启动浏览器界面，未执行整仓门禁。终审请在隔离构建后重放两轮探针和上述专项，整仓状态以独立门禁为准。

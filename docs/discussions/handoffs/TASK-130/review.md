@@ -15,3 +15,46 @@
 ## 交接
 
 收到候选后，初审者先读同目录 `development.md`，核对实际起点和完整差异，独立复测后在此追加命令、结果与逐项结论。若开发记录无法定位输入、入口或复现结果，退回开发棒补齐。终审者应从两份记录核实候选版本并重跑以上反例。
+
+## 第一轮独立初审 · RETURN 开发棒（2/3）
+
+基线 `e67a713`，开发提交 `d5ee548`，实测集成候选 `72a41a3fdd16dd2fdd280b0e0fc60824a0da412b`。已读同目录 `development.md` 第一轮全文，回读任务为 In Progress，三项未勾选。核对本项完整实现差异、公开入口、MCP 适配、测试与手册。
+
+- AC1 未通过。新增用例覆盖五类耗尽，通常路径中的上限、尝试用量、步号和成功前缀符合预期。并行区域完成后重入时，内部微步上限与机器工作量混用，详见下方反例。
+- AC2 通过。两项预算均按请求初始化，取值范围、非法值和默认值测试通过。额外机器工作量不放宽表达式预算，反向也成立。命令数和定时回调仍各受 maxSteps 限制。
+- AC3 通过。实跑开发文档的 41 臂脚本，模拟、断言两组均为默认失败 61 个快照，19,920 成功 121 个快照。Node、browser 构建入口和 MCP 标准输入输出逐份一致。核查 rule-evaluator 的预算复制、fixture 的首错记录和 trace 的回调后及快照前检查。新增恢复测试与内部事件循环测试通过。
+
+### 阻塞一 · 机器用量误报
+
+在仓库根构建后执行以下最小反例。
+
+```sh
+node --input-type=module <<'JS'
+import { simulateStatechartSource as run } from "./packages/statechart-compiler/dist/index.mjs"
+for (const maxMachineSteps of [1, 5000, 10000]) {
+  const source = "machine P { initial A parallel A { region First { initial Done final Done } region Second { initial Done final Done } onDone -> A reenter } }"
+  const r = await run({ source, steps: [], maxMachineSteps })
+  console.log(r.error, r.diagnostics.slice(0, 1))
+}
+JS
+```
+
+三个请求均无语言诊断，均在启动步 0 返回 step-limit。上限 1 正确得到 machine-steps 的 2/1。上限 5,000 和 10,000 均得到 machine-steps 的 10,001/10,000，消息为 XState E16。前者显然不可能已尝试 10,001 次机器工作，宿主无法按类别判断实际耗尽的资源。
+
+相对 `packages/statechart-compiler/src/runtime/machine/replay/`，`fixture.ts:69` 将内部防循环阈值至少设为 10,000，`index.ts:154–155` 直接将 InfiniteTransitionError 的迭代上限映射成机器工作量。XState 内部循环会处理区域完成事件和稳定检查，手册列出的机器计数只含选中转移、动作和守卫。请让两种计量在结构化结果中可辨认，保留防循环保护及小预算定时器行为。补回归测试并同步字段说明。复审应检查 5,000 与默认两档都能准确归因，不能仅将上限替换成请求值。
+
+### 阻塞二 · 文档门禁可重复失败
+
+以下命令从仓库根用 Bash 执行。
+
+```bash
+pnpm run build:packages
+pnpm exec vp run audit:boundaries
+pnpm exec vp test run packages/statechart-compiler/tests/{runtime/replay-limits,source-replay,simulate,mcp-simulation,live-machine-differential,live-machine,browser-runtime,rule-differential,error-runtime,numeric-facts}.test.ts tests/architecture tests/workspace.test.ts tests/docs-drift.test.ts
+pnpm exec vp test run tests/architecture/compiler/boundaries.test.ts tests/docs-drift.test.ts --maxWorkers=1 --testTimeout=30000
+git diff --check e67a713 HEAD
+```
+
+构建 7/7，边界粗筛 0 新增、21 存量、0 过期，差异检查通过。首轮 178/180，编译器边界用例超时，文档相对链接用例失败。串行复跑 50/51，边界用例通过，文档仍报 `development.md has broken link -> args`。原因是 `tests/docs-drift.test.ts:41–56` 扫描了开发记录第 97、98 行代码块中的动态索引调用。请先将两处函数分别赋给局部变量再调用，保留可执行脚本，完成交接文档后重跑门禁并更新结果。无需放宽仓库检查。
+
+本轮未启动真实浏览器、未复跑全仓 verify。上述两项均须补正后复审，不作暂缓。
