@@ -100,6 +100,10 @@ F2 会先在内存中重新校验模块并核对引用目标。若字段可能�
 
 在问题处按 `Ctrl+.` 查看可用的操作。对 `unknown-type`，若唯一拼写建议能解析到确定的类型，可将 `strng` 改为 `string`。出现同样接近的第二个名字、改后仍缺类型参数或引入自引用时，不提供此操作。共享声明出错请到原文件修改。
 
+在 `on OPEN [event.generation == ctx.generation] -> Ready` 的 `==` 上收到 `transition-guard-comparison` 时，若两个字段都声明为 `number`，可选 **Extract comparison into predicate 'same'**。编辑器在本机 `initial` 前添加 `predicate same(a: number, b: number) { a == b }`，原守卫改为 `[same(event.generation, ctx.generation)]`。实参保持从左到右的顺序。参见[纯谓词](DSL-SYNTAX.md#纯谓词)。
+
+该操作只处理单个事件上独立的两字段比较。两端分别是 `event` 和 `ctx` 的直接字段，都显式声明为同一种 `number`、`string` 或 `boolean`。布尔值仅支持 `==` 和 `!=`。多个触发器、嵌套字段、别名、组合条件、候选名称在本机已使用或另有错误时，请手动提取。注释和已有宿主守卫、规则表保持原样。
+
 对零参名义错误，`constructor-parentheses` 和 `pattern-parentheses` 可将值或明确的构造器模式 `Timeout` 改为 `Timeout()`。编辑器不补实参、默认值或业务分支。
 
 编辑器按当前同目录文件和未保存内容在内存中预检。诊断过期、缓冲仍在重建、修复后仍有目标诊断、出现新错误或无关引用的绑定发生变化时，不返回该编辑。遇到语法恢复不完整的情况，先补全语句，再查看修复。
@@ -169,6 +173,6 @@ ls "$tmp/package/templates/packages/extension"
 - 在包含旧子句的文件中，TextMate 将 `fails` 标为关键字。语义高亮将同名 Actor 标为函数声明，将旧子句 `failure` 标为弃用关键字。实测在未保存文本中分别应用旧子句、模式守卫和规则臂分隔符三种修复，确认诊断消失、磁盘文件不变。测试调用 VS Code 内部的 `_workbench.captureSyntaxTokens`，升级宿主时应核对该命令。
 - 对探针中的 `on GO`，跳转返回事件声明，查找引用和重命名覆盖声明、转移、必选与可选事件域。悬停显示 `event GO`，范围只覆盖 `GO`。另核对子机和上下文字段的补全，以及 `PaymentFlow` 的两处调用、子机输入、跨文件类型、同名变体与字段。在未保存的缓冲区中应用重命名后，分别核对 `Flow.Accepted` 和根状态 `Accepted` 的定义。
 - 补全探针在未保存的调用方保留末尾的点号，在同目录类型文件把 `city` 暂改为 `town` 再放弃编辑。开发宿主、安装版和窗口重载后均检查候选随之更新和恢复，两个磁盘文件保持原样。
-- 诊断探针检查动作实参、类型和分支覆盖的错误码与范围，实际应用类型拼写和两种零参错误修复。未保存的 `Ticker` 声明让 `Ticke` 的建议产生歧义，撤销后才恢复 `Ticket` 修复。
+- 诊断探针检查动作实参、类型和分支覆盖的错误码与范围，实际应用类型拼写、两种零参错误修复和守卫比较提取。另验证本机同名宿主会阻止自动提取。未保存的 `Ticker` 声明让 `Ticke` 的建议产生歧义，撤销后才恢复 `Ticket` 修复。
 - 格式化探针在未保存的文本中检查行尾注释、多行注释和模式绑定，第二次请求应无编辑。开发宿主还会打开全部模型、打包夹具与独立 Skill 示例的临时副本，立即格式化后再次请求。[模块回归](../packages/statechart-compiler/tests/formatter-models.test.ts)重解析前后文本，对照语法树、每个词元的符号目标和诊断。
 - 同时打开 checkout.sc 和 payment.sc，等待符号返回，再在未保存的 payment.sc 中改名 PaymentFlow，验证 checkout.sc 报错并在撤销后清除。第二个根目录包含空格和中文，测试新增类型、未保存改名、撤销并关闭、移至其他根、移回和删除。切换为纯文本会触发文档关闭并清理诊断。关闭标签页时编辑器可能暂时保留缓冲区。

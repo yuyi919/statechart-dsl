@@ -79,11 +79,19 @@ export function preservesBindings(
   if (!links || !next || !root || !changed) return false
   const address = (target: AstNode) =>
     AstUtils.getDocument(target).uri.toString() + "#" + locator.getAstNodePath(target)
-  // Only the separator recovery proof can enter here. Its damaged CST can
-  // omit entire arms. Check every link it *did* resolve at the translated
-  // token, instead of pairing a truncated token stream with a complete one.
+  // Recovery may omit entire arms or the comparison after a guard path.
+  // Allow insertions and replacements of discarded text only. Keep every
+  // recovered token intact and check each resolved link at its new offset.
   if (before.parseResult.parserErrors.length) {
-    if (!spans.length || spans.some((s) => s.before.start !== s.before.end)) return false
+    if (!spans.length) return false
+    const removed = spans.filter((s) => s.before.start !== s.before.end)
+    if (
+      removed.length &&
+      CstUtils.flattenCst(root).some((leaf) =>
+        removed.some((s) => leaf.offset < s.before.end && s.before.start < leaf.end),
+      )
+    )
+      return false
     for (const [leaf, target] of links.targets) {
       const current = CstUtils.findLeafNodeAtOffset(changed, shiftedOffset(leaf.offset, spans))
       const resolved = current && next.targets.get(current)
