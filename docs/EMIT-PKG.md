@@ -61,6 +61,85 @@ light.stop()
 
 每个有体守卫都是可选成员。仅当所有守卫都有默认体时，才可省略整组 `guards`。混合声明 `guards { online accepting { not ctx.paused } }` 必须接线 `guards.online`。`generate --impl` 只为必填成员生成占位函数。已有实现文件会保留，旧占位函数也会覆盖新默认体，想使用默认行为时请删除该项。
 
+## 在独立 npm 和 pnpm 项目中消费同一归档
+
+先生成一个只含 `Gate` 的默认包。宿主发送 `OPEN` 时，机器进入终态并调用宿主提供的 `record`。下面用 pnpm 构建和打包一次，再在两个空目录分别用 npm 和 pnpm 安装同一份 `gate.tgz`。无需发布包，也无需在宿主安装 StateClause 编译器或 Vite+。
+
+实测版本为 Node.js 26.15.0、npm 11.19.1、pnpm 12.29.0、工作区编译器 0.3.0、Vite+ 1.10.0、TypeScript 7.1.2 和 XState 6.0.0-beta.14。将整段保存为 Bash 脚本，在仓库根运行。确保 `mktemp -d` 在工作区之外创建目录，并能从缓存或网络安装依赖。
+
+```bash
+set -eu
+pnpm install --frozen-lockfile
+pnpm run build:packages
+
+stage=$(mktemp -d)
+echo "$stage"
+mkdir "$stage/model" "$stage/npm-host" "$stage/pnpm-host"
+cat > "$stage/model/gate.sc" <<'SC'
+machine Gate {
+  events { OPEN(name: string) }
+  actions { record(name: string) }
+  initial Locked
+  state Locked { on OPEN -> Open / record(event.name) }
+  final Open
+}
+SC
+
+node packages/statechart-compiler/dist/cli/main.mjs emit-pkg "$stage/model" \
+  -d "$stage/gate" --name @example/gate
+(
+  cd "$stage/gate"
+  pnpm install --ignore-scripts
+  pnpm run build
+  pnpm pack --out "$stage/gate.tgz"
+)
+tar -tzf "$stage/gate.tgz"
+
+cat > "$stage/main.mts" <<'TS'
+import { createActor } from "xstate"
+import { implementGate } from "@example/gate"
+
+const names: string[] = []
+const logic = implementGate({
+  actions: {
+    record(name) {
+      names.push(name)
+    },
+  },
+})
+const actor = createActor(logic).start()
+actor.send({ type: "OPEN", name: "Ada" })
+const { value, status } = actor.getSnapshot()
+if (value !== "Open" || status !== "done" || names.length !== 1 || names[0] !== "Ada") {
+  throw new Error("Expected one recorded name and a completed Gate")
+}
+console.log(value, status, names[0])
+TS
+
+for manager in npm pnpm; do
+  (
+    cd "$stage/$manager-host"
+    cp ../main.mts .
+    cat > package.json <<'JSON'
+{
+  "private": true,
+  "type": "module",
+  "dependencies": { "@example/gate": "file:../gate.tgz", "xstate": "6.0.0-beta.14" },
+  "devDependencies": { "typescript": "7.1.2" }
+}
+JSON
+    "$manager" install --ignore-scripts
+    ./node_modules/.bin/tsc --strict --noEmit --module NodeNext --target ES2023 main.mts
+    node main.mts
+  )
+done
+```
+
+脚本打印临时目录，最后两个项目各输出一次 `Open done Ada`。安装生成包和宿主依赖时禁用生命周期脚本，显式执行生成包的 `build`。两个宿主都使用各自安装的 TypeScript 严格检查，再由 Node.js 26 直接运行 `.mts`。如需复验，可进入对应的 `npm-host` 或 `pnpm-host`，重跑最后两条命令。
+
+- **生成端**维护 `model/gate.sc`。`emit-pkg` 管理 `gate/` 下的源码、清单、配置与摘要。构建会更新出口。归档只有 `package.json`、`dist/index.mjs` 和 `dist/index.d.mts`。修改模型后应重新生成、构建和打包。
+- **消费端**从 `@example/gate` 根入口导入工厂，显式安装运行时 peer `xstate@6.0.0-beta.14`。TypeScript 仅用于开发期检查。将宿主实现留在包外的 `main.mts`。若把绑定删成 `implementGate({})`，类型检查会报告缺少 `actions`。动作必须返回 `void`，直接写 `name => names.push(name)` 会返回数组长度，改用上面的函数体即可。
+
 ## 默认排版与旧目录升级
 
 `emit-pkg` 在计算摘要和写入预检前，同步排版 `src/*.ts` 与 `vite.config.ts`。每层缩进两个空格，使用 LF 换行，行尾无空白，文件末尾保留一个换行。长参数列表、泛型和对象按分组折行，字符串保持完整，行长没有硬上限。生成过程不读取当前目录的格式配置，也无需额外运行格式化工具。对受管文件另做格式化会使摘要失效。单机 `generate` 不使用这套排版。
