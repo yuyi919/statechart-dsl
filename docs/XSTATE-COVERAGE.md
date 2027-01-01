@@ -65,9 +65,62 @@
 
 `fails unknown` 允许任意业务失败。省略 `fails` 仍可使用 `onError`。Effect 的缺陷和自中断也会经 `EffectFailure` 传入原始 Cause。父机取消时执行清理，不补发完成或错误事件。
 
+## 静态校验、数据投影与代码生成
+
+**`structure.dataOnly` 只说明能否导出独立的纯数据定义。** 例如下面的 `Gate` 需要读取和更新上下文。它没有可导出的 `definition`，但生成的 XState 机器可以执行守卫。
+
+```sc
+machine Gate {
+  context { ready: boolean = false }
+  events { GO ENABLE }
+  initial waiting
+  state waiting {
+    on GO [toBe(ctx.ready, true)] -> ok
+    on ENABLE assign { ready = true }
+  }
+  final ok
+}
+```
+
+在已安装 `@stateclause/compiler` 和 `xstate@6.0.0-beta.14` 的 ESM 项目中，把上例存为 `gate.sc`，运行下列命令。
+
+```sh
+pnpm exec stateclause validate gate.sc --json
+pnpm exec stateclause outline gate.sc --json
+pnpm exec stateclause generate gate.sc -d out
+```
+
+1. 先从 `validate` 或 `outline` 的 `files[].ok` 和 `files[].diagnostics` **判断静态有效性**。`Gate` 的 `ok` 为 `true`，没有文件诊断。若为 `false`，按文件诊断修正源码后重试。
+2. 查看 `files[].machines[].structure` **判断能否导出纯数据**。目前只有简单的扁平机器可投影。仅当 `dataOnly: true` 时，才能把 `definition` 单独保存成 JSON。`Gate` 的 `definition` 为 `null`，`structure.diagnostics` 中的 `UNSUPPORTED_STRUCTURE` 分别指向上下文、`GO` 守卫和 `ENABLE` 赋值。`effectsExecuted: false` 表示检查时没有执行宿主行为。浏览器的 `outlineStatechartSource` 和 MCP 的 `outline_sc` 从 `machines[].structure` 读取同一份[结构检查](../CONTRIBUTING.md#读取结构投影)。
+3. 用 `generate` 的退出状态和输出文件**确认单机生成结果**。有子机调用时使用 [`emit-pkg`](EMIT-PKG.md)。若看到 `IMPLEMENTATION_REQUIRED`，根据诊断指出的源码位置和名称，按[绑定契约](EMIT-PKG.md#读取绑定契约)核对所需实现。`Gate` 没有待绑定的槽位。
+
+最后**用真实 Actor 验证转移**。在 Node 26 中将下例存为 `run.mjs`，运行 `node run.mjs`，依次观察守卫拒绝、上下文更新和守卫放行。
+
+```js
+import { createActor } from "xstate"
+import { implementGate } from "./out/gate.machine.ts"
+
+const actor = createActor(implementGate({})).start()
+try {
+  for (const type of ["GO", "ENABLE", "GO"]) {
+    actor.send({ type })
+    const { value, status, context } = actor.getSnapshot()
+    console.log(type, value, status, context.ready)
+  }
+} finally {
+  actor.stop()
+}
+```
+
+| [对照模型](../packages/statechart-compiler/tests/structure.test.ts) | 静态 `ok` | `dataOnly` 与 `definition`               | 生成和运行结果                                                                 |
+| ------------------------------------------------------------------- | --------- | ---------------------------------------- | ------------------------------------------------------------------------------ |
+| `Demo` 只有 `on GO -> ok`，无上下文和守卫                           | `true`    | `true`，有 JSON 定义                     | 生成成功，`GO` 直接到 `ok`                                                     |
+| 上面的 `Gate`                                                       | `true`    | `false`，`null`，`UNSUPPORTED_STRUCTURE` | 生成成功。第一次 `GO` 仍在 `waiting`，`ENABLE` 设置 `ready`，再次 `GO` 到 `ok` |
+| 将 `Demo` 目标改成未声明的 `missing`                                | `false`   | `false`，`null`，`INVALID_SOURCE`        | 校验失败，生成命令退出 1                                                       |
+| 给 `Demo` 增加 `context { values: number[] }`                       | `true`    | `false`，`null`，`UNSUPPORTED_STRUCTURE` | 生成命令退出 1，数组上下文字段缺少初值                                         |
+
 ## StateClause 扩展与验证边界
 
-- `outline --json` 与 MCP 的 `outline_sc` 提供[绑定契约](EMIT-PKG.md#读取绑定契约)，并共享[结构检查](../CONTRIBUTING.md#读取结构投影)。只为可用纯数据表达的简单扁平机器提供 JSON 定义，`dataOnly` 不代表已验证宿主行为。需要实现槽时，诊断指出名称与源码位置。见[真实 Actor 对照](../packages/statechart-compiler/tests/structure.test.ts)。
 - [订单风控](../examples/models/basics/risk-order.sc)使用机器输入和 `ruleset` 模式分流。[情绪输入](../examples/models/basics/emotion-intake.sc)还用 `facts` 派生事实。[规则生成器](../packages/statechart-compiler/src/v6/rules.ts)支持 first、collect、sum、max 和 [count](../examples/models/fog-harbor/fog-harbor.sc)。每次进入 `match` 决策只求值一次，分支判断和动作绑定复用同一结果。不同决策各自求值。
 - [数值表达式](DSL-SYNTAX.md#数值表达式)可用于运行时规则、赋值、目标和调用实参及终态输出。Pure 与 Effect 对实际执行的算术及聚合逐步检查[有限性](SEMANTICS.md#有限数与求值错误)。[完整语法示例](../examples/models/features/full-syntax-tour.sc)中的 `scoreDelta` 演示小数、取负与四则运算。
 - [订单校验](../examples/models/features/order-check.sc)用 `choice` 解构嵌套的查询结果与业务错误。模块与机器都禁止覆盖内建类型。
