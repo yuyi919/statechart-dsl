@@ -10,7 +10,7 @@
 
 ## 第一轮 · 结论与证据
 
-交付[支持矩阵](../../../../experiments/xstate-v6/probes/recovery.md)和[七项独立探针](../../../../experiments/xstate-v6/probes/recovery.test.ts)。新文件由隔离工作区既有的 `check:probes` 自动收集，无需修改脚本。以下为同进程 JSON 往返的实测，使用合成数据。
+交付[支持矩阵](../../../../experiments/xstate-v6/probes/recovery.md)和[七项独立探针](../../../../experiments/xstate-v6/probes/snapshot-recovery.test.ts)。新文件由隔离工作区既有的 `check:probes` 自动收集，无需修改脚本。以下为同进程 JSON 往返的实测，使用合成数据。
 
 - **AC1** 首先复跑 [TASK-128 的恢复用例](../../../../experiments/xstate-v6/probes/restore.test.ts)。无版本时恢复保留数字 7，显式跨版失败，迁移为字符串 `"7"` 成功。新探针前三项进一步区分缺少模型标记、模型名不符、同版漂移、遗漏转换和非法状态路径。仅配置 `schemas.context` 时，原样返回的 `migrate` 得到 active，保存后带新版本却仍含旧数字。显式 `snapshotSchema` 校验拒绝它。`machineVersions` 配合两份 Effect Schema 可在启动前分别拦下损坏的旧数据和不满足目标约束的空串。
 - **AC2** 复跑 [TASK-37 的 #5892 对照](../../../../experiments/xstate-v6/probes/runtime.test.ts)。新探针第 4 项用启动即完成的子机，排除 GO 和计时影响。给裸快照补回正确序号、或取信后才保存，重载都得到 working 和 EMPTY。取信前的完整检查点使父机推进到 done，换错执行 ID 同样能推进。后三项把中断点固定在写入前、写入后未回包，均重发一次。接收方保留业务键与收据时写入 1 次，关闭去重时写入 2 次。paid 保存后再恢复没有第三次请求。
@@ -29,9 +29,9 @@ pnpm exec vp run --concurrency-limit 1 '@stateclause/compiler#build:unit'
   cd experiments/xstate-v6
   pnpm install --frozen-lockfile
   pnpm exec tsc --noEmit -p probes
-  node --test --test-timeout=15000 probes/recovery.test.ts probes/restore.test.ts
+  node --test --test-timeout=15000 probes/snapshot-recovery.test.ts probes/restore.test.ts
   node --test --test-timeout=15000 --test-name-pattern='#5892' probes/runtime.test.ts
-  node --conditions=development --test --test-timeout=15000 probes/recovery.test.ts
+  node --conditions=development --test --test-timeout=15000 probes/snapshot-recovery.test.ts
   pnpm run check
 )
 ```
@@ -93,7 +93,7 @@ JS
 ```sh
 pnpm exec vp run audit:boundaries
 pnpm exec vp test run --maxWorkers=1 tests/architecture tests/workspace.test.ts tests/docs-drift.test.ts packages/statechart-compiler/tests/live-machine.test.ts packages/statechart-compiler/tests/runtime/rollback.test.ts packages/statechart-compiler/tests/runtime/live-rule-trace.test.ts
-pnpm exec vp fmt --check experiments/xstate-v6/probes/README.md experiments/xstate-v6/probes/recovery.md experiments/xstate-v6/probes/recovery.test.ts docs/discussions/handoffs/TASK-140/development.md
+pnpm exec vp fmt --check experiments/xstate-v6/probes/README.md experiments/xstate-v6/probes/recovery.md experiments/xstate-v6/probes/snapshot-recovery.test.ts docs/discussions/handoffs/TASK-140/development.md
 node scripts/check-generated.mjs
 git diff --check
 ```
@@ -101,3 +101,9 @@ git diff --check
 6 个文件共 87 项通过。结构粗筛 0 新增、21 已知、0 过期。实验不在生产源码扫描根内，另手查新增 TS 仅用 Node、Effect 与 XState 的公开入口，未跨工作区引入源码。格式、生成物与差异检查通过。整仓 `pnpm run verify` 由协调者排队执行，本轮未执行。
 
 初审请重点对照第 4 项里取信前后两份完整检查点，再对照三种中断条件下的写入和收据，核实支持矩阵没有把观察提升为生产保证。未发现需要另行登记的范围外裁定项。任务保持 In Progress，留待独立复核后核销。
+
+## 第二轮 · 合并同名探针并组合验证
+
+协调者将首轮开发提交 `a972490` 与已通过初审的 TASK-137 候选 `8c5eaeb` 合并时，两边新增的 `experiments/xstate-v6/probes/recovery.test.ts` 路径冲突，退回开发棒处理。此时 [TASK-140 初审](review.md)仍处于 OPEN，第一轮研究结论和结果保留。
+
+按 [TASK-137 的初审记录](../TASK-137/review.md)保留其原文件名及既有命令。本项首轮的同名探针完整移至 `experiments/xstate-v6/probes/snapshot-recovery.test.ts`，同步更新矩阵和上文复验路径。与两份原提交按字节比较，再分别运行两个专项、组合检查及宿主回归。

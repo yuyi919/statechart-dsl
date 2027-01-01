@@ -5,7 +5,7 @@ status: In Progress
 assignee:
   - '@codex'
 created_date: '2027-01-01T19:14:43Z'
-updated_date: '2027-01-01T21:40:12Z'
+updated_date: '2027-01-01T21:41:15Z'
 labels:
   - runtime
   - xstate-v6
@@ -46,6 +46,8 @@ ordinal: 146000
 1. 复用 TASK-37、TASK-128，复测旧上下文、版本、路径和显式迁移，再以错配身份和不完整迁移检验校验边界。核实 Live Store 的安装序号与 Actor 归属。
 2. 复测收件箱与在途写入，在隔离实验增加可重复的宿主去重对照，记录适用窗口和反例。
 3. 给出支持矩阵、重启边界和裁定条件，跑严格类型、独立实验与根仓相关检查。范围限实测及宿主建议。
+
+4. 组合验证。TASK-137 与 TASK-140 各自新增了同名探针。保留初审通过的 TASK-137 原路径，另存本项的完整探针并同步复现命令。核对两方原文件内容，复测组合后的实验和相关宿主用例。
 <!-- SECTION:PLAN:END -->
 
 ## Implementation Notes

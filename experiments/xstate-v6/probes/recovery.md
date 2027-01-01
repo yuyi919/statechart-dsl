@@ -10,11 +10,11 @@
 cd experiments/xstate-v6
 pnpm install --frozen-lockfile
 pnpm exec tsc --noEmit -p probes
-node --test --test-timeout=15000 probes/recovery.test.ts probes/restore.test.ts
+node --test --test-timeout=15000 probes/snapshot-recovery.test.ts probes/restore.test.ts
 node --test --test-timeout=15000 --test-name-pattern='#5892' probes/runtime.test.ts
 ```
 
-[新探针](./recovery.test.ts) 7 项，[既有快照探针](./restore.test.ts) 5 项，[父子完成竞态](./runtime.test.ts) 2 项。通过表示能复现表中的结果，包括错误、丢信和重复写入。全组另跑 `pnpm run check:probes`。
+[新探针](./snapshot-recovery.test.ts) 7 项，[既有快照探针](./restore.test.ts) 5 项，[父子完成竞态](./runtime.test.ts) 2 项。通过表示能复现表中的结果，包括错误、丢信和重复写入。全组另跑 `pnpm run check:probes`。
 
 ## 先区分三种身份
 
