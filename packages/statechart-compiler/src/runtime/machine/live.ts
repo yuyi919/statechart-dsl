@@ -1,6 +1,6 @@
 import { createAsyncLogic, type AnyStateMachine } from "xstate"
 import { collectQualifiedStates } from "../../language/statechart-scope.js"
-import { parseAndValidateDocument } from "../agent-tools.js"
+import type { parseAndValidateDocument } from "../agent-tools.js"
 import { sourceError, type SourceOptions } from "../contracts/host.js"
 import { DEFAULT_MAX_STEPS } from "../live-loader.js"
 import type {
@@ -13,7 +13,6 @@ import { lowerMachine, type MachineScope } from "./lower.js"
 import { hostFunctions, MachineError, selectMachine } from "./protocol.js"
 import { outlineContracts, type MachineContracts } from "../contracts/outline.js"
 import { createImmutableRuleBundle } from "../rule-evaluator.js"
-import { createVersionStore } from "../rule-store.js"
 
 export type { MachineScope as LiveMachineScope }
 
@@ -35,14 +34,14 @@ export interface LiveMachineBindings extends SourceOptions, LiveRuleOptions {
 // Class instances have no string index signature. Check their known methods
 // against the same callback types while allowing state alongside methods.
 type Group = "actions" | "guards" | "actors" | "delays"
-type Host = Partial<Record<Group, object>>
+export type Host = Partial<Record<Group, object>>
 type Methods<T> = {
   [K in keyof T]-?: T[K] extends (...args: any[]) => unknown ? K : never
 }[keyof T]
 type Callbacks<T, F> =
   | Record<keyof T, F>
   | ([Methods<T>] extends [never] ? never : Record<Methods<T>, F>)
-type WithHost<T extends Host, Options> = T & {
+export type WithHost<T extends Host, Options> = T & {
   readonly [K in keyof T]: K extends Group
     ? Callbacks<T[K], NonNullable<LiveMachineBindings[K]>[string]>
     : K extends keyof Options
@@ -95,41 +94,13 @@ export interface LiveMachineStore {
   snapshot(): LiveMachineStoreSnapshot
 }
 
-export function createLiveMachineStore<T extends Host>(
-  options: WithHost<T, LiveMachineStoreOptions>,
-): LiveMachineStore
-export function createLiveMachineStore(options?: LiveMachineStoreOptions): LiveMachineStore
-export function createLiveMachineStore(options: LiveMachineStoreOptions = {}): LiveMachineStore {
-  return createVersionStore<LiveMachineBundle, LoadLiveMachineResult>(
-    (source, version) => loadCandidate(source, options, version),
-    options.maxHistory,
-  )
-}
-
-/** Parse and bind one XState v6 machine without starting actors or executing host code. */
-export function loadLiveMachine<T extends Host>(
-  source: string,
-  options: WithHost<T, LiveMachineBindings>,
-): Promise<LoadLiveMachineResult>
-export function loadLiveMachine(
-  source: string,
-  options?: LiveMachineBindings,
-): Promise<LoadLiveMachineResult>
-export function loadLiveMachine(
-  source: string,
-  options: LiveMachineBindings = {},
-): Promise<LoadLiveMachineResult> {
-  return loadCandidate(source, options)
-}
-
-// Pass the store version separately. Spreading bindings before admission would
-// read user-defined getters even for a rejected candidate.
-async function loadCandidate(
+// Only admission supplies a parsed candidate. Read host groups after every check passed.
+export function bindCandidate(
   source: string,
   options: LiveMachineBindings,
+  { model, diagnostics, hasErrors }: Awaited<ReturnType<typeof parseAndValidateDocument>>,
   storeVersion?: number,
-): Promise<LoadLiveMachineResult> {
-  const { model, diagnostics, hasErrors } = await parseAndValidateDocument(source, options)
+): LoadLiveMachineResult {
   const warnings = Object.freeze(diagnostics.filter((d) => d.severity === "warning"))
   let selected = model?.machines[0]
   function failed(all: readonly LiveDiagnostic[]): LoadLiveMachineResult {

@@ -63,10 +63,19 @@ try {
     import {createActor} from "xstate"
     import {
       evalStatechartSource, type EvalSourceReport, loadLiveMachine, createLiveMachineStore,
+      type HostExpectation, type HostScenario, type HostScenarioStep,
       simulateStatechartSource, testStatechartSource, type LiveMachineBindings, type SimulationSourceReport,
     } from "@stateclause/compiler/browser"
     import * as compiler from "@stateclause/compiler"
-    const bindings: LiveMachineBindings = { contract: { events: { GO: { amount: "number" } } } }
+    const initial: HostExpectation = { allowedTargets: ["Ready"], allowedEffects: [] }
+    const step: HostScenarioStep = { event: { type: "GO", amount: 1 }, status: "done" }
+    const probe: HostScenario = { initial, steps: [step] }
+    const contract: compiler.HostContract = { events: { GO: { amount: "number" } }, scenarios: [probe] }
+    // @ts-expect-error offline admission accepts guard data only
+    const badProbe: compiler.HostScenario = { steps: [], guards: { online: () => true } }
+    // @ts-expect-error one step cannot advance time and send an event
+    const badStep: compiler.HostScenarioStep = { event: { type: "GO" }, advanceMs: 1 }
+    const bindings: LiveMachineBindings = { contract }
     const store: compiler.LiveMachineStore = createLiveMachineStore(bindings)
     const live: compiler.LoadLiveMachineResult = await loadLiveMachine("", bindings)
     if (live.ok) createActor(live.machine).start().stop()

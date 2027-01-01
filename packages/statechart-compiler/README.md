@@ -53,6 +53,8 @@ Pass `actions`, `guards`, `actors`, `delays` and startup `input` as needed. Meth
 
 `createLiveMachineStore(options)` keeps the last accepted version when an edit fails. A successful `rollback()` supersedes pending edits with `apply-superseded`. With no history it returns `null` and leaves the current actor and pending edits alone. The host controls actor lifetimes across updates and rollbacks.
 
+For an installation check, set `contract.scenarios` to a non-empty array of offline runs. Give each run an optional `initial` expectation and `steps` with events or virtual time advances. For example, `{ event: { type: "Toggle" }, allowedTargets: ["On"], allowedEffects: [] }` requires an active machine in On with no observed effects. Checks cover only the supplied paths and never call live handlers.
+
 Use `testStatechartSource` to check each step's state, ordered calls and optional ruleset results in process. See the [live machine guide](https://github.com/yuyi919/stateclause/blob/master/docs/LIVE-MACHINE.md) for complete examples.
 
 ## Coding agents

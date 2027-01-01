@@ -1,15 +1,21 @@
-import { InfiniteTransitionError } from "xstate"
-import { MachineError, selectMachine } from "../protocol.js"
+import { simulationFailure, type SimulationFailure } from "./failure.js"
+import { selectMachine } from "../protocol.js"
 import { parseAndValidateDocument } from "../../agent-tools.js"
 import { sourceDiagnostics, type SourceDiagnostics } from "../../diagnostics.js"
 import type { LiveDiagnostic } from "../../live-types.js"
-import { SimulationLimitError, type SimulationLimit } from "./limits.js"
 import { simulate, type Observation, type SimulationCommand, type SimulationStep } from "./trace.js"
-import { readSimulation, SimulationError } from "./request.js"
+import { readSimulation } from "./request.js"
 import { simulationMachine } from "./fixture.js"
 
+export {
+  validateStatechartSource,
+  outlineStatechartSource,
+  loadLiveMachine,
+  createLiveMachineStore,
+} from "./admission.js"
 export { simulate, type Observation, type SimulationCommand, type SimulationStep }
-export type { SimulationLimit }
+export type { SimulationFailure }
+export type { SimulationLimit } from "./limits.js"
 export type { RuleObservation } from "./trace.js"
 export { simulationSchema } from "./request.js"
 
@@ -41,19 +47,6 @@ export interface SimulationDivergence {
   readonly step: number
   readonly expected: Observation
   readonly actual: Observation
-}
-
-export interface SimulationFailure {
-  readonly code:
-    | SimulationError["code"]
-    | "step-limit"
-    | "invalid-source"
-    | "assertion-failed"
-    | "simulation-failed"
-  readonly message: string
-  readonly step?: number
-  /** Present for step-limit failures. */
-  readonly limit?: SimulationLimit
 }
 
 type Request<T> = T & { readonly source: string }
@@ -148,31 +141,10 @@ export async function runSimulation<Args extends Record<string, unknown>>(
       }
     return { ...snapshot(), ok: true }
   } catch (error) {
-    const limit: SimulationLimit | undefined =
-      error instanceof SimulationLimitError
-        ? error.limit
-        : error instanceof InfiniteTransitionError
-          ? { kind: "xstate-iterations", used: error.maxIterations + 1, max: error.maxIterations }
-          : undefined
-    const code =
-      error instanceof SimulationError || error instanceof MachineError
-        ? error.code
-        : limit
-          ? "step-limit"
-          : "simulation-failed"
-    const step =
-      (error instanceof SimulationError || error instanceof SimulationLimitError
-        ? error.step
-        : undefined) ?? (running ? trace.length : undefined)
     return {
       ...snapshot(),
       ok: false,
-      error: {
-        code,
-        message: error instanceof Error ? error.message : String(error),
-        ...(step !== undefined && { step }),
-        ...(limit && { limit }),
-      },
+      error: simulationFailure(error, running ? trace.length : undefined),
     }
   }
 }

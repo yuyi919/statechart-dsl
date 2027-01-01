@@ -1,8 +1,7 @@
 export type { HostCapability } from "../contracts/capabilities.js"
 export type { HostContract, SourceOptions } from "../contracts/host.js"
+export type { HostExpectation, HostScenario, HostScenarioStep } from "../contracts/scenario.js"
 export {
-  loadLiveMachine,
-  createLiveMachineStore,
   type LiveMachineBindings,
   type LiveMachineScope,
   type LiveMachineBundle,
@@ -19,6 +18,10 @@ export type {
   SimulationStep,
 } from "./replay/index.js"
 export {
+  validateStatechartSource,
+  outlineStatechartSource,
+  loadLiveMachine,
+  createLiveMachineStore,
   simulateStatechartSource,
   testStatechartSource,
   type SimulationOptions,

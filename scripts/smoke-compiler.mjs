@@ -197,7 +197,8 @@ export async function checkBrowser(stage) {
     export async function runMachine() {
       const source = ${JSON.stringify(order)}
       const { event } = ${JSON.stringify(rejected)}
-      const store = createLiveMachineStore({ contract: { events: { CHECK: { amount: "number" } } } })
+      const scenarios = [{ initial: { allowedEffects: [] }, steps: [{ event, allowedTargets: ["Denied"], status: "done" }] }]
+      const store = createLiveMachineStore({ contract: { events: { CHECK: { amount: "number" } }, scenarios } })
       const loaded = await loadLiveMachine(source)
       if (!loaded.ok) throw new Error(JSON.stringify(loaded.errors))
       const actor = createActor(loaded.machine).start()
@@ -205,12 +206,13 @@ export async function checkBrowser(stage) {
       const state = actor.getSnapshot().value
       actor.stop()
       await store.apply(source)
+      const changed = await store.apply(source.replace("final Denied", "state Denied {}"))
       const invalid = await store.apply("// empty")
       const limited = await simulateStatechartSource(source, { steps: [{ event }], maxExpressionSteps: 1 })
       const trace = await simulateStatechartSource({ ...limited.replay, maxExpressionSteps: 20_000, traceRules: true })
       const expected = { state, calls: [], rules: [{ ruleset: "lookup", value: trace.trace[1].rules[0].value }] }
       const test = await testStatechartSource(source, { initial: trace.trace[0], steps: [{ event, expected }] })
-      return { state, invalid: invalid.ok, version: store.getCurrent().version, test: test.ok, rule: expected.rules[0].value, limit: limited.error.limit }
+      return { state, protocol: changed.errors[0].code, invalid: invalid.ok, version: store.getCurrent().version, test: test.ok, rule: expected.rules[0].value, limit: limited.error.limit }
     }
     export const declarations = validateStatechartSource(${JSON.stringify(sharedTypes)})
     export const wrapped = outlineStatechartSource(${JSON.stringify(wrappedQuery)})
@@ -247,6 +249,7 @@ export async function checkBrowser(stage) {
     )
   assert.deepEqual(structuredClone(await runMachine()), {
     state: "Denied",
+    protocol: "host-protocol-status",
     limit: { kind: "expression-steps", used: 2, max: 1 },
     invalid: false,
     version: 1,

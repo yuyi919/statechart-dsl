@@ -237,14 +237,6 @@ function summarizeMachine(machine: Machine, error?: LiveDiagnostic): MachineOutl
   })
 }
 
-export async function validateStatechartSource(
-  source: string,
-  options?: SourceOptions,
-): Promise<ValidateSourceReport> {
-  const { model, diagnostics } = await parseAndValidateDocument(source, options)
-  return validationReport(model, diagnostics)
-}
-
 // Static validation also accepts module fragments with no executable machine.
 export function validationReport(
   model: Model | undefined,
@@ -263,13 +255,6 @@ export function validationReport(
   })
 }
 
-export async function outlineStatechartSource(
-  source: string,
-  options?: SourceOptions,
-): Promise<OutlineSourceReport> {
-  const { model, diagnostics } = await parseAndValidateDocument(source, options)
-  return outlineModel(model, diagnostics)
-}
 export function outlineModel(
   model: Model | undefined,
   diagnostics: readonly LiveDiagnostic[],

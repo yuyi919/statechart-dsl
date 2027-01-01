@@ -28,8 +28,6 @@ export type {
 export {
   compileStatechartSourceToMermaid,
   evalStatechartSource,
-  outlineStatechartSource,
-  validateStatechartSource,
   type EvalSourceReport,
   type MachineOutline,
   type MermaidMachineDiagram,
