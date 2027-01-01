@@ -1,9 +1,11 @@
 ---
 id: TASK-132
 title: 扩展 HostContract 的槽位签名、服务依赖与初态约束
-status: To Do
-assignee: []
+status: In Progress
+assignee:
+  - '@codex'
 created_date: '2027-01-01T19:14:00Z'
+updated_date: '2027-01-01T20:04:14Z'
 labels:
   - runtime
   - host-contract
@@ -16,6 +18,7 @@ references:
   - packages/statechart-compiler/src/runtime/contracts/signature.ts
 documentation:
   - docs/LIVE-MACHINE.md
+  - docs/discussions/handoffs/TASK-132/development.md
 priority: high
 type: feature
 ordinal: 138000
@@ -33,3 +36,21 @@ ordinal: 138000
 - [ ] #2 支持指定初态、限制模型能力，并明确缺省与 exact 的组合。类型等价写法不误报，新增未授权项或漏项给出路径和位置。
 - [ ] #3 validate、outline、Live 和热更新共用同一份校验。违约不会调用宿主或覆盖旧版，未启用新选项时兼容既有单机契约。
 <!-- AC:END -->
+
+## Implementation Plan
+
+<!-- SECTION:PLAN:BEGIN -->
+1. 用单机正反例固定四种宿主槽位、服务、根初态、能力与 exact 的缺省和显式约束，记录改动前失败。
+2. 在既有 checkHostContract 中复用签名比较和声明投影，报告契约路径与源码范围。保持语言规则、旧契约与宿主绑定边界。
+3. 跨 validate、outline、Live 和 Store 验证违规前置拒绝、旧 Actor 与历史不变，复核 Node 与浏览器入口。
+4. 补动态机器手册与发布说明，跑构建、类型、定向测试和边界检查并记录结果。
+<!-- SECTION:PLAN:END -->
+
+## Implementation Notes
+
+<!-- SECTION:NOTES:BEGIN -->
+改动前运行 pnpm exec vp test run packages/statechart-compiler/tests/runtime/host-slots.test.ts，7 例中 1 个兼容正例通过、6 个反例失败。空组 exact 漏掉 7 项，新增宿主签名与根初态未检查。Live 与 Store 总计读取 2 次宿主绑定，Store 在校验前展开了 options，需避免提前访问。
+
+开发完成，交 docs/discussions/handoffs/TASK-132/development.md 初审。HostContract 复用 outline 槽位投影与签名比较，核对完整位置参数、成功值、Actor 返回和失败类型、依赖集及根初态。exact 只关闭给出的组，allowedCapabilities 独立限制声明和使用。Live 与机器 Store 在校验通过后才读取宿主回调绑定。
+实测 pnpm run build:packages、编译器 tsc、定向 vp check、audit:boundaries、pnpm run test:packages 均通过。定向 Vitest 14 文件 186 例通过，其中新增 9 例。两端实际制品往返 28 个独立单机的 57 个槽位，57 次错误成功类型均被拒绝。手册四段示例完成编译和执行。整仓门禁与 AC 核销留待独立审查和隔离终审。
+<!-- SECTION:NOTES:END -->

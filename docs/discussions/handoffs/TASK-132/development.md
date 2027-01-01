@@ -1,0 +1,102 @@
+# TASK-132 开发交接
+
+开发者 @codex，第一轮从 `e67a713` 开始。本棒只修改单机 HostContract 的静态准入、测试、接入手册和发布说明。基线的 `runtime/agent-tools.ts` 在语言检查通过后调用一次 `checkHostContract`，Live 再绑定宿主，版本 Store 只提交成功结果。原 `exact` 只关闭显式给出的事件和规则表组。
+
+## 验收目标与验证计划
+
+1. 核对 actions、guards、actors、delays 四种声明的名字、位置参数、结果与失败类型、服务集。正例对照 outline，反例覆盖错组、漏声明、额外声明、显式空组与同名跨组。
+2. 核对根初态与模型能力。固定省略、空集和 exact 的组合，沿用现有签名等价规则，断言诊断码、契约路径与源码范围。
+3. 在 validate、outline、Live、Store 和两个公开入口上复现同一准入结论。用真实旧 Actor、宿主访问计数及 Store 快照检查拒绝路径，回归原单机契约。
+4. 先跑新增测试记录基线失败，再跑编译器构建、类型检查、模块边界与定向测试，核对生成物与差异。整仓门禁由后续独立验收统一执行。
+
+本轮不改变语言、运行语义或应用策略。TASK-134 负责事件目标与效果场景，TASK-142 负责工作区配置和诊断发布。
+
+## 第一轮开发结果
+
+开发侧验证 3/3，交初审。Backlog 保留 In Progress，三条 AC 均未勾选。没有新增待裁定事项。下列源码路径相对 `packages/statechart-compiler/src/`，测试路径相对仓库根目录。
+
+先在基线运行首批 `packages/statechart-compiler/tests/runtime/host-slots.test.ts`，7 例中 1 个兼容正例通过、6 个反例失败。四个空槽位组和空服务集配合 `exact: true` 时，原实现漏掉 7 个额外声明。违约的单次加载与热替换合计触发 2 次宿主绑定属性读取，其中 Store 在校验前展开了选项。补正后又加入同名异类槽位、控制结构及更多拒绝路径，最终新增 9 个用例全部通过。
+
+### AC 1　槽位签名与服务
+
+- `runtime/contracts/host.ts` 的 `HostContract`、`checkSlots` 和 `checkServices` 用组名与槽位名联合查找，支持同名动作和守卫。每组只认自有键。列出槽位即要求存在，值 `{}` 只约束名字和种类。拷贝 outline 的槽位时也会检查显式携带的 `kind` 和 `name`。指定 `input` 后核对完整参数序列，包括位置、名字和类型。守卫可要求有或没有默认体。
+- `runtime/contracts/outline.ts` 的 `operationSlots` 留下原 AST 节点用于定位，复用同一份成功值、缺省失败类型 `never` 及服务投影。只向 outline 和 Live 返回冻结的数据。Actor 的原始 `returnType`、推导 `success` 和 `failure` 可独立约束。
+- 顶层 `services` 是所需声明。动作及 Actor 的 `requirements` 检查完整的无序服务集，省略不限，`[]` 禁止任何依赖，重复项报错。服务已在顶层声明时，槽位增用它也会受到独立检查。新测试的前五例覆盖正反例、额外与缺失项、跨组重名和非法签名。
+
+### AC 2　能力、初态与等价签名
+
+- `initial` 指根初态引用名，`null` 要求没有根初态。省略不检查。原有 `exact` 规则延伸到显式提供的四种槽位组和服务声明组。默认允许额外名称，`exact: true` 时显式空组禁止该组的任何声明，未列出的组仍保持开放。
+- `runtime/contracts/capabilities.ts` 遍历已校验的语法树。`allowedCapabilities` 为独立上限，省略时不扫描，空数组禁止手册列出的 18 类能力。实际使用的固定时长与命名计时均需 `timers`。候选须同时满足能力与槽位要求。没有引入业务枚举。
+- `runtime/contracts/signature.ts` 的 `signatureMatcher` 复用同一解析器和规范化键，保留具名类型，允许联合、记录换序与数组等价拼写。新诊断沿用 1 起始、结束位置不含在内的约定。额外项指向声明或要求的服务名，漏项指向所属声明名或同名异类槽位。测试逐一核对 `host-slot`、`host-service`、`host-initial`、`host-capability` 和 `host-signature`，含嵌套状态和语法无效的宿主签名。
+- 组合规则、字段、能力清单与示例见 `docs/LIVE-MACHINE.md` 的“在安装前检查应用契约”。`.changeset/pink-kids-eat.md` 记录向后兼容的编译器功能。
+
+### AC 3　跨端准入与版本保护
+
+- `runtime/agent-tools.ts` 的 `parseAndValidateDocument` 保持语言检查通过后调用 `checkHostContract`。validate、outline 与 `runtime/machine/live.ts` 的 `loadCandidate` 共用该路径。Store 单独传入版本号，避免提前展开绑定。新增拒绝逻辑未写入 Store，仍由 `runtime/rule-store.ts` 的 `createVersionStore` 串行提交成功版本。
+- 新测试最后一例从 Node 和浏览器入口分别提交额外服务、额外动作、错误初态和不允许的计时器。四条路径的诊断完全一致。未读取动作组且宿主调用数为 0，当前版本仍为 2、历史深度仍为 1，旧 Actor 继续执行一次动作。回滚到首版后再安装得到第 3 版。原有单机契约、无契约的多机选择、绑定与回滚测试一同通过。
+
+## 独立复现
+
+从仓库根目录使用 Node 26.15.0、pnpm 12.29.0、Vite+ 1.10.0。依赖已按冻结版本安装。下列命令在 Bash 运行。
+
+```sh
+pnpm run build:packages
+pnpm exec tsc -p packages/statechart-compiler/tsconfig.json --noEmit
+pnpm exec vp run audit:boundaries
+pnpm exec vp test run packages/statechart-compiler/tests/runtime/ packages/statechart-compiler/tests/{live-machine,operation-contract,outline-contracts,agent-tools,live-machine-differential}.test.ts tests/architecture tests/workspace.test.ts tests/docs-drift.test.ts apps/web/tests/emotion-playground.test.ts
+pnpm run test:packages
+pnpm exec vp check packages/statechart-compiler/src/runtime/contracts/{capabilities,host,outline,signature}.ts packages/statechart-compiler/src/runtime/machine/{index,live}.ts packages/statechart-compiler/tests/runtime/host-slots.test.ts docs/LIVE-MACHINE.md docs/discussions/handoffs/TASK-132/development.md .changeset/pink-kids-eat.md
+pnpm exec changeset status --since e67a713 --verbose
+git diff --check e67a713
+```
+
+四个包构建成功，编译器类型检查通过。定向 vp check 覆盖 10 个文件的格式与 7 个 TypeScript 文件的静态检查，0 警告。模块检查 0 新增、21 项存量、0 过期。定向验证共 14 个文件、186 例通过。隔离制品的运行、类型、浏览器、CLI、MCP、LSP 和缺件检查通过。本分支没有本地 master，Changesets 改用基线确认本任务编译器 minor，私有扩展按依赖跟随 patch，未发版。手册中四个 TypeScript 代码块按顺序放进编译器包内的同一个临时 `.mts`，用 NodeNext 严格类型检查及 `node --disallow-code-generation-from-strings` 跑通，额外动作得到 `host-slot`。
+
+还可用以下探针在两个构建入口间交换纯数据。实测 28 个独立单机、57 个槽位回填通过，逐个改错成功类型后拒绝 57 次。跳过 9 个不能独立通过单机筛选的文件，不将它们计入通过数。
+
+```sh
+node --disallow-code-generation-from-strings --input-type=module <<'JS'
+import { globSync, readFileSync } from "node:fs"
+import assert from "node:assert/strict"
+import * as browser from "./packages/statechart-compiler/dist/browser.mjs"
+import * as node from "./packages/statechart-compiler/dist/index.mjs"
+let models = 0, slots = 0, rejected = 0, skipped = 0
+for (const path of [...globSync("examples/models/**/*.sc"), "scripts/effect-pkg/awaited.sc"]) {
+  const source = readFileSync(path, "utf8")
+  const report = await browser.outlineStatechartSource(source)
+  if (!report.ok || report.machines.length !== 1) {
+    skipped++
+    continue
+  }
+  const m = report.machines[0]
+  const contract = {
+    machineName: m.name, initial: m.initial, services: report.services ?? [], exact: true,
+    actions: {}, guards: {}, actors: {}, delays: {},
+  }
+  for (const slot of m.contracts.slots) {
+    assert.notEqual(slot.kind, "child")
+    contract[slot.kind + "s"][slot.name] = slot
+    slots++
+  }
+  const accepted = await node.validateStatechartSource(source, { contract: JSON.parse(JSON.stringify(contract)) })
+  assert(accepted.ok, path)
+  models++
+  for (const slot of m.contracts.slots) {
+    const group = slot.kind + "s"
+    const bad = { ...contract, [group]: { ...contract[group], [slot.name]: { ...slot, success: "WrongValue" } } }
+    const result = await browser.validateStatechartSource(source, { contract: bad })
+    assert(!result.ok && result.diagnostics.some(d => d.code === "host-slot" && d.message.includes(group + "." + slot.name + ".success")), path)
+    rejected++
+  }
+}
+console.log({ models, slots, rejected, skipped })
+JS
+```
+
+## 后续核实与边界
+
+初审可先换掉一个已经声明的服务依赖，或把固定时长移入更深的并行区域，再比对四条路径、范围和宿主访问计数。开发棒自行复核了源码依赖和拒绝路径，没有再委派。独立审查和整仓门禁由后续棒执行。
+
+- TASK-134 可在准入后检查指定的启动、复位和事件场景。这里的 `initial` 只核对声明，`allowedCapabilities` 对整份源码生效。不能据此推断某条路径一定无副作用、某个守卫结果或任一应用的决策目标。
+- TASK-142 可在宿主层对纯数据配置做结构校验，遵循相同的单机输入与语言检查前提，再复用 `checkHostContract` 或公开的 `validateStatechartSource`。转换坐标时保持 UTF-16 和结束位置不含在内的约定，避免从语言核心反向依赖运行时。本棒未加入配置文件读取、工作区选择或编辑器诊断发布。
+- 静态契约检查声明，无法限制宿主回调闭包访问的真实资源。未修改规则专用加载器、AOT、语言文法、生成物、编辑器和业务示例。
