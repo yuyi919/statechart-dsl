@@ -2,6 +2,8 @@
 
 Use the [example layout](../SKILL.md#check-the-model-in-layers). Emission produces source. Running it additionally requires the host dependencies. Keep generated files and host code separate. Use a new, empty destination for each output mode.
 
+To check committed outputs in CI, append `--check` to the same `generate` or `emit-pkg` command. The check writes nothing. Exit 0 means the selected outputs match, 2 lists missing, modified or orphaned paths on stderr, and 1 indicates an input, generation or read error. Use a directory input and a dedicated destination for `generate` to detect orphaned machine files. With `--impl`, only the presence of each editable file is checked.
+
 ## One machine
 
 ```sh

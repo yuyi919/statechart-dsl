@@ -179,6 +179,7 @@ node packages/statechart-compiler/dist/cli/main.mjs coverage examples/models/bas
 
 - 按 [ADR 0005](docs/adr/0005-module-binding.md)，同目录 `.sc` 共享顶层类型，宿主逐台机器绑定实现。用 [`emit-pkg <dir> -d <outDir>`](docs/EMIT-PKG.md#按别名绑定子机) 生成独立包，按 `children.primary` 和 `children.backup` 为[同一子机](examples/models/features/child/child-checkout.sc)绑定不同实现。加上 [`--effect`](docs/EMIT-PKG.md#effect-与服务绑定) 可同时生成 `./rules` 和 `./effect` 入口。
 - `check <file>` 解析并静态校验，不生成文件。`generate <file> -d <outDir> --mermaid --impl` 输出 XState TypeScript、Mermaid 图和实现骨架，已有的 `.impl.ts` 会保留。单文件或目录 `generate` 只要选中了调用子机的父机，就会在写入前整体报错并提示改用 `emit-pkg`。仍可单独生成没有子机调用的文件。
+- 给原来的 `generate` 或 `emit-pkg` 命令加上 [`--check`](docs/EMIT-PKG.md#只读检查生成物)，可在 CI 只读核对生成物。一致时退出 0，漂移时逐项列出路径并退出 2，生成或读取失败时退出 1。
 - 支付示例的 Mermaid 转移标签列出 `assign` 写入的字段，终态连到结束节点的边标注 `output`。同一转移的动作读取旧上下文，目标态的 `entry` 和终态输出读取更新后的值。见[赋值时序](docs/DSL-SYNTAX.md#机器输入上下文赋值与终态输出)。
 - `validate` 返回诊断，`outline` 列出顶层状态及类型。`outline --json` 还提供[事件载荷与逐槽位绑定契约](docs/EMIT-PKG.md#读取绑定契约)。每台机器的 [`structure` 报告](CONTRIBUTING.md#读取结构投影)说明能否交给 XState 的纯数据 CLI 验证，并列出需要的宿主实现。普通叶状态为 `atomic`，含子状态的普通状态为 `compound`，路由、并行态和终态分别为 `choice`、`parallel` 和 `final`。
 - `eval -i` 接受 JSON 或 `@input.json`。脚本里的 `ctx.trust` 对应输入的 `context.trust`。按需传入 `context` 和 `event`，单表 `-r` 用 `arg` 传业务值，省略 `-r` 时用 `args` 按表名传值。混用、错位或未知顶层键会报错。动态除零或数值溢出时，`eval --json` 返回 `ok: false` 和 `error`，以非零状态退出。见[数值求值错误](docs/SEMANTICS.md#有限数与求值错误)。
