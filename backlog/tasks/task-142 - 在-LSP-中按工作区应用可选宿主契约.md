@@ -1,11 +1,11 @@
 ---
 id: TASK-142
 title: 在 LSP 中按工作区应用可选宿主契约
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2027-01-01T19:15:01Z'
-updated_date: '2027-01-01T21:31:40Z'
+updated_date: '2027-01-01T21:46:33Z'
 labels:
   - lsp
   - host-contract
@@ -18,6 +18,8 @@ references:
 documentation:
   - docs/VSCODE.md
   - docs/discussions/handoffs/TASK-142/development.md
+  - docs/discussions/handoffs/TASK-142/review.md
+  - docs/discussions/handoffs/TASK-142/final.md
 priority: medium
 type: feature
 ordinal: 148000
@@ -31,9 +33,9 @@ ordinal: 148000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 按工作区和文件选择纯数据契约，未启用时保留现有语言检查。配置不合法时能定位错误，不执行工作区提供的代码。
-- [ ] #2 未保存编辑、契约变更、撤销和切换工作区后诊断及时更新或清除。不同工作区不串用配置。
-- [ ] #3 相同源码和契约的 LSP 与进程内静态校验在错误码、类型等价与位置上相符，覆盖并发重建或取消。
+- [x] #1 按工作区和文件选择纯数据契约，未启用时保留现有语言检查。配置不合法时能定位错误，不执行工作区提供的代码。
+- [x] #2 未保存编辑、契约变更、撤销和切换工作区后诊断及时更新或清除。不同工作区不串用配置。
+- [x] #3 相同源码和契约的 LSP 与进程内静态校验在错误码、类型等价与位置上相符，覆盖并发重建或取消。
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -56,4 +58,12 @@ ordinal: 148000
 复现命令与边界见 docs/discussions/handoffs/TASK-142/development.md。共享包构建 7/7、VSIX 构建 5/5 共 9 项，两处 tsc、定向 vp check、audit:boundaries 和 git diff --check 通过。26 文件 466/466，另跑浏览器等 3 文件 48/48（有重叠）。新增配置 29 项、真实 stdio 8 项。增强关停和警告断言后，编译器入口、单独复制的编译器制品和解出的 VSIX 服务各通过协议 8/8。Linux VS Code 1.151.1 未信任双根开发宿主、独立安装、窗口重载通过。Windows 和 macOS 桌面未测，整仓门禁另行安排。验收项保留给独立审查和隔离终审。
 
 第二轮在包含 TASK-134 的 c0239bf 先复现初审两项阻塞，类型检查退出 2，共享包构建 6/7，合法离线场景字段被误报未知。LSP 现复用进程内 parseAndValidateDocument 的静态阶段，含 scenarios 的条目报带字段路径的 host-contract-config，其他绑定独立生效。已更新清单、两包说明、设置文档和测试。组合基线重验共享包 7/7，扩展构建 5/5 和 VSIX 9 项，两处 tsc、定向 vp check、模块边界和差异检查通过。配置及进程内 46/46、完整 LSP 95/95（重叠 30 项）、文档架构及工作区 61/61。真实协议在编译目录、独立编译器制品、VSIX 服务各 9/9，含双根场景、过期响应和未保存编辑撤销。Linux VS Code 1.151.1 双根开发宿主、独立安装和窗口重载通过。复验及限制见 docs/discussions/handoffs/TASK-142/development.md 第二轮，交回初审，整仓门禁另行安排。
+
+独立终审 2691bbb 核准 AC 1–3。开发、初审和隔离终审各自的复现记录见 docs/discussions/handoffs/TASK-142/。4593455 整仓测试 1998/1998，类型、构建、独立打包、Web 与生成物校验通过。
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+TASK-142 已按开发交接、独立初审、隔离终审三阶段核验。验收与边界见 docs/discussions/handoffs/TASK-142/final.md（2691bbb）。4593455 整仓测试 1998/1998，类型、构建、独立打包、Web 与生成物校验通过。
+<!-- SECTION:FINAL_SUMMARY:END -->
