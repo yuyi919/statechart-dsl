@@ -183,3 +183,16 @@ test("README order example runs against the generated XState machine", () => {
     rmSync(cwd, { recursive: true, force: true })
   }
 }, 20000)
+
+test("the Live cleanup example checks cancellation and evaluation failure", () => {
+  const guide = readFileSync(resolve(ROOT, "docs/LIVE-MACHINE.md"), "utf8")
+  const example = guide.match(/^```js\r?\n([\s\S]*?)^```/m)?.[1]
+  if (!example) throw new Error("Expected a standalone Live cleanup example")
+  const output = execFileSync(process.execPath, ["--input-type=module"], {
+    cwd: resolve(ROOT, "packages/statechart-compiler"),
+    input: example,
+    encoding: "utf8",
+    timeout: 15000,
+  })
+  expect(output.trim().split(/\r?\n/)).toEqual(["Cancelled done", "Loading error"])
+}, 20000)

@@ -14,7 +14,7 @@
 
 ## 从源码启动
 
-下面几个代码块可以按顺序放入同一个 TypeScript 模块。
+下文的 TypeScript 代码块可以按顺序放入同一个模块。文末的[资源回收示例](#取消和求值异常时回收宿主资源)单独运行。
 
 ```ts
 import { createActor } from "xstate"
@@ -190,3 +190,114 @@ if (!check.ok) console.error(check.error.code, check.divergence)
 进程内期望值可直接包含 `undefined`。为保证 JSON 往返后仍可回放，`trace`、`divergence` 和 `replay` 中的规则缺值会写成 `null`，用同一条决策的 [`undefinedPaths`](MCP.md#同时断言规则结果) 标记位置。普通 `null` 没有该标记。
 
 浏览器演练见 [EmotionIntake](../examples/README.md#热替换情绪状态机)。[Agent Action Gate](../examples/packages/agent-action-gate/run.mjs) 包含状态和动作都正确但规则结果错误的反例。[PatrolBot](../examples/packages/patrol-bot/src/replay.ts) 对照编译生成和动态绑定的 Pure / Effect Actor。
+
+## 取消和求值异常时回收宿主资源
+
+监控 Actor 时同时看快照的 `status` 和 `value`，启动前就订阅 `error`。下载期间，`entry` 启动一个宿主计时器，`invoke` 另起一个等待任务。以下两次运行都在任务完成前发送事件。
+
+| 触发事件                 | `value` 与 `status` | `error` 通知 | `exit` 执行 | 调用的 `signal.aborted` | 计时器释放          |
+| ------------------------ | ------------------- | ------------ | ----------- | ----------------------- | ------------------- |
+| 正常 `CANCEL`            | `Cancelled done`    | 0 次         | 1 次        | `true`                  | 由 `exit` 释放 1 次 |
+| `CHECK` 传入 0，规则除零 | `Loading error`     | 1 次         | 0 次        | `true`                  | 由错误订阅释放 1 次 |
+
+第二次运行仍显示 `Loading`，但该实例已经终止。此时再发 `CANCEL` 无效。规则求值异常发生在父机转移时，调用的 `onError` 只处理调用本身失败。宿主把清理写成幂等函数，供退出动作、错误订阅和最终收尾共用。每个实例单独持有资源。
+
+在已安装 `@stateclause/compiler` 和 `xstate@6.0.0-beta.14` 的 Node.js 26 项目中保存为 `cleanup.mjs`，运行 `node cleanup.mjs`。应依次打印表中的两组状态，无须等满一分钟。
+
+```js
+import assert from "node:assert/strict"
+import { setTimeout as delay } from "node:timers/promises"
+import { loadLiveMachine } from "@stateclause/compiler"
+import { createActor } from "xstate"
+
+const source = `machine Download {
+  events { CANCEL CHECK(parts: number) }
+  actions { startTimer leave }
+  actors { fetchFile: Promise<string> }
+  ruleset ready(event: CHECK) -> boolean {
+    100 / event.parts > 1 => true
+    _ => false
+  }
+  initial Loading
+  state Loading {
+    entry startTimer
+    exit leave
+    invoke fetchFile { onDone -> Complete }
+    on CANCEL -> Cancelled
+    on CHECK [ruleset ready(event)] -> Complete
+  }
+  final Cancelled
+  final Complete
+}`
+
+for (const fail of [false, true]) {
+  let timer, signal
+  let exits = 0
+  let releases = 0
+  const errors = []
+  function release() {
+    if (timer === undefined) return
+    clearInterval(timer)
+    timer = undefined
+    releases++
+  }
+
+  const loaded = await loadLiveMachine(source, {
+    actions: {
+      startTimer() {
+        timer = setInterval(() => {}, 1000)
+      },
+      leave() {
+        exits++
+        release()
+      },
+    },
+    actors: {
+      fetchFile(abort) {
+        signal = abort
+        return delay(60000, "data", { signal })
+      },
+    },
+  })
+  assert(loaded.ok, JSON.stringify(loaded.diagnostics))
+  const actor = createActor(loaded.machine)
+  actor.subscribe({
+    error(error) {
+      errors.push(error)
+      release()
+    },
+  })
+  try {
+    actor.start()
+    assert.equal(actor.getSnapshot().status, "active")
+    assert.equal(actor.getSnapshot().value, "Loading")
+    assert.ok(signal instanceof AbortSignal)
+    assert.equal(signal.aborted, false)
+    assert.ok(timer)
+    actor.send(fail ? { type: "CHECK", parts: 0 } : { type: "CANCEL" })
+    const snapshot = actor.getSnapshot()
+    assert.equal(snapshot.value, fail ? "Loading" : "Cancelled")
+    assert.equal(snapshot.status, fail ? "error" : "done")
+    assert.equal(signal.aborted, true)
+    assert.equal(releases, 1)
+    assert.equal(errors.length, fail ? 1 : 0)
+    if (fail) {
+      assert.ok(errors[0] instanceof RangeError)
+      assert.match(errors[0].message, /Division by zero/)
+      assert.equal(snapshot.error, errors[0])
+      actor.send({ type: "CANCEL" })
+      assert.equal(actor.getSnapshot().value, "Loading")
+      assert.equal(actor.getSnapshot().status, "error")
+      assert.equal(errors.length, 1)
+    }
+    assert.equal(exits, fail ? 0 : 1)
+    console.log(snapshot.value, snapshot.status)
+  } finally {
+    actor.stop()
+    release()
+  }
+  assert.equal(releases, 1)
+}
+```
+
+这里的 `delay` 会响应传入的 `AbortSignal`。换成网络请求时要把信号传给支持取消的 API。收到中止信号只说明发出了取消请求。忽略信号的后台工作可能继续执行，宿主仍须保留句柄并主动终止它。独立动作启动的计时器也需要宿主调用 `clearInterval`。
