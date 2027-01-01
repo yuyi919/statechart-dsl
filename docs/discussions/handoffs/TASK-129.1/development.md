@@ -1,6 +1,6 @@
 # TASK-129.1 开发交接 · 空括号和 assign 解析诊断
 
-本项以 `e67a713` 为基线。用 `git log -1 --format=%H -- docs/discussions/handoffs/TASK-129.1/development.md` 可定位本开发提交。任务保持 `In Progress`，三个验收项均留给最终隔离审查。接手时请先确认两点，修正提示能否让使用者定位原文并写出合法模型，以及过滤级联报错后还有没有被误删的独立错误。
+本项以 `e67a713` 为基线。原开发提交为 `278eabe4d54a4e8d4cc8686413e1834c6f653fad`。任务保持 `In Progress`，三个验收项均留给最终隔离审查。接手时请先确认两点，修正提示能否让使用者定位原文并写出合法模型，以及过滤级联报错后还有没有被误删的独立错误。
 
 ## 基线与修改
 
@@ -9,7 +9,7 @@
 - [文档校验器](../../../../packages/statechart-compiler/src/language/statechart-document-validator.ts)只在已有解析错误时检查词元和前一个已消费叶节点的归属。以此区分声明、调用、构造器和赋值，避免把注释或字符串当作分界。新诊断都保留 Langium 的 `parsing-error` 分类。
 - 缺逗号时分别重解析前一个值和后一个字段名，避免把未闭合的调用当作第二次赋值。记录字面量用词元配对花括号。仅在独立副本中以等长占位值替换记录，全文能重新解析后才去除原始解析级联。原文中未解析的转移目标还须在副本的相同偏移、相同引用名上，按现有状态作用域确实可解析，才能去掉该条引用错误。副本不入工作区，原文和语法树不变。
 - [测试](../../../../packages/statechart-compiler/tests/diagnostic-codes.test.ts)的 `parserCases` 使用 `«…»` 标出完整错误范围。运行前移除标记，同一份源码分别传入构建后的 CLI、浏览器 API 和 Langium。CLI 和浏览器按 UTF-16 从 1 计行列，LSP 从 0 起，均不含终点。每个单错样本恰有一个错误，且消息不含原始候选列表。
-- [语法手册](../../../DSL-SYNTAX.md#9-常见报错速查)新增五条诊断说明。[Changeset](../../../../.changeset/smart-grapes-occur.md)记录编译器和内嵌语言服务扩展的 patch。文法、生成物和执行语义均不变。
+- [语法手册](../../../DSL-SYNTAX.md#9-常见报错速查)新增五条诊断说明。Changeset `.changeset/smart-grapes-occur.md` 记录编译器和内嵌语言服务扩展的 patch。版本更新后可运行 `git show 278eabe:.changeset/smart-grapes-occur.md` 查阅原文。文法、生成物和执行语义均不变。
 
 ## 验收对照
 
@@ -86,3 +86,78 @@ JS
 ## 交接边界
 
 不自动修复或推断业务字段。多处语法错误并存时，若无法用副本证明级联就保留原始诊断，修正首处后需重新校验。请把真实缺失的 `-> Missing` 与误丢的 `-> Done` 并排复核，并检查不完整调用、规则分臂和守卫比较。未运行桌面 VSIX 或整仓验收，整仓检查由协调者在合并后执行。若范围、证据或复现步骤不符，请按此子项退回。
+
+## 第二轮开发 · 版本消费和独立撤回
+
+本项和父项的终审指出，交接记录曾直接链接一次性的 Changeset。裁决原文可用 `git show fd04d96:docs/discussions/handoffs/TASK-129.1/final.md` 和 `git show fd04d96:docs/discussions/handoffs/TASK-129/final.md` 查看。复验起点为 `fd04d9683b168300f0cb1d0bc067eeb5e4857ef6`。本轮将该链接改为代码格式的路径，固定原开发提交号。原提交中的功能、测试、手册和 Changeset 均未改动。上面的命令记录第一轮环境，含 Changeset 的静态检查可在原提交上重跑。无需在版本更新后恢复已消费的文件。
+
+三个临时副本分别模拟单项应用、[正式版本更新](../../../release.md#正式发版)和单独撤回。单项应用从 `e67a713` 取 `278eabe` 及本记录的修订，不引入后来的审查文件。初次试验曾因链接 `final.md` 失败，故终审记录也用固定提交查阅。单独撤回只对 `278eabe` 中的校验器、测试、手册与 Changeset 反向应用补丁，保留 Backlog 和全部交接历史。先对撤回后的实际文件运行链接检查，之后再向临时索引恢复补丁并比较树。不要直接撤回包含历史记录的完整提交。
+
+| 临时副本内的状态                             | 退回起点 `fd04d96` | 本轮修订后 |
+| -------------------------------------------- | ------------------ | ---------- |
+| 共同基线上单独应用本项及对应的开发记录       | 通过               | 通过       |
+| 版本更新前，Changeset 在场                   | 通过               | 通过       |
+| `pnpm run version-packages` 成功，文件已消费 | 本项开发记录断链   | 通过       |
+| 仅撤回本项的四个交付文件，保留任务与交接记录 | 同一断链           | 通过       |
+
+在包含本次修订且尚未消费 Changeset 的候选根目录执行。需要 Python 3、Git 和本仓锁定依赖的离线缓存。默认核对 `HEAD`，复现旧反例时先设置 `export CHECK_REF=fd04d96`，之后用 `unset CHECK_REF` 恢复默认。反例只有命中特定断链才算复现成功。
+
+```bash
+python3 - <<'PY'
+import os, subprocess, tempfile
+from pathlib import Path
+ref = os.environ.get("CHECK_REF", "HEAD")
+patch = subprocess.check_output(["git", "diff", "--binary", "278eabe^", "278eabe"])
+skip = ["--exclude=backlog/*", "--exclude=docs/discussions/handoffs/*"]
+name = ".changeset/smart-grapes-occur.md"
+link = "repository docs contain no broken relative Markdown links"
+doc = "docs/discussions/handoffs/TASK-129.1/development.md"
+for mode in ["standalone", "version", "rollback"]:
+    with tempfile.TemporaryDirectory() as tmp:
+        folder = Path(tmp) / "copy"
+        folder.mkdir()
+        env = dict(os.environ, GIT_INDEX_FILE=tmp + "/index")
+        def git(*args, data=None):
+            return subprocess.check_output(["git", *args], input=data, env=env)
+        def pnpm(*args, broken=False):
+            r = subprocess.run(["pnpm", *args], cwd=folder, capture_output=True, text=True)
+            out = r.stdout + r.stderr
+            if broken:
+                assert r.returncode == 1 and "TASK-129.1/development.md has broken link" in out and name in out, out
+            else:
+                assert r.returncode == 0, out
+            print(mode, args[0], r.returncode, [line for line in out.splitlines()
+                  if "AssertionError:" in line or "Tests  " in line], flush=True)
+        if mode == "standalone":
+            git("read-tree", "e67a713")
+            git("apply", "--cached", data=patch)
+            change = git("diff", "278eabe", ref, "--", doc)
+            if change:
+                git("apply", "--cached", data=change)
+        else:
+            git("read-tree", ref)
+        if mode == "rollback":
+            git("apply", "--cached", "-R", *skip, data=patch)
+            assert len(git("diff", "--cached", "--name-only", ref).splitlines()) == 4
+        git("checkout-index", "--all", "--prefix=" + str(folder) + "/")
+        pnpm("install", "--offline", "--frozen-lockfile")
+        test = ["exec", "vp", "test", "run", "--maxWorkers", "1", "tests/docs-drift.test.ts", "-t", link]
+        if mode == "standalone":
+            pnpm(*test)
+            continue
+        if mode == "version":
+            assert (folder / name).exists()
+            pnpm(*test)
+            pnpm("run", "version-packages")
+        assert not (folder / name).exists()
+        assert (folder / doc).exists()
+        assert list((folder / "backlog/tasks").glob("task-129.1 - *.md"))
+        pnpm(*test, broken=ref == "fd04d96")
+        if mode == "rollback":
+            git("apply", "--cached", *skip, data=patch)
+            assert git("write-tree") == git("rev-parse", ref + "^{tree}")
+            print("restored", git("write-tree").decode().strip())
+PY
+```
+
+Linux、Node 26.15.0、pnpm 12.29.0、Vite+ 1.10.0。上述四种状态各选中 1 项链接检查，旧副本两次失败均指向 `.changeset/smart-grapes-occur.md`。修订后四次通过，撤回后恢复的树与候选相同。另在原工作树运行 `pnpm exec vp test run --maxWorkers 1 tests/docs-drift.test.ts`，9/9 通过。仅在临时副本内升版，没有发布或改动工作树版本和锁文件。诊断行为沿用首轮证据，未在撤回版本重跑功能验收。请初审独立核对两个中间状态，再转隔离终审。
