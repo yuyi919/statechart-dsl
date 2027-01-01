@@ -26,9 +26,9 @@
 
 初次差分直接比较了整条 `matchedArms`，因 Live 独有的 `sourceLine` 失败。复核 `packages/statechart-compiler/tests/trace-comparison.ts` 后改为逐端校验全部共享字段，并对 Live 额外断言行号。错误路径仍逐端核实源码位置和分支编号。已重跑通过。
 
-## 待登记一项 · 并行区域在同一微步替换同一个根字段
+## 第一轮待登记一项 · 并行区域在同一微步替换同一个根字段（第二轮已登记 DRAFT-40）
 
-来源为 TASK-143 的多次写入对照。已通过 CLI 查 `并行写入`、`重复写入`、`浅补丁`、`同一步`、`写冲突` 及草稿列表。TASK-28 要求同一补丁重复写键报错，TASK-30 涉及并行完成，基线未找到已覆盖跨区域写冲突的草稿。开发棒待取得统一编号后通过 CLI 登记和回读。目前保留为待登记，尚未核销或暂缓。
+来源为 TASK-143 的多次写入对照。已通过 CLI 查 `并行写入`、`重复写入`、`浅补丁`、`同一步`、`写冲突` 及草稿列表。TASK-28 要求同一补丁重复写键报错，TASK-30 涉及并行完成，基线未找到已覆盖跨区域写冲突的草稿。开发棒待取得统一编号后通过 CLI 登记和回读。首轮提交时保留为待登记，尚未核销或暂缓。
 
 1. 运行下方专项。查找测试源的 `Regions`、消费者末尾 `BOTH` 和 `COMMIT`。初态 `row = {score: 2, cap: 9}`。同一事件令两区域分别写 `event.a` 和 `event.b`，两条边各自都只写一次，两个 `ctx.row.score` 均读 2。
 2. `a = {score: 7, cap: 9}`、`b = {score: 2, cap: 5}` 时结果与 `b` 相同，分数更新丢失。交换载荷后结果仍与第二份相同，改为丢失上限更新。Pure、Effect、Live 各复现两次。更新在 `packages/statechart-compiler/src/v6/emit.ts` 的 `renderEdge` 和 `packages/statechart-compiler/src/runtime/machine/lower.ts` 的 `take` 中按边构造。校验器 `packages/statechart-compiler/src/language/transition-values.ts` 的 `checkEffect` 只对本边建立 `written`。XState 6.0.0-beta.14 的 `mergeContextPatch` 浅合并各份补丁。
@@ -103,3 +103,22 @@ git diff --check 9c05682 HEAD
 实测构建 7/7，编译器类型检查、定向 `vp check` 通过，边界粗筛 0 新增、21 存量、0 过期。语言和运行专项 9 文件 134 项，架构、指南和文档 5 文件 81 项，共 215 项。新增用例在第一组内，另有上方 3 份草案模型的直接运行。根任务仍为 In Progress，AC 由后续独立交接核销。
 
 初审请先复跑专项并核对关键位置。重点验证交换两份记录后确实换了保留下来的值、单写者能同时保存两处修改，区分宿主主动改写共享对象与状态机自身修改。再对照 `git diff --name-status 9c05682 HEAD`，应只有本任务的记录、提案和两份测试文件。本轮未修改生产代码和发布物。测试覆盖 Node 中的浏览器公开入口，未操作浏览器界面或 VS Code，未启用任何候选文法。整仓 `verify` 与独立打包由协调者统一排队。
+
+## 第二轮开发补记 · DRAFT-40 已登记
+
+起点 `05078ba` 已合入首轮 `add7ddb`、初审计划和其他任务的组合基线。本轮只补齐上轮待登记项，首轮研究结论不变。通过 Backlog CLI 重新检索任务、列出 26 项已有草稿并逐份回读检索标题与正文。未找到覆盖同一微步跨区域写入的记录。DRAFT-39 处理生成文件名冲突，与本问题无关。
+
+已登记并回读 **DRAFT-40**，来源、复现、影响、单一写入者的绕法与过期数据风险均在草稿中。TASK-143 的引用和开发记录已回链。当前仍为 Draft，需裁定文档说明、静态警告或确定冲突时报错的取舍。未把现有执行顺序提升为保证，也未改变任何合法模型。
+
+```bash
+pnpm --silent dlx backlog.md@1.57.4 draft view DRAFT-40 --plain
+pnpm --silent dlx backlog.md@1.57.4 task view TASK-143 --plain
+pnpm run build:packages
+pnpm exec vp test run packages/statechart-compiler/tests/runtime/assignment-boundaries.test.ts packages/statechart-compiler/tests/cli/check-generated.test.ts --maxWorkers=1
+node node_modules/typescript/bin/tsc --noEmit --project packages/statechart-compiler/tsconfig.json
+pnpm exec vp test run tests/docs-drift.test.ts --maxWorkers=1
+pnpm exec vp fmt --check docs/discussions/handoffs/TASK-143/development.md
+git diff --check 05078ba HEAD
+```
+
+组合基线下构建 7/7，赋值与 CLI 检查 11/11，文档检查 9/9，类型、格式和生成物检查通过，上文 3 份草案模型再次全部完成。两份记录覆盖、交换输入与单一写入者对照在三端结果不变。初审请按本节命令核对草稿、任务回链及组合行为，首轮改动可单独用 `git diff 9c05682 add7ddb` 核对。TASK-143 保持 In Progress，三项 AC 留待后续核销。
