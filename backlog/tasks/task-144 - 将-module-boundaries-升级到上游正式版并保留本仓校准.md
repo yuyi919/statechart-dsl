@@ -1,11 +1,11 @@
 ---
-id: TASK-128
+id: TASK-144
 title: 将 module-boundaries 升级到上游正式版并保留本仓校准
 status: Done
 assignee:
   - '@codex'
-created_date: '2027-01-01T19:10:13Z'
-updated_date: '2027-01-01T19:28:37Z'
+created_date: '2027-01-01T19:31:13Z'
+updated_date: '2027-01-01T19:31:15Z'
 labels:
   - skills
   - tooling
@@ -16,7 +16,7 @@ references:
   - https://github.com/yuyi919/workflow-skills/pull/7
 priority: high
 type: chore
-ordinal: 129000
+ordinal: 150000
 ---
 
 ## Description
@@ -48,6 +48,8 @@ Issue #8 追加 P0。TASK-123 锁定的试用提交会漏报紧凑导入和转�
 审查变更 8e865f9。独立复核 AST 和旧例外后，确认两处类型借用及 machine/lower 既有值借用均未扩大。隔离样本将 numeric.ts 中的 SourceSpan 改为紧凑值导入，--check 退出 1，命中 1 项新增层违规和 1 条过期类型例外。只用锁文件执行冻结还原，11 个技能全部逐文件相同。
 
 首轮多仓并发有 5 项测试超时和 2 项 CLI 子进程无退出状态。保留断言与时限，从新检出执行 pnpm install --frozen-lockfile、pnpm exec vp run audit:boundaries 和 VITEST_MAX_WORKERS=1 pnpm run verify。38/38 个步骤、148 个文件的 1824 项测试全过，生产冒烟及 node scripts/check-generated.mjs 通过，工作树干净。
+
+分配编号时复核 work@af3520e 已有独立的 128 至 143 号记录。本次按完整分支清单另用 TASK-144，原开发分支的任务及负责人保持不变。
 <!-- SECTION:NOTES:END -->
 
 ## Final Summary
