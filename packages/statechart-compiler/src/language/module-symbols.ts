@@ -2,18 +2,7 @@ import { builtinPredicates } from "./builtin-predicates/registry.js"
 import { builtinArities, builtinVariant } from "./builtin-adt.js"
 import { unwrapRule } from "./numeric.js"
 import { bindingName, constructors, patternName } from "./constructors.js"
-import type { CancellationToken } from "vscode-languageserver"
-import {
-  AstUtils,
-  DefaultDocumentBuilder,
-  DocumentState,
-  URI,
-  UriUtils,
-  type AstNode,
-  type BuildOptions,
-  type LangiumDocument,
-  type LangiumSharedCoreServices,
-} from "langium"
+import { AstUtils, type AstNode } from "langium"
 import {
   isCallOrPathValue,
   isEventDomain,
@@ -60,7 +49,7 @@ export interface ModuleSymbols {
 // AST identity keeps independent workspaces and historical snapshots separate.
 const symbols = new WeakMap<Model, ModuleSymbols>()
 
-function indexModels(models: Model[]): ModuleSymbols {
+export function indexModels(models: Model[]): ModuleSymbols {
   const declarations = models.flatMap((model) => model.declarations)
   const services = models.flatMap((model) => model.services)
   const machines = models.flatMap((model) => model.machines)
@@ -268,95 +257,4 @@ export function importedTypes(model: Model, machine?: Machine): Map<TopLevelDecl
     }
   }
   return imports
-}
-
-function moduleKey(uri: URI): string {
-  return UriUtils.dirname(uri).toString()
-}
-
-// Langium marks even a partial validation as Validated. Only the builder
-// knows which checks have run, including those completed in earlier passes.
-const validated = new WeakSet<LangiumDocument>()
-
-export function hasModuleValidation(doc: LangiumDocument): boolean {
-  return doc.state === DocumentState.Validated && validated.has(doc)
-}
-
-export class ModuleDocumentBuilder extends DefaultDocumentBuilder {
-  constructor(services: LangiumSharedCoreServices) {
-    super(services)
-    this.onBuildPhase(DocumentState.IndexedReferences, (documents) => {
-      const groups = new Map<string, Model[]>()
-      for (const doc of documents) groups.set(moduleKey(doc.uri), [])
-      if (!groups.size) return
-      for (const doc of this.langiumDocuments.all) {
-        const group = groups.get(moduleKey(doc.uri))
-        const { value, lexerErrors, parserErrors } = doc.parseResult
-        if (!group || !isModel(value)) continue
-        // Recovery nodes from incomplete buffers must not become exports.
-        if (lexerErrors.length || parserErrors.length) indexModels([value])
-        else group.push(value)
-      }
-      for (const models of groups.values()) {
-        indexModels(
-          models.sort((a, b) => {
-            const left = AstUtils.getDocument(a).uri.toString()
-            const right = AstUtils.getDocument(b).uri.toString()
-            return left < right ? -1 : left > right ? 1 : 0
-          }),
-        )
-      }
-    })
-  }
-
-  protected override async validate(doc: LangiumDocument, token: CancellationToken): Promise<void> {
-    validated.delete(doc)
-    await super.validate(doc, token)
-    if (!this.resultsAreIncomplete(doc, { validation: { categories: ["built-in", "fast"] } })) {
-      validated.add(doc)
-    }
-  }
-
-  override async build<T extends AstNode>(
-    documents: LangiumDocument<T>[],
-    options?: BuildOptions,
-    token?: CancellationToken,
-  ): Promise<void> {
-    const dirs = new Set(documents.map((doc) => moduleKey(doc.uri)))
-    const batch = new Set<LangiumDocument>(documents)
-    for (const doc of this.langiumDocuments.all) if (dirs.has(moduleKey(doc.uri))) batch.add(doc)
-    await super.build([...batch], options, token)
-  }
-
-  // NamedTypeRef and constructor paths are strings, not Langium references.
-  // A new export can satisfy a previously unresolved name anywhere in this module.
-  protected override shouldRelink(doc: LangiumDocument, changed: Set<string>): boolean {
-    const dir = moduleKey(doc.uri)
-    for (const uri of changed) if (moduleKey(URI.parse(uri)) === dir) return true
-    return super.shouldRelink(doc, changed)
-  }
-
-  // Language clients can open a file without supplying workspace folders.
-  protected override async findChangedUris(uri: URI): Promise<URI[]> {
-    const changed = await super.findChangedUris(uri)
-    if (
-      uri.scheme === "file" &&
-      uri.path.endsWith(".sc") &&
-      !this.langiumDocuments.hasDocument(uri)
-    ) {
-      const directory = UriUtils.dirname(uri)
-      if (await this.fileSystemProvider.exists(directory)) {
-        for (const entry of await this.fileSystemProvider.readDirectory(directory)) {
-          if (
-            entry.isFile &&
-            entry.uri.path.endsWith(".sc") &&
-            !UriUtils.equals(entry.uri, uri) &&
-            !this.langiumDocuments.hasDocument(entry.uri)
-          )
-            changed.push(entry.uri)
-        }
-      }
-    }
-    return changed
-  }
 }

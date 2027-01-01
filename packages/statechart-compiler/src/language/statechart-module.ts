@@ -6,7 +6,7 @@ import { StatechartSemanticTokenProvider } from "./statechart-semantic-tokens.js
 import { StatechartCompletionProvider } from "./statechart-completion.js"
 import { StatechartDefinitionProvider, StatechartReferences } from "./editor-symbols.js"
 import { StatechartRenameProvider } from "./symbol-rename.js"
-import { ModuleDocumentBuilder } from "./module-symbols.js"
+import { ModuleDocumentBuilder } from "./workspace/document-builder.js"
 import {
   type Module,
   inject,

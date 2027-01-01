@@ -176,6 +176,7 @@ async function* frames(stdout) {
       pending = pending.subarray(end)
     }
   }
+  assert.equal(pending.length, 0, "truncated LSP frame at EOF")
 }
 
 export async function checkLsp(cwd, bin, consumer, order, legacyOrder) {
@@ -201,8 +202,15 @@ export async function checkLsp(cwd, bin, consumer, order, legacyOrder) {
     const score = { textDocument: { uri }, position: positionOf(consumer, "Score") }
     let step = 0
     let ready = false
+    let shutdown = false
     const onOpen = new Set([7, 8])
     for await (const response of frames(server.stdout)) {
+      // ChildProcess.close also waits for stdout. Drain trailing notifications
+      // after exit instead of suspending the iterator while awaiting close.
+      if (shutdown) {
+        assert.equal(response.id, undefined, "unexpected response after shutdown")
+        continue
+      }
       if (response.id === 1) {
         assert.ok(response.result.capabilities.textDocumentSync)
         assert.ok(response.result.capabilities.codeActionProvider)
@@ -410,11 +418,16 @@ export async function checkLsp(cwd, bin, consumer, order, legacyOrder) {
         assert.equal(step, 13)
         assert.equal(response.result, null)
         send(message("exit"))
-        assert.equal((await closed)[0], 0)
-        return
+        shutdown = true
       }
     }
-    assert.fail("LSP ended before shutdown")
+    const [code, signal] = await closed
+    if (shutdown) {
+      assert.equal(code, 0, `LSP failed to exit cleanly (${signal ?? code})`)
+      return
+    }
+    const pending = step === 13 ? `, pending open requests [${[...onOpen].join(", ")}]` : ""
+    assert.fail(`LSP ended before shutdown at step ${step}${pending} (exit ${signal ?? code})`)
   } finally {
     server.kill()
     await closed

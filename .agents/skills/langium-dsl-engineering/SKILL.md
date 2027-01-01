@@ -35,8 +35,10 @@ description: 开发或审查 StateClause 的 Langium 文法、链接与作用域
   平行状态的路径保留区域段。补全与导航必须遵守同一优先级。
 - `collectExportedSymbols` 和 `collectLocalSymbols` 中禁止解引用，包括间接读取 `.ref`。
   此时索引尚未建立，只能读取语法结构和名称。
-- `module-symbols.ts` 的 `ModuleDocumentBuilder` 在 `IndexedReferences` 按 URI 父目录建模块。
+- `workspace/document-builder.ts` 的 `ModuleDocumentBuilder` 在 `IndexedReferences` 按 URI 父目录建模块。
   同目录变更触发重链接，词法或解析出错的缓冲区单独建索引，不向健康文件导出恢复节点。
+- 工作区请求要等相应阶段发布。用 `tests/lsp/workspace-phase.test.ts` 覆盖通知期间到达的请求和取消，
+  保留 `didOpen` 后立即请求格式化与文档符号的制品测试。
 - 没有工作区文件夹时也要加载同目录 `.sc`。覆盖新建、删除、跨目录移动和同名冲突。
 - `statechart-module.ts` 的 `onDidClose` 在写锁内复查是否重开，再按磁盘重载或移除文档。
   验证关闭未保存缓冲区会撤销临时导出，且不会抹掉刚重开的版本。

@@ -9,7 +9,8 @@ import {
   type ChangedSpan,
 } from "./editor-preview.js"
 import { isModel } from "./generated/ast.js"
-import { getModuleSymbols, hasModuleValidation } from "./module-symbols.js"
+import { getModuleSymbols } from "./module-symbols.js"
+import { hasModuleValidation } from "./workspace/validation.js"
 import { missingSeparator } from "./statechart-document-validator.js"
 
 type Workspace = LangiumSharedServices["workspace"]

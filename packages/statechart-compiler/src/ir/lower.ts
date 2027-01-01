@@ -9,9 +9,9 @@ import { businessArgument, domainNames } from "../language/event-domains.js"
 import { ensureRuleResults } from "../language/machine-values.js"
 import { choiceTriggers } from "../language/choice.js"
 import { collectMachineFacts, sortFactsTopologically } from "../language/facts-utils.js"
+import { hasModuleValidation } from "../language/workspace/validation.js"
 import {
   getModuleSymbols,
-  hasModuleValidation,
   machineTypes,
   resolveCall,
   resolvePatternBinding,
