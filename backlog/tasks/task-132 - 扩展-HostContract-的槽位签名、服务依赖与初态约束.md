@@ -1,11 +1,11 @@
 ---
 id: TASK-132
 title: 扩展 HostContract 的槽位签名、服务依赖与初态约束
-status: In Progress
+status: Done
 assignee:
   - '@codex'
 created_date: '2027-01-01T19:14:00Z'
-updated_date: '2027-01-01T20:18:11Z'
+updated_date: '2027-01-01T20:38:54Z'
 labels:
   - runtime
   - host-contract
@@ -19,6 +19,8 @@ references:
 documentation:
   - docs/LIVE-MACHINE.md
   - docs/discussions/handoffs/TASK-132/development.md
+  - docs/discussions/handoffs/TASK-132/review.md
+  - docs/discussions/handoffs/TASK-132/final.md
 priority: high
 type: feature
 ordinal: 138000
@@ -32,9 +34,9 @@ ordinal: 138000
 
 ## Acceptance Criteria
 <!-- AC:BEGIN -->
-- [ ] #1 可选地校验 actions、guards、actors、delays 的名称、种类、入参、返回或失败类型及要求的服务，允许宿主显式声明空白名单。
-- [ ] #2 支持指定初态、限制模型能力，并明确缺省与 exact 的组合。类型等价写法不误报，新增未授权项或漏项给出路径和位置。
-- [ ] #3 validate、outline、Live 和热更新共用同一份校验。违约不会调用宿主或覆盖旧版，未启用新选项时兼容既有单机契约。
+- [x] #1 可选地校验 actions、guards、actors、delays 的名称、种类、入参、返回或失败类型及要求的服务，允许宿主显式声明空白名单。
+- [x] #2 支持指定初态、限制模型能力，并明确缺省与 exact 的组合。类型等价写法不误报，新增未授权项或漏项给出路径和位置。
+- [x] #3 validate、outline、Live 和热更新共用同一份校验。违约不会调用宿主或覆盖旧版，未启用新选项时兼容既有单机契约。
 <!-- AC:END -->
 
 ## Implementation Plan
@@ -62,4 +64,12 @@ ordinal: 138000
 第二轮复跑 build:packages、编译器 tsc、定向 vp check、audit:boundaries、test:packages 和 git diff --check，均通过。签名用例 15/15，定向 14 文件 193/193。复审证据已追加到 docs/discussions/handoffs/TASK-132/development.md，等待独立复审。
 
 补充复验见开发记录。首轮 9db2d34 整仓 1831/1833，两例超过 5000 毫秒。同版独立导出首次两例超时、再次 54/54，改动前 e67a713 数值用例亦曾超时。第二轮 3e8fd47 两文件分别复跑 44/44、10/10，保留原时限，无断言失配。CLI 启动耗时沿用 DRAFT-34，双目标守卫计时新增 DRAFT-36。此次仅登记与补证，整仓复核另行安排。
+
+独立终审 8a80681 核准 AC 1–3。开发、初审和隔离终审各自的复现记录见 docs/discussions/handoffs/TASK-132/。c53e855 整仓测试 1913/1913，类型、构建、独立打包、Web 与生成物校验通过。
 <!-- SECTION:NOTES:END -->
+
+## Final Summary
+
+<!-- SECTION:FINAL_SUMMARY:BEGIN -->
+TASK-132 已按开发交接、独立初审、隔离终审三阶段核验。验收与边界见 docs/discussions/handoffs/TASK-132/final.md（8a80681）。c53e855 整仓测试 1913/1913，类型、构建、独立打包、Web 与生成物校验通过。
+<!-- SECTION:FINAL_SUMMARY:END -->
