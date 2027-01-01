@@ -487,13 +487,13 @@ async function quickFixes(doc, diagnostic, requireEdit) {
   }, "quick fix " + diagnostic.code)
 }
 
-async function applyQuickFix(doc, diagnostic) {
+async function applyQuickFix(doc, diagnostic, editCount = 1) {
   assert.ok(doc.isDirty)
   const fixes = await quickFixes(doc, diagnostic, true)
   assert.equal(fixes.length, 1, diagnostic.code + " " + JSON.stringify(fixes))
   const [fix] = fixes
   assert.equal(fix.edit.size, 1)
-  assert.equal(fix.edit.get(doc.uri)?.length, 1)
+  assert.equal(fix.edit.get(doc.uri)?.length, editCount)
   assert.ok(await workspace.applyEdit(fix.edit))
   assert.ok(doc.isDirty)
   await until(() => !errors(doc.uri).length, "clear " + diagnostic.code)
@@ -843,6 +843,25 @@ async function checkDiagnostics(stage) {
     fixes.push(await applyQuickFix(doc, await problem(from, to, code, "Timeout")))
     assert.equal(doc.getText(), source)
   }
+  const comparison = `machine Desk {
+  events { GO(generation: number) }
+  context { generation: number = 1 }
+  initial Start
+  state Start { on GO [/* 📬 */ event.generation == ctx.generation] -> End }
+  final End
+}`
+  const code = "transition-guard-comparison"
+  fixes.push(await applyQuickFix(doc, await problem(saved, comparison, code, "=="), 4))
+  assert.equal(
+    doc.getText(),
+    source
+      .replace(saved, comparison)
+      .replace("initial Start", "predicate same(a: number, b: number) { a == b }\n  initial Start")
+      .replace("event.generation == ctx.generation", "same(event.generation, ctx.generation)"),
+  )
+  await noFix(
+    await problem(saved, comparison.replace("events", "guards { same } events"), code, "=="),
+  )
   await command("workbench.action.revertAndCloseActiveEditor")
   assert.equal(fs.readFileSync(uri.fsPath, "utf8"), saved)
   return { issues, fixes }

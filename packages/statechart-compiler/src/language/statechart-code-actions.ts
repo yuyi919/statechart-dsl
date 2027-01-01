@@ -27,6 +27,7 @@ import {
 } from "./generated/ast.js"
 import { getModuleSymbols, typeDeclaration } from "./module-symbols.js"
 import { symbolsFor } from "./editor-symbols.js"
+import { guardComparisonFix } from "./quick-fixes/guard-comparison.js"
 import { quickFixPreview, QuickFixWorkspace } from "./quick-fix-preview.js"
 import { builtinTypeArity } from "./value-types.js"
 import { missingSeparator } from "./statechart-document-validator.js"
@@ -46,6 +47,7 @@ const repairable = new Set([
   legacyPatternWhereCode,
   legacyFailureCode,
   missingSeparator,
+  "transition-guard-comparison",
   "unknown-type",
   "constructor-parentheses",
   "pattern-parentheses",
@@ -186,6 +188,10 @@ export class StatechartCodeActions implements CodeActionProvider {
     const text = doc.textDocument
     const { start } = range
     const offset = text.offsetAt(start)
+    if (code === "transition-guard-comparison") {
+      const fix = guardComparisonFix(doc, range, this.services.parser.Lexer)
+      return fix ? [fix] : []
+    }
     if (code === missingSeparator && data?.canInsertSeparator)
       return [
         { title: "Insert '|' before this ruleset condition", edits: [separatorEdit(doc, range)] },
