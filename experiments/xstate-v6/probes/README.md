@@ -31,6 +31,8 @@ node --test --test-timeout=15000 probes/orchestration.test.ts probes/restore.tes
 | 取消后重入，再用旧 ID 调用 `simulate.childDone` | ID 相同、会话不同，旧结果仍能完成新任务。回放需按调用实例核对结果。模拟模式也会启动真实调用，探针只绑定本地替身。                                                                  |
 | 调用在 10 ms 超时，状态在 20 ms 超时            | 离开状态会清理子任务并取消状态计时器。无目标的调用超时分支保留子任务，直到状态超时才清理。                                                                                         |
 
+[TASK-137 的恢复评估](../../../docs/discussions/2027-01-01-state-error-recovery.md)用[同一批动作](./recovery.test.ts)比较提交前后的快照和已生效的写入，并用[Effect 探针](./effect-recovery.test.ts)验证迟到的动作失败与取消清理。两种 Actor 到达相同恢复态时，实际执行的动作仍可能不同。
+
 [快照探针](./restore.test.ts)对 `getPersistedSnapshot()` 做 JSON 往返后调用 `restoreActor`。
 
 - 同名同状态且无版本和上下文校验时，新初始化器将 `n` 改为字符串，恢复仍接受旧数字。显式版本不符得到 E36，缺少原状态得到 `InvalidSnapshotError`。显式迁移可转换上下文并重新写入模型版本。
@@ -47,6 +49,8 @@ node --test --test-timeout=15000 probes/orchestration.test.ts probes/restore.tes
 - [#5867](https://github.com/statelyai/xstate/issues/5867) 的[三级停止测试](./stop.test.ts)借助 Node 实验性模块模拟，按[上游用例](https://github.com/statelyai/xstate/blob/next/packages/xstate-effect/src/stop.test.ts)仅延迟同级 slow 的 durable startActor，保留真实执行队列。外部 stop 返回时根机与中间机均已停止，孙级回调已清理一次，随后才放行。此项取消能力是本轮必要条件。
 
 ## 恢复边界（TASK-37）
+
+[TASK-140 的支持矩阵](./recovery.md)补测同版上下文漂移、迁移前后校验、执行身份错配及在途写入去重。
 
 **不开放生产持久化或可靠重放保证。** 下面的实验在同一进程中用合成数据做 JSON 往返，创建新 Actor 或新 Durable 执行。探针通过表示观察到表中行为，包括丢失与重复。没有模拟进程崩溃、磁盘故障或多工作进程争抢。
 
